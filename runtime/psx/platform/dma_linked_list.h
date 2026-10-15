@@ -1,6 +1,6 @@
 // What a DMA channel's CHCR sync mode MEANS, and what a mode-2 (linked-list) chain says.
 //
-// This is its own owner because it is a separate question from "[quote removed]": the sync
+// This is its own owner because it is a separate question from "which register was written": the sync
 // mode decides whether MADR and BCR are addresses-and-sizes at all. It is CHCR bits 9-10; BCR is only
 // the block size and count, so a block size whose low bits read 2 (98 words, a partial last sector)
 // must never select a chain.
@@ -14,7 +14,7 @@ namespace psx::dma {
 
 // CHCR bits 9-10. Mode 2 IGNORES BCR entirely: MADR points at a chain of `{count:8, next:24}` headers and
 // the payload of each node FOLLOWS that node's header.
-enum SyncMode : unsigned { kManual = 0, kRequest = 1, kLinkedList = 2 };
+enum SyncMode : std::uint8_t { kManual = 0, kRequest = 1, kLinkedList = 2 };
 
 [[nodiscard]] unsigned syncMode(std::uint32_t chcr);
 

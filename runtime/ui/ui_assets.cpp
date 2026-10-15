@@ -1,6 +1,6 @@
 #include "ui_assets.h"
 
-#include "config_vars.h" // cv_asset_dir — PSXPORT_ASSET_DIR
+#include "config_vars.h" // asset_dir
 #include "fs_util.h"     // Fs::exists — the framework's one host-filesystem wrapper
 
 #include <lucent/log.h>
@@ -21,7 +21,7 @@ std::string cwd_or_unknown() {
 
 // Make the reported path absolute even when the knob is empty (cwd-relative), because a relative
 // path in an error message is only actionable if the reader also knows the cwd — and quoting both
-// separately is how "[quote removed]" stayed unactionable for a whole issue.
+// separately is how "assets/rml/menu.rml not found" stayed unactionable for a whole issue.
 std::string absolutize(const std::string &p) {
   std::error_code ec;
   const std::filesystem::path abs = std::filesystem::absolute(p, ec);
@@ -31,7 +31,7 @@ std::string absolutize(const std::string &p) {
 } // namespace
 
 bool AssetSet::open() {
-  const std::string &base = psx::config::cv_asset_dir.get();
+  const std::string base = psx::config::asset_dir();
   mDir = absolutize(base.empty() ? std::string(kAssetSubdir) : base + "/" + kAssetSubdir);
   mOpened = true;
   mBaseOk = Fs::exists(mDir);
@@ -54,7 +54,7 @@ std::string AssetSet::resolve(const char *rel) const {
   // mDir is set by open(); if the caller skipped open() this still produces a usable path rather
   // than an empty string, so an error message can never be about "".
   if (!mOpened) {
-    const std::string &base = psx::config::cv_asset_dir.get();
+    const std::string base = psx::config::asset_dir();
     return absolutize((base.empty() ? std::string(kAssetSubdir) : base + "/" + kAssetSubdir) + "/" + rel);
   }
   return mDir + "/" + rel;
@@ -82,8 +82,8 @@ bool AssetSet::report() const {
     lucent::info("rmlui", "assets: {} of {} found in {}", mFound, mWanted, mDir);
     return true;
   }
-  // The denominator is the point. "assets missing"[quote removed]"I never
-  // looked"; "[quote removed]" names both the scope and the result.
+  // The denominator is the point. "assets missing" alone cannot be told apart from "I never
+  // looked"; "0 of 4 found in <dir>" names both the scope and the result.
   lucent::error("rmlui",
                 "assets: {} of {} found in {} — {} MISSING",
                 mFound,

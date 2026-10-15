@@ -20,14 +20,14 @@
 // I_STAT/I_MASK range and DPCR's four byte lanes. Those owners let real register sequences stay on the
 // same Mednafen CPU without pulling in unrelated devices. Every other hardware access remains a
 // measurement boundary: `PSX_MemRead*`/`PSX_MemWrite*` name the address and report
-// `ORACLE_STOP_HARDWARE` rather than inventing a value. Returning 0 there would make "[quote removed]"
-// indistinguishable from "[quote removed]".
+// `ORACLE_STOP_HARDWARE` rather than inventing a value. Returning 0 there would make "the window ended"
+// indistinguishable from "a device held zero".
 //
 // ═══ DETERMINISM ═════════════════════════════════════════════════════════════════════════════════════
 // The plan makes determinism a precondition, so: nothing here reads host time or host entropy, and
 // nothing may schedule work inside the window (see `PSX_SetEventNT`). The window's end is set by ONE
 // synthetic clock — the core's own `cpu_next_event_ts`, which `oracle_run` writes — which is the plan's
-// "[quote removed]" option enforced rather than hoped for.
+// "run a window that touches no counters" option enforced rather than hoped for.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -686,11 +686,11 @@ int oracle_snapshot_visit_shim(OracleSnapshotFieldVisitor visitor, void *context
     fprintf(stderr, "oracle snapshot: shim is not initialized or visitor is missing\n");
     return 0;
   }
-  _Static_assert(sizeof(s_stop) == sizeof(uint32_t), "snapshot stop enum must be 32-bit");
+  _Static_assert(sizeof(s_stop) == sizeof(uint8_t), "snapshot stop enum is one byte");
   visitor(context, "shim/timestamp", &s_ts, sizeof(s_ts), 4);
-  visitor(context, "shim/stop", &s_stop, sizeof(s_stop), 4);
+  visitor(context, "shim/stop", &s_stop, sizeof(s_stop), 1);
   visitor(context, "shim/stop_address", &s_stop_addr, sizeof(s_stop_addr), 4);
-  visitor(context, "shim/taint", &s_taint, sizeof(s_taint), 4);
+  visitor(context, "shim/taint", &s_taint, sizeof(s_taint), 1);
   visitor(context, "shim/taint_address", &s_taint_addr, sizeof(s_taint_addr), 4);
   visitor(context, "shim/device_writes", &s_device_writes, sizeof(s_device_writes), 4);
   return 1;
