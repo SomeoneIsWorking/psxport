@@ -131,7 +131,7 @@ psxport_add_title_link_isolation_test(title_link_isolation_detects_collision
   SECOND link_isolation_second SECOND_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/link_isolation/second)
 set_tests_properties(title_link_isolation_detects_collision PROPERTIES
   PASS_REGULAR_EXPRESSION "[quote removed]")
-# PIC objects that unwind each define the compiler's DW.ref personality name; it is no title's.
+# PIC objects that unwind each define DW.ref.__gxx_personality_v0 and __clang_call_terminate; neither is a title's.
 add_library(link_isolation_first_unwind OBJECT fixtures/link_isolation/first/unwind.cpp)
 add_library(link_isolation_second_unwind OBJECT fixtures/link_isolation/second/unwind.cpp)
 set_target_properties(link_isolation_first_unwind link_isolation_second_unwind PROPERTIES
