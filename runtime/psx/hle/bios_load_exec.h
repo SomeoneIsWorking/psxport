@@ -1,16 +1,14 @@
 // BIOS A0:0x51 LoadAndExecute — the load-and-jump BIOS service, in one cohesive module.
 //
-// nocash psx-spx names the leaf "[quote removed]". The two
+// nocash psx-spx names the leaf "LoadAndExecute(filename,stackbase,stackoffset)". The two
 // arguments after the path are the STACK the loaded program runs on; they are NOT a load address
 // and NOT argc/argv. The executable always loads at the address its own PS-X EXE header declares.
 // That reading is fixed by the one real call site measured in a shipped image: Spyro 1
-// `SCUS_942.28` builds `LoadExec("[quote removed]", 0x801FFF00, 0)` at `0x8002BB08` and calls
+// `SCUS_942.28` builds `LoadExec("cdrom:\S0\CRASH.EXE;1", 0x801FFF00, 0)` at `0x8002BB08` and calls
 // the tail-jump stub at `0x8005DB24`; `0x801FFF00` is the top of main RAM, which is a stack and is
 // not a load address any program could be loaded at.
 //
-// The service reuses the framework's executable-admission owner (`psx::cpu::loadPsxExeImage`) and its
-// top-level register policy (`applyPsxExeTopLevelRegisters`) rather than admitting a second loader,
-// and it says where the guest continues through the executor's exit contract instead of returning.
+// It loads through `psx::cpu::loadTopLevelPsxExe` and continues the guest through the executor's exit contract.
 #pragma once
 
 #include <cstdint>
