@@ -1,6 +1,6 @@
 // psx::ui::MenuPane — one tab's page of rows.
 //
-// The pane owns its rows, so "[quote removed]" and "[quote removed]" are one object's business rather than two
+// The pane owns its rows, so "which rows exist" and "which pane is shown" are one object's business rather than two
 // `GetElementsByTagName` sweeps of the whole document indexed by a bare `int`.
 //
 // WHAT THAT REPLACES: `setActiveTab()` used to call `GetElementsByTagName(panes, "pane")` and
@@ -22,7 +22,7 @@
 
 namespace psx::ui {
 
-// Implemented by MenuDocument: it owns the models a row binds to (Mods, WarpControl, the actions),
+// Implemented by MenuDocument: it owns the models a row binds to (Mods, the title debug rows, the actions),
 // so the pane asks it to wire each authored row rather than reaching for those models itself.
 class RowBuilder {
 public:
