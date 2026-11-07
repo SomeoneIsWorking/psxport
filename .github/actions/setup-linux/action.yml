@@ -35,7 +35,7 @@ runs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: SomeoneIsWorking/lightning
-        ref: f305e50483e9794e8fb0b99fb77d82954a4924e5
+        ref: 51c44e33c78cf9e1f24bd8001321a9ad4a55be7b
         path: ${{ inputs.dependency-directory }}/lightning
         fetch-depth: 0
         persist-credentials: false

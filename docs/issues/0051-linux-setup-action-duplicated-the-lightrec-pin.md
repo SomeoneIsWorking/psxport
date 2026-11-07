@@ -8,7 +8,7 @@
 
 `cmake/lightrec_dependency.cmake` is the single authority for the maintained Lightrec revision, but
 `.github/actions/setup-linux/action.yml` carried its own hardcoded `ref:` literal. `51df140f` bumped
-the framework pin to `9a982a6475884f7059edb74a73d9a22c0060f18f` (selected-store observer
+the framework pin to `48395fd2ae32af610c04246e6ef768e2323dd689` (selected-store observer
 prerequisite) without — and could not mechanically see — the action's copy. Consumers building
 against older pins kept passing; the mismatch only surfaced at CMake's exact-revision check the
 first time a consumer pinned a post-`51df140f` framework (measured: C-12 hosted run 34896800544
