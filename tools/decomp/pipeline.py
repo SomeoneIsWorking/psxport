@@ -48,7 +48,7 @@ class DecompRun:
     # in the SAME Ghidra launch as any --target, because a launch costs minutes and the questions
     # cost nothing once the program is open.
     queries: list[queries_module.Query] = field(default_factory=list)
-    # Where the analyzed project lives. None means the consuming repo's build/ghidra/<name>/<sha256>,
+    # Where the analyzed project lives. None means the consuming repo's env-assets/ghidra/<name>/<sha256>,
     # resolved against `repo_root`; a Path is the caller's explicit directory.
     project_dir: Path | None = None
     fresh: bool = False
@@ -193,8 +193,8 @@ def execute(run: DecompRun, manifest_path: Path | None = None,
             # there produced 0 instructions while the declared entry 0x8005B8E0 produced 670
             # functions. A resident's entry is its header's; a MODULE has no header and no entry, so
             # ImageWindow derives one from the measured code window's first byte. The report prints
-            # which of the two it used, because "[quote removed]" and "[quote removed]"
-are different claims about the same address.
+            # which of the two it used, because "seeded at the window start" and "seeded at the
+            # entry point" are different claims about the same address.
             entry_address=window.entry,
             image_name=spec.name,
             image_kind=spec.kind,

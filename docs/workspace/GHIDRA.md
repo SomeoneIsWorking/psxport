@@ -16,7 +16,7 @@ uv run --frozen python external/psxport/tools/decomp_pipeline.py \
     --image-name spyro1 \
     --image scratch/assets/spyro1/SCUS_942.28 \
     --target 0x800258F0 \
-    --out scratch/decomp/spyro1
+    --out env-assets/decomp/spyro1
 ```
 
 Ghidra and its PyGhidra environment come from `uv run --frozen python tools/decomp/install.py`
@@ -35,7 +35,7 @@ uv run --frozen python external/psxport/tools/decomp_pipeline.py \
     --callers 0x80044504 \        # who CALLS it
     --refs 0x800A11E4 \           # what READS or WRITES it, with the access and the function
     --function-at 0x80044AE0 \    # which function contains this PC
-    --out scratch/decomp/spyro2
+    --out env-assets/decomp/spyro2
 ```
 
 Each flag is repeatable, all of them are answered in the same launch as any `--target`, and each line
@@ -61,16 +61,16 @@ Three things the answers will NOT do, because each would be a confident answer a
 ## The analysis is cached, and the run says which mode it was
 
 The Ghidra project for an image is kept under the **consuming repository's**
-`build/ghidra/<image>/<sha256>/` — keyed by the image's SHA-256, so a different region or revision
+`env-assets/ghidra/<image>/<sha256>/` — keyed by the image's SHA-256, so a different region or revision
 cannot answer as if it were this one. The first run imports and analyses; later runs open it with
 `-process -noanalysis`:
 
-    [decomp] analyze run in 19.4 s; project <repo>/build/ghidra/spyro2/7b54002… (7b54002789ab379e), analyzed=True
-    [decomp] reuse   run in  3.8 s; project <repo>/build/ghidra/spyro2/7b54002… (7b54002789ab379e), analyzed=True
+    [decomp] analyze run in 19.4 s; project <repo>/env-assets/ghidra/spyro2/7b54002… (7b54002789ab379e), analyzed=True
+    [decomp] reuse   run in  3.8 s; project <repo>/env-assets/ghidra/spyro2/7b54002… (7b54002789ab379e), analyzed=True
 
 A directory with **no recorded state** is a run that died, not an analysis: it is re-analyzed rather
 than opened. `--fresh` discards the slot and analyzes again, and it removes only a directory this tool
-created under `build/ghidra/`. A warm run passes **no pre-script** — re-seeding overwrites the analysis
+created under `env-assets/ghidra/`. A warm run passes **no pre-script** — re-seeding overwrites the analysis
 run's record with a different number (Spyro 2's entry reaches 4,753 instructions before analysis and
 11,674 after) and both print as "the pre-script seed"; the recorded seed is replayed instead, labelled
 as replayed.
@@ -91,7 +91,7 @@ uv run --frozen python external/psxport/tools/decomp_pipeline.py \
     --image-name vagrant_battle \
     --image scratch/bin/overlays/BATTLE.BIN \
     --target 0x800760CC \
-    --out scratch/decomp/vagrant_battle
+    --out env-assets/decomp/vagrant_battle
 ```
 
 Measured on `BATTLE.BIN` (577,828 B, SHA-1 `d53aaccc…`, the decomp's own declared target):
@@ -134,7 +134,7 @@ Not "it fails" — the measured numbers:
 | **`0x800` low** (the resident text-offset error) | **2 of 3** |
 
 **And the last row is the finding: coverage is NOT a sufficient detector.** A base 0x800 low still
-covers both code addresses, so a reader that only asked "[quote removed]" would
+covers both code addresses, so a reader that only asked "does my window cover this target?" would
 accept it and report every address one page out. What does catch it is the pipeline's own seed: at a
 wrong base the declared entry holds **non-code** (`0x8006946C` → `0x800A3FA8`, and
 `0x80079C6C` → `0x14620009`), and the pre-script raises when disassembly from the declared entry
@@ -340,7 +340,7 @@ somebody who is not running this tool.
 ## The launcher traps, measured
 
 Every one of these is an **absence dressed as a success**, which is why the pipeline's real
-requirement is "[quote removed]" rather than "[quote removed]".
+requirement is "the inventory file exists and says 4 of 4" rather than "Ghidra exited 0".
 
 | trap | what it does |
 |---|---|
@@ -361,8 +361,8 @@ claim from outside:
 
 ```sh
 uv run --frozen python external/psxport/tools/decomp/verify_body.py \
-    --inventory scratch/decomp/spyro1/inventory.json \
-    --c scratch/decomp/spyro1/c/800122A8.c \
+    --inventory env-assets/decomp/spyro1/inventory.json \
+    --c env-assets/decomp/spyro1/c/800122A8.c \
     --address 0x800122A8 \
     --image scratch/assets/spyro1/SCUS_942.28
 ```
@@ -387,6 +387,6 @@ is a verdict.
 
 **A `jalr` is excluded from the call comparison** and the denominator says so — Spyro 1's
 `FUN_800258F0` has 4,994 instructions and **0 direct call sites**, reaching everything through
-`jalr` and tail-jumps. Without the exclusion that would read as "[quote removed]", which is a
+`jalr` and tail-jumps. Without the exclusion that would read as "the C called nothing", which is a
 statement about the scan, not about the function.
 
