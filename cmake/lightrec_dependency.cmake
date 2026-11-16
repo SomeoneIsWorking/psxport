@@ -18,9 +18,9 @@ include_guard(GLOBAL)
 # Deliberate deviation: the optimizer strips the compiler's divide guards (bnez/break 7, INT_MIN/-1
 # break 6), so a guarded divide by zero or INT_MIN/-1 yields the MIPS LO/HI where an R3000A takes the
 # break exception (docs/testprog.md, psx-crash issues 0033 and 0034).
-set(PSXPORT_LIGHTREC_REVISION "b9f9b115b5afd2f6ec3774809160b54621c053f1")
+set(PSXPORT_LIGHTREC_REVISION "c0f433a6e749648b9ce57d0b58f969750d81b6a9")
 # The GNU Lightning fork (https://github.com/SomeoneIsWorking/lightning.git) CI and release builds link.
-set(PSXPORT_LIGHTNING_REVISION "ffc9962c040321f5ecd279fcea1518e45e7b62a4")
+set(PSXPORT_LIGHTNING_REVISION "857de3c6f58b4adc4caa1dd25e5c3b70f84f7272")
 set(PSXPORT_LIGHTREC_PIN_ROOT "scratch/pins" CACHE STRING
     "Path, relative to a Lightrec checkout, holding one detached worktree per pinned revision")
 set(PSXPORT_LIGHTREC_DIR "" CACHE PATH "Path to the maintained shared/lightrec checkout")
