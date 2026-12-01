@@ -195,6 +195,8 @@ std::string entryJson(Core &core,
                                 e.width,
                                 e.height,
                                 hex(e.sourceAddress));
+        } else if constexpr (std::is_same_v<T, psx::present::SkyShade>) {
+          return lucent::format("{{\"i\":{},\"type\":\"sky\",\"polygons\":{}}}", index, e.polygons);
         } else {
           return lucent::format("{{\"i\":{},\"type\":\"readback\",\"read\":[{},{},{},{}]}}",
                                 index,
