@@ -131,8 +131,8 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   at draw time `buttonFaceColours` asks `GlyphSet::faceColour` per slot and the glyph takes that colour, keeping
   its CLUT texel's semi-transparency bit: Xbox prints A green, B red, X blue, Y yellow; PlayStation, Nintendo
   and the keyboard keep the game's colours.
-- The record op of a tagged primitive (`kOpOutline`, set only at internal scale above 1, its font in the two bits
-  from `kOpOutlineFontShift`) samples that font's place in the atlas instead of VRAM in `record.frag`, so it keeps its ordering-table slot, crop UI place and replay. At scale 1
+- The record op of a tagged primitive (`kOpOutline`, set only at internal scale above 1, its font in the colour
+  word's top byte from `kOpColourFontShift`, up to `kRecordOutlineFonts` (8) fonts) samples that font's place in the atlas instead of VRAM in `record.frag`, so it keeps its ordering-table slot, crop UI place and replay. At scale 1
   the bitmap draws.
 - Cost (2026-11-14, `perf-units`): Tomba 2's narration (New Game, `PSXPORT_NO_FMV=1`) first draws text at frame 716;
   the atlas build there was 12.9 G instructions for 135 fields at eight pixels a texel, past the 3 s watchdog. It is

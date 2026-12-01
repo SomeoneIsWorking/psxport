@@ -41,7 +41,7 @@ enum class RecordOpKind : std::uint8_t {
 // RecordOp word indices.
 enum RecordOpField : std::uint8_t {
   kOpFlags = 0,      // kind | RecordOpFlag bits
-  kOpColour = 1,     // flat colour r | g << 8 | b << 16, or a fill value
+  kOpColour = 1,     // flat colour r | g << 8 | b << 16, or a fill value; with kOpOutline its font << kOpColourFontShift
   kOpWindowXAnd = 2, // gpu.c SUCV.TWX_AND
   kOpWindowXAdd = 3, // gpu.c SUCV.TWX_ADD
   kOpWindowYAnd = 4,
@@ -124,8 +124,12 @@ enum RecordOpFlag : std::uint32_t {
   kOpDepthGroup = 1u << 27,
   kOpDepthModel = 1u << 28, // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
   kOpOutline = 1u << 29,    // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
-  kOpOutlineFontShift = 30, // two bits: the outline font (present::OutlineAtlas::fonts)
 };
+
+// A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
+inline constexpr int kOpColourFontShift = 24;
+// The outline fonts record.frag's Params hold (present::kMaxOutlineFonts).
+inline constexpr int kRecordOutlineFonts = 8;
 
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {

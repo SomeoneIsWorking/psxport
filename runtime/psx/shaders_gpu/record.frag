@@ -41,7 +41,8 @@ layout(std430, set = 2, binding = 7) readonly buffer Pixels { uint pixels[]; };
 // fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height, then its
 // lettering's first fill index and their count.
 layout(set = 3, binding = 0) uniform Params {
-    ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[4]; ivec4 fontSizes[4];
+    ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[kRecordOutlineFonts];
+    ivec4 fontSizes[kRecordOutlineFonts];
 } params;
 
 uint op;
@@ -128,7 +129,7 @@ uint letteringFill(float shade, uint font) {
 // bitmap glyph's row, inside its shadow's the shadow's, else transparent (a word glyph: its shaded letters inside
 // their rim); where the font names no glyph, VRAM's.
 uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
-    uint font = (flags >> kOpOutlineFontShift) & 3u;
+    uint font = v_op.y >> kOpColourFontShift;
     ivec4 place = params.fontPlaces[font];
     ivec2 at = ivec2(int(windowedU(u)), int(windowedV(v))) - place.xy;
     ivec2 size = params.fontSizes[font].xy;
