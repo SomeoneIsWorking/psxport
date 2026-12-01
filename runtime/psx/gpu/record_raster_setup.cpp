@@ -815,12 +815,15 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   flags |= primitive.flipY ? kOpFlipY : 0u;
   // At native scale a font's own bitmap is exact; lettering's is not its text.
   if (primitive.outlineFont && (scale_ > 1 || ((letteredFonts >> *primitive.outlineFont) & 1u) != 0u)) {
-    flags |= kOpOutline | (static_cast<std::uint32_t>(*primitive.outlineFont) << kOpOutlineFontShift);
+    flags |= kOpOutline;
   }
   op[kOpFlags] = flags;
   const present::RecordVertex &v0 = primitive.vertices[0];
   op[kOpColour] = static_cast<std::uint32_t>(v0.r) | (static_cast<std::uint32_t>(v0.g) << 8) |
                   (static_cast<std::uint32_t>(v0.b) << 16);
+  if ((flags & kOpOutline) != 0u) {
+    op[kOpColour] |= static_cast<std::uint32_t>(*primitive.outlineFont) << kOpColourFontShift;
+  }
   // gpu.c RecalcTexWindowStuff.
   const auto tww = static_cast<std::uint32_t>(state.windowMaskX);
   const auto twh = static_cast<std::uint32_t>(state.windowMaskY);

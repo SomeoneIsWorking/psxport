@@ -113,8 +113,8 @@ struct OutlineFont {
   OutlineLettering lettering; // for its word glyphs
 };
 
-// The fonts a title's text drawers sample, at most this many (record_raster_setup.h kOpOutlineFontShift).
-inline constexpr std::size_t kMaxOutlineFonts = 4;
+// The fonts a title's text drawers sample, at most this many (record_raster_setup.h kRecordOutlineFonts).
+inline constexpr std::size_t kMaxOutlineFonts = 8;
 
 // The glyphs of each font (by OutlineFont::glyphs index) a sealed frame drew.
 using DrawnGlyphs = std::array<std::vector<bool>, kMaxOutlineFonts>;

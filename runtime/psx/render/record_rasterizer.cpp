@@ -121,6 +121,7 @@ struct ParamsUniform {
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontPlaces{};
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontSizes{};
 };
+static_assert(present::kMaxOutlineFonts == gpu::kRecordOutlineFonts, "record.frag's Params font arrays");
 
 // A triangle's pixels are its area; a rect's every pixel.
 std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
