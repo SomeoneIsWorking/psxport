@@ -11,8 +11,11 @@
 
 class Game;
 
-namespace bug_report {
+namespace lucent::bug_report {
 class Draft;
+} // namespace lucent::bug_report
+
+namespace bug_report {
 class Form;
 } // namespace bug_report
 
@@ -66,7 +69,7 @@ public:
   // image, so a present shot is the game's picture). While it is open every event goes to it, ESC
   // included. Null when the overlay is not up. The draft must outlive the form; `closeBugReport`
   // before the draft is committed or discarded.
-  bug_report::Form *showBugReport(const bug_report::Draft &draft);
+  bug_report::Form *showBugReport(const lucent::bug_report::Draft &draft);
   void closeBugReport();
 
   // ---- the title selector's band (assets/rml/stage.rml) ----------------------------------------------

@@ -36,9 +36,8 @@ psxport_dependency_prefix(msdfgen SOURCE "${PSXPORT_ROOT}/vendor/msdfgen" PACKAG
 psxport_dependency_prefix(libchdr SOURCE "${PSXPORT_ROOT}/vendor/beetle-psx/deps/libchdr"
   PACKAGE libchdr RECIPE)
 
-# ---- bug-report (the in-app bug report form) and setup-ui (the first-run screen), over that RmlUi --
+# ---- setup-ui (the first-run screen), over that RmlUi ---------------------------------------------
 include("${PSXPORT_ROOT}/cmake/shared_dependency.cmake")
-psxport_add_shared_dependency(bug-report include/bug_report/draft.h)
 psxport_add_shared_dependency(setup-ui include/setup_ui/setup_ui.h)
 
 # ---- generated SDL_GPU SPIR-V header ----------------------------------------------------------
@@ -392,6 +391,8 @@ psxport_dependency_prefix(lucent SOURCE "${PSXPORT_ROOT}/vendor/lucent" PACKAGE 
   OPTIONS ${_psxport_lucent_options})
 # touch-ui (the on-screen pad) composes Lucent's touch router, so it is added once lucent::lucent exists.
 psxport_add_shared_dependency(touch-ui include/touch_ui/touch_ui.h)
+# bug-report's form edits a lucent::bug_report::Draft, so it is added once lucent::lucent exists too.
+psxport_add_shared_dependency(bug-report include/bug_report/form.h)
 
 target_link_libraries(psxport PUBLIC
   lucent::lucent
