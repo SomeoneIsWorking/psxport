@@ -3,6 +3,7 @@
 
 #include "gp0_command.h"
 #include "gp0_primitive_decode.h"
+#include "sky_shade_words.h"
 #include "vram_pixel.h"
 
 #include <lucent/log.h>
@@ -56,6 +57,7 @@ Gp0RecordTap::Gp0RecordTap() : record_(nextSequence_++, true) {}
 void Gp0RecordTap::resetFraming() {
   mode_ = Mode::Command;
   words_.clear();
+  shade_.clear();
   need_ = 0;
   uploadRemaining_ = 0;
   uploadPixels_.clear();
@@ -83,7 +85,13 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const Devi
     return;
   }
   expectedDispatches_ = 0;
+  if (consumeShadeWord(word)) {
+    verify(probe);
+    return;
+  }
   switch (mode_) {
+  case Mode::Shade:
+    break;
   case Mode::Read:
     // gpu.c queues words behind an unfinished VRAM read and runs them later.
     desync();
@@ -118,6 +126,28 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const Devi
     break;
   }
   verify(probe);
+}
+
+bool Gp0RecordTap::consumeShadeWord(std::uint32_t word) {
+  if (mode_ == Mode::Shade && SkyShadeWords::continuesGp0(word)) {
+    shade_.push_back(word);
+  } else if (mode_ == Mode::Command && words_.empty() && SkyShadeWords::startsGp0(word)) {
+    shade_.assign(1, word);
+    mode_ = Mode::Shade;
+  } else {
+    if (mode_ == Mode::Shade) {
+      shade_.clear();
+      mode_ = Mode::Command;
+    }
+    return false;
+  }
+  expectedDispatches_ = 1;
+  if (shade_.size() == SkyShadeWords::kGp0Words) {
+    record_.append(*SkyShadeWords::fromGp0(shade_));
+    shade_.clear();
+    mode_ = Mode::Command;
+  }
+  return true;
 }
 
 void Gp0RecordTap::onDeviceStep(const DeviceProbe &probe) {
@@ -303,6 +333,9 @@ void Gp0RecordTap::verify(const DeviceProbe &probe) {
     break;
   case Mode::Read:
     agrees = agrees && probe.command == DeviceCommandState::Read;
+    break;
+  case Mode::Shade:
+    agrees = agrees && probe.command == DeviceCommandState::None && probe.fifoDepth == 0;
     break;
   }
   if (!agrees) {
@@ -554,7 +587,7 @@ void Gp0RecordTap::settleLast(const DeviceProbe &probe) {
   const std::span<const std::uint16_t> vram = probe.vram.settled({rect.x0, rect.y0, upload.width, upload.height});
   for (int y = rect.y0; y < rect.y1; y++) {
     const auto row = vram.subspan(static_cast<std::size_t>(y) * kVramWidth + static_cast<std::size_t>(rect.x0),
-                                        static_cast<std::size_t>(upload.width));
+                                  static_cast<std::size_t>(upload.width));
     settledPixels_.insert(settledPixels_.end(), row.begin(), row.end());
   }
   record_.dropLast();
