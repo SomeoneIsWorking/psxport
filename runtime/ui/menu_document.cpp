@@ -236,7 +236,8 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
 }
 
 void MenuDocument::on_row_clicked(MenuRow &row) {
-  // As the keyboard does: focus, then activate.
+  // A click steps the row it focuses; it edits none.
+  stop_editing();
   row.focus();
   row.step(+1);
 }
@@ -280,6 +281,7 @@ void MenuDocument::hide() {
     return;
   }
   mVisible = false;
+  stop_editing();
   if (mCtx) {
     if (Rml::Element *fe = mCtx->GetFocusElement()) {
       fe->Blur();
@@ -300,6 +302,7 @@ void MenuDocument::on_tab_selected(int index) {
   if (!mDoc) {
     return;
   }
+  stop_editing();
   for (int i = 0; i < (int)mPanes.size(); i++) {
     mPanes[i]->set_shown(i == index);
   }
@@ -332,6 +335,7 @@ void MenuDocument::focus_step(int dir) {
   if (!mCtx) {
     return;
   }
+  stop_editing();
   // RmlUi owns focus order (`tab-index: auto`), so Down/Up are its TAB / Shift+TAB.
   const int mods = dir < 0 ? Rml::Input::KM_SHIFT : 0;
   mCtx->ProcessKeyDown(Rml::Input::KI_TAB, mods);
@@ -341,9 +345,29 @@ void MenuDocument::focus_step(int dir) {
   }
 }
 
+// A on a row that takes arrows starts editing it; on the edited row it cycles the selected part, or leaves a value.
 void MenuDocument::activate_focused(int dir) {
-  if (MenuRow *r = focused_row()) {
+  MenuRow *r = focused_row();
+  if (!r) {
+    return;
+  }
+  if (!r->takes_arrows()) {
     r->step(dir);
+  } else if (r != mEditing) {
+    stop_editing();
+    mEditing = r;
+    r->set_editing(true);
+  } else if (r->has_parts()) {
+    r->step(dir);
+  } else {
+    stop_editing();
+  }
+}
+
+void MenuDocument::stop_editing() {
+  if (mEditing) {
+    mEditing->set_editing(false);
+    mEditing = nullptr;
   }
 }
 
@@ -391,7 +415,11 @@ bool MenuDocument::handle_button(std::uint16_t button) {
     activate_focused(+1);
     return true;
   case psx::input::kButtonCircle:
-    hide();
+    if (mEditing) {
+      stop_editing();
+    } else {
+      hide();
+    }
     return true;
   default:
     return false;
@@ -400,14 +428,16 @@ bool MenuDocument::handle_button(std::uint16_t button) {
 
 void MenuDocument::step_sideways(int dir) {
   MenuRow *r = focused_row();
-  // A row of parts moves between them, a row that steps with arrows takes them; otherwise they change tab.
-  if (r && r->move(dir)) {
+  if (r == nullptr || r != mEditing) {
+    if (mTabBar) {
+      mTabBar->select(mTabBar->active() + dir);
+    }
     return;
   }
-  if (r && r->steps_with_arrows()) {
+  if (r->has_parts()) {
+    r->move(dir);
+  } else {
     r->step(dir);
-  } else if (mTabBar) {
-    mTabBar->select(mTabBar->active() + dir);
   }
 }
 

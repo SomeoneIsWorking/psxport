@@ -54,14 +54,14 @@
 			<pane id="mods_pane">
 				<div class="section-heading">Mods</div>
 				<div id="title_settings"></div>
-				<p class="hint"><glyph button="left"/><glyph button="right"/> choose an effect or switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> change &#183; <glyph button="circle"/> close</p>
+				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> edit, then <glyph button="left"/><glyph button="right"/> choose an effect and <glyph button="cross"/> change &#183; <glyph button="circle"/> back</p>
 			</pane>
 
 			<pane>
 				<div id="debug_status" class="readout"></div>
 				<!-- Filled from the title's debug menu (psx::game::TitleDebugMenu). -->
 				<div id="title_debug"></div>
-				<p class="hint"><glyph button="left"/><glyph button="right"/> step a value or switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> run &#183; <glyph button="circle"/> close</p>
+				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> run, or edit a value with <glyph button="left"/><glyph button="right"/> &#183; <glyph button="circle"/> back</p>
 			</pane>
 
 			<pane>
