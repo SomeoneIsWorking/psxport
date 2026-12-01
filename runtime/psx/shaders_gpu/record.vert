@@ -8,7 +8,7 @@ struct Shape {
     uvec4 info;        // op index, param, mapping (RecordMapping), kind (RecordShapeKind)
     vec4 corners[3];   // a triangle's corners: x, y in target pixels, u, v texel interpolants
     uvec2 colours[3];  // their colour interpolants, kColourStep a step from kColourFloor: r | g << 16, b
-    uvec2 texels;      // the texels a textured triangle samples (RecordShape::texels), unused
+    uvec2 texels;      // the texels a textured triangle samples (RecordShape::texels), and 1 when perspective-correct
     vec4 depths;       // a depth-tested triangle's 1/z at its corners
 };
 layout(std430, set = 0, binding = 0) readonly buffer Shapes { Shape shapes[]; };
@@ -24,6 +24,8 @@ layout(location = 5) flat out uvec4 v_window; // kOpWindowXAnd, XAdd, YAnd, YAdd
 // A sprite's texel at native pixel m: (x + m.x * du, y + m.y * dv) mod 256, du and dv -1 when flipped; zw its place
 // past its whole pixel (kOpShiftX, kOpShiftY), target pixels.
 layout(location = 6) flat out ivec4 v_sprite;
+// 1/z for a perspective-correct triangle, whose v_uv then carries u/z and v/z; 1 otherwise.
+layout(location = 7) noperspective out float v_w;
 void main() {
     Shape q = shapes[gl_VertexIndex / 6];
     int corner = gl_VertexIndex % 6;
@@ -31,11 +33,16 @@ void main() {
     float depth = 0.0;
     v_colour = vec3(0.0);
     v_uv = vec2(0.0);
+    v_w = 1.0;
     if (q.info.w == kShapeTriangle) {
         int c = min(corner, 2);
         p = q.corners[c].xy;
         depth = q.depths[c];
         v_uv = q.corners[c].zw;
+        if (q.texels.y != 0u) {
+            v_w = depth;
+            v_uv *= depth;
+        }
         uvec2 bits = q.colours[c];
         v_colour = vec3(float(bits.x & 0xFFFFu), float(bits.x >> 16), float(bits.y & 0xFFFFu)) / float(kColourStep) +
                    float(kColourFloor);

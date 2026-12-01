@@ -18,6 +18,7 @@ Var<long> cv_ires("ires", 1, {lucent::cvar::Persistence::Saved, "PSXPORT_IRES"})
 // PSXPORT_FPS60 is this run's choice at the Override layer; the saved one stays in the file.
 Var<bool> cv_fps60("fps60", false, {lucent::cvar::Persistence::Saved, "PSXPORT_FPS60"});
 Var<bool> cv_depth("depth", true, {lucent::cvar::Persistence::Saved, "PSXPORT_DEPTH"});
+Var<bool> cv_perspective("perspective", false, {lucent::cvar::Persistence::Saved, "PSXPORT_PERSPECTIVE"});
 Var<double> cv_picker_selected_share("picker_selected_share",
                                      0.64,
                                      {lucent::cvar::Persistence::Saved, "PSXPORT_PICKER_SELECTED_SHARE"});
@@ -25,8 +26,15 @@ Var<double> cv_picker_slant("picker_slant", 0.1, {lucent::cvar::Persistence::Sav
 Var<double> cv_picker_width_response("picker_width_response",
                                      0.25,
                                      {lucent::cvar::Persistence::Saved, "PSXPORT_PICKER_WIDTH_RESPONSE"});
-const psx::config::Registration kRegistration{
-    cv_aspect, cv_widescreen, cv_ires, cv_fps60, cv_depth, cv_picker_selected_share, cv_picker_slant, cv_picker_width_response};
+const psx::config::Registration kRegistration{cv_aspect,
+                                              cv_widescreen,
+                                              cv_ires,
+                                              cv_fps60,
+                                              cv_depth,
+                                              cv_perspective,
+                                              cv_picker_selected_share,
+                                              cv_picker_slant,
+                                              cv_picker_width_response};
 
 constexpr long kMaxIres = 4;
 
@@ -66,6 +74,7 @@ void Mods::reload() {
   pickerWidthResponse = static_cast<float>(cv_picker_width_response.get());
   fps60 = temporalInterpolationSupported_ && cv_fps60.get() ? 1 : 0;
   depth = cv_depth.get() ? 1 : 0;
+  perspective = cv_perspective.get() ? 1 : 0;
 }
 
 // Only what the player changed reaches the file; an environment override stays this run's.
@@ -79,6 +88,7 @@ void Mods::save() const {
   keep(cv_widescreen, static_cast<long>(widescreen));
   keep(cv_ires, static_cast<long>(ires));
   keep(cv_depth, depth != 0);
+  keep(cv_perspective, perspective != 0);
   keep(cv_picker_selected_share, pickerSelectedShare);
   keep(cv_picker_slant, pickerSlantPerWidth);
   keep(cv_picker_width_response, pickerWidthResponse);

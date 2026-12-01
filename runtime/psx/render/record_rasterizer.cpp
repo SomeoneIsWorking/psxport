@@ -701,7 +701,7 @@ void RecordRasterizer::advance(const present::FrameRecord &record, bool deviceAh
 
 void RecordRasterizer::apply(const present::FrameRecord &record) {
   const gpu::RecordRasterPlan &plan =
-      planner_.plan(record, scale_, canvasShapes(record.windows().drawn), readBack_, true, depthTest_);
+      planner_.plan(record, scale_, canvasShapes(record.windows().drawn), readBack_, true, depth_);
   // What the record fills before reading it needs no keeping: no in-between drawn over `before` sees it either
   // (drawInBetween checks).
   copyRegion(vram_.image, vram_.before, vram_.beforeDiffers, vram_.scale, plan.overwritten[0]);
@@ -769,8 +769,7 @@ bool RecordRasterizer::drawInBetween(const present::FrameRecord &record, int sca
   }
   const present::RecordWindows windows = record.windows();
   const present::HorizontalMargins margins = windows.drawn;
-  const gpu::RecordRasterPlan &plan =
-      planner_.plan(record, scale_, canvasShapes(margins), readBack_, false, depthTest_);
+  const gpu::RecordRasterPlan &plan = planner_.plan(record, scale_, canvasShapes(margins), readBack_, false, depth_);
   // Drawn over `before`, the in-between must fill what `before` did not keep before it reads it.
   if (!onImage) {
     for (int index = 0; index <= static_cast<int>(canvases_.size()); index++) {
@@ -814,9 +813,9 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
                             const gpu::DeviceVram &vram,
                             int scale,
                             const RecordView &view,
-                            const present::DepthTest *depthTest) {
+                            const gpu::RecordDepth &depth) {
   work_ = {};
-  depthTest_ = depthTest;
+  depth_ = depth;
   cmd_ = cmd;
   if (restorePending_) {
     ensureImage(std::max(scale, 1));

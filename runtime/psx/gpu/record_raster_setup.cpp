@@ -505,12 +505,13 @@ public:
              std::span<const RecordCanvas> canvases,
              const std::optional<RecordReadBack> &readBack,
              bool declares,
-             const present::DepthTest *depthTest) {
+             const RecordDepth &depth) {
     plan_.scale = scale;
     scale_ = scale;
     pass_ = Pass::Main;
     cropUi_ = false;
-    depthTest_ = depthTest;
+    depthTest_ = depth.test;
+    perspective_ = depth.perspective;
     plan_.capture.reset();
     plan_.sampledCanvas = 0;
     readBack_ = readBack;
@@ -617,8 +618,10 @@ private:
   void place(RecordShape quad);
   // A triangle through `corners` (VRAM-space scaled pixels, moved by `shiftX`/`shiftY` from where its interpolants
   // lie) placed on the current target plane; returns its bounds there.
-  // A depth-tested one carries its DepthPlane `depth`'s 1/z at each corner.
+  // A depth-tested one carries its DepthPlane `depth`'s 1/z at each corner, and under perspective_ texels
+  // perspective-correct across `triangle`, the unclipped triangle `corners` cut from.
   RecordRect placeTriangle(const ClipPoint *corners,
+                           const ClipPoint *triangle,
                            const Interpolant *planes,
                            double shiftX,
                            double shiftY,
@@ -707,6 +710,7 @@ private:
   std::optional<RecordReadBack> declared_; // this record's declaration, from the next record on
   bool declares_ = false;
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
+  bool perspective_ = false;                      // depth-tested triangles' texels perspective-correct
   std::optional<ReadBackShift> sampling_;         // the primitive being planned's
   bool canvasReads_ = false; // no capture was held when the record began, so none of its ops samples one
 };
@@ -938,6 +942,7 @@ void RecordPlanner::Builder::place(RecordShape quad) {
 }
 
 RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
+                                                 const ClipPoint *triangle,
                                                  const Interpolant *planes,
                                                  double shiftX,
                                                  double shiftY,
@@ -949,6 +954,24 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
     std::memcpy(&field[kDepthInverse], &(*depth)[kDepthInverse], sizeof(float) * (kDepthModel - kDepthInverse));
   }
   const double s = scale_;
+  // The plane lies over the plotted native pixels, as the depth the guest's draw left there.
+  const auto inverseDepth = [&](double x, double y) {
+    return field[kDepthInverse] + field[kDepthSlopeX] * (x / s - field[kDepthOriginX]) +
+           field[kDepthSlopeY] * (y / s - field[kDepthOriginY]);
+  };
+  // Under perspective_, each corner's texel is the triangle's vertices' texels weighted by their 1/z.
+  std::array<double, 3> vertexDepth{};
+  std::array<std::array<double, 2>, 3> vertexTexel{};
+  const double area = (triangle[1].x - triangle[0].x) * (triangle[2].y - triangle[0].y) -
+                      (triangle[2].x - triangle[0].x) * (triangle[1].y - triangle[0].y);
+  bool perspective = perspective_ && depth != nullptr && std::abs(area) > 1e-9;
+  for (std::size_t v = 0; perspective && v < 3; v++) {
+    vertexDepth.at(v) = inverseDepth(triangle[v].x, triangle[v].y);
+    vertexTexel.at(v) = {planes[3](triangle[v].x - shiftX, triangle[v].y - shiftY),
+                         planes[4](triangle[v].x - shiftX, triangle[v].y - shiftY)};
+    perspective = vertexDepth.at(v) > 0.0;
+  }
+  shape.perspective = perspective ? 1u : 0u;
   double x0 = corners[0].x;
   double y0 = corners[0].y;
   double x1 = x0;
@@ -963,16 +986,31 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
     // Interpolants lie where gpu.c's walk puts them, before an 11-bit wrap moved the plotted pixels.
     const double ix = x - shiftX;
     const double iy = y - shiftY;
+    double u = planes[3](ix, iy);
+    double v = planes[4](ix, iy);
+    if (perspective) {
+      const std::array<double, 3> weight{
+          ((triangle[1].x - x) * (triangle[2].y - y) - (triangle[2].x - x) * (triangle[1].y - y)) / area,
+          ((triangle[2].x - x) * (triangle[0].y - y) - (triangle[0].x - x) * (triangle[2].y - y)) / area,
+          ((triangle[0].x - x) * (triangle[1].y - y) - (triangle[1].x - x) * (triangle[0].y - y)) / area};
+      double w = 0.0;
+      double uw = 0.0;
+      double vw = 0.0;
+      for (std::size_t n = 0; n < 3; n++) {
+        w += weight.at(n) * vertexDepth.at(n);
+        uw += weight.at(n) * vertexDepth.at(n) * vertexTexel.at(n)[0];
+        vw += weight.at(n) * vertexDepth.at(n) * vertexTexel.at(n)[1];
+      }
+      u = uw / w;
+      v = vw / w;
+    }
     shape.corners.at(k) = {static_cast<float>(x - scaledOriginX_),
                            static_cast<float>(y - scaledOriginY_),
-                           static_cast<float>(planes[3](ix, iy)),
-                           static_cast<float>(planes[4](ix, iy))};
+                           static_cast<float>(u),
+                           static_cast<float>(v)};
     shape.colours.at(k) = {colourBits(planes[0](ix, iy)) | (colourBits(planes[1](ix, iy)) << 16),
                            colourBits(planes[2](ix, iy))};
-    // The plane lies over the plotted native pixels, as the depth the guest's draw left there.
-    shape.depths.at(k) =
-        static_cast<float>(field[kDepthInverse] + field[kDepthSlopeX] * (x / s - field[kDepthOriginX]) +
-                           field[kDepthSlopeY] * (y / s - field[kDepthOriginY]));
+    shape.depths.at(k) = static_cast<float>(inverseDepth(x, y));
   }
   const RecordRect bounds{static_cast<int>(std::floor(x0)),
                           static_cast<int>(std::floor(y0)),
@@ -1383,6 +1421,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     for (std::size_t v = 0; v < 3; v++) {
       polygon.at(v) = {scaled[v].x + shiftX, scaled[v].y + shiftY};
     }
+    const std::array<ClipPoint, 3> triangle{polygon[0], polygon[1], polygon[2]};
     const int corners = clipPolygon(polygon,
                                     3,
                                     clip.x0 * s,
@@ -1392,7 +1431,8 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     for (int k = 1; k + 1 < corners; k++) {
       const ClipPoint fan[3] = {
           polygon[0], polygon.at(static_cast<std::size_t>(k)), polygon.at(static_cast<std::size_t>(k) + 1)};
-      const RecordRect bounds = placeTriangle(fan, planes, shiftX, shiftY, texels, plane ? &*plane : nullptr);
+      const RecordRect bounds =
+          placeTriangle(fan, triangle.data(), planes, shiftX, shiftY, texels, plane ? &*plane : nullptr);
       if (!nativeWalk) {
         reaches_ = true;
         markReached(nativeReach(bounds, s));
@@ -1859,9 +1899,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
                                             std::span<const RecordCanvas> canvases,
                                             const std::optional<RecordReadBack> &readBack,
                                             bool declares,
-                                            const present::DepthTest *depthTest) {
-  builder_->begin(
-      std::max(scale, 1), record.clutPool(), record.uploadPixels(), canvases, readBack, declares, depthTest);
+                                            const RecordDepth &depth) {
+  builder_->begin(std::max(scale, 1), record.clutPool(), record.uploadPixels(), canvases, readBack, declares, depth);
   for (const present::RecordEntry &entry : record.entries()) {
     if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       builder_->addPrimitive(*primitive);
@@ -1880,7 +1919,7 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
 
 const RecordRasterPlan &
 RecordPlanner::planVramUpload(std::span<const std::uint16_t> vram, int scale, std::span<const RecordCanvas> canvases) {
-  builder_->begin(std::max(scale, 1), {}, vram, canvases, std::nullopt, false, nullptr);
+  builder_->begin(std::max(scale, 1), {}, vram, canvases, std::nullopt, false, RecordDepth{});
   present::VramUpload upload;
   upload.width = kVramWidth;
   upload.height = kVramHeight;
@@ -1889,7 +1928,7 @@ RecordPlanner::planVramUpload(std::span<const std::uint16_t> vram, int scale, st
 }
 
 const RecordRasterPlan &RecordPlanner::planCropSeed(int scale, std::span<const RecordCanvas> canvases) {
-  builder_->begin(std::max(scale, 1), {}, {}, canvases, std::nullopt, false, nullptr);
+  builder_->begin(std::max(scale, 1), {}, {}, canvases, std::nullopt, false, RecordDepth{});
   builder_->addCropSeed();
   return builder_->finish(0);
 }

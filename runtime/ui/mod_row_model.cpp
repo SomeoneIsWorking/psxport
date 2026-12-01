@@ -57,6 +57,13 @@ const ToggleRow kToggleRows[] = {
      kOnOff,
      2,
      1},
+    {"perspective",
+     [](Mods &m) {
+       return &m.perspective;
+     },
+     kOnOff,
+     2,
+     0},
 };
 
 // The window's and the touchscreen's, not Mods fields: one choice for every title the process runs.
@@ -84,6 +91,9 @@ bool ModRowModel::available(const Mods &m, std::string_view id) {
   }
   if (id == "widescreen") {
     return m.cropOffered();
+  }
+  if (id == "perspective") {
+    return m.nativeDepthOffered() && m.depth != 0;
   }
   return id != "depth" || m.nativeDepthOffered();
 }

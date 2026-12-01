@@ -89,15 +89,16 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   recordFade_[2] = inputs.fade_g;
   recordFade_[3] = inputs.fade_b;
   record_->countPixels(game_.perf.counting());
-  const bool drewComposed = record_->show(cmd,
-                                          record,
-                                          composed,
-                                          advances,
-                                          deviceAhead,
-                                          core.gpuDevice().vram(),
-                                          scale,
-                                          view,
-                                          depth ? &core.depthTest : nullptr);
+  const bool drewComposed = record_->show(
+      cmd,
+      record,
+      composed,
+      advances,
+      deviceAhead,
+      core.gpuDevice().vram(),
+      scale,
+      view,
+      gpu::RecordDepth{.test = depth ? &core.depthTest : nullptr, .perspective = game_.mods.perspective != 0});
   game_.perf.presentWork(record_->work());
   // The display, or its wide canvas's view, at the 4:3 display's aspect per column.
   const RecordPicture presented = record_->presented();
