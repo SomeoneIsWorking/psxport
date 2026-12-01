@@ -37,4 +37,5 @@ User, 2026-11-13: "[quote removed]"
 
 ## Progress
 
-Not started.
+User, 2026-12-01 (Fedora): "[quote removed]"
+. Started 2026-12-01 with phase 1 on Tomba 2.
