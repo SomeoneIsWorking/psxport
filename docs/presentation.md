@@ -459,6 +459,12 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   slot-order record picture, which is not the device picture: at 4:3, ires 1, one Toasty portal frame's
   record and device VRAM (same run, same frame) differ in 1,252 of 122,880 pixels by more than 8
   levels, scattered along edges, none in the portal sky (psx-spyro issue 0224).
+- **Perspective textures.** The `perspective` setting (default off, `PSXPORT_PERSPECTIVE`, menu "Perspective
+  Textures", shown while native depth is on) textures each depth-tested triangle perspective-correct instead of the
+  console's affine walk, which warps textures across large near polygons. The planner gives each corner the texel
+  its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
+  record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Untested polygons, sprites and rects
+  keep the affine walk; off divides by 1, so the picture is unchanged.
 - **Cost.** On: one multiply per projected vertex read, one table write per stored vertex, one table
   check per guest store, one extra op per tested triangle, and per tested `Polygon` op a check and a mark of its
   native rows in the open group's map (`grouped_`); per depth group two draws and two pipeline binds. Off: an
