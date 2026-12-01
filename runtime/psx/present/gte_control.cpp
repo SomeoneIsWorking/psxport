@@ -16,16 +16,6 @@ constexpr double kUnit = 4096.0; // 1.0 in the GTE's 4.12 matrix elements
 
 using lucent::rotation::Matrix3;
 
-// RT words: R11R12, R13R21, R22R23, R31R32, R33.
-Matrix3 decode(const gte::RotationWords &words) {
-  std::array<double, 9> e{};
-  for (std::size_t i = 0; i < e.size(); ++i) {
-    const std::uint32_t word = words[i / 2];
-    e[i] = static_cast<double>(static_cast<std::int16_t>(i % 2 == 0 ? word : word >> 16)) / kUnit;
-  }
-  return {{{e[0], e[1], e[2]}, {e[3], e[4], e[5]}, {e[6], e[7], e[8]}}};
-}
-
 std::uint32_t element(double value) {
   const double scaled = std::clamp(std::round(value * kUnit), -32768.0, 32767.0);
   return static_cast<std::uint16_t>(static_cast<std::int16_t>(scaled));
@@ -51,6 +41,16 @@ gte::RotationWords elementsBetween(const gte::RotationWords &from, const gte::Ro
 }
 
 } // namespace
+
+// RT words: R11R12, R13R21, R22R23, R31R32, R33.
+Matrix3 rotationMatrix(const gte::RotationWords &words) {
+  std::array<double, 9> e{};
+  for (std::size_t i = 0; i < e.size(); ++i) {
+    const std::uint32_t word = words[i / 2];
+    e[i] = static_cast<double>(static_cast<std::int16_t>(i % 2 == 0 ? word : word >> 16)) / kUnit;
+  }
+  return {{{e[0], e[1], e[2]}, {e[3], e[4], e[5]}, {e[6], e[7], e[8]}}};
+}
 
 GteGuard::GteGuard(psx::cpu::Gte &gte) : gte_(gte), saved_(gte.saveRaw()) {}
 
@@ -80,7 +80,7 @@ gte::RotationWords rotationBetween(const gte::RotationWords &from, const gte::Ro
   if (t >= 1.0f || from == to) {
     return to;
   }
-  const std::optional<Matrix3> shown = lucent::rotation::between(decode(from), decode(to), t);
+  const std::optional<Matrix3> shown = lucent::rotation::between(rotationMatrix(from), rotationMatrix(to), t);
   return shown ? encode(*shown) : elementsBetween(from, to, t);
 }
 
@@ -115,8 +115,8 @@ viewTranslationBetween(const ViewTransform &from, const ViewTransform &to, const
     }
     return out;
   };
-  const Matrix3 earlier = decode(from.rotation);
-  const Matrix3 later = decode(to.rotation);
+  const Matrix3 earlier = rotationMatrix(from.rotation);
+  const Matrix3 later = rotationMatrix(to.rotation);
   const Vector earlierTranslation = translationOf(from);
   const Vector laterTranslation = translationOf(to);
   const Vector earlierCamera = camera(earlier, earlierTranslation);
@@ -125,7 +125,7 @@ viewTranslationBetween(const ViewTransform &from, const ViewTransform &to, const
   for (std::size_t axis = 0; axis < 3; ++axis) {
     midCamera[axis] = lerpExact(earlierCamera[axis], laterCamera[axis], t);
   }
-  const Vector shownCamera = apply(decode(shown), midCamera);
+  const Vector shownCamera = apply(rotationMatrix(shown), midCamera);
   const Vector earlierPlaced = apply(earlier, earlierCamera);
   const Vector laterPlaced = apply(later, laterCamera);
   gte::TranslationWords out{};
@@ -144,8 +144,8 @@ gte::RotationWords scaledRowsBetween(const gte::RotationWords &from, const gte::
   if (t >= 1.0f || from == to) {
     return to;
   }
-  Matrix3 earlier = decode(from);
-  Matrix3 later = decode(to);
+  Matrix3 earlier = rotationMatrix(from);
+  Matrix3 later = rotationMatrix(to);
   std::array<double, 3> scales{};
   for (std::size_t row = 0; row < scales.size(); ++row) {
     const auto length = [&](const Matrix3 &m) {

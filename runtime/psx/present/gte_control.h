@@ -6,6 +6,8 @@
 #include "gte.h"
 #include "gte_registers.h"
 
+#include <lucent/rotation.h>
+
 #include <array>
 #include <cstdint>
 
@@ -19,6 +21,8 @@ using GteControl = std::array<std::uint32_t, kGteControlRegisters>;
 GteControl readGteControl(const psx::cpu::Gte &gte);
 // Writes every control register but the flags.
 void writeGteControl(psx::cpu::Gte &gte, const GteControl &control);
+// The rotation the GTE's 4.12 matrix words hold.
+lucent::rotation::Matrix3 rotationMatrix(const gte::RotationWords &words);
 // A rotation matrix `t` of the way from `from` to `to`: its turn along the shorter arc, its stretch blended.
 gte::RotationWords rotationBetween(const gte::RotationWords &from, const gte::RotationWords &to, float t);
 // A rotation whose rows carry a scale (a widened axis, a shake) `t` of the way: the unscaled turn along the shorter
