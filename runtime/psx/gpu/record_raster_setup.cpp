@@ -2,10 +2,12 @@
 #include "record_raster_setup.h"
 
 #include "record_raster_regions.h"
+#include "sky_shade_words.h"
 
 #include <lucent/log.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -512,6 +514,8 @@ public:
     cropUi_ = false;
     depthTest_ = depth.test;
     perspective_ = depth.perspective;
+    sky_.reset();
+    skyPolygons_ = 0;
     plan_.capture.reset();
     plan_.sampledCanvas = 0;
     readBack_ = readBack;
@@ -559,6 +563,11 @@ public:
   // Each crop canvas's band copied from the image.
   void addCropSeed();
   void addReadBack(const present::ReadBackTexture &texture);
+  // The next `shade.polygons` polygons draw as Sky ops.
+  void addSky(const present::SkyShade &shade) {
+    sky_ = shade;
+    skyPolygons_ = shade.polygons;
+  }
 
   // `sequence` is the planned record's, 0 for a VRAM upload.
   const RecordRasterPlan &finish(std::uint64_t sequence) {
@@ -613,6 +622,8 @@ private:
   PlaneClips planeClips(const RecordDrawState &state) const;
   void target(int plane);
   RecordOp primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const;
+  // A Sky op of sky_ for `primitive`: every row, opaque, its centre moved by the draw offset.
+  RecordOp skyOp(const DrawPrimitive &primitive) const;
   void textureReads(const RecordDrawState &state, const TexelRange &u, const TexelRange &v);
   // A rect in VRAM-space scaled pixels placed on the current target plane, its pixels marked written separately.
   void place(RecordShape quad);
@@ -711,8 +722,10 @@ private:
   bool declares_ = false;
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
   bool perspective_ = false;                      // depth-tested triangles' texels perspective-correct
-  std::optional<ReadBackShift> sampling_;         // the primitive being planned's
-  bool canvasReads_ = false; // no capture was held when the record began, so none of its ops samples one
+  std::optional<present::SkyShade> sky_;          // the shade the next skyPolygons_ polygons take
+  std::uint32_t skyPolygons_ = 0;
+  std::optional<ReadBackShift> sampling_; // the primitive being planned's
+  bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
 };
 
 PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) const {
@@ -772,6 +785,14 @@ void RecordPlanner::Builder::target(int plane) {
       scaledOriginY_ = canvas.uiOriginY;
     }
   }
+}
+
+RecordOp RecordPlanner::Builder::skyOp(const DrawPrimitive &primitive) const {
+  RecordOp op = SkyShadeWords::op(*sky_);
+  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Sky) | (primitive.state.maskSet ? kOpMaskSet : 0u);
+  op[kSkyCentreX] = std::bit_cast<std::uint32_t>(sky_->centreX + static_cast<float>(primitive.state.offsetX));
+  op[kSkyCentreY] = std::bit_cast<std::uint32_t>(sky_->centreY + static_cast<float>(primitive.state.offsetY));
+  return op;
 }
 
 RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const {
@@ -1283,6 +1304,9 @@ void RecordPlanner::Builder::addPrimitive(const DrawPrimitive &primitive) {
   addCanvasMargins(primitive);
   opPlaneReads_.clear();
   sampling_.reset();
+  if (skyPolygons_ > 0 && primitive.kind == PrimitiveKind::Polygon) {
+    --skyPolygons_;
+  }
 }
 
 void RecordPlanner::Builder::addShape(const DrawPrimitive &primitive) {
@@ -1399,10 +1423,11 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     return static_cast<std::uint32_t>(low & 0xFF) | (static_cast<std::uint32_t>(high & 0xFF) << 8);
   };
   const std::uint32_t texels = texelLimits(&TriVertex::u) | (texelLimits(&TriVertex::v) << 16);
-  RecordOp op = primitiveOp(primitive, RecordOpKind::Triangle);
+  const bool sky = skyPolygons_ > 0;
+  RecordOp op = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle);
   std::optional<RecordOp> plane;
   // The UI layer has its own scale, so it never meets the world's depth.
-  if (depthTest_ != nullptr && !(pass_ == Pass::Crop && cropUi_)) {
+  if (depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_)) {
     if (const std::optional<present::DepthMark> mark = depthTest_->tests(primitive)) {
       op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                                       : mark->order == present::DepthOrder::Model ? kOpDepthModel
@@ -1482,7 +1507,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     }
     textureReads(primitive.state, ranges[0], ranges[1]);
   }
-  commit(op, primitive.semiTransparent || primitive.state.maskCheck, plane ? &*plane : nullptr);
+  commit(op, !sky && (primitive.semiTransparent || primitive.state.maskCheck), plane ? &*plane : nullptr);
 }
 
 // gpu_sprite.c DrawSprite. The op keeps the unclipped origin; u and v wrap at 256 either way.
@@ -1912,6 +1937,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addUpload(*upload);
     } else if (const auto *texture = std::get_if<present::ReadBackTexture>(&entry)) {
       builder_->addReadBack(*texture);
+    } else if (const auto *shade = std::get_if<present::SkyShade>(&entry)) {
+      builder_->addSky(*shade);
     }
   }
   return builder_->finish(record.sequence());

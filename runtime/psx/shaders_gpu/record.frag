@@ -9,6 +9,8 @@
 // RECORD_LEAN: only triangles, sprites, line pixels and fills, texturing from VRAM alone (no read-back or outline
 // text); the smaller shader keeps more pixels in flight, and RecordRasterizer runs every other op through the full one.
 // RECORD_TRIANGLE, RECORD_SPRITE (with RECORD_LEAN): a lean shader for that kind of op alone.
+// RECORD_SKY: Sky ops alone (present::SkyShade): a gradient, the sun and a ray-marched cloud layer along each pixel's
+// view ray, dithered to 15 bits.
 // RECORD_DEPTH_MARK: a depth group's or Model's mark, only the polygon's coverage and its moved-back depth (see main).
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
@@ -215,7 +217,103 @@ void write(uint value) {
     o_col = vec4(float(value & 0xFFu) / 255.0, float((value >> 8) & 0xFFu) / 255.0, 0.0, 1.0);
 }
 
-#ifdef RECORD_OPAQUE
+#if defined(RECORD_SKY)
+float skyWord(uint index) { return uintBitsToFloat(word(index)); }
+vec3 skyVector(uint index) { return vec3(skyWord(index), skyWord(index + 1u), skyWord(index + 2u)); }
+vec3 skyColour(uint index) { return flatColour(word(index)); }
+
+float hash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1) * 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float valueNoise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x),
+                   f.y),
+               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+                   mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+               f.z);
+}
+
+// Cloud density at sky-space point q: noise over the layer, flat at its base and rounding off toward its top.
+float cloudDensity(vec3 q, float base, float top, float scale, float cover, float time, int octaves) {
+    float h = (q.y - base) / (top - base);
+    float profile = smoothstep(0.0, 0.15, h) * smoothstep(1.0, 0.45, h);
+    vec3 n = q / scale + vec3(time * 0.02, 0.0, time * 0.008);
+    float sum = 0.0;
+    float amplitude = 0.5;
+    for (int i = 0; i < octaves; i++) {
+        sum += amplitude * valueNoise(n);
+        n = n * 2.03 + vec3(1.7, 9.2, 3.1);
+        amplitude *= 0.5;
+    }
+    return clamp((sum - (1.0 - cover) * 0.75) * 3.0, 0.0, 1.0) * profile;
+}
+
+const int kCloudSteps = 12;
+const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+void main() {
+    op = v_info.x;
+    S = params.plane.x;
+    ivec2 target = ivec2(gl_FragCoord.xy);
+    ivec2 p = target + params.plane.yz * S;
+    vec2 screen = (vec2(p) + 0.5) / float(S) - vec2(skyWord(kSkyCentreX), skyWord(kSkyCentreY));
+    vec3 v = vec3(screen / skyWord(kSkyFocal), 1.0);
+    vec3 d = normalize(vec3(dot(skyVector(kSkyView), v), dot(skyVector(kSkyView + 3u), v),
+                            dot(skyVector(kSkyView + 6u), v)));
+    vec3 horizon = skyColour(kSkyHorizon);
+    vec3 zenith = skyColour(kSkyZenith);
+    vec3 sunColour = skyColour(kSkySunColour);
+    vec3 sun = skyVector(kSkySun);
+    float elevation = asin(clamp(d.y, -1.0, 1.0));
+    vec3 sky = mix(horizon, zenith, smoothstep(0.0, skyWord(kSkyZenithElevation), elevation));
+    float facing = max(dot(d, sun), 0.0);
+    sky = mix(sky, sunColour, clamp(pow(facing, 48.0) * 0.45 + pow(facing, 6.0) * 0.12, 0.0, 1.0));
+    sky = mix(sky, vec3(255.0), smoothstep(0.99975, 0.9999, facing));
+
+    float base = skyWord(kSkyCloudBase);
+    float top = skyWord(kSkyCloudTop);
+    vec3 eye = skyVector(kSkyEye);
+    vec3 colour = sky;
+    if (d.y > 0.004 && eye.y < base) {
+        float scale = skyWord(kSkyCloudScale);
+        float cover = skyWord(kSkyCloudCover);
+        float time = skyWord(kSkyTime);
+        float t0 = (base - eye.y) / d.y;
+        float t1 = (top - eye.y) / d.y;
+        float dt = (t1 - t0) / float(kCloudSteps);
+        // A step's opacity per unit density: the layer's depth along the ray in layer thicknesses.
+        float thickness = dt / (top - base) * 2.5;
+        // Interleaved gradient noise: each pixel starts the march at its own fraction of a step.
+        float jitter = fract(52.9829189 * fract(dot(vec2(target), vec2(0.06711056, 0.00583715))));
+        vec3 lit = mix(vec3(255.0), sunColour, 0.25);
+        vec3 shadow = mix(mix(horizon, zenith, 0.3), vec3(255.0), 0.3) * 0.82;
+        vec3 sum = vec3(0.0);
+        float transmittance = 1.0;
+        for (int i = 0; i < kCloudSteps && transmittance > 0.02; i++) {
+            vec3 q = eye + d * (t0 + (float(i) + jitter) * dt);
+            float density = cloudDensity(q, base, top, scale, cover, time, 4);
+            if (density <= 0.0) {
+                continue;
+            }
+            float towardSun = cloudDensity(q + sun * (top - base) * 0.4, base, top, scale, cover, time, 2);
+            vec3 c = mix(shadow, lit, exp(-towardSun * 1.6));
+            float alpha = 1.0 - exp(-density * thickness);
+            sum += transmittance * alpha * c;
+            transmittance *= 1.0 - alpha;
+        }
+        // Far clouds sink into the horizon's haze.
+        colour = mix(sky, sum + sky * transmittance, smoothstep(0.004, 0.12, d.y));
+    }
+    colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
+    uint maskSet = (v_op.x & kOpMaskSet) != 0u ? 0x8000u : 0u;
+    write((pack(clamp(colour, vec3(0.0), vec3(255.0))) & 0x7FFFu) | maskSet);
+}
+#elif defined(RECORD_OPAQUE)
 // An op that can never discard (RecordRasterizer, needsDiscard): a fill, or an untextured triangle, sprite or line
 // pixel with no mask test and no skipped rows. A shader with no discard keeps Apple GPUs' hidden-surface removal, so
 // the pixels a later opaque draw covers are never shaded. Each path is main's below for the same op.

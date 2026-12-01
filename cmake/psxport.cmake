@@ -140,6 +140,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/vendor/beetle-psx/rhi/rhi_intf.c
   ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_device.cpp
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
+  ${PSXPORT_ROOT}/runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord
   ${PSXPORT_ROOT}/runtime/psx/gpu/texture_feedback.cpp # draws that sample VRAM gpu.c's texture cache may hold stale
   ${PSXPORT_ROOT}/runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive

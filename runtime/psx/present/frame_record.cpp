@@ -1,6 +1,8 @@
 // frame_record.cpp — FrameRecord storage.
 #include "frame_record.h"
 
+#include "sky_shade_words.h"
+
 #include <lucent/log.h>
 
 #include <algorithm>
@@ -461,6 +463,19 @@ ReadBackTexture readReadBack(BlobReader &in) {
   return texture;
 }
 
+void writeEntry(BlobWriter &out, const SkyShade &shade) {
+  out.u32(shade.polygons);
+  const gpu::RecordOp op = gpu::SkyShadeWords::op(shade);
+  out.array(op.data() + 1, op.size() - 1);
+}
+
+SkyShade readSky(BlobReader &in) {
+  const std::uint32_t polygons = in.u32();
+  gpu::RecordOp op{};
+  in.array(op.data() + 1, op.size() - 1);
+  return gpu::SkyShadeWords::fromOp(op, polygons);
+}
+
 std::optional<RecordEntry> readEntry(BlobReader &in) {
   switch (in.u8()) {
   case 0:
@@ -473,6 +488,8 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     return readUpload(in);
   case 4:
     return readReadBack(in);
+  case 5:
+    return readSky(in);
   default:
     return std::nullopt;
   }

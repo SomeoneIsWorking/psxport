@@ -177,7 +177,30 @@ struct ReadBackTexture {
   bool operator==(const ReadBackTexture &) const = default;
 };
 
-using RecordEntry = std::variant<DrawPrimitive, VramFill, VramCopy, VramUpload, ReadBackTexture>;
+// Host-only (gpu::SkyShadeWords in a title's host packets): the next `polygons` polygons are sky, each pixel shaded
+// along its view ray by record.frag's RECORD_SKY.
+struct SkyShade {
+  std::array<float, 9> view{}; // row-major: a view ray (screen x right, y down, z ahead) into sky space, +Y up
+  float focal = 1.0F;          // screen pixels per unit of view tangent (the GTE's H)
+  float centreX = 0.0F;        // the screen point straight ahead, drawing coordinates
+  float centreY = 0.0F;
+  std::array<float, 3> eye{}; // sky space, world units
+  std::array<float, 3> sun{}; // toward the sun, unit, sky space
+  float time = 0.0F;          // seconds; drifts the clouds
+  std::uint32_t horizon = 0;  // r | g << 8 | b << 16
+  std::uint32_t zenith = 0;
+  std::uint32_t sunColour = 0;
+  float zenithElevation = 0.0F; // radians above the horizon where the sky is all zenith
+  float cloudBase = 0.0F;       // the cloud layer's sky-space heights, world units
+  float cloudTop = 0.0F;
+  float cloudScale = 1.0F; // world units one noise cell spans
+  float cloudCover = 0.0F; // 0 clear to 1 overcast
+  std::uint32_t polygons = 0;
+
+  bool operator==(const SkyShade &) const = default;
+};
+
+using RecordEntry = std::variant<DrawPrimitive, VramFill, VramCopy, VramUpload, ReadBackTexture, SkyShade>;
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

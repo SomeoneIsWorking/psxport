@@ -25,7 +25,8 @@ namespace psx::gpu {
 inline constexpr int kRecordOpWords = 28;
 using RecordOp = std::array<std::uint32_t, kRecordOpWords>;
 
-// A DepthPlane op follows each depth-tested triangle and is never drawn itself.
+// A DepthPlane op follows each depth-tested triangle and is never drawn itself. A Sky op is a triangle of a SkyShade's
+// polygons.
 enum class RecordOpKind : std::uint8_t {
   Triangle = 0,
   Sprite = 1,
@@ -33,7 +34,8 @@ enum class RecordOpKind : std::uint8_t {
   Fill = 3,
   Copy = 4,
   Upload = 5,
-  DepthPlane = 6
+  DepthPlane = 6,
+  Sky = 7
 };
 
 // RecordOp word indices.
@@ -73,6 +75,26 @@ enum RecordDepthField : std::uint8_t {
   kDepthOriginY = 5,
   kDepthBin = 6,
   kDepthModel = 7,
+};
+
+// A Sky op's words: present::SkyShade's fields in order, floats as bits, its centre in VRAM-space native pixels
+// (SkyShadeWords).
+enum RecordSkyField : std::uint8_t {
+  kSkyView = 1, // nine words
+  kSkyFocal = 10,
+  kSkyCentreX = 11,
+  kSkyCentreY = 12,
+  kSkyEye = 13, // three words
+  kSkySun = 16, // three words
+  kSkyTime = 19,
+  kSkyHorizon = 20,
+  kSkyZenith = 21,
+  kSkySunColour = 22,
+  kSkyZenithElevation = 23,
+  kSkyCloudBase = 24,
+  kSkyCloudTop = 25,
+  kSkyCloudScale = 26,
+  kSkyCloudCover = 27,
 };
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.

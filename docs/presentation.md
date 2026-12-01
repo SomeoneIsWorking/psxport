@@ -465,6 +465,16 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
   record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Untested polygons, sprites and rects
   keep the affine walk; off divides by 1, so the picture is unchanged.
+- **Sky shade.** A title draws a sky the host shades per pixel by inserting a `present::SkyShade` before its
+  polygons as host GP0 words (`gpu::SkyShadeWords::gp0`): NOPs to the device (opcode 0, tagged 0x5B then 0xA5 in
+  bits 16-23), which the record tap and the replay's packet decoder both turn back into a `SkyShade` entry, so a
+  redraw's in-between carries its own blended camera. The planner draws the entry's next `polygons` polygons as
+  `Sky` ops (every row, opaque, no depth) holding the shade in their words (`RecordSkyField`), and record.frag's
+  `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient, the sun's disc and glow,
+  and a cloud layer between two heights ray-marched in 12 steps through value-noise density lit toward the sun,
+  hazing into the horizon, then an ordered dither into 15 bits. Below the horizon it is the gradient alone. Cost: no
+  CPU per pixel; on the GPU about 72 noise lookups per cloud-layer pixel at the target scale. Check: Tomba 2 A00 under
+  `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry and the windmill (psx-tomba plan 0061).
 - **Cost.** On: one multiply per projected vertex read, one table write per stored vertex, one table
   check per guest store, one extra op per tested triangle, and per tested `Polygon` op a check and a mark of its
   native rows in the open group's map (`grouped_`); per depth group two draws and two pipeline binds. Off: an
