@@ -1,6 +1,7 @@
 # 0213 — The menu cannot open while openSU is in front: openSU takes Guide
 
-Status: open (reported 2026-12-01, Ally, relayed by the openSU agent). Owner: the passthrough is openSU's
+Status: fixed 2026-12-01 in openSU 37df583b, shown on the Ally in Spyro (Guide + Y, Settings › Guide chords, sends a plain Guide press to the
+game's virtual pad) and 1a4a04a5 (that pad is the port's only pad, in slot 0). Owner: openSU
 (`docs/issues/godot-and-psx-ports-no-controller.md` there); psxport's side is `runtime/ui/rmlui_overlay.cpp`
 `RmlOverlay::event`.
 
