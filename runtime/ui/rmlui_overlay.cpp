@@ -303,7 +303,7 @@ void RmlOverlay::hideStageBand() {
 }
 
 // ---- the bug report form -----------------------------------------------------------------------------
-bug_report::Form *RmlOverlay::showBugReport(const bug_report::Draft &draft) {
+bug_report::Form *RmlOverlay::showBugReport(const lucent::bug_report::Draft &draft) {
   Rml::Context *c = ctx_(mCtx);
   if (!mInited || !c) {
     return nullptr;
