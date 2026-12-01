@@ -33,23 +33,26 @@ public:
     return false;
   }
 
-  // The value as UI markup (already encoded), shown in place of text(); `focused` marks the row's selected part.
-  virtual bool markup(std::string &out, bool focused) const {
+  // The value as UI markup (already encoded), shown in place of text(); `editing` marks the row's selected part.
+  virtual bool markup(std::string &out, bool editing) const {
     (void)out;
-    (void)focused;
+    (void)editing;
     return false;
   }
 
-  // Left/Right inside a row of parts: true when the selection moved, false at an end, so the tab changes.
+  // Left/Right inside a row of parts: true when the selection moved, false at an end.
   virtual bool move(int dir) {
     (void)dir;
+    return false;
+  }
+  virtual bool has_parts() const {
     return false;
   }
 
   // Enter / A / click use dir = +1; Left and Right use -1 / +1 on a row that steps with arrows.
   virtual void step(int dir) = 0;
 
-  // False lets Left/Right fall through to the tab bar, as a toggle row's arrows do.
+  // A value row: Left/Right step it while it is being edited.
   virtual bool steps_with_arrows() const {
     return false;
   }
@@ -78,9 +81,17 @@ public:
   void step(int dir);
   // Left/Right within the row; false when the row has no part that way.
   bool move(int dir);
-  bool steps_with_arrows() const {
-    return mBinding && mBinding->steps_with_arrows();
+  // Left/Right belong to the row only while it is edited (A enters, A or B leaves); otherwise they change tab.
+  bool takes_arrows() const {
+    return mBinding && (mBinding->steps_with_arrows() || mBinding->has_parts());
   }
+  bool has_parts() const {
+    return mBinding && mBinding->has_parts();
+  }
+  bool editing() const {
+    return mEditing;
+  }
+  void set_editing(bool editing);
 
   // The row as it stands: authored kind and id, label, and the decoded text in the DOM.
   std::string describe() const;
@@ -89,6 +100,7 @@ private:
   std::unique_ptr<RowBinding> mBinding;
   std::function<void(MenuRow &)> mOnClick;
   Rml::Element *mValue = nullptr;
+  bool mEditing = false;
 };
 
 } // namespace psx::ui
