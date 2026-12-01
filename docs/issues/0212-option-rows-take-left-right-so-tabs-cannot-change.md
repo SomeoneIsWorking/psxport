@@ -1,0 +1,16 @@
+# 0212 — Option rows take Left/Right, so a pane of them cannot change tab
+
+Status: open (reported 2026-12-01, Ally, relayed by the openSU agent). Owner: `runtime/ui/menu_document.cpp`
+`MenuDocument::step_sideways`.
+
+## Reported
+"[quote removed]"
+
+
+The rule the user wants, shared with openSU: an option or slider row takes Left/Right only after it is activated
+with A; otherwise Left/Right navigate.
+
+## Cause
+`step_sideways` gives Left/Right to the focused row whenever it has parts (`MenuRow::move`) or steps with arrows
+(`steps_with_arrows`), and changes tab only when neither applies, so a pane whose rows all take arrows never reaches
+the tab bar.
