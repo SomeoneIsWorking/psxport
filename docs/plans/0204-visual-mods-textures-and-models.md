@@ -37,4 +37,5 @@ HTTP" … "We can make our own tools like texture editor and model editor with H
 
 ## Progress
 
-Not started.
+User, 2026-12-01 (Fedora): "I want to start Tomba! 2 model and texture editor work I mentioned some time ago,
+along with sea&sky mod". Started 2026-12-01 with phase 1 on Tomba 2.
