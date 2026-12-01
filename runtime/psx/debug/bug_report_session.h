@@ -20,7 +20,7 @@
 #include "draw_list_report.h"
 #include "rgb24_picture.h"
 
-#include <bug_report/draft.h>
+#include <lucent/bug_report.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -53,18 +53,18 @@ public:
 private:
   enum class State : std::uint8_t { Idle, Requested, Capturing };
 
-  void report(Core &core, bug_report::Draft &draft);
+  void report(Core &core, lucent::bug_report::Draft &draft);
   std::optional<std::filesystem::path> reportRoot(Core &core) const;
-  std::optional<bug_report::Draft> openDraft(Core &core) const;
+  std::optional<lucent::bug_report::Draft> openDraft(Core &core) const;
   // The newest present into the draft's screenshot.
   void shootScreen(Core &core);
-  void attachCaptures(Core &core, bug_report::Draft &draft);
-  bool holdForm(Core &core, bug_report::Draft &draft);
+  void attachCaptures(Core &core, lucent::bug_report::Draft &draft);
+  bool holdForm(Core &core, lucent::bug_report::Draft &draft);
 
   State mState = State::Idle;
   int mFieldsCapturing = 0;
   bool mPruned = false;
-  std::optional<bug_report::Draft> mDraft;
+  std::optional<lucent::bug_report::Draft> mDraft;
   std::optional<psx::gpu::Rgb24Picture> mReference;
   DrawListReport mDraws;     // the reference frame's record
   std::uint64_t mSealed = 0; // the reference picture's record
