@@ -87,7 +87,8 @@ private:
   void on_tab_selected(int index); // MenuTabBar's callback; call mTabBar->select() to change tab
   void focus_step(int dir);        // Down/Up, via RmlUi's own TAB navigation
   void activate_focused(int dir);
-  void step_sideways(int dir); // Left/Right: a row that steps with arrows, else the tab
+  void step_sideways(int dir); // Left/Right: the edited row, else the tab
+  void stop_editing();
   MenuRow *focused_row() const;
   void run_action(const std::string &id);
 
@@ -97,6 +98,7 @@ private:
 
   TitleDebugRows mDebugRows;
   MenuTabBar *mTabBar = nullptr;     // owned by Component::mChildren
+  MenuRow *mEditing = nullptr;       // the row Left/Right edit
   MenuReadouts *mReadouts = nullptr; // owned by Component::mChildren
   std::vector<MenuPane *> mPanes;    // owned by Component::mChildren
   bool mVisible = false;

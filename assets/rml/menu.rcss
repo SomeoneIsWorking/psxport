@@ -171,6 +171,12 @@ select-button:focus value {
 	color: #C2A42D;
 }
 
+/* Being edited: Left/Right change the value instead of the tab. */
+select-button.editing {
+	background-color: rgba(204, 184, 119, 40%);
+	border: 2dp #E8C83A;
+}
+
 /* A row of parts (one item's effects): a short label and the parts after it, each lit while on. */
 select-button.parts key {
 	width: 30%;

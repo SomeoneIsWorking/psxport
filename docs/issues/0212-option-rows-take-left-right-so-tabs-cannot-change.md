@@ -1,6 +1,6 @@
 # 0212 — Option rows take Left/Right, so a pane of them cannot change tab
 
-Status: open (reported 2026-12-01, Ally, relayed by the openSU agent). Owner: `runtime/ui/menu_document.cpp`
+Status: fixed 2026-12-01 (A starts editing a row; only the edited row takes Left/Right). Owner: `runtime/ui/menu_document.cpp`
 `MenuDocument::step_sideways`.
 
 ## Reported

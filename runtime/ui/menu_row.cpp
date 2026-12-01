@@ -58,7 +58,7 @@ private:
 class TitleSettingRowBinding final : public RowBinding {
 public:
   TitleSettingRowBinding(std::span<const psx::game::TitleIntSetting> parts, Mods *mods) : mParts(parts), mMods(mods) {}
-  bool markup(std::string &out, bool focused) const override {
+  bool markup(std::string &out, bool editing) const override {
     out.clear();
     for (std::size_t i = 0; i < mParts.size(); ++i) {
       const psx::game::TitleIntSetting &part = mParts[i];
@@ -66,7 +66,7 @@ public:
         out += " &#183; ";
       }
       out += std::string("<span class=\"part ") + (part.on() ? "on" : "off") +
-             (focused && i == mSelected ? " selected" : "") + "\">" + psx::ui::rmlTextMarkup(part.label);
+             (editing && i == mSelected ? " selected" : "") + "\">" + psx::ui::rmlTextMarkup(part.label);
       // A two-state part says its state by its light; a part with more steps also names its value.
       if (part.range.max - part.range.min != part.range.step) {
         out += " " + psx::ui::rmlTextMarkup(part.text());
@@ -87,6 +87,9 @@ public:
       return false;
     }
     mSelected = static_cast<std::size_t>(next);
+    return true;
+  }
+  bool has_parts() const override {
     return true;
   }
 
@@ -142,7 +145,7 @@ MenuRow::MenuRow(Rml::Element *root, std::unique_ptr<RowBinding> binding, std::f
 
 void MenuRow::update() {
   std::string txt;
-  if (mBinding && mBinding->markup(txt, mRoot && mRoot->IsPseudoClassSet("focus"))) {
+  if (mBinding && mBinding->markup(txt, mEditing)) {
     set_markup(mValue, txt);
   } else if (mBinding && mBinding->text(txt)) {
     set_text(mValue, txt);
@@ -153,6 +156,14 @@ void MenuRow::update() {
 void MenuRow::step(int dir) {
   if (mBinding) {
     mBinding->step(dir);
+  }
+  update();
+}
+
+void MenuRow::set_editing(bool editing) {
+  mEditing = editing;
+  if (mRoot) {
+    mRoot->SetClass("editing", editing);
   }
   update();
 }

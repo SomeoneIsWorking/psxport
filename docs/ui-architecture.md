@@ -112,8 +112,10 @@ absences.
 ## Pads and button prompts
 
 The menu takes PSX buttons from the keyboard and the pads through the one binding (`input/input_binding.h`):
-the directions move and step, Cross runs a row and Circle closes; the pad's guide button opens and closes it
-as ESC does, and Return and Space still run a row. While it is open (`RmlOverlay::holdsInput`) `HostInput`
+Up/Down move between rows and Left/Right change tab; Cross runs a row and Circle closes. A value row or a row of
+parts takes Left/Right only while it is edited: Cross starts editing it (marked `.editing`), then Cross cycles the
+selected part or leaves a value row, and Circle, Up/Down or a tab change leave it. The pad's guide button opens and
+closes the menu as ESC does, and Return and Space act as Cross. While it is open (`RmlOverlay::holdsInput`) `HostInput`
 keeps the keyboard and the pads from the guest.
 
 A prompt is `<glyph button="cross"/>`: it names a PSX button. `psx::ui::MenuPrompts` draws it from
