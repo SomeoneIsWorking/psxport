@@ -98,10 +98,15 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   through `GlyphSet`) fitted to the box of the glyph's ink texels, as an MSDF in RGB, and in A the median of that
   field moved by the shadow offset, four field pixels a texel at any internal scale; only the ink box, its shadow and
   the field range round them are generated, the rest of the tile is outside. A glyph never drawn has no field and
-  costs nothing; a `proportional` font keeps the outline's proportions at the ink box's height instead, centred on the ink,
-  squeezed to the ink box's width where that is narrower but never below the face's scale at the cell's line height
-  (ascender to descender), and inside the cell left of its shadow (Tomba 2's serifed I, 1 and l in a sans face: its
-  one-texel l and i keep the face's width, its m and w are squeezed to the cell). Fields take their sign from the outline's nonzero fill, then msdfgen's error correction (its scanline pass):
+  costs nothing. A `typeset` font sets its text face at the face's own size and proportions instead: one scale for the
+  font, its capitals as tall as the bitmap's, every glyph on the bitmap's baseline (the rows most of its capitals and
+  digits top out at and stand on, read from VRAM with the glyphs), the glyph's advance centred in the cell left of its
+  shadow. A glyph wider than that is drawn from the face's narrower `wdth` instance that fits it, and squeezed only
+  past the axis's least; a descender deeper than the cell below the baseline is shortened to end at the cell's bottom,
+  the glyph above the baseline untouched, as pixel fonts draw them. `weight` and `stretch` set the text face's `wght`
+  and `wdth` axes. A typeset font's symbol and button glyphs keep the outline's
+  proportions at their ink box's height, centred on the ink, squeezed to its width where that is narrower but never
+  below the face's scale at the cell's line height. Fields take their sign from the outline's nonzero fill, then msdfgen's error correction (its scanline pass):
   variable faces keep overlapping contours. The fields are packed, one tile a glyph in shelves 2048 pixels wide with a
   one-pixel gutter repeating the tile's edge, so a font whose glyphs spread over several pages costs only its glyphs.
   The index map holds the fonts' page boxes one under another (`OutlineAtlasFont`), two pixels a texel: the CLUT
