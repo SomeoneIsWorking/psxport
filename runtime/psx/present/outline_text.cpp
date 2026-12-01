@@ -21,7 +21,9 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <tuple>
 #include <utility>
 
 namespace psx::present {
@@ -71,8 +73,19 @@ struct FieldKey {
   int y1 = 0;
   bool shadowed = false;
   std::u32string text; // a word glyph's
+  // A typeset glyph's font line (OutlineFont::typeset): the rows of its capitals' top and of its baseline.
+  int capTop = 0;
+  int baseline = 0;
 
   bool operator==(const FieldKey &) const = default;
+};
+
+// A typeset font's line in its cells: the rows most of its capitals and digits top out at and stand on.
+struct FontLine {
+  int capTop = 0;
+  int baseline = 0;
+
+  bool operator==(const FontLine &) const = default;
 };
 
 bool shadowTexel(const OutlineFont &font, int index) {
@@ -160,6 +173,42 @@ template <class Inked> std::vector<int> rowIndices(const BitmapGlyph &bitmap, In
   return banded;
 }
 
+// Whether `glyph` is a capital or a digit of the text face, which set a typeset font's line.
+bool setsLine(const OutlineGlyph &glyph) {
+  const char32_t c = glyph.codepoint;
+  return glyph.face == OutlineFace::Text && glyph.button == 0 && glyph.text.empty() &&
+         ((c >= U'A' && c <= U'Z') || (c >= U'0' && c <= U'9'));
+}
+
+// The row most of `rows` hold; 0 without any.
+int modalRow(std::span<const int> rows) {
+  std::map<int, int> counts;
+  for (const int row : rows) {
+    counts[row]++;
+  }
+  const auto most = std::ranges::max_element(counts, {}, [](const auto &count) {
+    return count.second;
+  });
+  return most != counts.end() ? most->first : 0;
+}
+
+// A typeset font's line from its capitals and digits in `words`.
+FontLine lineOf(const OutlineFont &font, std::span<const std::uint16_t> words) {
+  std::vector<int> tops;
+  std::vector<int> bases;
+  for (const OutlineGlyph &glyph : font.glyphs) {
+    if (!setsLine(glyph)) {
+      continue;
+    }
+    const BitmapGlyph bitmap = readGlyph(font, words, glyph);
+    if (!bitmap.empty()) {
+      tops.push_back(bitmap.y0);
+      bases.push_back(bitmap.y1);
+    }
+  }
+  return {.capTop = modalRow(tops), .baseline = modalRow(bases)};
+}
+
 // The page texels a font's glyphs cover: the box of their rectangles, `originX`/`originY` across VRAM.
 OutlineAtlasFont placeOf(const OutlineFont &font) {
   int x0 = std::numeric_limits<int>::max();
@@ -223,7 +272,8 @@ struct FieldJob {
   FieldKey key;
   std::string face; // asset file under assets/rml
   double weight = 0;
-  bool proportional = false;
+  double stretch = 0;
+  bool typeset = false;
   int shadowX = 0;
   int shadowY = 0;
   int u = 0;
@@ -292,13 +342,15 @@ public:
     }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
-    msdfgen::FontHandle *handle = face(job.face, job.weight);
+    msdfgen::FontHandle *handle = face(job.face, job.weight, job.stretch);
     msdfgen::Shape shape;
     // Glyph 0 is the face's missing-glyph box.
     msdfgen::GlyphIndex glyphIndex;
+    double advance = 0;
     if (handle == nullptr || !msdfgen::getGlyphIndex(glyphIndex, handle, msdfgen::unicode_t{key.codepoint}) ||
         glyphIndex.getIndex() == 0 ||
-        !msdfgen::loadGlyph(shape, handle, glyphIndex, msdfgen::FONT_SCALING_EM_NORMALIZED) || shape.contours.empty()) {
+        !msdfgen::loadGlyph(shape, handle, glyphIndex, msdfgen::FONT_SCALING_EM_NORMALIZED, &advance) ||
+        shape.contours.empty()) {
       lucent::error("outline",
                     "no outline for the glyph at ({}, {}) (U+{:04X}); it draws its bitmap",
                     job.u,
@@ -307,6 +359,10 @@ public:
       return {};
     }
     std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
+    if (key.baseline != 0) {
+      handle = narrowed(handle, job, shape, advance);
+      shortenDescender(shape, handle, job);
+    }
     shape.normalize();
     msdfgen::edgeColoringSimple(shape, 3.0);
     const msdfgen::Shape::Bounds bounds = shape.getBounds();
@@ -315,17 +371,18 @@ public:
     const double right = key.x1 * kFieldScale;
     const double bottom = h - (key.y1 * kFieldScale);
     const double top = h - (key.y0 * kFieldScale);
-    const double fillX = (right - left) / (bounds.r - bounds.l);
-    const double fillY = (top - bottom) / (bounds.t - bounds.b);
     const int shiftX = key.shadowed ? job.shadowX * kFieldScale : 0;
-    // A proportional outline is centred on the ink, inside the cell left of the shadow (or the ink, if that reaches
-    // further).
-    const double edge = std::max(static_cast<double>(std::min(w, w - shiftX)), right);
-    const double scaleX = job.proportional ? proportionalScale(handle, job, bounds, fillX, fillY, edge) : fillX;
-    const msdfgen::Vector2 scale(scaleX, fillY);
+    const Fit fit = key.baseline != 0 ? typesetFit(handle, job, bounds, advance)
+                    : job.typeset ? inkCentredFit(handle, job, bounds, std::max<double>(std::min(w, w - shiftX), right))
+                                  : Fit{.scale = msdfgen::Vector2((right - left) / (bounds.r - bounds.l),
+                                                                  (top - bottom) / (bounds.t - bounds.b)),
+                                        .left = left,
+                                        .bottom = bottom};
+    const msdfgen::Vector2 scale = fit.scale;
     const double width = (bounds.r - bounds.l) * scale.x;
-    const double outlineLeft = job.proportional ? std::clamp(((left + right) - width) / 2, 0.0, edge - width) : left;
-    const msdfgen::Vector2 translate(outlineLeft / scale.x - bounds.l, bottom / scale.y - bounds.b);
+    const double height = (bounds.t - bounds.b) * scale.y;
+    const double outlineLeft = fit.left;
+    const msdfgen::Vector2 translate(outlineLeft / scale.x - bounds.l, fit.bottom / scale.y - bounds.b);
     const msdfgen::DistanceMapping mapping(msdfgen::Range(kFieldRange / std::min(scale.x, scale.y)));
     // The shadow is the glyph moved by its offset, field pixels right and up.
     const int shiftY = key.shadowed ? -job.shadowY * kFieldScale : 0;
@@ -334,8 +391,8 @@ public:
     const int pad = static_cast<int>(std::ceil(kFieldRange)) + 1;
     const int cropX0 = std::max(0, static_cast<int>(std::min(left, outlineLeft)) + std::min(0, shiftX) - pad);
     const int cropX1 = std::min(w, static_cast<int>(std::max(right, outlineLeft + width)) + std::max(0, shiftX) + pad);
-    const int cropY0 = std::max(0, static_cast<int>(bottom) + std::min(0, shiftY) - pad);
-    const int cropY1 = std::min(h, static_cast<int>(top) + std::max(0, shiftY) + pad);
+    const int cropY0 = std::max(0, static_cast<int>(std::min(bottom, fit.bottom)) + std::min(0, shiftY) - pad);
+    const int cropY1 = std::min(h, static_cast<int>(std::max(top, fit.bottom + height)) + std::max(0, shiftY) + pad);
     const msdfgen::Vector2 cropped(translate.x - (cropX0 / scale.x), translate.y - (cropY0 / scale.y));
     const msdfgen::SDFTransformation placed(msdfgen::Projection(scale, cropped), mapping);
     msdfgen::MSDFGeneratorConfig generate;
@@ -379,7 +436,7 @@ private:
   // A word glyph's tile (OutlineAtlas): its letters fill the rectangle inside the rim and the shadow.
   std::vector<std::uint8_t> letter(const FieldJob &job) {
     const OutlineLettering &style = job.lettering;
-    msdfgen::FontHandle *handle = face(job.face, job.weight);
+    msdfgen::FontHandle *handle = face(job.face, job.weight, job.stretch);
     if (handle == nullptr) {
       return {};
     }
@@ -472,22 +529,134 @@ private:
     return std::clamp((nearest->top - y) / (nearest->top - nearest->bottom), 0.0, 1.0);
   }
 
-  // A proportional glyph's horizontal scale (OutlineFont::proportional), no wider than `room` field pixels.
-  static double proportionalScale(msdfgen::FontHandle *handle,
-                                  const FieldJob &job,
-                                  const msdfgen::Shape::Bounds &bounds,
-                                  double fillX,
-                                  double fillY,
-                                  double room) {
+  // An outline's place in its tile: its scale, and the field pixels its bounds' left and bottom land on.
+  struct Fit {
+    msdfgen::Vector2 scale;
+    double left = 0;
+    double bottom = 0;
+  };
+
+  // A typeset font's scale, field pixels an em: its capitals as tall as the font's.
+  double typesetSize(msdfgen::FontHandle *handle, const FieldJob &job) {
+    return (job.key.baseline - job.key.capTop) * kFieldScale / capHeight(handle);
+  }
+
+  // A typeset glyph too wide for its cell from the face at the width (wdth) that fits it, down to the axis's least:
+  // `shape` and `advance` reloaded from that instance, which the result is.
+  msdfgen::FontHandle *
+  narrowed(msdfgen::FontHandle *handle, const FieldJob &job, msdfgen::Shape &shape, double &advance) {
+    const double room = (job.width - job.shadowX) * kFieldScale / typesetSize(handle, job);
+    const auto inkWidth = [](const msdfgen::Shape &outline) {
+      const msdfgen::Shape::Bounds bounds = outline.getBounds();
+      return bounds.r - bounds.l;
+    };
+    const double wide = inkWidth(shape);
+    std::vector<msdfgen::FontVariationAxis> axes;
+    if (wide <= room || !msdfgen::listFontVariationAxes(axes, freetype_, handle)) {
+      return handle;
+    }
+    const auto axis = std::ranges::find_if(axes, [](const msdfgen::FontVariationAxis &each) {
+      return std::string_view(each.tag.characters, 4) == "wdth";
+    });
+    if (axis == axes.end()) {
+      return handle;
+    }
+    const double stretch = job.stretch != 0 ? job.stretch : axis->defaultValue;
+    const auto load = [&](double at) {
+      msdfgen::FontHandle *instance = face(job.face, job.weight, at);
+      msdfgen::Shape outline;
+      double step = 0;
+      if (instance == nullptr ||
+          !msdfgen::loadGlyph(
+              outline, instance, msdfgen::unicode_t{job.key.codepoint}, msdfgen::FONT_SCALING_EM_NORMALIZED, &step) ||
+          outline.contours.empty()) {
+        return false;
+      }
+      shape = std::move(outline);
+      advance = step;
+      handle = instance;
+      return true;
+    };
+    if (!load(axis->minValue)) {
+      return handle;
+    }
+    const double narrowest = inkWidth(shape);
+    if (narrowest < room) {
+      // Ink width runs near linearly along the axis.
+      load(std::floor(stretch - ((stretch - axis->minValue) * (wide - room) / (wide - narrowest))));
+    }
+    return handle;
+  }
+
+  // A typeset glyph's part below the baseline squashed to end at the cell's bottom, as pixel fonts shorten descenders.
+  void shortenDescender(msdfgen::Shape &shape, msdfgen::FontHandle *handle, const FieldJob &job) {
+    const double below = (job.height - job.key.baseline) * kFieldScale / typesetSize(handle, job);
+    const double depth = -shape.getBounds().b;
+    if (depth <= below) {
+      return;
+    }
+    movePoints(shape, [squash = below / depth](msdfgen::Point2 point) {
+      return point.y < 0 ? msdfgen::Point2(point.x, point.y * squash) : point;
+    });
+  }
+
+  // A typeset glyph (OutlineFont::typeset): the face's own proportions, its capitals as tall as the font's, on the
+  // font's baseline with its advance centred in the cell left of the shadow; a glyph too wide for that is squeezed to
+  // it.
+  Fit typesetFit(msdfgen::FontHandle *handle,
+                 const FieldJob &job,
+                 const msdfgen::Shape::Bounds &bounds,
+                 double advance) {
+    const double baseline = (job.height - job.key.baseline) * kFieldScale;
+    const double size = typesetSize(handle, job);
+    const double room = (job.width - job.shadowX) * kFieldScale;
+    const double scaleX = std::min(size, room / (bounds.r - bounds.l));
+    const double ink = (bounds.r - bounds.l) * scaleX;
+    const double pen = (room - (advance * scaleX)) / 2;
+    return {.scale = msdfgen::Vector2(scaleX, size),
+            .left = std::clamp(pen + (bounds.l * scaleX), 0.0, room - ink),
+            .bottom = baseline + (bounds.b * size)};
+  }
+
+  // A symbol of a typeset font: its proportions at its bitmap glyph's height, centred on that ink, squeezed to the
+  // ink's width where that is narrower but never below the face's scale at the cell's line height, no wider than
+  // `room` field pixels.
+  static Fit
+  inkCentredFit(msdfgen::FontHandle *handle, const FieldJob &job, const msdfgen::Shape::Bounds &bounds, double room) {
+    const FieldKey &key = job.key;
+    const double left = key.x0 * kFieldScale;
+    const double right = key.x1 * kFieldScale;
+    const double fillX = (right - left) / (bounds.r - bounds.l);
+    const double fillY = (key.y1 - key.y0) * kFieldScale / (bounds.t - bounds.b);
     msdfgen::FontMetrics metrics{};
     const bool measured = msdfgen::getFontMetrics(metrics, handle, msdfgen::FONT_SCALING_EM_NORMALIZED) &&
                           metrics.ascenderY > metrics.descenderY;
     const double line = measured ? job.height * kFieldScale / (metrics.ascenderY - metrics.descenderY) : fillX;
-    return std::min({fillY, std::max(fillX, line), room / (bounds.r - bounds.l)});
+    const double scaleX = std::min({fillY, std::max(fillX, line), room / (bounds.r - bounds.l)});
+    const double width = (bounds.r - bounds.l) * scaleX;
+    return {.scale = msdfgen::Vector2(scaleX, fillY),
+            .left = std::clamp(((left + right) - width) / 2, 0.0, room - width),
+            .bottom = static_cast<double>((job.height - key.y1) * kFieldScale)};
   }
 
-  msdfgen::FontHandle *face(const std::string &name, double weight) {
-    const auto [at, added] = faces_.try_emplace({name, weight}, nullptr);
+  // The face's 'H' height, in ems.
+  double capHeight(msdfgen::FontHandle *handle) {
+    const auto [at, added] = capHeights_.try_emplace(handle, 0.0);
+    if (!added) {
+      return at->second;
+    }
+    msdfgen::Shape shape;
+    if (!msdfgen::loadGlyph(shape, handle, msdfgen::unicode_t{U'H'}, msdfgen::FONT_SCALING_EM_NORMALIZED) ||
+        shape.contours.empty() || shape.getBounds().t <= 0) {
+      lucent::error("outline", "a typeset face has no 'H' to measure its capitals by");
+      std::abort();
+    }
+    at->second = shape.getBounds().t;
+    return at->second;
+  }
+
+  msdfgen::FontHandle *face(const std::string &name, double weight, double stretch) {
+    const auto [at, added] = faces_.try_emplace({name, weight, stretch}, nullptr);
     if (!added) {
       return at->second;
     }
@@ -505,11 +674,16 @@ private:
         !msdfgen::setFontVariationAxis(freetype_, at->second, msdfgen::FontVariationAxis::Tag("wght"), weight)) {
       lucent::error("outline", "font {} has no weight axis to set to {}", path, weight);
     }
+    if (stretch != 0 &&
+        !msdfgen::setFontVariationAxis(freetype_, at->second, msdfgen::FontVariationAxis::Tag("wdth"), stretch)) {
+      lucent::error("outline", "font {} has no width axis to set to {}", path, stretch);
+    }
     return at->second;
   }
 
   msdfgen::FreetypeHandle *freetype_ = nullptr;
-  std::map<std::pair<std::string, double>, msdfgen::FontHandle *> faces_; // by file and weight
+  std::map<std::tuple<std::string, double, double>, msdfgen::FontHandle *> faces_; // by file, weight and stretch
+  std::map<msdfgen::FontHandle *, double> capHeights_;
 };
 
 // Draws asked fields on its own thread, oldest first; the asker takes them when it is ready to.
@@ -642,11 +816,14 @@ public:
       const auto sameIndices = [](const BitmapGlyph &a, const BitmapGlyph &b) {
         return a.indices == b.indices;
       };
-      if (state.built && codepoints == state.codepoints && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
+      const FontLine line = font.typeset ? lineOf(font, vram.all()) : FontLine{};
+      if (state.built && codepoints == state.codepoints && line == state.line &&
+          std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
         continue;
       }
       state.bitmaps = std::move(bitmaps);
       state.codepoints = std::move(codepoints);
+      state.line = line;
       state.built = true;
       draw(font, f);
       changed = true;
@@ -684,6 +861,7 @@ private:
     bool built = false;
     std::vector<BitmapGlyph> bitmaps;
     std::vector<char32_t> codepoints;
+    FontLine line;
     std::map<std::size_t, GlyphField> fields; // by glyph: drawn by the worker
     std::map<std::size_t, FieldKey> asked;    // by glyph: asked of the worker and not yet landed
     std::vector<Tile> tiles;                  // by glyph
@@ -803,13 +981,17 @@ private:
     if (bitmap.empty() || state.codepoints[i] == psx::input::kNoGlyph) {
       return std::nullopt;
     }
-    return FieldKey{state.codepoints[i],
-                    glyph.button != 0 ? OutlineFace::Prompt : glyph.face,
-                    bitmap.x0,
-                    bitmap.y0,
-                    bitmap.x1,
-                    bitmap.y1,
-                    bitmap.shadowed};
+    const OutlineFace face = glyph.button != 0 ? OutlineFace::Prompt : glyph.face;
+    const bool typeset = font.typeset && face == OutlineFace::Text && state.line.baseline > state.line.capTop;
+    return FieldKey{.codepoint = state.codepoints[i],
+                    .face = face,
+                    .x0 = bitmap.x0,
+                    .y0 = bitmap.y0,
+                    .x1 = bitmap.x1,
+                    .y1 = bitmap.y1,
+                    .shadowed = bitmap.shadowed,
+                    .capTop = typeset ? state.line.capTop : 0,
+                    .baseline = typeset ? state.line.baseline : 0};
   }
 
   // Asks the worker for glyph `i` of font `f`'s field from `key` unless it is already asked.
@@ -820,7 +1002,7 @@ private:
     }
     at->second = key;
     const OutlineGlyph &glyph = font.glyphs[i];
-    // Fonts sharing a variable text face at other weights each need their own instance.
+    // Fonts sharing a variable text face at other weights or widths each need their own instance.
     worker_.ask({.layout = layout_,
                  .font = f,
                  .glyph = i,
@@ -829,7 +1011,8 @@ private:
                          : key.face == OutlineFace::Symbol ? font.symbolFace
                                                            : font.textFace,
                  .weight = key.face == OutlineFace::Text ? font.weight : 0,
-                 .proportional = font.proportional,
+                 .stretch = key.face == OutlineFace::Text ? font.stretch : 0,
+                 .typeset = font.typeset,
                  .shadowX = font.shadowX,
                  .shadowY = font.shadowY,
                  .u = glyph.u,
