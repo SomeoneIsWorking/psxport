@@ -3,12 +3,12 @@
 // The title names its fonts (OutlineFont: a page and its glyph rectangles) and, for each packet its text drawers
 // filled with glyphs, the font it drew from (OutlineGlyphs). Each sealed frame that drew such packets brings the
 // atlas up to date with those fonts' glyphs in VRAM and the pad family in the player's hand: every glyph gets its
-// codepoint's outline, fitted to the box of its own bitmap glyph, as a multi-channel distance field (msdfgen), and
-// keeps the bitmap's CLUT indices for its colours. A word glyph is lettering: its text drawn whole from the text face
-// into the glyph's rectangle, shaded by the font's OutlineLettering. Fields are drawn on a worker thread; a glyph draws
-// its bitmap until its field lands in the atlas at a later sealed frame. The record rasterizer samples the atlas for
-// those packets' primitives (kOpOutline) instead of VRAM, so a glyph keeps its ordering-table slot, its widescreen
-// place and its replay.
+// codepoint's outline, fitted to the box of its own bitmap glyph or typeset on the font's line, as a multi-channel
+// distance field (msdfgen), and keeps the bitmap's CLUT indices for its colours. A word glyph is lettering: its text
+// drawn whole from the text face into the glyph's rectangle, shaded by the font's OutlineLettering. Fields are drawn on
+// a worker thread; a glyph draws its bitmap until its field lands in the atlas at a later sealed frame. The record
+// rasterizer samples the atlas for those packets' primitives (kOpOutline) instead of VRAM, so a glyph keeps its
+// ordering-table slot, its widescreen place and its replay.
 #pragma once
 
 #include "device_vram.h"
@@ -95,12 +95,14 @@ struct OutlineFont {
   std::span<const OutlineGlyph> glyphs;
   const char *textFace = "";   // asset file under assets/rml
   double weight = 0;           // the text face's wght axis, 0 for its default
+  double stretch = 0;          // the text face's wdth axis, 0 for its default
   const char *symbolFace = ""; // asset file under assets/rml, for glyphs the text face lacks
-  // Whether an outline keeps its proportions at its bitmap glyph's height, centred on its ink, rather than filling the
-  // ink box: for a bitmap font whose glyph shapes the face does not share (serifs). It is squeezed to the ink box's
-  // width where that is narrower, but never below the face's scale at the cell's line height (ascender to descender),
-  // and stays inside the cell left of its shadow.
-  bool proportional = false;
+  // Whether the text face is set at its own size and proportions rather than fitted to each bitmap glyph's ink: its
+  // capitals as tall as the bitmap's and every glyph on the bitmap's baseline (the rows most capitals and digits top
+  // out at and stand on), its advance centred in the cell; a glyph too wide for the cell comes from a narrower
+  // `stretch`, and a descender too deep for it is shortened. Other faces' glyphs keep their proportions at their ink's
+  // height, centred on it. Either stays inside the cell left of its shadow.
+  bool typeset = false;
   // The CLUT indices of the drop shadow the bitmap glyphs carry, and the texels it lies right of and below its glyph.
   // A glyph holding only those indices has no shadow.
   std::span<const int> shadowIndices;
