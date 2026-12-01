@@ -19,6 +19,7 @@ layout(location = 3) flat in uint v_texels;          // the texels it samples (R
 layout(location = 4) flat in uvec4 v_op;     // its op's kOpFlags, kOpColour and kOpClut (record.vert)
 layout(location = 5) flat in uvec4 v_window; // its op's texture window: kOpWindowXAnd, XAdd, YAnd, YAdd
 layout(location = 6) flat in ivec4 v_sprite; // a sprite's texel base and place (record.vert)
+layout(location = 7) noperspective in float v_w; // 1/z of a perspective-correct triangle, else 1
 layout(location = 0) out vec4 o_col;
 layout(set = 2, binding = 0) uniform sampler2D u_target; // the target plane before this batch
 #ifdef RECORD_FETCH
@@ -335,7 +336,7 @@ void main() {
             // the target pixel inside a texel's scaled block.
             rgb = gouraud();
             uvec4 limits = (uvec4(v_texels) >> uvec4(0u, 8u, 16u, 24u)) & 0xFFu;
-            vec2 uv = clamp(v_uv, vec2(limits.xz), vec2(limits.yw) + 255.0 / 256.0);
+            vec2 uv = clamp(v_uv / v_w, vec2(limits.xz), vec2(limits.yw) + 255.0 / 256.0);
             vec2 whole = floor(uv);
             u = uint(int(whole.x)) & 0xFFu;
             v = uint(int(whole.y)) & 0xFFu;

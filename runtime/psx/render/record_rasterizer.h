@@ -71,7 +71,7 @@ public:
 
   // One present into `cmd`: `composed` when given and drawable, then with `advanceToRecord` the image is brought to
   // `record` without showing it; else `record` through update(). True when `composed` was drawn. The polygons
-  // `depthTest` tests order by depth among themselves; with none, everything draws in slot order. Under `gputime` the
+  // `depth` tests order by depth among themselves; with no test, everything draws in slot order. Under `gputime` the
   // work is submitted stage by stage (stage()), and `cmd` comes back as the buffer the caller submits last.
   bool show(SDL_GPUCommandBuffer *&cmd,
             const present::FrameRecord &record,
@@ -81,7 +81,7 @@ public:
             const gpu::DeviceVram &vram,
             int scale,
             const RecordView &view,
-            const present::DepthTest *depthTest);
+            const gpu::RecordDepth &depth);
 
   // The outline font atlas kOpOutline ops sample from the next show() on, uploaded when its generation is new, and
   // its button slots' face colours (present::buttonFaceColours).
@@ -287,7 +287,7 @@ private:
   }
   bool fetches_ = false;
   std::array<Pipelines, 2 * kRecordShaders> sets_; // writing, then reading, each by RecordShader
-  const present::DepthTest *depthTest_ = nullptr;  // this present's
+  gpu::RecordDepth depth_;                         // this present's
   gpu::RecordPlanner planner_;
   Plane vram_;
   std::vector<Canvas> canvases_;

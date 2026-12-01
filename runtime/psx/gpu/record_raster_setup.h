@@ -105,6 +105,12 @@ enum RecordOpFlag : std::uint32_t {
   kOpOutlineFontShift = 30, // two bits: the outline font (present::OutlineAtlas::fonts)
 };
 
+// How a present orders and textures the polygons its depth test marks.
+struct RecordDepth {
+  const present::DepthTest *test = nullptr; // null: every primitive in slot order
+  bool perspective = false;                 // their texels perspective-correct instead of the hardware's affine walk
+};
+
 // How a RecordShape covers its pixels.
 enum RecordShapeKind : std::uint32_t {
   kShapeRect = 0,     // every pixel of x0..x1 by y0..y1, half open
@@ -141,7 +147,7 @@ struct RecordShape {
   // A textured triangle's texels: u low | u high << 8 | v low << 16 | v high << 24, inclusive. The hardware covers edge
   // pixels gpu.c's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
-  std::uint32_t unused = 0;
+  std::uint32_t perspective = 0; // 1: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z
   // A depth-tested triangle's 1/z at each corner (its DepthPlane there), which the hardware interpolates and tests.
   std::array<float, 4> depths{};
 };
@@ -288,14 +294,14 @@ public:
   // whose draw area spans exactly a canvas's buffer columns and covers its rows draws there with the
   // horizontal clip widened by the margin; any other write lands in a canvas only where it lands in the
   // buffer, except a fill spanning the buffer's columns, which spans the canvas's. An in-between plans with
-  // `declares` false: it samples `readBack` but captures nothing. The polygons `depthTest` tests carry their
-  // depth plane; with none, every primitive draws in slot order.
+  // `declares` false: it samples `readBack` but captures nothing. The polygons `depth` tests carry their depth
+  // plane; with no test, every primitive draws in slot order.
   const RecordRasterPlan &plan(const present::FrameRecord &record,
                                int scale,
                                std::span<const RecordCanvas> canvases,
                                const std::optional<RecordReadBack> &readBack,
                                bool declares,
-                               const present::DepthTest *depthTest);
+                               const RecordDepth &depth);
   // The whole of `vram` written over the image and the band of each crop canvas, for a record that cannot be
   // replayed; ends any read-back texture.
   const RecordRasterPlan &

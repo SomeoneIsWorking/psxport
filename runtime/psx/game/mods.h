@@ -17,7 +17,8 @@ public:
   int widescreen = WIDESCREEN_EXTEND;
   int ires = 1; // 0 = AUTO (from the window height), 1..4 = fixed 1x..4x
   int fps60 = 0;
-  int depth = 0; // 1: the title's marked world geometry tests depth (present::DepthTest); 0 draws slot order only
+  int depth = 0;       // 1: the title's marked world geometry tests depth (present::DepthTest); 0 draws slot order only
+  int perspective = 0; // 1: that geometry's textures perspective-correct instead of the console's affine warp
   // The title selector's layout: the selected panel's share of the width, the seam slant per width,
   // and the share of the remaining travel a width animation covers per frame.
   float pickerSelectedShare = 0.64f;
