@@ -35,4 +35,5 @@ tools: our own model and texture editors that an agent drives over HTTP.
 
 ## Progress
 
-Not started.
+User, 2026-12-01 (Fedora): start the Tomba! 2 model and texture editor work, along with the sea and sky
+mod. Started 2026-12-01 with phase 1 on Tomba 2.
