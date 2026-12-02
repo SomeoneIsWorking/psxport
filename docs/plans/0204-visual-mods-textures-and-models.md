@@ -39,3 +39,9 @@ HTTP" … "We can make our own tools like texture editor and model editor with H
 
 User, 2026-12-01 (Fedora): "I want to start Tomba! 2 model and texture editor work I mentioned some time ago,
 along with sea&sky mod". Started 2026-12-01 with phase 1 on Tomba 2.
+
+Phase 1, Tomba 2 (2026-12-02), tomba2-decomp 4adcdea `tomba-model.md`: Tomba is 17 rigid parts (render records with a
+parent index and a composed world rotation and position), each with a geometry block of GT3/GT4 records in
+part-local s16 coordinates, 298 triangles in all, every one sampling one 4-bit page at VRAM (448, 256) through ten
+CLUTs at x 496. Rebuilt from a RAM dump with each part's rotation and position, the mesh is Tomba standing. Textures
+reach VRAM as LZ-packed LoadImage rectangles per texture group (`texture-groups.md`).
