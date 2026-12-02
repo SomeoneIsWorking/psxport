@@ -32,7 +32,7 @@ std::vector<ShadowCaster> shadowCasters(std::span<const RecordEntry> entries) {
     const auto count = static_cast<std::size_t>(primitive->vertexCount);
     const auto first = primitive->vertices.begin();
     if (std::any_of(first, first + static_cast<std::ptrdiff_t>(count), [](const RecordVertex &v) {
-          return v.depth <= 0.0F;
+          return v.depth + v.nearer <= 0.0F;
         })) {
       continue;
     }
@@ -41,9 +41,9 @@ std::vector<ShadowCaster> shadowCasters(std::span<const RecordEntry> entries) {
       const std::array<std::size_t, 3> corners{a, b, c};
       for (std::size_t n = 0; n < corners.size(); ++n) {
         const RecordVertex &v = primitive->vertices.at(corners[n]);
-        caster.x.at(n) = static_cast<float>(v.x) + v.subX;
-        caster.y.at(n) = static_cast<float>(v.y) + v.subY;
-        caster.z.at(n) = v.depth;
+        caster.x.at(n) = static_cast<float>(v.x - primitive->state.offsetX) + v.subX;
+        caster.y.at(n) = static_cast<float>(v.y - primitive->state.offsetY) + v.subY;
+        caster.z.at(n) = v.depth + v.nearer;
       }
       casters.push_back(caster);
     };

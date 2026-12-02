@@ -67,7 +67,8 @@ enum RecordOpField : std::uint8_t {
 
 // A DepthPlane op's floats: 1/z at its triangle's first vertex, its x and y slopes per native pixel, that
 // vertex's native VRAM position, and the view units its written depth lies back by (its DepthMark::bin and back);
-// then, a word, a Model part's stencil id (kModelIds).
+// then, a word, a Model part's stencil id (kModelIds); then how much nearer than its vertices its depth lies, which
+// all three share when it is shaded against a shadow map.
 enum RecordDepthField : std::uint8_t {
   kDepthInverse = 1,
   kDepthSlopeX = 2,
@@ -76,6 +77,7 @@ enum RecordDepthField : std::uint8_t {
   kDepthOriginY = 5,
   kDepthBin = 6,
   kDepthModel = 7,
+  kDepthNearer = 8,
 };
 
 // A Sky op's words: present::SkyShade's fields in order, floats as bits, its centre in VRAM-space native pixels
@@ -177,7 +179,8 @@ struct RecordShape {
   // pixels gpu.c's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
   std::uint32_t perspective = 0; // 1: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z
-  // A depth-tested triangle's 1/z at each corner (its DepthPlane there), which the hardware interpolates and tests.
+  // A depth-tested triangle's 1/z at each corner (its DepthPlane there), which the hardware interpolates and tests;
+  // then how much nearer than its vertices that depth lies (kDepthNearer).
   std::array<float, 4> depths{};
 };
 static_assert(sizeof(RecordShape) == 128, "record.vert's Shape layout");

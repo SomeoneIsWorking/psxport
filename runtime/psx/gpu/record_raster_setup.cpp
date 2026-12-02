@@ -462,6 +462,13 @@ struct ReadBackShift {
   RecordRect sampled; // a canvas's pixels the primitive or its margins may read, VRAM space
 };
 
+// Whether the triangle's vertices lie equally nearer than their depth, so its true depth is a plane on screen too.
+bool sharesNearer(const DrawPrimitive &primitive, int firstVertex) {
+  const auto first = static_cast<std::size_t>(firstVertex);
+  const float nearer = primitive.vertices[first].nearer;
+  return primitive.vertices[first + 1].nearer == nearer && primitive.vertices[first + 2].nearer == nearer;
+}
+
 // The triangle's 1/depth as a plane over native VRAM coordinates, from its first vertex: 1/z is linear on screen. The
 // depth it leaves lies back by the mark's bin and by what its draw site sorts it back.
 RecordOp depthPlane(const DrawPrimitive &primitive, int firstVertex, const present::DepthMark &mark) {
@@ -494,6 +501,7 @@ RecordOp depthPlane(const DrawPrimitive &primitive, int firstVertex, const prese
   RecordOp op{};
   op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::DepthPlane);
   std::memcpy(&op[kDepthInverse], plane, sizeof plane);
+  op[kDepthNearer] = std::bit_cast<std::uint32_t>(primitive.vertices[static_cast<std::size_t>(firstVertex)].nearer);
   return op;
 }
 
@@ -1047,6 +1055,9 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                            colourBits(planes[2](ix, iy))};
     shape.depths.at(k) = static_cast<float>(inverseDepth(x, y));
   }
+  if (depth != nullptr) {
+    shape.depths.at(3) = std::bit_cast<float>((*depth)[kDepthNearer]);
+  }
   const RecordRect bounds{static_cast<int>(std::floor(x0)),
                           static_cast<int>(std::floor(y0)),
                           static_cast<int>(std::ceil(x1)),
@@ -1446,7 +1457,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
       op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                                       : mark->order == present::DepthOrder::Model ? kOpDepthModel
                                                                                   : 0u);
-      if (plan_.shadow != nullptr) {
+      if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
         op[kOpFlags] |= kOpShadow;
       }
       plane = depthPlane(primitive, firstVertex, *mark);
