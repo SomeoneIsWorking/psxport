@@ -36,6 +36,7 @@
 #include "snapshot.h"
 #include "spu_audio.h"
 #include "spu_device.h"
+#include "texture_replacements.h"
 #include "timing.h"
 #include "title_catalog.h"
 #include "typed_config.h"
@@ -87,6 +88,7 @@ public:
   psx::present::OwnerJournal ownerJournal;           // draws with no owner and held intervals, per screen
   psx::present::GuestPresentationState guestDisplay; // latched only when the title publishes matching guest projection
   psx::present::OutlineText outlineText;             // the title's font cells as outline glyphs (plan 0207)
+  psx::present::TextureReplacements textureReplacements; // art standing in for uploaded texels (plan 0204)
   // A resume replay: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
     return pad.fastForwarding();

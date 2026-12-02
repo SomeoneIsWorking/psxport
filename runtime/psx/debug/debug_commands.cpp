@@ -24,6 +24,7 @@
 #include "snapshot.h"
 #include "spu_field_cadence.h"
 #include "text_capture.h"
+#include "texture_verbs.h"
 #include "title_debug_menu.h"
 #include "wav_writer.h"
 #include "xa_state.h"
@@ -778,6 +779,7 @@ inline constexpr std::array kVerbs{
     Verb{
         "preseq", "preseq <N> [dir]", "dump the next N presented frames, interpolated ones included", &presentSequence},
     Verb{"vram", "vram <path> [x y w h]", "a VRAM region (default all of it)", &vramRegion},
+    Verb{"tex", TextureVerbs::kUsage, "replacement textures (plan 0204)", &TextureVerbs::run},
     Verb{"vramraw", "vramraw <path>", "raw 16-bit VRAM", &vramRaw},
     Verb{"vkpix", "vkpix <x> <y> [n]", "raw VRAM words at x,y", &vramPixels},
     Verb{"dumpram", "dumpram [path]", "main RAM to path and the scratchpad to path.spad", &dumpRam},

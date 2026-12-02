@@ -109,7 +109,8 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/ordering_table.cpp # the guest DrawOTag chain and the tables a walk attributes to
   ${PSXPORT_ROOT}/runtime/psx/gpu/host_packets.cpp # packets a title draws inside a walk without guest RAM
   ${PSXPORT_ROOT}/runtime/psx/gpu/draw_list_cycle.cpp # a draw list that never ends, refused before the GPU
-  ${PSXPORT_ROOT}/runtime/psx/debug/image_writer.cpp      # one checked RGB24 capture-file boundary, stills and clips
+  ${PSXPORT_ROOT}/runtime/psx/debug/image_writer.cpp      # one checked image-file boundary: captures, clips and art
+  ${PSXPORT_ROOT}/runtime/psx/debug/texture_verbs.cpp     # the tex verbs over TextureReplacements (plan 0204)
   ${PSXPORT_ROOT}/runtime/psx/debug/gpu_debug.cpp
   ${PSXPORT_ROOT}/runtime/psx/debug/renderdoc_capture.cpp # RenderDoc captures of chosen presents (Linux)
   ${PSXPORT_ROOT}/runtime/psx/debug/text_capture.cpp    # a FILE*-writing view captured as text
@@ -157,6 +158,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/present/record_cluts.cpp # the CLUTs a record sampled, for primitives drawn into a copy of it
   ${PSXPORT_ROOT}/runtime/psx/present/motion_set.cpp # the guest words an in-between moves, sampled and blended into a replay
   ${PSXPORT_ROOT}/runtime/psx/present/outline_text.cpp # a title's font cells as outline glyphs (plan 0207)
+  ${PSXPORT_ROOT}/runtime/psx/present/texture_replacements.cpp # art standing in for uploaded texels (plan 0204)
   ${PSXPORT_ROOT}/runtime/psx/present/replay_frame.cpp # in-betweens drawn by replaying a title's draw section
   ${PSXPORT_ROOT}/runtime/psx/present/guest_redraw.cpp # a guest draw routine re-run for an in-between, then undone
   ${PSXPORT_ROOT}/runtime/psx/present/shadow_scene.cpp # shadow casters from the draw section run from the light

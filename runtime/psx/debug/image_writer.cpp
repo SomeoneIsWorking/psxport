@@ -90,6 +90,54 @@ bool psx::debug::writeImageRgb24(const char *path, const unsigned char *rgb, int
   return ok;
 }
 
+bool psx::debug::writeImageRgba(const char *path, std::span<const std::uint8_t> rgba, int width, int height) {
+  if (!path || width <= 0 || height <= 0 || rgba.size() != static_cast<std::size_t>(width) * height * 4u) {
+    lucent::error(
+        "image_write", "refusing to write {}: {}x{} from {} bytes", path ? path : "(null)", width, height, rgba.size());
+    return false;
+  }
+  if (!Fs::ensureParentDirs(path)) {
+    lucent::error("image_write", "cannot create the parent directory of {} — NOTHING written", path);
+    return false;
+  }
+  SDL_Surface *surface =
+      SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, const_cast<std::uint8_t *>(rgba.data()), width * 4);
+  if (!surface) {
+    lucent::error("image_write", "SDL_CreateSurfaceFrom failed for {}: {}", path, SDL_GetError());
+    return false;
+  }
+  const bool ok = IMG_SavePNG(surface, path);
+  if (!ok) {
+    lucent::error("image_write", "IMG_SavePNG({}) failed: {}", path, SDL_GetError());
+  }
+  SDL_DestroySurface(surface);
+  return ok;
+}
+
+std::optional<psx::debug::RgbaImage> psx::debug::readImageRgba(const char *path) {
+  SDL_Surface *loaded = IMG_Load(path);
+  if (!loaded) {
+    lucent::error("image_read", "IMG_Load({}) failed: {}", path, SDL_GetError());
+    return std::nullopt;
+  }
+  SDL_Surface *rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+  SDL_DestroySurface(loaded);
+  if (!rgba) {
+    lucent::error("image_read", "cannot convert {} to RGBA: {}", path, SDL_GetError());
+    return std::nullopt;
+  }
+  RgbaImage image{rgba->w, rgba->h, {}};
+  const auto rowBytes = static_cast<std::size_t>(rgba->w) * 4u;
+  image.rgba.resize(rowBytes * static_cast<std::size_t>(rgba->h));
+  for (int row = 0; row < rgba->h; ++row) {
+    std::memcpy(image.rgba.data() + rowBytes * static_cast<std::size_t>(row),
+                static_cast<const std::uint8_t *>(rgba->pixels) + static_cast<std::size_t>(row) * rgba->pitch,
+                rowBytes);
+  }
+  SDL_DestroySurface(rgba);
+  return image;
+}
+
 bool psx::debug::writeAnimationRgba(const char *path,
                                     std::span<const std::uint8_t> rgba,
                                     int width,

@@ -18,6 +18,11 @@
 namespace psx::gpu {
 namespace {
 
+// Two signed halfwords in an op word: x in the low half, y in the high.
+std::uint32_t halves(int x, int y) {
+  return (static_cast<std::uint32_t>(x) & 0xFFFFu) | (static_cast<std::uint32_t>(y) << 16u);
+}
+
 using present::DrawPrimitive;
 using present::FrameRecord;
 using present::PrimitiveKind;
@@ -732,7 +737,8 @@ private:
 public:
   bool destinationInPass = false; // RecordPlanner::setDestinationReadsInPass
   bool destinationOrdered = false;
-  std::uint32_t letteredFonts = 0; // RecordPlanner::setLetteredFonts
+  std::uint32_t letteredFonts = 0;                            // RecordPlanner::setLetteredFonts
+  const present::TextureReplacements *replacements = nullptr; // RecordPlanner::setReplacements
 
 private:
   std::optional<RecordReadBack> readBack_; // what primitives sample
@@ -843,6 +849,16 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   if ((flags & kOpOutline) != 0u) {
     op[kOpColour] |= static_cast<std::uint32_t>(*primitive.outlineFont) << kOpColourFontShift;
   }
+  if (replacements != nullptr && (flags & kOpOutline) == 0u && !sampling_) {
+    if (const std::optional<present::TextureReplacements::Stamp> stamp =
+            replacements->find(primitive, plan_.clutPool)) {
+      op[kOpFlags] |= kOpReplace;
+      op[kOpReplaceTexel] = halves(stamp->texelX, stamp->texelY);
+      op[kOpReplaceAtlas] = halves(stamp->atlasX, stamp->atlasY);
+      op[kOpReplaceSize] = halves(stamp->width, stamp->height);
+      op[kOpReplaceScale] = static_cast<std::uint32_t>(stamp->scale);
+    }
+  }
   // gpu.c RecalcTexWindowStuff.
   const auto tww = static_cast<std::uint32_t>(state.windowMaskX);
   const auto twh = static_cast<std::uint32_t>(state.windowMaskY);
@@ -859,10 +875,9 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
     op[kOpReadBackY] = static_cast<std::uint32_t>(sampling_->y - sampling_->originY);
     op[kOpReadBackWeights] = sampling_->weights;
     if (sampling_->plane != 0) {
-      op[kOpCanvasOrigin] = (static_cast<std::uint32_t>(sampling_->originX) & 0xFFFFu) |
-                            (static_cast<std::uint32_t>(sampling_->originY) << 16);
-      op[kOpCanvasColumns] = static_cast<std::uint32_t>(sampling_->buffer.x0 - sampling_->originX) |
-                             (static_cast<std::uint32_t>(sampling_->buffer.x1 - sampling_->originX) << 16);
+      op[kOpCanvasOrigin] = halves(sampling_->originX, sampling_->originY);
+      op[kOpCanvasColumns] =
+          halves(sampling_->buffer.x0 - sampling_->originX, sampling_->buffer.x1 - sampling_->originX);
     }
   }
   return op;
@@ -1945,6 +1960,10 @@ void RecordPlanner::setDestinationReadsInPass(bool inPass, bool ordered) {
 
 void RecordPlanner::setLetteredFonts(std::uint32_t fonts) {
   builder_->letteredFonts = fonts;
+}
+
+void RecordPlanner::setReplacements(const present::TextureReplacements *replacements) {
+  builder_->replacements = replacements;
 }
 
 const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
