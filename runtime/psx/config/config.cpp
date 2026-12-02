@@ -355,9 +355,14 @@ Config Config::fromEnvironment() {
     config.package = Package{root, root};
   }
 #else
-  std::filesystem::path root(lucent::config::text("APPDIR"));
-  if (root.is_absolute()) {
-    config.package = Package{root, root / "usr" / "share" / "psxport"};
+  // APPDIR is inherited by whatever an AppImage launches, so it names our package only if it holds our executable.
+  const std::filesystem::path root(lucent::config::text("APPDIR"));
+  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
+  if (root.is_absolute() && executable) {
+    const std::filesystem::path inside = executable->lexically_relative(root);
+    if (!inside.empty() && *inside.begin() != "..") {
+      config.package = Package{root, root / "usr" / "share" / "psxport"};
+    }
   }
 #endif
   return config;
