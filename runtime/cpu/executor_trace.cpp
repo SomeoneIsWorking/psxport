@@ -4,27 +4,16 @@
 #include "diagnostic_config.h"
 #include "executor_state.h"
 #include "guest_executor.h"
+#include "content_hash.h"
 
 #include <lucent/log.h>
 
 #include <cstring>
+#include <span>
 
 namespace psx::cpu {
 namespace {
 
-std::uint64_t hashBytes(const std::uint8_t *bytes, std::size_t size, std::uint64_t hash = 0xCBF29CE484222325ull) {
-  std::size_t i = 0;
-  for (; i + 8 <= size; i += 8) {
-    std::uint64_t word;
-    std::memcpy(&word, bytes + i, 8);
-    hash = (hash ^ word) * 0x100000001B3ull;
-    hash ^= hash >> 29;
-  }
-  for (; i < size; ++i) {
-    hash = (hash ^ bytes[i]) * 0x100000001B3ull;
-  }
-  return hash;
-}
 
 } // namespace
 
@@ -73,12 +62,16 @@ void ExecutorTrace::record(const Core &core, const ExecutorState &state, std::ui
   out.arrivingReg = state.arriving.reg;
   out.arrivingValue = state.arriving.reg != 0 ? state.arriving.value : 0u;
   const GteRawState gte = core.gte().saveRaw();
-  out.gteHash = hashBytes(reinterpret_cast<const std::uint8_t *>(gte.reg), sizeof(gte.reg));
-  out.gteHash = hashBytes(reinterpret_cast<const std::uint8_t *>(&gte.flags), sizeof(gte.flags), out.gteHash);
+  out.gteHash = platform::ContentHash()
+                    .add(std::span(reinterpret_cast<const std::uint8_t *>(gte.reg), sizeof(gte.reg)))
+                    .add(std::span(reinterpret_cast<const std::uint8_t *>(&gte.flags), sizeof(gte.flags)))
+                    .value();
   const bool window = block >= config_.from && block < config_.to;
   if (window || checkpoints_ % config_.ramEvery == 0) {
-    out.ramHash = hashBytes(core.ram, sizeof(core.ram));
-    out.ramHash = hashBytes(core.scratch, sizeof(core.scratch), out.ramHash);
+    out.ramHash = platform::ContentHash()
+                      .add(std::span(core.ram, sizeof(core.ram)))
+                      .add(std::span(core.scratch, sizeof(core.scratch)))
+                      .value();
     out.ramHashed = 1;
   }
   std::fwrite(&out, sizeof(out), 1, file_);
