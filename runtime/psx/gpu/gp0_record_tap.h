@@ -99,8 +99,8 @@ public:
   bool hasPendingWork() const;
 
 private:
-  // Shade: inside a SkyShade's host words, which the device runs as NOPs.
-  enum class Mode : std::uint8_t { Command, QuadTail, PolyLine, Upload, Read, Shade };
+  // Host: inside a host entry's words (HostEntryWords), which the device runs as NOPs.
+  enum class Mode : std::uint8_t { Command, QuadTail, PolyLine, Upload, Read, Host };
 
   void executeCommand(const DeviceProbe &probe);
   void recordPolygon(const DeviceProbe &probe);
@@ -114,8 +114,8 @@ private:
   // Settles the last primitive: tracks what it wrote and keeps the device's pixels when its texture reads
   // depended on writes the rasterizer's snapshot cannot order.
   void settleLast(const DeviceProbe &probe);
-  // False when `word` neither starts nor continues a SkyShade, which a cut-short one drops.
-  bool consumeShadeWord(std::uint32_t word);
+  // False when `word` neither starts nor continues a host entry, which a cut-short one drops.
+  bool consumeHostWord(std::uint32_t word);
   void consumeUploadWord(std::uint32_t word);
   void consumePolyLineWord(std::uint32_t word, const DeviceProbe &probe);
   void resyncIfIdle(const DeviceProbe &probe);
@@ -147,7 +147,7 @@ private:
 
   Mode mode_ = Mode::Command;
   std::vector<std::uint32_t> words_;
-  std::vector<std::uint32_t> shade_;
+  std::vector<std::uint32_t> host_;
   std::array<gte::WordPlace, 16> places_{};      // of words_ by index
   std::array<std::uint32_t, 16> placingSites_{}; // the draw site that stored each, 0 for none
   unsigned need_ = 0;

@@ -28,6 +28,7 @@
 #include "host_packets.h"
 #include "ordering_table.h"
 #include "owner_ledger.h"
+#include "shadow_scene.h"
 #include "vertex_places.h"
 #include <array>
 #include <lucent/log.h>
@@ -96,6 +97,8 @@ public:
   psx::gpu::HostPackets hostPackets;
   // The producers whose opaque polygons test depth against each other.
   psx::present::DepthTest depthTest;
+  // What each present's shadows are cast from (ShadowAim).
+  psx::present::ShadowScenes shadowScenes;
 
   // Transient continuation used by the cooperative task owner at an executor boundary.
   uint32_t pending_guest_redirect = 0;

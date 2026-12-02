@@ -200,7 +200,32 @@ struct SkyShade {
   bool operator==(const SkyShade &) const = default;
 };
 
-using RecordEntry = std::variant<DrawPrimitive, VramFill, VramCopy, VramUpload, ReadBackTexture, SkyShade>;
+// A GTE camera: view = rotation * world + translation, projected x = focal * view.x / view.z + centreX.
+struct SceneCamera {
+  std::array<float, 9> rotation{}; // row-major
+  std::array<float, 3> translation{};
+  float focal = 1.0F;
+  float centreX = 0.0F;
+  float centreY = 0.0F;
+
+  // Rotation, translation, focal, centre.
+  static constexpr std::size_t kFloats = 15;
+  [[nodiscard]] std::array<float, kFloats> floats() const;
+  [[nodiscard]] static SceneCamera fromFloats(const std::array<float, kFloats> &floats);
+  bool operator==(const SceneCamera &) const = default;
+};
+
+// Host-only (gpu::HostEntryWords in a title's host packets): the world polygons after this, drawn through `view`,
+// shade against the shadow scene `id` (ShadowScenes).
+struct ShadowSceneRef {
+  std::uint32_t id = 0;
+  SceneCamera view; // its centre in VRAM: drawing coordinates in the title's words, the draw offset added at decode
+
+  bool operator==(const ShadowSceneRef &) const = default;
+};
+
+using RecordEntry =
+    std::variant<DrawPrimitive, VramFill, VramCopy, VramUpload, ReadBackTexture, SkyShade, ShadowSceneRef>;
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

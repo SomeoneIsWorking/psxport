@@ -3,7 +3,7 @@
 
 #include "gp0_command.h"
 #include "gp0_primitive_decode.h"
-#include "sky_shade_words.h"
+#include "host_entry_words.h"
 
 #include <lucent/log.h>
 
@@ -27,9 +27,9 @@ bool decodePacket(const CapturedPacket &packet,
                   std::vector<present::RecordEntry> &into) {
   std::size_t at = 0;
   while (at < words.size()) {
-    if (const std::optional<present::SkyShade> shade = SkyShadeWords::fromGp0(words.subspan(at))) {
-      into.emplace_back(*shade);
-      at += SkyShadeWords::kGp0Words;
+    if (const std::optional<present::RecordEntry> entry = HostEntryWords::decode(words.subspan(at), state.state())) {
+      into.push_back(*entry);
+      at += HostEntryWords::length(words[at]);
       continue;
     }
     const Gp0Command head(words[at]);

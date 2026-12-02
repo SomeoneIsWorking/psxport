@@ -197,6 +197,8 @@ std::string entryJson(Core &core,
                                 hex(e.sourceAddress));
         } else if constexpr (std::is_same_v<T, psx::present::SkyShade>) {
           return lucent::format("{{\"i\":{},\"type\":\"sky\",\"polygons\":{}}}", index, e.polygons);
+        } else if constexpr (std::is_same_v<T, psx::present::ShadowSceneRef>) {
+          return lucent::format("{{\"i\":{},\"type\":\"shadow_scene\",\"id\":{}}}", index, e.id);
         } else {
           return lucent::format("{{\"i\":{},\"type\":\"readback\",\"read\":[{},{},{},{}]}}",
                                 index,

@@ -12,6 +12,7 @@
 #include "depth_test.h"
 #include "frame_record.h"
 #include "record_geometry.h"
+#include "shadow_scene.h"
 
 #include <array>
 #include <cstdint>
@@ -40,8 +41,8 @@ enum class RecordOpKind : std::uint8_t {
 
 // RecordOp word indices.
 enum RecordOpField : std::uint8_t {
-  kOpFlags = 0,      // kind | RecordOpFlag bits
-  kOpColour = 1,     // flat colour r | g << 8 | b << 16, or a fill value; with kOpOutline its font << kOpColourFontShift
+  kOpFlags = 0,  // kind | RecordOpFlag bits
+  kOpColour = 1, // flat colour r | g << 8 | b << 16, or a fill value; with kOpOutline its font << kOpColourFontShift
   kOpWindowXAnd = 2, // gpu.c SUCV.TWX_AND
   kOpWindowXAdd = 3, // gpu.c SUCV.TWX_ADD
   kOpWindowYAnd = 4,
@@ -124,6 +125,7 @@ enum RecordOpFlag : std::uint32_t {
   kOpDepthGroup = 1u << 27,
   kOpDepthModel = 1u << 28, // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
   kOpOutline = 1u << 29,    // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
+  kOpShadow = 1u << 30,     // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
 };
 
 // A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
@@ -135,6 +137,7 @@ inline constexpr int kRecordOutlineFonts = 8;
 struct RecordDepth {
   const present::DepthTest *test = nullptr; // null: every primitive in slot order
   bool perspective = false;                 // their texels perspective-correct instead of the hardware's affine walk
+  const present::ShadowScenes *shadows = nullptr; // the scenes a record's ShadowSceneRef names; null: no shadows
 };
 
 // How a RecordShape covers its pixels.
@@ -297,6 +300,10 @@ struct RecordRasterPlan {
   // The canvas plane kOpCanvasTexels ops sample, 0 for none. A draw mapping a displayed buffer one texel per pixel at
   // 15 bits reads its canvas at scale, margins included; one canvas a record, and none while a capture is held.
   int sampledCanvas = 0;
+  // The scene the record's depth-tested triangles after its ShadowSceneRef shade against (kOpShadow), and the camera
+  // they are drawn through.
+  std::shared_ptr<const present::ShadowScene> shadow;
+  present::SceneCamera shadowView;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.

@@ -27,22 +27,27 @@ layout(set = 2, binding = 0) uniform sampler2D u_target; // the target plane bef
 #ifdef RECORD_FETCH
 // The target pixel as the draws before this fragment left it, read in-pass (Metal framebuffer fetch): every earlier
 // draw of the batch is already in it, so a draw over them needs neither a new batch nor the snapshot.
-layout(input_attachment_index = 0, set = 2, binding = 8) uniform subpassInput u_targetNow;
+layout(input_attachment_index = 0, set = 2, binding = 9) uniform subpassInput u_targetNow;
 #endif
 layout(set = 2, binding = 1) uniform sampler2D u_vram;   // the VRAM image before this batch
 layout(set = 2, binding = 2) uniform sampler2D u_readBack; // the read-back capture (RecordReadBack) or canvas
 layout(set = 2, binding = 3) uniform sampler2D u_outlineFields;  // present::OutlineAtlas::fields, filtered
 layout(set = 2, binding = 4) uniform sampler2D u_outlineIndices; // present::OutlineAtlas::indices
-layout(std430, set = 2, binding = 5) readonly buffer Ops { uint ops[]; };
-layout(std430, set = 2, binding = 6) readonly buffer Cluts { uint cluts[]; };
-layout(std430, set = 2, binding = 7) readonly buffer Pixels { uint pixels[]; };
+// The shadow map (RecordRasterPlan::shadow): each texel the nearest caster's 1/z from the light, 0 where none.
+layout(set = 2, binding = 5) uniform sampler2D u_shadow;
+layout(std430, set = 2, binding = 6) readonly buffer Ops { uint ops[]; };
+layout(std430, set = 2, binding = 7) readonly buffer Cluts { uint cluts[]; };
+layout(std430, set = 2, binding = 8) readonly buffer Pixels { uint pixels[]; };
 // plane: scale, origin x, origin y (native), the VRAM image's scale; ui: scale, origin x, origin y (UI pixels);
 // outline: the atlas's field pixels a texel (0 for none); faces: each button slot's face colour, 0 for the CLUT's;
 // fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height, then its
-// lettering's first fill index and their count.
+// lettering's first fill index and their count. A kOpShadow op's pixel: shadowView (focal, centre in VRAM, strength)
+// gives its view position from its 1/z; shadowRows[i].xyz . view + shadowRows[i].w its place from the light, which
+// shadowLight (focal, centre) puts on the light's screen and shadowMap (origin, texels a light pixel) on the map.
 layout(set = 3, binding = 0) uniform Params {
     ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[kRecordOutlineFonts];
     ivec4 fontSizes[kRecordOutlineFonts];
+    vec4 shadowView; vec4 shadowRows[3]; vec4 shadowLight; vec4 shadowMap;
 } params;
 
 uint op;
@@ -218,6 +223,55 @@ void write(uint value) {
     o_col = vec4(float(value & 0xFFu) / 255.0, float((value >> 8) & 0xFFu) / 255.0, 0.0, 1.0);
 }
 
+const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+#ifndef RECORD_SKY
+// How much of a 1/z from the light its shadow map's caster must exceed to shade it: a receiver's own surface is no
+// caster of itself.
+const float kShadowBias = 1.012;
+
+// `fore` at VRAM-space target pixel `p` of a kOpShadow triangle, darkened by the part of a 3x3 texel patch around it
+// on the shadow map whose casters stand nearer the light; dithered to 15 bits.
+uint shadowed(uint fore, ivec2 p) {
+    float inverse = gl_FragCoord.z;
+    if (inverse <= 0.0) {
+        return fore;
+    }
+    float z = 1.0 / inverse;
+    vec2 screen = (vec2(p) + 0.5) / float(params.plane.x) - params.shadowView.yz;
+    vec3 view = vec3(screen / params.shadowView.x * z, z);
+    vec3 light = vec3(dot(params.shadowRows[0].xyz, view) + params.shadowRows[0].w,
+                      dot(params.shadowRows[1].xyz, view) + params.shadowRows[1].w,
+                      dot(params.shadowRows[2].xyz, view) + params.shadowRows[2].w);
+    if (light.z <= 1.0) {
+        return fore;
+    }
+    vec2 place = (params.shadowLight.x * light.xy / light.z + params.shadowLight.yz - params.shadowMap.xy) *
+                 params.shadowMap.z;
+    ivec2 size = textureSize(u_shadow, 0);
+    ivec2 centre = ivec2(floor(place));
+    float receiver = kShadowBias / light.z;
+    float covered = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            ivec2 at = centre + ivec2(x, y);
+            if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size)) &&
+                texelFetch(u_shadow, at, 0).r > receiver) {
+                covered += 1.0;
+            }
+        }
+    }
+    if (covered == 0.0) {
+        return fore;
+    }
+    float keep = 1.0 - params.shadowView.w * covered / 9.0;
+    vec3 c = vec3(uvec3(fore, fore >> 5, fore >> 10) & 0x1Fu) * keep;
+    ivec2 t = ivec2(gl_FragCoord.xy);
+    uvec3 d = uvec3(min(floor(c + (kBayer[(t.y & 3) * 4 + (t.x & 3)] + 0.5) / 16.0), vec3(31.0)));
+    return (fore & 0x8000u) | d.r | (d.g << 5) | (d.b << 10);
+}
+#endif
+
 #if defined(RECORD_SKY)
 float skyWord(uint index) { return uintBitsToFloat(word(index)); }
 vec3 skyVector(uint index) { return vec3(skyWord(index), skyWord(index + 1u), skyWord(index + 2u)); }
@@ -255,7 +309,6 @@ float cloudDensity(vec3 q, float base, float top, float scale, float cover, floa
 }
 
 const int kCloudSteps = 12;
-const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 void main() {
     op = v_info.x;
@@ -332,6 +385,9 @@ void main() {
         fore = pack(gouraud());
     } else {
         fore = pack(flatColour(v_op.y));
+    }
+    if ((flags & kOpShadow) != 0u) {
+        fore = shadowed(fore, ivec2(gl_FragCoord.xy) + params.plane.yz * params.plane.x);
     }
     if ((flags & kOpSemi) != 0u) {
 #ifdef RECORD_FETCH
@@ -480,6 +536,9 @@ void main() {
         } else {
             fore = pack(rgb);
         }
+    }
+    if ((flags & kOpShadow) != 0u) {
+        fore = shadowed(fore, p);
     }
     if ((flags & kOpSemi) != 0u && (fore & 0x8000u) != 0u) {
         fore = blend(fore, dst, (flags >> kOpBlendShift) & 3u);

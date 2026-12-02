@@ -141,6 +141,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_device.cpp
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
   ${PSXPORT_ROOT}/runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
+  ${PSXPORT_ROOT}/runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord
   ${PSXPORT_ROOT}/runtime/psx/gpu/texture_feedback.cpp # draws that sample VRAM gpu.c's texture cache may hold stale
   ${PSXPORT_ROOT}/runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
@@ -158,6 +159,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/present/outline_text.cpp # a title's font cells as outline glyphs (plan 0207)
   ${PSXPORT_ROOT}/runtime/psx/present/replay_frame.cpp # in-betweens drawn by replaying a title's draw section
   ${PSXPORT_ROOT}/runtime/psx/present/guest_redraw.cpp # a guest draw routine re-run for an in-between, then undone
+  ${PSXPORT_ROOT}/runtime/psx/present/shadow_scene.cpp # shadow casters from the draw section run from the light
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/mdec.c
   ${PSXPORT_ROOT}/runtime/psx/movie/mdec_device.cpp
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/spu.c
@@ -203,6 +205,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_geometry.cpp # write extents of record entries
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_raster_setup.cpp # FrameRecord to record-raster quads and ops
   ${PSXPORT_ROOT}/runtime/psx/render/record_rasterizer.cpp # FrameRecord rasterized into one VRAM image
+  ${PSXPORT_ROOT}/runtime/psx/render/record_shadow_map.cpp # shadow casters drawn into a map from the light
   ${PSXPORT_ROOT}/runtime/psx/render/record_present.cpp # RenderPath::Record present, shot and recordcheck
   ${PSXPORT_ROOT}/runtime/psx/render/render_window.cpp # the one window for the whole product run
   ${PSXPORT_ROOT}/runtime/psx/render/render_panes.cpp # a present image built from panes (the title selector)

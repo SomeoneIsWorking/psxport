@@ -7,6 +7,7 @@
 #include "guest_widescreen_projection.h"
 #include "outline_text.h"
 #include "record_raster_setup.h"
+#include "record_shadow_map.h"
 #include "render_device.h"
 #include "vram_rect.h"
 
@@ -261,6 +262,7 @@ private:
   void releaseImage();
 
   RenderDevice &device_;
+  RecordShadowMap shadowMap_;
   SDL_GPUCommandBuffer *cmd_ = nullptr; // the buffer show() records into
   // One draw path's pipelines: without a depth target, everything in record order; with one, slot order (no test,
   // no write), a depth group's test (colour where it passes, marked in stencil) and the group's depth written where
