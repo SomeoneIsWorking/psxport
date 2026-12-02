@@ -13,6 +13,7 @@
 #include "motion_set.h"
 #include "palette_cycle.h"
 #include "record_cluts.h"
+#include "shadow_scene.h"
 
 #include <array>
 #include <cstdint>
@@ -49,10 +50,11 @@ public:
   ReplayFrame(const ReplaySection &section,
               std::span<const MotionTrack> tracks,
               std::span<MotionSource *const> sources = {},
-              const PaletteCycles *cycles = nullptr);
+              const PaletteCycles *cycles = nullptr,
+              const ShadowAim *shadows = nullptr);
 
-  // The section is about to run for real: samples the inputs and, when they pair, replays the in-betweens;
-  // nothing while fps60 is off.
+  // The section is about to run for real: draws it from the light when the title casts shadows, samples the inputs
+  // and, when they pair, replays the in-betweens (nothing while fps60 is off), each with its own draw from the light.
   void beforeDraw(Core &core);
   // The frame did not run the section, or broke from the last (cut, load): the next sample pairs with nothing.
   void forget();
@@ -118,6 +120,13 @@ private:
   };
   // One replay at `t`; false when the section refused or its chain could not be read.
   bool replay(Core &core, float t, Capture &capture);
+  // The section run inside `redraw` at `t` and its chain captured.
+  bool drawSection(Core &core, GuestRedraw &redraw, float t, Capture &capture);
+  // The capture's windows and the layers its packets were drawn as, read while the replay's state stands.
+  static void layer(Core &core, Capture &capture);
+  // With the inputs written for `t`: the section drawn from the light in a redraw of its own, stored and named current
+  // for the draw that follows; none when the title casts no shadows then.
+  void castShadows(Core &core, float t);
   // In-between `k` of S from its capture; null, logged, when S's chain run cannot take it.
   [[nodiscard]] const FrameRecord *assemble(const FrameRecord &shown,
                                             const RecordCluts::Between &between,
@@ -130,6 +139,10 @@ private:
   const ReplaySection &section_;
   MotionSet motion_;
   const PaletteCycles *cycles_;
+  const ShadowAim *shadows_;
+  // The light pass's capture and decode, reused.
+  Capture light_;
+  std::vector<RecordEntry> lightDecoded_;
   // The display field of the last sample.
   std::optional<std::uint32_t> sampledField_;
   std::optional<float> replaying_;

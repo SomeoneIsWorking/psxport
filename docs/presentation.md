@@ -494,10 +494,36 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   (`warp Artisans/Artisans/dragon 4`) the sunk pedestal keeps its rim, the pond's stepping disks meet the water at the waterline, and no far-pass river shows
   through the wall in the 16:9 margin (psx-spyro issue 0223).
 
-Planned effects, all reading those attributes: dynamic lighting with real shadows, vertex smoothing
+Planned effects, all reading those attributes: dynamic lighting, vertex smoothing
 (normals averaged across shared vertices) and SSAO. They are chosen by preset (off, low, high), not
 per-effect knobs, and every preset leaves the 4:3 oracle picture reachable by turning effects off.
 The current SSAO, shadow and light mods are removed, not migrated.
+
+## Shadows
+
+A title casts shadows from a light by drawing its scene a second time from that light (`present::ShadowAim`).
+
+- **Light draw.** Before each draw, `ReplayFrame::castShadows` runs the title's draw section once more, at the same
+  t, inside a nested `GuestRedraw`. It runs before the real draw and before every in-between, with fps60 on or off.
+  The title's `aim` writes the camera inputs its draw reads so the section draws from the light, and returns that
+  camera and the shadow strength. Under `ShadowScenes::Lighting` the title's host producers that light or shade the
+  picture (sky, sea) draw nothing. The capture is decoded with a default draw state, so the casters
+  (`shadowCasters`: opaque polygons whose vertices all have view depth) are in drawing coordinates.
+- **Scene id.** The scene is stored in `Core::shadowScenes` (the 16 newest are kept) and made current. The title's
+  real draw names it in its record with a host GP0 NOP entry (`gpu::HostEntryWords::shadowScene`) that also carries
+  the camera it draws through. The decode adds the draw offset to that camera's centre.
+- **Receivers.** The planner flags each depth-tested triangle after that entry with `kOpShadow`.
+  `render::RecordShadowMap` draws the casters' 1/z into an R32F 2048x1536 map covering the light's screen at
+  ±480x±360 about its centre. The map is redrawn only when the scene changes. `record.frag` `shadowed()` takes a
+  pixel's view position from its 1/z and place. It moves the position into the light's view through the two cameras
+  and compares it against the map with 3x3 PCF and a 1.2% bias, then keeps `1 - strength * covered / 9` of the colour,
+  dithered.
+- **Cost.** The light draw is a second guest draw per logic frame and per in-between. Tomba 2 at the seaside
+  (400 frames, fps60, 8x): replay CPU p50 21.8 to 40.9 Minsn per logic frame, whole frame 125.8 to 146.8 (+17%).
+  The GPU gains one render pass per present (2 to 3), about 480 more triangles and 24 KiB more upload.
+- **Check it.** Tomba 2 at the seaside start with `sea_and_sky` and `sun_shadows` on: the boat, the fences and Tomba
+  cast long shadows away from the low sun, and terrain shades itself. Off is byte-identical to a build without the
+  pass.
 
 ## Widescreen
 

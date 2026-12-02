@@ -20,10 +20,48 @@ namespace psx::present {
 ReplayFrame::ReplayFrame(const ReplaySection &section,
                          std::span<const MotionTrack> tracks,
                          std::span<MotionSource *const> sources,
-                         const PaletteCycles *cycles)
-    : section_(section), motion_(tracks, sources), cycles_(cycles) {}
+                         const PaletteCycles *cycles,
+                         const ShadowAim *shadows)
+    : section_(section), motion_(tracks, sources), cycles_(cycles), shadows_(shadows) {}
+
+void ReplayFrame::castShadows(Core &core, float t) {
+  core.shadowScenes.setCurrent(std::nullopt);
+  if (shadows_ == nullptr) {
+    return;
+  }
+  std::optional<ShadowLight> aimed;
+  bool drawn = false;
+  {
+    GuestRedraw light(core);
+    aimed = shadows_->aim(core, light);
+    if (aimed) {
+      const ShadowScenes::Lighting lighting(core.shadowScenes);
+      drawn = drawSection(core, light, t, light_);
+    }
+  }
+  if (!aimed) {
+    return;
+  }
+  ShadowScene scene{.light = *aimed};
+  lightDecoded_.clear();
+  if (drawn && gpu::decodePackets(light_.words, light_.places, light_.packets, RecordDrawState{}, lightDecoded_)) {
+    scene.casters = shadowCasters(lightDecoded_);
+  } else {
+    lucent::warn("shadow", "the draw section from the light at t={} drew nothing readable; it casts no shadows", t);
+  }
+  core.shadowScenes.setCurrent(core.shadowScenes.add(std::move(scene)));
+}
 
 void ReplayFrame::beforeDraw(Core &core) {
+  if (shadows_ != nullptr) {
+    const GpuPerf::PhaseScope phase(core.game->perf, GpuPerf::Phase::Replay);
+    castShadows(core, 1.0F);
+  }
+  const std::optional<std::uint32_t> drawnScene = core.shadowScenes.current();
+  // The real draw follows and shades against the scene drawn for it.
+  const auto restore_scene = [&core, drawnScene] {
+    core.shadowScenes.setCurrent(drawnScene);
+  };
   // Without fps60 no in-between is presented.
   if (core.game->mods.fps60 == 0) {
     forget();
@@ -52,12 +90,14 @@ void ReplayFrame::beforeDraw(Core &core) {
   for (int k = 1; k < fields; ++k) {
     const float t = static_cast<float>(k) / static_cast<float>(fields);
     if (!replay(core, t, pending_.set.captures[static_cast<std::size_t>(k - 1)])) {
+      restore_scene();
       ++refused_;
       motion_.settle(false);
       lucent::warn("replay", "the draw section's replay at {}/{} refused; the interval is shown as drawn", k, fields);
       return;
     }
   }
+  restore_scene();
   ++replayed_;
   replayedInBetweens_ += static_cast<std::uint64_t>(fields - 1);
   motion_.settle(true);
@@ -80,6 +120,32 @@ void ReplayFrame::relink(std::uint32_t head) {
 bool ReplayFrame::replay(Core &core, float t, Capture &capture) {
   GuestRedraw redraw(core);
   motion_.write(redraw, t);
+  castShadows(core, t);
+  if (!drawSection(core, redraw, t, capture)) {
+    return false;
+  }
+  layer(core, capture);
+  return true;
+}
+
+void ReplayFrame::layer(Core &core, Capture &capture) {
+  capture.windows = frameWindows(core);
+  capture.uiPackets.clear();
+  capture.glyphPackets.clear();
+  const OutlineGlyphs *glyphs = !core.runtime.outlineFonts(core).empty() ? core.runtime.outlineGlyphs(core) : nullptr;
+  for (const gpu::CapturedPacket &packet : capture.packets) {
+    if (cropShowsUi(core, packet.address)) {
+      capture.uiPackets.push_back(packet.address);
+    }
+    if (const std::optional<std::uint8_t> font = glyphs != nullptr ? glyphs->glyphFont(packet.address) : std::nullopt) {
+      capture.glyphPackets.emplace_back(packet.address, *font);
+    }
+  }
+  std::ranges::sort(capture.uiPackets);
+  std::ranges::sort(capture.glyphPackets);
+}
+
+bool ReplayFrame::drawSection(Core &core, GuestRedraw &redraw, float t, Capture &capture) {
   replaying_ = t;
   relinking_.clear();
   const std::optional<std::uint32_t> head = section_.draw(core, redraw);
@@ -101,20 +167,6 @@ bool ReplayFrame::replay(Core &core, float t, Capture &capture) {
     walker.capture(relinked, capture.packets, capture.words, capture.places);
     capture.relinked.push_back({.head = relinked, .first = first, .end = capture.packets.size()});
   }
-  capture.windows = frameWindows(core);
-  capture.uiPackets.clear();
-  capture.glyphPackets.clear();
-  const OutlineGlyphs *glyphs = !core.runtime.outlineFonts(core).empty() ? core.runtime.outlineGlyphs(core) : nullptr;
-  for (const gpu::CapturedPacket &packet : capture.packets) {
-    if (cropShowsUi(core, packet.address)) {
-      capture.uiPackets.push_back(packet.address);
-    }
-    if (const std::optional<std::uint8_t> font = glyphs != nullptr ? glyphs->glyphFont(packet.address) : std::nullopt) {
-      capture.glyphPackets.emplace_back(packet.address, *font);
-    }
-  }
-  std::ranges::sort(capture.uiPackets);
-  std::ranges::sort(capture.glyphPackets);
   return true;
 }
 
