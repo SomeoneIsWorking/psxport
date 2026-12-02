@@ -45,3 +45,28 @@ parent index and a composed world rotation and position), each with a geometry b
 part-local s16 coordinates, 298 triangles in all, every one sampling one 4-bit page at VRAM (448, 256) through ten
 CLUTs at x 496. Rebuilt from a RAM dump with each part's rotation and position, the mesh is Tomba standing. Textures
 reach VRAM as LZ-packed LoadImage rectangles per texture group (`texture-groups.md`).
+
+## Design (2026-12-02, with Fable)
+
+- **Texture key.** The hash of a GP0(A0) upload's pixels (`Gp0RecordTap`'s `VramUpload`); a pack entry names
+  `{upload hash, sub-rect in words, bpp}`. Not texpage/CLUT/uv at draw time: that names a place, not content.
+- **Palettes.** `rgba` entries are keyed also by the hash of the CLUT entries the primitive sampled; `indexed` entries
+  are a k-times index image looked up through the live CLUT, so palette cycles and their in-between cross-fades keep
+  working.
+- **Sampling.** `TextureReplacements` (`runtime/psx/gpu/texture_replacements.*`) holds live VRAM rect -> atlas slot.
+  The tap stamps a primitive whose texel box lies wholly in one live rect; the planner makes it a replace op and
+  `record.frag` samples the atlas, like the outline atlas. Coverage from the PNG's alpha, STP from the guest texel.
+  The stamp rides in the record, so in-betweens and redraws carry it. Any write over a live rect drops it; a state
+  load rehashes. Colour stays 15-bit (the record image's 1555).
+- **Models.** Pack-built record lists fed to the title's own model emitter in place of a part's guest list, so the
+  replay moves them and the OT orders them; replaced parts drawn with model depth order. Slots are named by the title
+  (`ModelSlots` subclass, e.g. `tomba/part03`), meshes are glTF per part in part-local units.
+- **Pack.** `<user data>/<slug>/mods/<pack>/pack.json`, `textures/<hash>[-<clut hash>].png`, `models/<slot>.glb`;
+  owner `VisualPack` (`runtime/psx/mods/`), enabled in the Mods tab. Existing DuckStation/Beetle packs are not loaded.
+- **Editors.** Verb groups on the debug channel (`tex list/at/export/import/set/fill/undo/save`, `model
+  list/export/import/subdivide/move/view/save`) inside the running port, later an RmlUi panel over the same verbs.
+
+Steps: (1) `TextureReplacements` with `tex list/export/import`, rgba, one Tomba texture cell at 4x; (2) indexed
+entries, CLUT keys, invalidation and state-load rehash; (3) `VisualPack` on disk, Mods rows, lean shader variant, perf
+count; (4) `model list/export` through `ModelSlots`; (5) the emitter's host-list seam, `model import`; (6) model depth
+order, whole-Tomba replacement; (7) panels and edit verbs; (8) seam skinning if needed.
