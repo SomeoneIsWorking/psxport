@@ -82,6 +82,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   record_->useOutline(outline,
                       outline != nullptr ? present::buttonFaceColours(*outline, game_.hostInput.glyphs())
                                          : std::array<std::uint32_t, 4>{});
+  record_->useReplacements(&game_.textureReplacements);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   presentsRecord_ = true;
   recordFade_[0] = inputs.fade_mode;

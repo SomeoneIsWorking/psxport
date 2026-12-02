@@ -46,6 +46,16 @@ part-local s16 coordinates, 298 triangles in all, every one sampling one 4-bit p
 CLUTs at x 496. Rebuilt from a RAM dump with each part's rotation and position, the mesh is Tomba standing. Textures
 reach VRAM as LZ-packed LoadImage rectangles per texture group (`texture-groups.md`).
 
+
+Step 1 built (2026-12-02): `TextureReplacements` (`runtime/psx/present/texture_replacements.*`) tracks each sealed
+record's uploads by content hash with the parts written over since (Tomba 2 keeps CLUT rows in its model page's unused
+corner, so a write ending the whole upload lost the page); the planner stamps `kOpReplace`, `record.frag` samples
+`u_replace` (binding 6; the storage buffers moved to 7-9, the in-pass attachment to 10). Verbs: `tex list`,
+`tex export <hash> <4|8|15> <path> [clutX clutY]`, `tex import <hash> <4|8|15> <scale> <path> [clutX clutY]`. Shown
+in the fishermen's town: Tomba's page `35572DEB52A877CB` (448,256 64x256) exported through CLUT (496,488), imported at
+4x tinted with a grid; his skin parts drew the art with the grid inside each native texel, his hair kept its own CLUT.
+Not yet: a loaded state has no tracked uploads until the area reloads (step 2).
+
 ## Design (2026-12-02, with Fable)
 
 - **Texture key.** The hash of a GP0(A0) upload's pixels (`Gp0RecordTap`'s `VramUpload`); a pack entry names
