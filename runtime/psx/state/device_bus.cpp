@@ -22,7 +22,7 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 8;
+constexpr std::uint8_t kBusLayoutVersion = 9;
 
 // psx::cd::CdController's queue, verbatim. `psx::cd::CdcIrqEnt` is a plain-C struct so it is written field by field
 // rather than memcpy'd: a memcpy would put the struct's padding in the file, and padding is not a contract.
@@ -450,6 +450,7 @@ void writeCardSection(Game &game, psx::platform::BlobWriter &out, std::string &e
     out.i32(entry != nullptr ? entry->block : 0);
     out.u32(entry != nullptr ? entry->pos : 0u);
     out.u32(entry != nullptr ? entry->size : 0u);
+    out.boolean(entry != nullptr && entry->async);
   }
   // The directory-enumeration cursor: a guest caught mid-`nextfile` continues from here.
   out.u32(static_cast<std::uint32_t>(std::strlen(game.memcard.scanPattern())) + 1u);
@@ -496,6 +497,7 @@ bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &err
     const std::int32_t block = in.i32();
     const std::uint32_t pos = in.u32();
     const std::uint32_t size = in.u32();
+    const bool async = in.boolean();
     if (!in.ok()) {
       error = "the card section's descriptor table did not decode";
       return false;
@@ -505,6 +507,7 @@ bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &err
     entry.block = block;
     entry.pos = pos;
     entry.size = size;
+    entry.async = async;
     game.memcard.restoreDescriptor(fd, entry);
   }
   const std::uint32_t patternLength = in.u32();

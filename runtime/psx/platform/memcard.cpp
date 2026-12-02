@@ -349,7 +349,7 @@ bool Memcard::dirScanNext(Core *c, uint32_t direntVa) {
 }
 
 // The file's size is the one its directory frame records.
-int Memcard::fdAlloc(int block) {
+int Memcard::fdAlloc(int block, bool async) {
   uint8_t entry[kFrameSize];
   readFrame(static_cast<uint32_t>(block), entry);
   const uint32_t size = static_cast<uint32_t>(entry[4]) | (static_cast<uint32_t>(entry[5]) << 8) |
@@ -360,6 +360,7 @@ int Memcard::fdAlloc(int block) {
       mFd[i].block = block;
       mFd[i].pos = 0;
       mFd[i].size = size;
+      mFd[i].async = async;
       return i;
     }
   }
@@ -430,6 +431,18 @@ void Memcard::deliverError(Core *c) {
 }
 
 namespace {
+
+// open() mode bit: the transfer only starts, and the card event reports how it ended.
+constexpr uint32_t kOpenAsync = 0x8000u;
+
+// An async fd answers 0 (libmcrd retries while non-zero, Spyro 0x80066F34); a sync one answers the byte count
+// or -1 (Mega Man X4 0x8001C8F4 retries until it reads the length).
+uint32_t transferResult(const McFd &fd, bool ok, uint32_t len) {
+  if (fd.async) {
+    return 0;
+  }
+  return ok ? len : 0xFFFFFFFFu;
+}
 
 // B0:0x4F _card_read(chan, sector, dst): copy one 128-byte frame into guest memory.
 //
@@ -506,7 +519,7 @@ void file_open(Core *c) {
 
     return;
   }
-  int fd = m.fdAlloc(blk);
+  int fd = m.fdAlloc(blk, (mode & kOpenAsync) != 0u);
   c->r[psx::cpu::kV0] = (fd < 0) ? 0xFFFFFFFFu : (uint32_t)fd;
   lucent::debug("card", "open '{}' mode={:X} -> fd={} block={}", name, mode, fd, blk);
 }
@@ -532,27 +545,7 @@ void file_lseek(Core *c) {
   lucent::debug("card", "lseek fd={} off={} whence={} -> pos={}", fd, off, whence, f->pos);
 }
 
-// B0:0x34 read(fd, buf, len).
-//
-// ── THE RETURN VALUE IS NOT A BYTE COUNT ──────────────────────────────────────────────────────────
-//
-// On a memory-card fd this call only STARTS a transfer; completion arrives as a card EVENT, and the
-// caller's next act is to wait for it. Sony's stock libmcrd encodes that contract as a retry loop —
-// Spyro's read op state machine at retail address 0x80066F34 is
-//
-//     clear_card_events(); do { v0 = read(fd, buf, len); } while (v0 != 0); state = wait_for_event;
-//
-// and its write op (guest_800671F0) is the same shape. So 0 means "accepted", non-zero means
-// "busy, ask again", and returning `len` is an unbounded loop in the guest. This ran inside the
-// game's own vblank callback, so the whole frame loop stopped: the port presented nothing further
-// and the watchdog killed it. That is the user-reported "SELECT MEMORY CARD" softlock (the consuming
-// game's docs/issues/0051, claim C161). tests/test_memcard_file_api.cpp pins it.
-//
-// A FAILED TRANSFER IS REPORTED THROUGH THE EVENT, NOT THE RETURN, for the same reason: any non-zero
-// value re-runs the loop. See Memcard::deliverError.
-//
-// fd 0..2 are the console devices, not the card: they keep the ordinary synchronous file semantics
-// and announce nothing.
+// B0:0x34 read(fd, buf, len). fd 0..2 are the console devices.
 void file_read(Core *c) {
   Memcard &m = c->game->memcard;
   int fd = (int)c->r[psx::cpu::kA0];
@@ -574,7 +567,7 @@ void file_read(Core *c) {
     c->mem_w8(buf + i, bytes[i]);
   }
   f->pos += len;
-  c->r[psx::cpu::kV0] = 0; // accepted; the result is the event below
+  c->r[psx::cpu::kV0] = transferResult(*f, ok, len);
   lucent::debug(
       "card", "read  fd={} -> 0x{:08X} len={} (pos now {}) {}", fd, buf, len, f->pos, ok ? "-> IOEND" : "-> ERROR");
 
@@ -633,7 +626,7 @@ void file_write(Core *c) {
   if (ok) {
     m.stampWritten(f->block);
   }
-  c->r[psx::cpu::kV0] = 0; // accepted; see file_read for why this is not `len`
+  c->r[psx::cpu::kV0] = transferResult(*f, ok, len);
   lucent::debug(
       "card", "write fd={} <- 0x{:08X} len={} (pos now {}) {}", fd, buf, len, f->pos, ok ? "-> IOEND" : "-> ERROR");
 
