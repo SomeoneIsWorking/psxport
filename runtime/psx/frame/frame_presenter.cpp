@@ -99,6 +99,8 @@ void FramePresenter::commitSealed(Core &core, const present::FrameRecord &sealed
   const bool recordPath = core.rsub.mode.path() == present::RenderPath::Record;
   const bool interpolates = recordPath && core.game->mods.fps60 != 0;
   const bool cut = interpolates && core.runtime.sealedFrameIsCut(core);
+  // From here on, the replays and the next frame project with the setting as it stands.
+  core.gte().setExactPlaces(core.game->mods.steadyVertices != 0);
   const bool gap = !lastSequence_ || sealed.sequence() != *lastSequence_ + 1u;
   lastSequence_ = sealed.sequence();
   current_ = &sealed;

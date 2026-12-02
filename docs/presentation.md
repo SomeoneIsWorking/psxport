@@ -465,6 +465,12 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
   record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Untested polygons, sprites and rects
   keep the affine walk; off divides by 1, so the picture is unchanged.
+- **Steady vertices.** The `steady_vertices` setting (default off, `PSXPORT_STEADY_VERTICES`, menu "Steady Vertices")
+  places each RTPS/RTPT vertex at its view position before the GTE truncates it to whole units (IR1, IR2, the Z FIFO),
+  so a vertex no longer steps by up to H/z native pixels as the camera turns. Beetle's `TransformXY` takes that
+  position from `MultiplyMatrixByVector_PT` while the bound `GteRegs::exactPlaces` is set; guest-visible registers
+  are unchanged. `FramePresenter::commitSealed` sets it from the setting for the replays and the frames after. Off
+  places from IR as before. Spyro 1 at the Artisans start, turning: edges move 1 to 2 pixels at 8x against off.
 - **Sky shade.** A title draws a sky the host shades per pixel by inserting a `present::SkyShade` before its
   polygons as host GP0 words (`gpu::SkyShadeWords::gp0`): NOPs to the device (opcode 0, tagged 0x5B then 0xA5 in
   bits 16-23), which the record tap and the replay's packet decoder both turn back into a `SkyShade` entry, so a
