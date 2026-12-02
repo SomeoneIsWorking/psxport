@@ -213,6 +213,7 @@ void HostPackets::save(platform::BlobWriter &out) const {
       out.u32(std::bit_cast<std::uint32_t>(place->z));
       out.u32(std::bit_cast<std::uint32_t>(place->back));
       out.u32(place->model);
+      out.u32(std::bit_cast<std::uint32_t>(place->nearer));
     }
   }
   out.u32(static_cast<std::uint32_t>(moves_.size()));
@@ -244,7 +245,8 @@ bool HostPackets::load(platform::BlobReader &in, std::string &error) {
                            .y = std::bit_cast<float>(in.u32()),
                            .z = std::bit_cast<float>(in.u32()),
                            .back = std::bit_cast<float>(in.u32()),
-                           .model = in.u32()};
+                           .model = in.u32(),
+                           .nearer = std::bit_cast<float>(in.u32())};
     }
   }
   std::vector<Move> moves(std::min<std::size_t>(in.u32(), kMoveCapacity + 1));

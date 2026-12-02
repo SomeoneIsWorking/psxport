@@ -9,7 +9,7 @@ struct Shape {
     vec4 corners[3];   // a triangle's corners: x, y in target pixels, u, v texel interpolants
     uvec2 colours[3];  // their colour interpolants, kColourStep a step from kColourFloor: r | g << 16, b
     uvec2 texels;      // the texels a textured triangle samples (RecordShape::texels), and 1 when perspective-correct
-    vec4 depths;       // a depth-tested triangle's 1/z at its corners
+    vec4 depths;       // a depth-tested triangle's 1/z at its corners, then how much nearer than its vertices that lies
 };
 layout(std430, set = 0, binding = 0) readonly buffer Shapes { Shape shapes[]; };
 layout(std430, set = 0, binding = 1) readonly buffer Ops { uint ops[]; };
@@ -26,6 +26,8 @@ layout(location = 5) flat out uvec4 v_window; // kOpWindowXAnd, XAdd, YAnd, YAdd
 layout(location = 6) flat out ivec4 v_sprite;
 // 1/z for a perspective-correct triangle, whose v_uv then carries u/z and v/z; 1 otherwise.
 layout(location = 7) noperspective out float v_w;
+// A depth-tested triangle's true 1/z, without its draw site's sort bias.
+layout(location = 8) noperspective out float v_trueDepth;
 void main() {
     Shape q = shapes[gl_VertexIndex / 6];
     int corner = gl_VertexIndex % 6;
@@ -34,10 +36,12 @@ void main() {
     v_colour = vec3(0.0);
     v_uv = vec2(0.0);
     v_w = 1.0;
+    v_trueDepth = 0.0;
     if (q.info.w == kShapeTriangle) {
         int c = min(corner, 2);
         p = q.corners[c].xy;
         depth = q.depths[c];
+        v_trueDepth = depth > 0.0 ? 1.0 / (1.0 / depth + q.depths.w) : 0.0;
         v_uv = q.corners[c].zw;
         if (q.texels.y != 0u) {
             v_w = depth;

@@ -6,13 +6,15 @@
 // A projected point's screen position before RTPS/RTPT truncate it into an SXY word, and the view depth it was
 // divided by (Beetle's SZ3, at least H/2); depth 0 for a point no projection made. `back`: view units its polygon's
 // draw site sorts it back by, which only the depth that polygon leaves for later draws carries. `model`: the model its
-// translation drew (GteTranslationDepth::model), 0 for none.
+// translation drew (GteTranslationDepth::model), 0 for none. `nearer`: view units `z` lies nearer than the point, the
+// sort bias its draw site and face took off it; all of its depth when that bias left `z` at 0.
 typedef struct GtePlace {
   float x;
   float y;
   float z;
   float back;
   uint32_t model;
+  float nearer;
 } GtePlace;
 
 // The depth unit of the translation the guest last loaded: a draw site tagged the TRZ word it was loaded from

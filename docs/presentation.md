@@ -508,22 +508,33 @@ A title casts shadows from a light by drawing its scene a second time from that 
   The title's `aim` writes the camera inputs its draw reads so the section draws from the light, and returns that
   camera and the shadow strength. Under `ShadowScenes::Lighting` the title's host producers that light or shade the
   picture (sky, sea) draw nothing. The capture is decoded with a default draw state, so the casters
-  (`shadowCasters`: opaque polygons whose vertices all have view depth) are in drawing coordinates.
+  (`shadowCasters`: opaque polygons whose vertices all have view depth) are in drawing coordinates, less each
+  primitive's draw offset. A caster's depth is its true depth, `depth + nearer`.
 - **Scene id.** The scene is stored in `Core::shadowScenes` (the 16 newest are kept) and made current. The title's
   real draw names it in its record with a host GP0 NOP entry (`gpu::HostEntryWords::shadowScene`) that also carries
   the camera it draws through. The decode adds the draw offset to that camera's centre.
-- **Receivers.** The planner flags each depth-tested triangle after that entry with `kOpShadow`.
+- **True depth.** A vertex's `depth` is its sort depth: the GTE place's `z` less the sort bias its draw site and face
+  took off it. `GtePlace::nearer` carries that bias (`Gte::projected`, `VertexPlaces::inFace`), all of the point's
+  depth when the bias left `z` at 0, and follows the place into `RecordVertex::nearer`. Shadows compare true depths:
+  the DepthPlane op carries the triangle's nearer (`kDepthNearer`), and `record.vert` hands `shadowed()` the true 1/z
+  (`v_trueDepth`).
+- **Receivers.** The planner flags each depth-tested triangle after that entry with `kOpShadow` when its three
+  vertices share a nearer, so its true 1/z is a plane on screen.
   `render::RecordShadowMap` draws the casters' 1/z into an R32F 2048x1536 map covering the light's screen at
   ±480x±360 about its centre. The map is redrawn only when the scene changes. `record.frag` `shadowed()` takes a
-  pixel's view position from its 1/z and place. It moves the position into the light's view through the two cameras
+  pixel's view position from its true 1/z and place. It moves the position into the light's view through the two
+  cameras (the view's rotation inverted, not transposed: a title's projection matrix may scale a row)
   and compares it against the map with 3x3 PCF and a 1.2% bias, then keeps `1 - strength * covered / 9` of the colour,
   dithered.
 - **Cost.** The light draw is a second guest draw per logic frame and per in-between. Tomba 2 at the seaside
   (400 frames, fps60, 8x): replay CPU p50 21.8 to 40.9 Minsn per logic frame, whole frame 125.8 to 146.8 (+17%).
-  The GPU gains one render pass per present (2 to 3), about 480 more triangles and 24 KiB more upload.
+  The GPU gains one render pass per present (2 to 3), about 480 more triangles and 24 KiB more upload. Spyro 1 at
+  the Artisans start (400 frames from one state, fps60, 8x, p99): replay 42.2 to 94.0 Minsn per logic frame, whole
+  frame 197 to 248 (+26%); 6.0k to 7.7k triangles per present.
 - **Check it.** Tomba 2 at the seaside start with `sea_and_sky` and `sun_shadows` on: the boat, the fences and Tomba
-  cast long shadows away from the low sun, and terrain shades itself. Off is byte-identical to a build without the
-  pass.
+  cast long shadows away from the low sun, and terrain shades itself. Spyro 1 at the Artisans start with
+  `real_shadows` on: Spyro and the fences cast long shadows on the grass and Spyro's lands on a fence beside him.
+  Off draws nothing new: no scene entry, no `kOpShadow`.
 
 ## Widescreen
 

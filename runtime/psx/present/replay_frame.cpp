@@ -49,7 +49,21 @@ void ReplayFrame::castShadows(Core &core, float t) {
   } else {
     lucent::warn("shadow", "the draw section from the light at t={} drew nothing readable; it casts no shadows", t);
   }
-  core.shadowScenes.setCurrent(core.shadowScenes.add(std::move(scene)));
+  const std::size_t casters = scene.casters.size();
+  const SceneCamera camera = scene.light.camera;
+  const std::uint32_t id = core.shadowScenes.add(std::move(scene));
+  lucent::debug("shadow",
+                "scene {} at t={}: {} casters, light T ({:.0f},{:.0f},{:.0f}) focal {} centre ({},{})",
+                id,
+                t,
+                casters,
+                camera.translation[0],
+                camera.translation[1],
+                camera.translation[2],
+                camera.focal,
+                camera.centreX,
+                camera.centreY);
+  core.shadowScenes.setCurrent(id);
 }
 
 void ReplayFrame::beforeDraw(Core &core) {

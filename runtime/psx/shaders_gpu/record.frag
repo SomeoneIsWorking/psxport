@@ -22,6 +22,7 @@ layout(location = 4) flat in uvec4 v_op;     // its op's kOpFlags, kOpColour and
 layout(location = 5) flat in uvec4 v_window; // its op's texture window: kOpWindowXAnd, XAdd, YAnd, YAdd
 layout(location = 6) flat in ivec4 v_sprite; // a sprite's texel base and place (record.vert)
 layout(location = 7) noperspective in float v_w; // 1/z of a perspective-correct triangle, else 1
+layout(location = 8) noperspective in float v_trueDepth; // a depth-tested triangle's 1/z without its sort bias
 layout(location = 0) out vec4 o_col;
 layout(set = 2, binding = 0) uniform sampler2D u_target; // the target plane before this batch
 #ifdef RECORD_FETCH
@@ -233,7 +234,7 @@ const float kShadowBias = 1.012;
 // `fore` at VRAM-space target pixel `p` of a kOpShadow triangle, darkened by the part of a 3x3 texel patch around it
 // on the shadow map whose casters stand nearer the light; dithered to 15 bits.
 uint shadowed(uint fore, ivec2 p) {
-    float inverse = gl_FragCoord.z;
+    float inverse = v_trueDepth;
     if (inverse <= 0.0) {
         return fore;
     }

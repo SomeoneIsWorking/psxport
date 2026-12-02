@@ -13,7 +13,7 @@
 namespace psx::state {
 
 inline constexpr char kStateMagic[8] = {'P', 'S', 'X', 'S', 'T', 'A', 'T', 'E'};
-inline constexpr std::uint32_t kFormatVersion = 1;
+inline constexpr std::uint32_t kFormatVersion = 2;
 inline constexpr std::size_t kSectionNameBytes = 32;
 inline constexpr std::size_t kMaxSectionCount = 64;
 

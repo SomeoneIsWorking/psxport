@@ -79,7 +79,9 @@ gte::ProjectedVertex Gte::projected(std::uint32_t entry) {
     place.back += translation.slot;
     place.model = translation.model;
   }
-  place.z = std::max(place.z * scale - nearer, 0.0f);
+  const float depth = place.z * scale;
+  place.z = std::max(depth - nearer, 0.0f);
+  place.nearer = std::max(depth, 0.0f) - place.z;
   return {GTE_ReadDR(gte::kSxy0 + entry), place};
 }
 
