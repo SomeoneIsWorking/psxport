@@ -52,9 +52,14 @@ public:
   // Enter / A / click use dir = +1; Left and Right use -1 / +1 on a row that steps with arrows.
   virtual void step(int dir) = 0;
 
-  // A value row: Left/Right step it while it is being edited.
-  virtual bool steps_with_arrows() const {
-    return false;
+  // How many values the row steps through; 0 for an action.
+  virtual long values() const {
+    return 0;
+  }
+
+  // A choice or slider: Left/Right step it while it is being edited. A row of two values flips on A.
+  bool steps_with_arrows() const {
+    return values() > 2;
   }
 };
 
@@ -81,7 +86,8 @@ public:
   void step(int dir);
   // Left/Right within the row; false when the row has no part that way.
   bool move(int dir);
-  // Left/Right belong to the row only while it is edited (A enters, A or B leaves); otherwise they change tab.
+  // Left/Right belong to a choice, slider or row of parts only while it is edited (A enters, A or B leaves); otherwise
+  // they change tab.
   bool takes_arrows() const {
     return mBinding && (mBinding->steps_with_arrows() || mBinding->has_parts());
   }

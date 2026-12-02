@@ -26,6 +26,11 @@ struct SteppedRange {
     return onGrid > max ? min + (max - min) / step * step : onGrid;
   }
 
+  // How many values the grid holds.
+  constexpr long values() const {
+    return step <= 0 || max <= min ? 1 : (max - min) / step + 1;
+  }
+
   // `value` moved `direction` steps (positive or negative), held at the ends.
   constexpr long stepped(long value, int direction) const {
     return clamp(clamp(value) + step * direction);
