@@ -1,4 +1,4 @@
-// psx::ui::ModRowModel — what a `toggle=` menu row means: the Mods field (or the window's fullscreen) it cycles
+// psx::ui::ModRowModel — what a `toggle=` menu row means: the Mods field (or the window's fullscreen) it steps
 // and its labels.
 #ifndef PSXPORT_UI_MOD_ROW_MODEL_H
 #define PSXPORT_UI_MOD_ROW_MODEL_H
@@ -21,8 +21,11 @@ public:
   // The row's current label; false for an unknown id.
   static bool value_text(const Mods &m, std::string_view id, std::string &out);
 
-  // Cycle the row to its next state and save the settings.
-  static void toggle(Mods &m, std::string_view id);
+  // How many states the row has; 0 for an unknown id.
+  static int states(std::string_view id);
+
+  // Step the row `dir` states, wrapping at both ends, and save the settings.
+  static void step(Mods &m, std::string_view id, int dir);
 
   static int toggle_count();
 };

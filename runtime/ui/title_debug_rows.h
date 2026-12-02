@@ -51,6 +51,8 @@ private:
 
   const psx::game::TitleDebugMenu *menu() const;
   std::string valueText(std::size_t verb, std::size_t param) const;
+  // How many values the parameter steps through, its absence included.
+  long stops(std::size_t verb, std::size_t param) const;
   void step(std::size_t verb, std::size_t param, int dir);
   // The control line the verb's selections spell; parameters after an absent one are left out.
   std::string line(std::size_t verb) const;

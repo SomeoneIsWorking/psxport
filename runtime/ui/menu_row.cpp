@@ -22,10 +22,13 @@ public:
   bool text(std::string &out) const override {
     return mMods && ModRowModel::value_text(*mMods, mId, out);
   }
-  void step(int) override {
+  void step(int dir) override {
     if (mMods) {
-      ModRowModel::toggle(*mMods, mId);
+      ModRowModel::step(*mMods, mId, dir);
     }
+  }
+  long values() const override {
+    return ModRowModel::states(mId);
   }
 
 private:
@@ -41,13 +44,17 @@ public:
     return true;
   }
   void step(int dir) override {
-    mSetting->var->set(mSetting->range.stepped(mSetting->var->get(), dir), psx::config::Layer::Value);
+    if (steps_with_arrows()) {
+      mSetting->var->set(mSetting->range.stepped(mSetting->var->get(), dir), psx::config::Layer::Value);
+    } else {
+      mSetting->cycle();
+    }
     if (mMods) {
       mMods->save();
     }
   }
-  bool steps_with_arrows() const override {
-    return true;
+  long values() const override {
+    return mSetting->range.values();
   }
 
 private:
@@ -68,7 +75,7 @@ public:
       out += std::string("<span class=\"part ") + (part.on() ? "on" : "off") +
              (editing && i == mSelected ? " selected" : "") + "\">" + psx::ui::rmlTextMarkup(part.label);
       // A two-state part says its state by its light; a part with more steps also names its value.
-      if (part.range.max - part.range.min != part.range.step) {
+      if (part.range.values() > 2) {
         out += " " + psx::ui::rmlTextMarkup(part.text());
       }
       out += "</span>";

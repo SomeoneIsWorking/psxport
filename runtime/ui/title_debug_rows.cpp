@@ -89,8 +89,8 @@ public:
   void step(int dir) override {
     mRows.step(mVerb, mParam, dir);
   }
-  bool steps_with_arrows() const override {
-    return true;
+  long values() const override {
+    return mRows.stops(mVerb, mParam);
   }
 
 private:
@@ -125,8 +125,8 @@ public:
   void step(int dir) override {
     mRows.warpStep(mLevel, dir);
   }
-  bool steps_with_arrows() const override {
-    return true;
+  long values() const override {
+    return static_cast<long>(mRows.warpChoices(mLevel).size());
   }
 
 private:
@@ -287,15 +287,24 @@ std::string TitleDebugRows::valueText(std::size_t verb, std::size_t param) const
   return std::string(kAbsentText);
 }
 
+long TitleDebugRows::stops(std::size_t verb, std::size_t param) const {
+  const DebugParam &spec = menu()->verbs()[verb].params[param];
+  const std::pair<std::int64_t, std::int64_t> range = stepRange(mGame->core, spec);
+  if (range.second < range.first) {
+    return 0;
+  }
+  // An optional parameter's absence is one more stop before its first value.
+  return static_cast<long>(range.second - range.first + 1 + (spec.optional ? 1 : 0));
+}
+
 void TitleDebugRows::step(std::size_t verb, std::size_t param, int dir) {
   const DebugParam &spec = menu()->verbs()[verb].params[param];
   Selection &selection = mSelections[verb][param];
   const std::pair<std::int64_t, std::int64_t> range = stepRange(mGame->core, spec);
-  if (range.second < range.first) {
+  const std::int64_t stops = this->stops(verb, param);
+  if (stops == 0) {
     return;
   }
-  // An optional parameter's absence is one more stop before its first value.
-  const std::int64_t stops = range.second - range.first + 1 + (spec.optional ? 1 : 0);
   const std::int64_t at =
       selection.present ? std::clamp(selection.value, range.first, range.second) - range.first + (spec.optional ? 1 : 0)
                         : 0;

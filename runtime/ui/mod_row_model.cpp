@@ -2,6 +2,7 @@
 
 #include "config_vars.h"
 #include "mods.h"
+#include "wrap.h"
 
 namespace psx::ui {
 namespace {
@@ -131,7 +132,15 @@ bool ModRowModel::value_text(const Mods &m, std::string_view id, std::string &ou
   return true;
 }
 
-void ModRowModel::toggle(Mods &m, std::string_view id) {
+int ModRowModel::states(std::string_view id) {
+  if (id == kFullscreen || id == kTouchControls) {
+    return 2;
+  }
+  const ToggleRow *r = find_toggle(id);
+  return r != nullptr ? r->states : 0;
+}
+
+void ModRowModel::step(Mods &m, std::string_view id, int dir) {
   if (id == kFullscreen) {
     psx::config::setFullscreen(!psx::config::fullscreen());
     return;
@@ -148,7 +157,7 @@ void ModRowModel::toggle(Mods &m, std::string_view id) {
     return;
   }
   int *v = r->field(m);
-  *v = (*v + 1) % r->states;
+  *v = wrap(*v, dir, r->states);
   m.save();
 }
 
