@@ -19,8 +19,6 @@ namespace psx::diag {
 
 class FieldDigest {
 public:
-  // FNV-1a over 64-bit words. `bytes` must be a multiple of eight long (main RAM is 2 MB).
-  [[nodiscard]] static std::uint64_t hashWords(std::span<const std::uint8_t> bytes);
 
   // Log the state `game` is in after one advance of the display-field clock, when the channel is on.
   void recordField(const Game &game);
