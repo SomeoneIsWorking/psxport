@@ -47,6 +47,7 @@
 				<select-button toggle="fps60"><key>60fps Interpolation</key><value>Off</value></select-button>
 				<select-button toggle="depth"><key>Native Depth</key><value>On</value></select-button>
 				<select-button toggle="perspective"><key>Perspective Textures</key><value>Off</value></select-button>
+				<select-button toggle="steady_vertices"><key>Steady Vertices</key><value>Off</value></select-button>
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> change &#183; <glyph button="circle"/> close</p>
 			</pane>
 

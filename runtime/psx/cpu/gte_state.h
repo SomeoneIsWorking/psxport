@@ -37,6 +37,8 @@ typedef struct GteRegs {
   // The unrounded place of each SXY FIFO entry, shifted with it by every projection push.
   GtePlace places[3];
   GteTranslationDepth translationDepth;
+  // Nonzero: a projection's place takes the view position before RTPS truncates it to whole units. Not machine state.
+  uint32_t exactPlaces;
 } GteRegs;
 
 // The whole GTE copied passively. Reading DR12..DR14 pops the projection FIFO and reading a flag register

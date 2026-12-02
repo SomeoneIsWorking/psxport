@@ -64,6 +64,11 @@ public:
     regs_.translationDepth = depth;
   }
 
+  // Projections from now on place their vertices at the view position RTPS truncates to whole units.
+  void setExactPlaces(bool exact) {
+    regs_.exactPlaces = exact ? 1u : 0u;
+  }
+
   // The whole register file, flags and SXY places, copied without running a read port.
   GteRawState saveRaw() const;
   void restoreRaw(const GteRawState &state);

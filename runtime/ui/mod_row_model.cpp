@@ -64,6 +64,13 @@ const ToggleRow kToggleRows[] = {
      kOnOff,
      2,
      0},
+    {"steady_vertices",
+     [](Mods &m) {
+       return &m.steadyVertices;
+     },
+     kOnOff,
+     2,
+     0},
 };
 
 // The window's and the touchscreen's, not Mods fields: one choice for every title the process runs.
