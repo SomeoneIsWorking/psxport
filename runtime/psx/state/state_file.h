@@ -33,10 +33,26 @@ inline constexpr std::string_view kHle = "hle";
 inline constexpr std::string_view kSio = "sio";
 inline constexpr std::string_view kCard = "card";
 inline constexpr std::string_view kCd = "cd";
+// The live uploads replacement textures key on (present::TextureReplacements).
+inline constexpr std::string_view kTextures = "textures";
 inline constexpr std::string_view kTitle = "title";
 // Every device section a machine image carries, in capture order; `title` is the one optional name.
-inline constexpr std::array<std::string_view, 15> kRequired{
-    kCpu, kRam, kImages, kScratchpad, kGte, kGpu, kBeetleSpu, kBeetleMdec, kCdc, kTiming, kDma, kHle, kSio, kCard, kCd};
+inline constexpr std::array<std::string_view, 16> kRequired{kCpu,
+                                                            kRam,
+                                                            kImages,
+                                                            kScratchpad,
+                                                            kGte,
+                                                            kGpu,
+                                                            kBeetleSpu,
+                                                            kBeetleMdec,
+                                                            kCdc,
+                                                            kTiming,
+                                                            kDma,
+                                                            kHle,
+                                                            kSio,
+                                                            kCard,
+                                                            kCd,
+                                                            kTextures};
 } // namespace section
 
 // A written image: the bytes plus the section directory read back out of them.

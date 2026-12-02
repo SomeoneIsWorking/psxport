@@ -178,6 +178,14 @@ constexpr SectionCodec kSections[] = {
        return true;
      },
      readCdSection},
+    {section::kTextures,
+     [](Game &g, BlobWriter &out, std::string &) {
+       g.textureReplacements.save(out);
+       return true;
+     },
+     [](Game &g, BlobReader &in, std::string &error) {
+       return g.textureReplacements.load(in, error);
+     }},
 };
 
 constexpr bool sectionsMatchRequired() {
