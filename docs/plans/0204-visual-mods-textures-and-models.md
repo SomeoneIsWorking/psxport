@@ -54,7 +54,11 @@ corner, so a write ending the whole upload lost the page); the planner stamps `k
 `tex export <hash> <4|8|15> <path> [clutX clutY]`, `tex import <hash> <4|8|15> <scale> <path> [clutX clutY]`. Shown
 in the fishermen's town: Tomba's page `35572DEB52A877CB` (448,256 64x256) exported through CLUT (496,488), imported at
 4x tinted with a grid; his skin parts drew the art with the grid inside each native texel, his hair kept its own CLUT.
-Not yet: a loaded state has no tracked uploads until the area reloads (step 2).
+Step 2 built (2026-12-02): `indexed` art (`tex export|import ... indexed`) holds palette indices in its red channel and
+draws through the primitive's live CLUT (`kOpReplaceIndexed` in word 14); index 0 stays transparent. The live upload
+table is machine state: the `textures` section of a state file carries each upload's rect, hash and written parts.
+Shown on Tomba's page: indexed 4x grid art drew on every part through its own CLUT, and kept drawing after
+`state save`, 90 frames, `state load`.
 
 ## Design (2026-12-02, with Fable)
 
@@ -66,8 +70,8 @@ Not yet: a loaded state has no tracked uploads until the area reloads (step 2).
 - **Sampling.** `TextureReplacements` (`runtime/psx/gpu/texture_replacements.*`) holds live VRAM rect -> atlas slot.
   The tap stamps a primitive whose texel box lies wholly in one live rect; the planner makes it a replace op and
   `record.frag` samples the atlas, like the outline atlas. Coverage from the PNG's alpha, STP from the guest texel.
-  The stamp rides in the record, so in-betweens and redraws carry it. Any write over a live rect drops it; a state
-  load rehashes. Colour stays 15-bit (the record image's 1555).
+  The stamp rides in the record, so in-betweens and redraws carry it. A write over a live rect drops only the primitives that sample it; a state
+  file carries the live upload table. Colour stays 15-bit (the record image's 1555).
 - **Models.** Pack-built record lists fed to the title's own model emitter in place of a part's guest list, so the
   replay moves them and the OT orders them; replaced parts drawn with model depth order. Slots are named by the title
   (`ModelSlots` subclass, e.g. `tomba/part03`), meshes are glTF per part in part-local units.

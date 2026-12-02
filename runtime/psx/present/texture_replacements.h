@@ -8,12 +8,14 @@
 // (gpu::kOpReplace), RecordPlanner asking at plan time, so replayed in-betweens sample it too.
 #pragma once
 
+#include "blob_codec.h"
 #include "frame_record.h"
 #include "record_geometry.h"
 
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace psx::present {
@@ -27,11 +29,13 @@ public:
     gpu::RectRegion written;
   };
   // An image for the texels of upload `upload` read at `texMode` (0 4-bit, 1 8-bit, 2 15-bit), through a CLUT whose
-  // entries hash to `clut` or any: `scale` atlas pixels a texel, RGBA8 rows, alpha below half transparent.
+  // entries hash to `clut` or any: `scale` atlas pixels a texel, RGBA8 rows, alpha below half transparent. Indexed art
+  // holds CLUT indices in red, read through the primitive's live CLUT, so palette cycles keep working.
   struct Art {
     std::uint64_t upload = 0;
     int texMode = 0;
     std::optional<std::uint64_t> clut;
+    bool indexed = false;
     int scale = 1;
     int width = 0;
     int height = 0;
@@ -47,6 +51,7 @@ public:
     int width = 0;
     int height = 0;
     int scale = 1;
+    bool indexed = false;
   };
   struct Atlas {
     std::uint64_t generation = 0;
@@ -58,6 +63,9 @@ public:
   // A real frame's record, in order: its uploads become live, and what writes over a live upload marks that part, or
   // ends it when it covers it.
   void track(const FrameRecord &record);
+  // The live uploads, for a machine state: what VRAM holds is machine state, and art is the player's.
+  void save(platform::BlobWriter &out) const;
+  bool load(platform::BlobReader &in, std::string &error);
   // The art `primitive` samples, none when its texels are not wholly inside one live upload that has art.
   [[nodiscard]] std::optional<Stamp> find(const DrawPrimitive &primitive,
                                           std::span<const std::uint16_t> clutPool) const;

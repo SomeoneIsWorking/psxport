@@ -114,16 +114,22 @@ uint readBackTexel(ivec2 p, uint flags) {
 
 ivec2 unpackHalves(uint word) { return ivec2(int(word << 16) >> 16, int(word) >> 16); }
 
-// A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the guest texel's;
-// covered is false where the art is transparent.
+// A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the guest texel's, or
+// for indexed art the live CLUT's entry at the art's index; covered is false where the art is transparent.
 uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered) {
     ivec2 first = unpackHalves(word(kOpReplaceTexel));
-    int scale = int(word(kOpReplaceScale));
+    uint scaleWord = word(kOpReplaceScale);
+    int scale = int(scaleWord & uint(kOpReplaceIndexed - 1));
     ivec2 local = clamp(ivec2(int(windowedU(u)), int(windowedV(v))) - first, ivec2(0),
                         unpackHalves(word(kOpReplaceSize)) - 1);
     ivec2 at = unpackHalves(word(kOpReplaceAtlas)) + local * scale + (ivec2(uvec2(fu, fv)) * scale >> 8);
     vec4 art = texelFetch(u_replace, at, 0);
     covered = art.a >= 0.5;
+    if ((scaleWord & uint(kOpReplaceIndexed)) != 0u) {
+        uint entry = clutEntry(v_op.z + uint(art.r * 255.0 + 0.5));
+        covered = covered && entry != 0u;
+        return entry;
+    }
     uvec3 c = uvec3(art.rgb * 31.0 + 0.5);
     return (texel(u, v, fu, fv, flags) & 0x8000u) | c.r | (c.g << 5) | (c.b << 10);
 }
