@@ -27,6 +27,23 @@
 
 namespace {
 
+// Guide, or the second of L3 and R3 going down while the other is held.
+bool isMenuPress(const SDL_GamepadButtonEvent &press) {
+  if (press.button == SDL_GAMEPAD_BUTTON_GUIDE) {
+    return true;
+  }
+  SDL_GamepadButton other = SDL_GAMEPAD_BUTTON_INVALID;
+  if (press.button == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
+    other = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+  } else if (press.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
+    other = SDL_GAMEPAD_BUTTON_LEFT_STICK;
+  } else {
+    return false;
+  }
+  SDL_Gamepad *pad = SDL_GetGamepadFromID(press.which);
+  return pad != nullptr && SDL_GetGamepadButton(pad, other);
+}
+
 inline Rml::Context *ctx_(void *p) {
   return static_cast<Rml::Context *>(p);
 }
@@ -131,8 +148,8 @@ void RmlOverlay::event(const SDL_Event *e) {
     setVisible(!mMenu->visible());
     return;
   }
-  // The pad's guide button is its Esc: nothing a PSX title reads is bound to it.
-  if (!mOptionsMode && e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) {
+  // The pad's Esc is Guide, or L3 + R3 where Guide never reaches the game (issue 0216); no title presses both sticks.
+  if (!mOptionsMode && e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && isMenuPress(e->gbutton)) {
     if (hasMenu()) {
       setVisible(!mMenu->visible());
     }
