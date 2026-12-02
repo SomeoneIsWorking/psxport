@@ -274,7 +274,7 @@ void writeVertex(BlobWriter &out, const RecordVertex &vertex) {
   for (const std::uint8_t value : {vertex.r, vertex.g, vertex.b, vertex.u, vertex.v}) {
     out.u8(value);
   }
-  for (const float value : {vertex.subX, vertex.subY, vertex.depth, vertex.back}) {
+  for (const float value : {vertex.subX, vertex.subY, vertex.depth, vertex.back, vertex.nearer}) {
     writeFloat(out, value);
   }
   out.u32(vertex.model);
@@ -287,7 +287,7 @@ RecordVertex readVertex(BlobReader &in) {
   for (std::uint8_t *value : {&vertex.r, &vertex.g, &vertex.b, &vertex.u, &vertex.v}) {
     *value = in.u8();
   }
-  for (float *value : {&vertex.subX, &vertex.subY, &vertex.depth, &vertex.back}) {
+  for (float *value : {&vertex.subX, &vertex.subY, &vertex.depth, &vertex.back, &vertex.nearer}) {
     *value = readFloat(in);
   }
   vertex.model = in.u32();

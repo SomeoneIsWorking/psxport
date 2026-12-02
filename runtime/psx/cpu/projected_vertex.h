@@ -38,7 +38,8 @@ public:
   [[nodiscard]] constexpr ProjectedVertex steppedTo(std::uint32_t word) const {
     const GtePlace from = whole(word_).place_;
     const GtePlace to = whole(word).place_;
-    return {word, {place_.x + to.x - from.x, place_.y + to.y - from.y, place_.z, place_.back, place_.model}};
+    return {word,
+            {place_.x + to.x - from.x, place_.y + to.y - from.y, place_.z, place_.back, place_.model, place_.nearer}};
   }
 
   [[nodiscard]] constexpr std::uint32_t word() const {

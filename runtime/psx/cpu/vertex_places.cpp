@@ -128,7 +128,9 @@ NotedPlace VertexPlaces::inFace(const NotedPlace &noted) const {
   }
   const float nearer = face_.nearerSlots * (face_.bin + moved.place.back);
   // A face sorted to or behind the eye has no depth, so it draws in slot order.
+  const float depth = moved.place.z + moved.place.nearer;
   moved.place.z = std::max(moved.place.z - nearer, 0.0f);
+  moved.place.nearer = depth - moved.place.z;
   // What the guest draws after the face meets it at its own depth.
   moved.place.back += nearer;
   return moved;

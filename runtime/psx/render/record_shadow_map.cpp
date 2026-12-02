@@ -1,6 +1,8 @@
 // record_shadow_map.cpp — RecordShadowMap. See record_shadow_map.h.
 #include "record_shadow_map.h"
 
+#include <lucent/rotation.h>
+
 #include "psxport_generated/render_shaders.h"
 #include "render_check.h"
 
@@ -127,19 +129,27 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
 }
 
 ShadowUniform RecordShadowMap::uniform(const present::SceneCamera &view, const present::ShadowLight &light) {
-  // light = Rl (Rv^T (view - Tv)) + Tl = M view + (Tl - M Tv), M = Rl Rv^T.
+  // light = Rl (Rv^-1 (view - Tv)) + Tl = M view + (Tl - M Tv), M = Rl Rv^-1. A title's matrix may scale a row (a
+  // display's vertical scale), so Rv is inverted, not transposed.
   const present::SceneCamera &l = light.camera;
+  lucent::rotation::Matrix3 rotation{};
+  for (std::size_t r = 0; r < 3; ++r) {
+    for (std::size_t c = 0; c < 3; ++c) {
+      rotation.at(r).at(c) = view.rotation.at(r * 3 + c);
+    }
+  }
+  const lucent::rotation::Matrix3 inverse = lucent::rotation::inverse(rotation).value_or(lucent::rotation::Matrix3{});
   ShadowUniform u;
   u.view = {view.focal, view.centreX, view.centreY, light.strength};
   for (std::size_t r = 0; r < 3; ++r) {
     float offset = l.translation.at(r);
     for (std::size_t c = 0; c < 3; ++c) {
-      float m = 0.0F;
+      double m = 0.0;
       for (std::size_t k = 0; k < 3; ++k) {
-        m += l.rotation.at(r * 3 + k) * view.rotation.at(c * 3 + k);
+        m += l.rotation.at(r * 3 + k) * inverse.at(k).at(c);
       }
-      u.rows.at(r).at(c) = m;
-      offset -= m * view.translation.at(c);
+      u.rows.at(r).at(c) = static_cast<float>(m);
+      offset -= static_cast<float>(m) * view.translation.at(c);
     }
     u.rows.at(r).at(3) = offset;
   }
