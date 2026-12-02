@@ -13,6 +13,7 @@
 #include "frame_record.h"
 #include "record_geometry.h"
 #include "shadow_scene.h"
+#include "texture_replacements.h"
 
 #include <array>
 #include <cstdint>
@@ -63,6 +64,12 @@ enum RecordOpField : std::uint8_t {
   // canvas pixels (x0 | x1 << 16), which it reads from the VRAM image instead.
   kOpCanvasOrigin = 16,
   kOpCanvasColumns = 17,
+  // kOpReplace (present::TextureReplacements::Stamp): the upload's first texel across VRAM (x | y << 16), the atlas
+  // pixel it starts at (x | y << 16), the upload's size in texels (width | height << 16) and atlas pixels a texel.
+  kOpReplaceTexel = 7,
+  kOpReplaceAtlas = 8,
+  kOpReplaceSize = 9,
+  kOpReplaceScale = 14,
 };
 
 // A DepthPlane op's floats: 1/z at its triangle's first vertex, its x and y slopes per native pixel, that
@@ -128,6 +135,7 @@ enum RecordOpFlag : std::uint32_t {
   kOpDepthModel = 1u << 28, // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
   kOpOutline = 1u << 29,    // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
   kOpShadow = 1u << 30,     // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
+  kOpReplace = 1u << 31u,   // texels from the replacement atlas (present::TextureReplacements), not VRAM
 };
 
 // A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
@@ -325,6 +333,8 @@ public:
   // The outline fonts, one bit each, whose glyphs draw from the atlas at native scale too: lettering, whose bitmap
   // need not hold its text (present::OutlineLettering).
   void setLetteredFonts(std::uint32_t fonts);
+  // The replacements textured primitives sample where they lie in a replaced upload (kOpReplace), null for none.
+  void setReplacements(const present::TextureReplacements *replacements);
 
   // Every entry of a complete record, in order, into VRAM and into each canvas it reaches. A primitive
   // whose draw area spans exactly a canvas's buffer columns and covers its rows draws there with the

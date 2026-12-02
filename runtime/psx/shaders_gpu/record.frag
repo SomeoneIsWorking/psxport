@@ -28,7 +28,7 @@ layout(set = 2, binding = 0) uniform sampler2D u_target; // the target plane bef
 #ifdef RECORD_FETCH
 // The target pixel as the draws before this fragment left it, read in-pass (Metal framebuffer fetch): every earlier
 // draw of the batch is already in it, so a draw over them needs neither a new batch nor the snapshot.
-layout(input_attachment_index = 0, set = 2, binding = 9) uniform subpassInput u_targetNow;
+layout(input_attachment_index = 0, set = 2, binding = 10) uniform subpassInput u_targetNow;
 #endif
 layout(set = 2, binding = 1) uniform sampler2D u_vram;   // the VRAM image before this batch
 layout(set = 2, binding = 2) uniform sampler2D u_readBack; // the read-back capture (RecordReadBack) or canvas
@@ -36,9 +36,10 @@ layout(set = 2, binding = 3) uniform sampler2D u_outlineFields;  // present::Out
 layout(set = 2, binding = 4) uniform sampler2D u_outlineIndices; // present::OutlineAtlas::indices
 // The shadow map (RecordRasterPlan::shadow): each texel the nearest caster's 1/z from the light, 0 where none.
 layout(set = 2, binding = 5) uniform sampler2D u_shadow;
-layout(std430, set = 2, binding = 6) readonly buffer Ops { uint ops[]; };
-layout(std430, set = 2, binding = 7) readonly buffer Cluts { uint cluts[]; };
-layout(std430, set = 2, binding = 8) readonly buffer Pixels { uint pixels[]; };
+layout(set = 2, binding = 6) uniform sampler2D u_replace; // present::TextureReplacements::Atlas
+layout(std430, set = 2, binding = 7) readonly buffer Ops { uint ops[]; };
+layout(std430, set = 2, binding = 8) readonly buffer Cluts { uint cluts[]; };
+layout(std430, set = 2, binding = 9) readonly buffer Pixels { uint pixels[]; };
 // plane: scale, origin x, origin y (native), the VRAM image's scale; ui: scale, origin x, origin y (UI pixels);
 // outline: the atlas's field pixels a texel (0 for none); faces: each button slot's face colour, 0 for the CLUT's;
 // fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height, then its
@@ -109,6 +110,22 @@ uint readBackTexel(ivec2 p, uint flags) {
     uint index = ((t & 0x1Fu) * (w & 0xFFu) + ((t >> 5) & 0x1Fu) * ((w >> 8) & 0xFFu) +
                   ((t >> 10) & 0x1Fu) * ((w >> 16) & 0xFFu)) >> (w >> 24);
     return clutEntry(v_op.z + (index & 0xFFu));
+}
+
+ivec2 unpackHalves(uint word) { return ivec2(int(word << 16) >> 16, int(word) >> 16); }
+
+// A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the guest texel's;
+// covered is false where the art is transparent.
+uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered) {
+    ivec2 first = unpackHalves(word(kOpReplaceTexel));
+    int scale = int(word(kOpReplaceScale));
+    ivec2 local = clamp(ivec2(int(windowedU(u)), int(windowedV(v))) - first, ivec2(0),
+                        unpackHalves(word(kOpReplaceSize)) - 1);
+    ivec2 at = unpackHalves(word(kOpReplaceAtlas)) + local * scale + (ivec2(uvec2(fu, fv)) * scale >> 8);
+    vec4 art = texelFetch(u_replace, at, 0);
+    covered = art.a >= 0.5;
+    uvec3 c = uvec3(art.rgb * 31.0 + 0.5);
+    return (texel(u, v, fu, fv, flags) & 0x8000u) | c.r | (c.g << 5) | (c.b << 10);
 }
 
 float median(vec3 d) { return max(min(d.r, d.g), min(max(d.r, d.g), d.b)); }
@@ -522,13 +539,23 @@ void main() {
 #else
             if ((flags & kOpReadBack) != 0u) {
                 fore = readBackTexel(p, flags);
+            } else if ((flags & kOpReplace) != 0u) {
+                bool covered;
+                fore = replaceTexel(u, v, fu, fv, flags, covered);
+                if (!covered) {
+                    discard;
+                }
             } else if ((flags & kOpOutline) != 0u && params.outline.x > 0) {
                 fore = outlineTexel(u, v, fu, fv, flags);
             } else {
                 fore = texel(u, v, fu, fv, flags);
             }
 #endif
+#ifndef RECORD_LEAN
+            if (fore == 0u && (flags & kOpReplace) == 0u) {
+#else
             if (fore == 0u) {
+#endif
                 discard;
             }
             if ((flags & kOpModulate) != 0u) {
