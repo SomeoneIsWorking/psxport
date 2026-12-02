@@ -25,6 +25,7 @@ struct McFd {
   int block;
   uint32_t pos;
   uint32_t size;
+  bool async; // opened with FASYNC (0x8000): read/write return 0 and finish through the card event
 };
 
 class Memcard {
@@ -96,7 +97,7 @@ public:
   // BIOS file-API descriptor table (native).
   static constexpr int kFdBase = 3;
   static constexpr int kFdMax = 11;
-  int fdAlloc(int block);
+  int fdAlloc(int block, bool async);
   bool fdValid(int fd) const {
     return fd >= kFdBase && fd < kFdMax && mFd[fd].used;
   }
