@@ -856,7 +856,8 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
       op[kOpReplaceTexel] = halves(stamp->texelX, stamp->texelY);
       op[kOpReplaceAtlas] = halves(stamp->atlasX, stamp->atlasY);
       op[kOpReplaceSize] = halves(stamp->width, stamp->height);
-      op[kOpReplaceScale] = static_cast<std::uint32_t>(stamp->scale);
+      op[kOpReplaceScale] = static_cast<std::uint32_t>(stamp->scale) |
+                            (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u);
     }
   }
   // gpu.c RecalcTexWindowStuff.

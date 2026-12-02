@@ -20,7 +20,79 @@ std::span<const std::uint8_t> bytesOf(std::span<const std::uint16_t> halfwords) 
   return {reinterpret_cast<const std::uint8_t *>(halfwords.data()), halfwords.size_bytes()};
 }
 
+constexpr std::uint8_t kStateVersion = 1;
+// More live uploads than VRAM holds 16x1 rows is a corrupt state.
+constexpr std::uint32_t kMaxUploads = gpu::kVramWidth * gpu::kVramHeight / 16;
+
+void writeRect(platform::BlobWriter &out, const gpu::RecordRect &rect) {
+  out.i32(rect.x0);
+  out.i32(rect.y0);
+  out.i32(rect.x1);
+  out.i32(rect.y1);
+}
+
+// An upload's identity: its size and pixels, row-major.
+std::uint64_t uploadHash(int width, int height, std::span<const std::uint16_t> pixels) {
+  const std::array<std::int32_t, 2> size{width, height};
+  return platform::ContentHash()
+      .add({reinterpret_cast<const std::uint8_t *>(size.data()), sizeof size})
+      .add(bytesOf(pixels))
+      .value();
+}
+
+gpu::RecordRect readRect(platform::BlobReader &in) {
+  gpu::RecordRect rect;
+  rect.x0 = in.i32();
+  rect.y0 = in.i32();
+  rect.x1 = in.i32();
+  rect.y1 = in.i32();
+  return rect;
+}
+
 } // namespace
+
+void TextureReplacements::save(platform::BlobWriter &out) const {
+  out.u8(kStateVersion);
+  out.u32(static_cast<std::uint32_t>(uploads_.size()));
+  for (const Upload &upload : uploads_) {
+    writeRect(out, upload.rect);
+    out.u64(upload.hash);
+    out.u32(static_cast<std::uint32_t>(upload.written.rects().size()));
+    for (const gpu::RecordRect &part : upload.written.rects()) {
+      writeRect(out, part);
+    }
+  }
+}
+
+bool TextureReplacements::load(platform::BlobReader &in, std::string &error) {
+  if (!in.expectLayout("textures", kStateVersion, error)) {
+    return false;
+  }
+  const std::uint32_t count = in.u32();
+  if (!in.ok() || count > kMaxUploads) {
+    error = "the textures section names " + std::to_string(count) + " live uploads";
+    return false;
+  }
+  std::vector<Upload> uploads(count);
+  for (Upload &upload : uploads) {
+    upload.rect = readRect(in);
+    upload.hash = in.u64();
+    const std::uint32_t parts = in.u32();
+    if (!in.ok() || parts > gpu::RectRegion::kMaxRects) {
+      error = "the textures section's upload carries " + std::to_string(parts) + " written parts";
+      return false;
+    }
+    for (std::uint32_t i = 0; i < parts; ++i) {
+      upload.written.add(readRect(in));
+    }
+  }
+  if (!in.ok()) {
+    error = "the textures section did not decode";
+    return false;
+  }
+  uploads_ = std::move(uploads);
+  return true;
+}
 
 std::uint64_t TextureReplacements::clutHash(std::span<const std::uint16_t> entries) {
   return platform::ContentHash::of(bytesOf(entries));
@@ -51,14 +123,12 @@ void TextureReplacements::track(const FrameRecord &record) {
     if (const auto *upload = std::get_if<VramUpload>(&entry)) {
       const gpu::RecordRect rect{upload->x, upload->y, upload->x + upload->width, upload->y + upload->height};
       const auto count = static_cast<std::size_t>(upload->width) * static_cast<std::size_t>(upload->height);
-      const std::array<std::int32_t, 2> size{upload->width, upload->height};
       const std::uint64_t hash =
-          platform::ContentHash()
-              .add({reinterpret_cast<const std::uint8_t *>(size.data()), sizeof size})
-              .add(bytesOf(pool.subspan(upload->pixelOffset, std::min(count, pool.size() - upload->pixelOffset))))
-              .value();
+          uploadHash(upload->width,
+                     upload->height,
+                     pool.subspan(upload->pixelOffset, std::min(count, pool.size() - upload->pixelOffset)));
       end(rect);
-      uploads_.push_back({rect, hash});
+      uploads_.push_back({rect, hash, {}});
       lucent::debug("tex", "upload {:016X} ({},{} {}x{})", hash, rect.x0, rect.y0, upload->width, upload->height);
     } else if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       // Only uploads with art are checked against draws; a draw over any other changes no replacement.
@@ -127,7 +197,8 @@ std::optional<TextureReplacements::Stamp> TextureReplacements::find(const DrawPr
                    .atlasY = entry.atlasY,
                    .width = (upload.rect.x1 - upload.rect.x0) * per,
                    .height = upload.rect.y1 - upload.rect.y0,
-                   .scale = entry.art.scale};
+                   .scale = entry.art.scale,
+                   .indexed = entry.art.indexed};
     }
   }
   return std::nullopt;
@@ -135,7 +206,8 @@ std::optional<TextureReplacements::Stamp> TextureReplacements::find(const DrawPr
 
 void TextureReplacements::add(Art art) {
   std::erase_if(entries_, [&art](const Entry &entry) {
-    return entry.art.upload == art.upload && entry.art.texMode == art.texMode && entry.art.clut == art.clut;
+    return entry.art.upload == art.upload && entry.art.texMode == art.texMode && entry.art.clut == art.clut &&
+           entry.art.indexed == art.indexed;
   });
   entries_.push_back({std::move(art), 0, 0});
   pack();

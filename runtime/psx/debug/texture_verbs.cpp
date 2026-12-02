@@ -54,19 +54,30 @@ void list(const DebugCommands::Call &call) {
   const TextureReplacements &replacements = call.core.game->textureReplacements;
   call.reply(lucent::format("{} live upload(s)", replacements.uploads().size()));
   for (const TextureReplacements::Upload &upload : replacements.uploads()) {
-    call.reply(lucent::format("{:016X} ({},{} {}x{})",
+    std::string written;
+    for (const gpu::RecordRect &part : upload.written.rects()) {
+      written += lucent::format(" ({},{})-({},{})", part.x0, part.y0, part.x1, part.y1);
+    }
+    call.reply(lucent::format("{:016X} ({},{} {}x{}){}{}",
                               upload.hash,
                               upload.rect.x0,
                               upload.rect.y0,
                               upload.rect.x1 - upload.rect.x0,
-                              upload.rect.y1 - upload.rect.y0));
+                              upload.rect.y1 - upload.rect.y0,
+                              written.empty() ? "" : " written since:",
+                              written));
   }
 }
 
 void exportUpload(const DebugCommands::Call &call, const TextureReplacements::Upload &upload, int texMode) {
+  const bool indexed = call.args.word(5) == "indexed";
   const std::optional<gpu::VramPoint> clut = clutAt(call.args, 5);
-  if (texMode < 2 && !clut) {
-    call.reply("tex export: an indexed mode needs clutX clutY");
+  if (texMode < 2 && !clut && !indexed) {
+    call.reply("tex export: an indexed mode needs clutX clutY, or indexed");
+    return;
+  }
+  if (texMode == 2 && indexed) {
+    call.reply("tex export: 15-bit texels have no CLUT index");
     return;
   }
   const std::span<const std::uint16_t> vram = call.core.gpuDevice().vram().all();
@@ -77,9 +88,23 @@ void exportUpload(const DebugCommands::Call &call, const TextureReplacements::Up
   std::vector<std::uint8_t> rgba(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
   for (int v = 0; v < height; ++v) {
     for (int u = 0; u < width; ++u) {
+      std::uint8_t *out = rgba.data() + (static_cast<std::size_t>(v) * width + u) * 4u;
+      if (indexed) {
+        const auto index = static_cast<std::uint8_t>(gpu::fetchIndex(
+            [vram](gpu::VramPoint at) {
+              return gpu::vramHalfWord(vram, at);
+            },
+            page,
+            u,
+            v));
+        out[0] = index;
+        out[1] = index;
+        out[2] = index;
+        out[3] = 255;
+        continue;
+      }
       const std::uint16_t texel = gpu::sampleTexel(vram, page, clut.value_or(gpu::VramPoint{}), u, v);
       const gpu::VramPixel pixel = gpu::decodeVramPixel(texel);
-      std::uint8_t *out = rgba.data() + (static_cast<std::size_t>(v) * width + u) * 4u;
       out[0] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.red));
       out[1] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.green));
       out[2] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.blue));
@@ -117,6 +142,11 @@ void importArt(const DebugCommands::Call &call, const TextureReplacements::Uploa
                               height));
     return;
   }
+  const bool indexed = call.args.word(6) == "indexed";
+  if (texMode == 2 && indexed) {
+    call.reply("tex import: 15-bit texels have no CLUT index");
+    return;
+  }
   std::optional<std::uint64_t> clut;
   if (const std::optional<gpu::VramPoint> at = clutAt(call.args, 6); at && texMode < 2) {
     clut = TextureReplacements::clutHash(clutEntries(call.core.gpuDevice().vram().all(), *at, texMode));
@@ -124,11 +154,18 @@ void importArt(const DebugCommands::Call &call, const TextureReplacements::Uploa
   call.core.game->textureReplacements.add({.upload = upload.hash,
                                            .texMode = texMode,
                                            .clut = clut,
+                                           .indexed = indexed,
                                            .scale = static_cast<int>(*scale),
                                            .width = width,
                                            .height = height,
                                            .rgba = std::move(image->rgba)});
-  call.reply(lucent::format("tex import {:016X} <- {} (x{}{})", upload.hash, path, *scale, clut ? ", one CLUT" : ""));
+  call.reply(lucent::format("tex import {:016X} <- {} (x{}{})",
+                            upload.hash,
+                            path,
+                            *scale,
+                            indexed ? ", indexed"
+                            : clut  ? ", one CLUT"
+                                    : ""));
 }
 
 } // namespace

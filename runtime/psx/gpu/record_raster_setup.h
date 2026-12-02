@@ -140,6 +140,8 @@ enum RecordOpFlag : std::uint32_t {
 
 // A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
 inline constexpr int kOpColourFontShift = 24;
+// kOpReplaceScale's flag for indexed art (present::TextureReplacements::Art::indexed), above the scale.
+inline constexpr int kOpReplaceIndexed = 256;
 // The outline fonts record.frag's Params hold (present::kMaxOutlineFonts).
 inline constexpr int kRecordOutlineFonts = 8;
 
