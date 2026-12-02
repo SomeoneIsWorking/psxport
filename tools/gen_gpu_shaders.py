@@ -55,6 +55,8 @@ SHADERS = (
     Shader("record.frag", "spv_g_record_fetch_triangle_frag", ("RECORD_FETCH", "RECORD_LEAN", "RECORD_TRIANGLE")),
     Shader("record.frag", "spv_g_record_fetch_sprite_frag", ("RECORD_FETCH", "RECORD_LEAN", "RECORD_SPRITE")),
     Shader("record.frag", "spv_g_record_fetch_sky_frag", ("RECORD_FETCH", "RECORD_SKY")),
+    Shader("shadow.vert", "spv_g_shadow_vert"),
+    Shader("shadow.frag", "spv_g_shadow_frag"),
 )
 
 # The Metal Shading Language version the translated shaders target: framebuffer fetch on macOS needs 2.3.

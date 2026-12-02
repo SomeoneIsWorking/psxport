@@ -17,40 +17,40 @@ using gpu::RecordRect;
 
 constexpr SDL_GPUTextureFormat kVramFormat = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
 constexpr ShaderCode kRecordVertex{spv_g_record_vert, spv_g_record_vert_len, {0, 1, 2}, PSXPORT_MSL(record_vert)};
-constexpr ShaderCode kRecordFragment{spv_g_record_frag, spv_g_record_frag_len, {5, 1, 3}, PSXPORT_MSL(record_frag)};
+constexpr ShaderCode kRecordFragment{spv_g_record_frag, spv_g_record_frag_len, {6, 1, 3}, PSXPORT_MSL(record_frag)};
 constexpr ShaderCode kRecordLeanFragment{
-    spv_g_record_lean_frag, spv_g_record_lean_frag_len, {5, 1, 3}, PSXPORT_MSL(record_lean_frag)};
+    spv_g_record_lean_frag, spv_g_record_lean_frag_len, {6, 1, 3}, PSXPORT_MSL(record_lean_frag)};
 constexpr ShaderCode kRecordOpaqueFragment{
-    spv_g_record_opaque_frag, spv_g_record_opaque_frag_len, {5, 1, 3}, PSXPORT_MSL(record_opaque_frag)};
+    spv_g_record_opaque_frag, spv_g_record_opaque_frag_len, {6, 1, 3}, PSXPORT_MSL(record_opaque_frag)};
 constexpr ShaderCode kRecordTriangleFragment{
-    spv_g_record_triangle_frag, spv_g_record_triangle_frag_len, {5, 1, 3}, PSXPORT_MSL(record_triangle_frag)};
+    spv_g_record_triangle_frag, spv_g_record_triangle_frag_len, {6, 1, 3}, PSXPORT_MSL(record_triangle_frag)};
 constexpr ShaderCode kRecordSpriteFragment{
-    spv_g_record_sprite_frag, spv_g_record_sprite_frag_len, {5, 1, 3}, PSXPORT_MSL(record_sprite_frag)};
+    spv_g_record_sprite_frag, spv_g_record_sprite_frag_len, {6, 1, 3}, PSXPORT_MSL(record_sprite_frag)};
 constexpr ShaderCode kRecordSkyFragment{
-    spv_g_record_sky_frag, spv_g_record_sky_frag_len, {5, 1, 3}, PSXPORT_MSL(record_sky_frag)};
+    spv_g_record_sky_frag, spv_g_record_sky_frag_len, {6, 1, 3}, PSXPORT_MSL(record_sky_frag)};
 // A mark: coverage and the moved-back depth alone, for a depth group or Model draw that writes no colour where the
 // test draw already passed (stencil), so it never samples a texel or reads the target; both pipeline sets share it.
 constexpr ShaderCode kRecordDepthMarkFragment{
-    spv_g_record_depth_mark_frag, spv_g_record_depth_mark_frag_len, {5, 1, 3}, PSXPORT_MSL(record_depth_mark_frag)};
+    spv_g_record_depth_mark_frag, spv_g_record_depth_mark_frag_len, {6, 1, 3}, PSXPORT_MSL(record_depth_mark_frag)};
 // The same reading the target in-pass (RECORD_FETCH).
 constexpr ShaderCode kRecordFetchFragment{
-    spv_g_record_fetch_frag, spv_g_record_fetch_frag_len, {5, 1, 3}, PSXPORT_MSL(record_fetch_frag)};
+    spv_g_record_fetch_frag, spv_g_record_fetch_frag_len, {6, 1, 3}, PSXPORT_MSL(record_fetch_frag)};
 constexpr ShaderCode kRecordFetchLeanFragment{
-    spv_g_record_fetch_lean_frag, spv_g_record_fetch_lean_frag_len, {5, 1, 3}, PSXPORT_MSL(record_fetch_lean_frag)};
+    spv_g_record_fetch_lean_frag, spv_g_record_fetch_lean_frag_len, {6, 1, 3}, PSXPORT_MSL(record_fetch_lean_frag)};
 constexpr ShaderCode kRecordFetchOpaqueFragment{spv_g_record_fetch_opaque_frag,
                                                 spv_g_record_fetch_opaque_frag_len,
-                                                {5, 1, 3},
+                                                {6, 1, 3},
                                                 PSXPORT_MSL(record_fetch_opaque_frag)};
 constexpr ShaderCode kRecordFetchTriangleFragment{spv_g_record_fetch_triangle_frag,
                                                   spv_g_record_fetch_triangle_frag_len,
-                                                  {5, 1, 3},
+                                                  {6, 1, 3},
                                                   PSXPORT_MSL(record_fetch_triangle_frag)};
 constexpr ShaderCode kRecordFetchSpriteFragment{spv_g_record_fetch_sprite_frag,
                                                 spv_g_record_fetch_sprite_frag_len,
-                                                {5, 1, 3},
+                                                {6, 1, 3},
                                                 PSXPORT_MSL(record_fetch_sprite_frag)};
 constexpr ShaderCode kRecordFetchSkyFragment{
-    spv_g_record_fetch_sky_frag, spv_g_record_fetch_sky_frag_len, {5, 1, 3}, PSXPORT_MSL(record_fetch_sky_frag)};
+    spv_g_record_fetch_sky_frag, spv_g_record_fetch_sky_frag_len, {6, 1, 3}, PSXPORT_MSL(record_fetch_sky_frag)};
 
 // The record fragment shader `device` draws with: the in-pass reading one where it fetches its target. Depth-tested
 // draws use it too: the hardware interpolates their depth (record.vert), so only a mark writes it.
@@ -120,6 +120,7 @@ struct ParamsUniform {
   // (present::OutlineAtlasFont).
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontPlaces{};
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontSizes{};
+  ShadowUniform shadow;
 };
 static_assert(present::kMaxOutlineFonts == gpu::kRecordOutlineFonts, "record.frag's Params font arrays");
 
@@ -246,7 +247,8 @@ std::uint32_t paddedBytes(std::size_t bytes) {
 
 } // namespace
 
-RecordRasterizer::RecordRasterizer(RenderDevice &device) : device_(device), depthFormat_(depthFormat(device.handle())) {
+RecordRasterizer::RecordRasterizer(RenderDevice &device)
+    : device_(device), shadowMap_(device), depthFormat_(depthFormat(device.handle())) {
   planner_.setDestinationReadsInPass(device.fetchesTarget(), device.ordersTargetReads());
   fetches_ = device.fetchesTarget();
   for (std::size_t set = 0; set < (fetches_ ? sets_.size() : kRecordShaders); set++) {
@@ -1002,6 +1004,9 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   SDL_EndGPUCopyPass(copy);
   work_.uploadBytes += shapeBytes + opBytes + clutBytes + pixelBytes;
   stage("record upload");
+  if (plan.shadow != nullptr) {
+    shadowMap_.draw(cmd_, plan.shadow, work_);
+  }
 
   const int planes = 1 + static_cast<int>(canvases_.size());
   // A plane any depth-tested shape lands on draws every pass of this record against its depth, cleared first.
@@ -1101,6 +1106,9 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
           params.outlineFaces.at(slot) = static_cast<std::int32_t>(outlineFaces_.at(slot));
         }
       }
+      if (plan.shadow != nullptr) {
+        params.shadow = RecordShadowMap::uniform(plan.shadowView, plan.shadow->light);
+      }
       if (p > 0 && canvases_[static_cast<std::size_t>(p - 1)].shape.crop()) {
         const RecordCanvas &shape = canvases_[static_cast<std::size_t>(p - 1)].shape;
         params.uiScale = shape.uiScale;
@@ -1140,12 +1148,15 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       // Likewise the atlas: with none, params.outline names no scale and no op samples it.
       SDL_GPUTexture *fields = outlineFields_ != nullptr ? outlineFields_ : vram_.snapshot;
       SDL_GPUTexture *indices = outlineIndices_ != nullptr ? outlineIndices_ : vram_.snapshot;
-      const SDL_GPUTextureSamplerBinding snapshots[5] = {{target.snapshot, nearest},
+      // Likewise the shadow map: with no scene no op is kOpShadow.
+      SDL_GPUTexture *shadow = plan.shadow != nullptr ? shadowMap_.texture() : vram_.snapshot;
+      const SDL_GPUTextureSamplerBinding snapshots[6] = {{target.snapshot, nearest},
                                                          {vram_.snapshot, nearest},
                                                          {readBack, nearest},
                                                          {fields, device_.linearSampler()},
-                                                         {indices, nearest}};
-      SDL_BindGPUFragmentSamplers(pass, 0, snapshots, 5);
+                                                         {indices, nearest},
+                                                         {shadow, nearest}};
+      SDL_BindGPUFragmentSamplers(pass, 0, snapshots, 6);
       SDL_GPUBuffer *fragmentBuffers[3] = {ops_.buffer, cluts_.buffer, pixels_.buffer};
       SDL_BindGPUFragmentStorageBuffers(pass, 0, fragmentBuffers, 3);
       const auto &shapes = plan.shapes[static_cast<std::size_t>(p)];

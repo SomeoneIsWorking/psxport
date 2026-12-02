@@ -514,6 +514,8 @@ public:
     cropUi_ = false;
     depthTest_ = depth.test;
     perspective_ = depth.perspective;
+    shadows_ = depth.shadows;
+    plan_.shadow.reset();
     sky_.reset();
     skyPolygons_ = 0;
     plan_.capture.reset();
@@ -567,6 +569,14 @@ public:
   void addSky(const present::SkyShade &shade) {
     sky_ = shade;
     skyPolygons_ = shade.polygons;
+  }
+  // The depth-tested triangles after this shade against the scene `scene` names, when it is still kept.
+  void addShadowScene(const present::ShadowSceneRef &scene) {
+    if (depthTest_ == nullptr || shadows_ == nullptr) {
+      return;
+    }
+    plan_.shadow = shadows_->find(scene.id);
+    plan_.shadowView = scene.view;
   }
 
   // `sequence` is the planned record's, 0 for a VRAM upload.
@@ -721,8 +731,9 @@ private:
   std::optional<RecordReadBack> declared_; // this record's declaration, from the next record on
   bool declares_ = false;
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
-  bool perspective_ = false;                      // depth-tested triangles' texels perspective-correct
-  std::optional<present::SkyShade> sky_;          // the shade the next skyPolygons_ polygons take
+  const present::ShadowScenes *shadows_ = nullptr;
+  bool perspective_ = false;             // depth-tested triangles' texels perspective-correct
+  std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
   std::uint32_t skyPolygons_ = 0;
   std::optional<ReadBackShift> sampling_; // the primitive being planned's
   bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
@@ -1435,6 +1446,9 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
       op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                                       : mark->order == present::DepthOrder::Model ? kOpDepthModel
                                                                                   : 0u);
+      if (plan_.shadow != nullptr) {
+        op[kOpFlags] |= kOpShadow;
+      }
       plane = depthPlane(primitive, firstVertex, *mark);
       if (mark->order == present::DepthOrder::Model) {
         (*plane)[kDepthModel] = modelId(mark->model);
@@ -1942,6 +1956,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addReadBack(*texture);
     } else if (const auto *shade = std::get_if<present::SkyShade>(&entry)) {
       builder_->addSky(*shade);
+    } else if (const auto *scene = std::get_if<present::ShadowSceneRef>(&entry)) {
+      builder_->addShadowScene(*scene);
     }
   }
   return builder_->finish(record.sequence());

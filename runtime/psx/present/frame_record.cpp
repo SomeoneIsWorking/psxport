@@ -476,6 +476,13 @@ SkyShade readSky(BlobReader &in) {
   return gpu::SkyShadeWords::fromOp(op, polygons);
 }
 
+void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
+  out.u32(scene.id);
+  for (const float value : scene.view.floats()) {
+    writeFloat(out, value);
+  }
+}
+
 std::optional<RecordEntry> readEntry(BlobReader &in) {
   switch (in.u8()) {
   case 0:
@@ -490,6 +497,15 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     return readReadBack(in);
   case 5:
     return readSky(in);
+  case 6: {
+    ShadowSceneRef scene{.id = in.u32()};
+    std::array<float, SceneCamera::kFloats> floats{};
+    for (float &value : floats) {
+      value = readFloat(in);
+    }
+    scene.view = SceneCamera::fromFloats(floats);
+    return scene;
+  }
   default:
     return std::nullopt;
   }
@@ -704,6 +720,26 @@ void PlaceWeld::weld(FrameRecord &record) {
     }
     first = last;
   }
+}
+
+std::array<float, SceneCamera::kFloats> SceneCamera::floats() const {
+  std::array<float, kFloats> out{};
+  std::ranges::copy(rotation, out.begin());
+  std::ranges::copy(translation, out.begin() + 9);
+  out[12] = focal;
+  out[13] = centreX;
+  out[14] = centreY;
+  return out;
+}
+
+SceneCamera SceneCamera::fromFloats(const std::array<float, kFloats> &floats) {
+  SceneCamera camera;
+  std::copy_n(floats.begin(), 9, camera.rotation.begin());
+  std::copy_n(floats.begin() + 9, 3, camera.translation.begin());
+  camera.focal = floats[12];
+  camera.centreX = floats[13];
+  camera.centreY = floats[14];
+  return camera;
 }
 
 } // namespace psx::present

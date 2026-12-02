@@ -3,7 +3,7 @@
 
 #include "gp0_command.h"
 #include "gp0_primitive_decode.h"
-#include "sky_shade_words.h"
+#include "host_entry_words.h"
 #include "vram_pixel.h"
 
 #include <lucent/log.h>
@@ -57,7 +57,7 @@ Gp0RecordTap::Gp0RecordTap() : record_(nextSequence_++, true) {}
 void Gp0RecordTap::resetFraming() {
   mode_ = Mode::Command;
   words_.clear();
-  shade_.clear();
+  host_.clear();
   need_ = 0;
   uploadRemaining_ = 0;
   uploadPixels_.clear();
@@ -85,12 +85,12 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const Devi
     return;
   }
   expectedDispatches_ = 0;
-  if (consumeShadeWord(word)) {
+  if (consumeHostWord(word)) {
     verify(probe);
     return;
   }
   switch (mode_) {
-  case Mode::Shade:
+  case Mode::Host:
     break;
   case Mode::Read:
     // gpu.c queues words behind an unfinished VRAM read and runs them later.
@@ -128,23 +128,26 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const Devi
   verify(probe);
 }
 
-bool Gp0RecordTap::consumeShadeWord(std::uint32_t word) {
-  if (mode_ == Mode::Shade && SkyShadeWords::continuesGp0(word)) {
-    shade_.push_back(word);
-  } else if (mode_ == Mode::Command && words_.empty() && SkyShadeWords::startsGp0(word)) {
-    shade_.assign(1, word);
-    mode_ = Mode::Shade;
+bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
+  if (mode_ == Mode::Host && HostEntryWords::continues(word)) {
+    host_.push_back(word);
+  } else if (mode_ == Mode::Command && words_.empty() && HostEntryWords::length(word) != 0) {
+    host_.assign(1, word);
+    mode_ = Mode::Host;
   } else {
-    if (mode_ == Mode::Shade) {
-      shade_.clear();
+    if (mode_ == Mode::Host) {
+      host_.clear();
       mode_ = Mode::Command;
     }
     return false;
   }
   expectedDispatches_ = 1;
-  if (shade_.size() == SkyShadeWords::kGp0Words) {
-    record_.append(*SkyShadeWords::fromGp0(shade_));
-    shade_.clear();
+  if (host_.size() == HostEntryWords::length(host_.front())) {
+    // Whole: every word continued the header.
+    if (const std::optional<present::RecordEntry> entry = HostEntryWords::decode(host_, drawState_.state())) {
+      record_.append(*entry);
+    }
+    host_.clear();
     mode_ = Mode::Command;
   }
   return true;
@@ -334,7 +337,7 @@ void Gp0RecordTap::verify(const DeviceProbe &probe) {
   case Mode::Read:
     agrees = agrees && probe.command == DeviceCommandState::Read;
     break;
-  case Mode::Shade:
+  case Mode::Host:
     agrees = agrees && probe.command == DeviceCommandState::None && probe.fifoDepth == 0;
     break;
   }
