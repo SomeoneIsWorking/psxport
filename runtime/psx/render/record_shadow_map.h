@@ -1,8 +1,9 @@
 // record_shadow_map.h — a shadow scene's casters drawn into a map from its light, and the uniform record.frag shades
 // kOpShadow triangles against it with (present::ShadowScene, RecordRasterPlan::shadow).
 //
-// The map covers a fixed stretch of the light's screen around its centre, so its texels keep their size as casters
-// come and go; each texel holds the nearest caster's 1/z from the light, 0 where none stands.
+// The map looks along the light's view axis with parallel rays: a texel is a fixed stretch of the world across the
+// light (ShadowLight::reach over the map's width), on a grid that stays put as the light's camera moves. Each texel
+// holds the nearest caster's depth along the axis, kNoCaster where none stands.
 #pragma once
 
 #include "gpu_work.h"
@@ -20,9 +21,8 @@ namespace psx::render {
 // record.frag's Params shadow fields.
 struct ShadowUniform {
   std::array<float, 4> view{};                // focal, centre (VRAM), strength
-  std::array<std::array<float, 4>, 3> rows{}; // the light's place of a view position: rows . view + w
-  std::array<float, 4> light{};               // focal, centre
-  std::array<float, 4> map{};                 // the map's origin on the light's screen, texels a light pixel
+  std::array<std::array<float, 4>, 3> rows{}; // the light's view position of a view position: rows . view + w
+  std::array<float, 4> map{};                 // the map's origin across the light, texels a world unit
 };
 
 class RecordShadowMap {

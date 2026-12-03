@@ -44,12 +44,12 @@ layout(std430, set = 2, binding = 9) readonly buffer Pixels { uint pixels[]; };
 // outline: the atlas's field pixels a texel (0 for none); faces: each button slot's face colour, 0 for the CLUT's;
 // fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height, then its
 // lettering's first fill index and their count. A kOpShadow op's pixel: shadowView (focal, centre in VRAM, strength)
-// gives its view position from its 1/z; shadowRows[i].xyz . view + shadowRows[i].w its place from the light, which
-// shadowLight (focal, centre) puts on the light's screen and shadowMap (origin, texels a light pixel) on the map.
+// gives its view position from its 1/z; shadowRows[i].xyz . view + shadowRows[i].w its view position from the light,
+// whose x and y shadowMap (origin, texels a world unit) puts on the map.
 layout(set = 3, binding = 0) uniform Params {
     ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[kRecordOutlineFonts];
     ivec4 fontSizes[kRecordOutlineFonts];
-    vec4 shadowView; vec4 shadowRows[3]; vec4 shadowLight; vec4 shadowMap;
+    vec4 shadowView; vec4 shadowRows[3]; vec4 shadowMap;
 } params;
 
 uint op;
@@ -250,8 +250,8 @@ void write(uint value) {
 const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 #ifndef RECORD_SKY
-// How much of a 1/z from the light its shadow map's caster must exceed to shade it: a receiver's own surface is no
-// caster of itself.
+// How much nearer the light than a receiver its shadow map's caster must stand to shade it, as a share of its depth: a
+// receiver's own surface is no caster of itself.
 const float kShadowBias = 1.012;
 
 // `fore` at VRAM-space target pixel `p` of a kOpShadow triangle, darkened by the part of a 3x3 texel patch around it
@@ -270,17 +270,16 @@ uint shadowed(uint fore, ivec2 p) {
     if (light.z <= 1.0) {
         return fore;
     }
-    vec2 place = (params.shadowLight.x * light.xy / light.z + params.shadowLight.yz - params.shadowMap.xy) *
-                 params.shadowMap.z;
+    vec2 place = (light.xy - params.shadowMap.xy) * params.shadowMap.z;
     ivec2 size = textureSize(u_shadow, 0);
     ivec2 centre = ivec2(floor(place));
-    float receiver = kShadowBias / light.z;
+    float receiver = light.z / kShadowBias;
     float covered = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             ivec2 at = centre + ivec2(x, y);
             if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size)) &&
-                texelFetch(u_shadow, at, 0).r > receiver) {
+                texelFetch(u_shadow, at, 0).r < receiver) {
                 covered += 1.0;
             }
         }
