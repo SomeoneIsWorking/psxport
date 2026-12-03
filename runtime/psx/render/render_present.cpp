@@ -291,7 +291,9 @@ void RenderState::showPresentImage(SDL_GPUCommandBuffer *cmd) {
   // GPU time is charged whether or not the window gave an image: an unmapped window on macOS never does, and
   // agent meter runs are hidden, so returning early here left `gputime` silently empty there.
   if (device_.timingSubmits()) {
-    game_.perf.presentGpuTime(device_.takeSubmitTimes());
+    for (const GpuTimer::LabelTimes &times : device_.endPresentTimes()) {
+      game_.perf.presentGpuTime(times, device_.stampsGpuTime());
+    }
   }
   device_.timeSubmits(game_.perf.counting() && static_cast<bool>(gpuTime_));
   if (swapchain != nullptr) {

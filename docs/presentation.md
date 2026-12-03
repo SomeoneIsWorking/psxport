@@ -492,7 +492,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   (`WrittenMap::mark`, `any`, `depthGroup`) about 9.6 G, the driver's extra draws and pipeline binds about 6 G,
   vertex depth tracking under 2 G. Spyro 2 Glimmer (`warp 0/1/0`, Up and Left held 1500 fields after a 1500-field
   arrival, Spyro running, fps60, judgement settings, unpaced, whole process): 279.2 G on, 259.2 G off (+7.7%),
-  terrain, Spyro and `Model` mobys together. GPU time is not measured: SDL_GPU has no timestamp queries.
+  terrain, Spyro and `Model` mobys together.
 - **Check it.** Spyro 1, Toasty portal (`warp Artisans/Toasty/portal`): the rock wall meets the floor along its
   real intersection with depth on; `PSXPORT_DEPTH=0` shows the wall's slot-order overlap. Spyro,
   his toes, horns and crest draw the same with depth on and off. At the Toasty start (`warp 0/4/0`) the
@@ -821,10 +821,12 @@ channel is on (`PSXPORT_DEBUG=perf`, REPL `debug perf`); off, each hook is a cac
   pipeline binds, render passes, texture copies, triangles, pixels its draws cover at the internal resolution (the
   raster plan's quads, once per draw), copy pixels and bytes uploaded. These follow from the record, ires and the
   canvas. The sink pass into the present image (fixed by the sink) is not counted.
-- **GPU time, by waiting.** SDL_GPU has no timestamp queries, so with `gputime` on as well as `perf`, every submit
-  waits for its fence (`RenderDevice::timeSubmits`) and the wait is charged to the submit's label: that is the GPU's
-  time for the work, since nothing else is in flight. It serializes the CPU and the GPU, so pacing and CPU lines
-  under it are not the player's; use it for GPU cost alone, hidden and unpaced like any meter run.
+- **GPU time, per pass.** With `gputime` on as well as `perf`, `GpuTimer` (`render/gpu_timer.*`) stamps each command
+  buffer when acquired and again at each label's end (`RenderDevice::stage`, `submit`), through our SDL fork's
+  timestamp pools (`SDL_PROP_GPU_DEVICE_TIMESTAMPS_BOOLEAN`, Vulkan with `VK_EXT_host_query_reset`). A present's
+  stamps are read a few presents later without waiting, so pacing and CPU lines stay the player's. On a device
+  without timestamps every submit waits for its fence instead and the wait is charged to its label, which serializes
+  the CPU and the GPU; the report's first line says which.
 - **RenderDoc captures.** An unmapped window never presents a swapchain frame, so RenderDoc's own frame boundaries
   never come. On Linux, `PSXPORT_RENDERDOC_AT=<present indices>` under `renderdoccmd capture -w -c <file> <binary>`
   captures each listed present from its record rasterization to its present-build submit through RenderDoc's in-app

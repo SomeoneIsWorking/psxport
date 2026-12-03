@@ -22,3 +22,9 @@ lines, no in-game display.
 GPU time per pass without serializing: GPU timestamp queries around each pass (shadow map, sea and sky, record,
 present build), read back a few frames later, reported at run end beside the CPU phase lines. SDL_GPU has no
 timestamp queries, so they are added to our SDL fork.
+
+## State (2026-12-03)
+Built: SDL fork `a2aa5129` (timestamp pools, Vulkan, host query reset), `GpuTimer` with one label per pass and the
+shadow map its own (`record shadow map`). Tomba 2 town (`scratch/i0092/stops/s2.state`, judgement settings, unpaced):
+the shadow map is 0.04 ms of GPU per present against 6.7 ms for the record draw, so the shadows' cost is the CPU's guest
+rerun (Tomba plan 0073). Still to do: timestamps on the Metal and D3D12 backends.

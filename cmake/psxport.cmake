@@ -199,6 +199,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/render/render_readback.cpp # present shot, the pane hold probe and the VRAM captures
   ${PSXPORT_ROOT}/runtime/psx/render/render_device.cpp # the SDL GPU device: bring-up, samplers, pipelines, transfers
   ${PSXPORT_ROOT}/runtime/psx/render/render_submit.cpp # command-buffer submit and the persisted GPU fault latch
+  ${PSXPORT_ROOT}/runtime/psx/render/gpu_timer.cpp # `gputime`: GPU time per submit label from timestamps
   ${PSXPORT_ROOT}/runtime/psx/render/render_present.cpp # a Game's present: build the present image, show it
   ${PSXPORT_ROOT}/runtime/psx/render/present_clip.cpp # the last second of window presents for a bug report clip
   ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_ports.cpp # GP1 writes and DMA2 into the GPU device
