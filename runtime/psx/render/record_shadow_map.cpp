@@ -21,12 +21,11 @@ constexpr int kMapHeight = 1536;
 // What a texel without a caster holds: deeper than any receiver.
 constexpr float kNoCaster = 1.0e30F;
 
-// A caster's corner: its view position from the light.
-struct Corner {
-  float x = 0.0F;
-  float y = 0.0F;
-  float z = 0.0F;
-  float unused = 0.0F;
+// A draw's uniform: the map's area, the light's view position of a corner (rows . corner + w), its first corner.
+struct Placement {
+  std::array<float, 4> area{};
+  std::array<std::array<float, 4>, 3> rows{};
+  std::array<std::uint32_t, 4> first{};
 };
 
 // Where the map lies across the light's view: its corner in the light's view x and y, and its texels a world unit.
@@ -80,6 +79,89 @@ RecordShadowMap::~RecordShadowMap() {
   device_.release(upload_);
 }
 
+bool RecordShadowMap::resident(const present::ShadowMesh *mesh) const {
+  const auto found = residents_.find(mesh);
+  return found != residents_.end() && found->second.mesh.lock().get() == mesh;
+}
+
+std::uint32_t RecordShadowMap::upload(SDL_GPUCommandBuffer *cmd, const present::ShadowScene &scene, GpuWork &work) {
+  std::vector<std::shared_ptr<const present::ShadowMesh>> added;
+  std::uint32_t addedCorners = 0;
+  for (const present::ShadowPlacement &placement : scene.placed) {
+    const present::ShadowMesh *mesh = placement.mesh.get();
+    if (!resident(mesh) && std::ranges::find(added, placement.mesh) == added.end()) {
+      added.push_back(placement.mesh);
+      addedCorners += static_cast<std::uint32_t>(mesh->corners.size());
+    }
+  }
+  const auto casterCorners = static_cast<std::uint32_t>(3 * scene.casters.size());
+  std::uint32_t from = residentEnd_;
+  if (residentEnd_ + addedCorners + casterCorners > capacity_) {
+    // Full: the meshes a scene still holds are laid out again from the start, in a buffer twice what they need.
+    std::uint32_t live = addedCorners;
+    for (auto at = residents_.begin(); at != residents_.end();) {
+      if (const std::shared_ptr<const present::ShadowMesh> mesh = at->second.mesh.lock()) {
+        added.push_back(mesh);
+        live += at->second.count;
+        ++at;
+      } else {
+        at = residents_.erase(at);
+      }
+    }
+    residents_.clear();
+    residentEnd_ = 0;
+    from = 0;
+    device_.release(corners_);
+    capacity_ = std::max<std::uint32_t>(2 * (live + casterCorners), 1);
+    SDL_GPUBufferCreateInfo info = {};
+    info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    info.size = capacity_ * static_cast<std::uint32_t>(sizeof(Corner));
+    corners_ = SDL_CreateGPUBuffer(device_.handle(), &info);
+    GPUCHK(corners_, "shadow casters");
+  }
+  staged_.clear();
+  for (const std::shared_ptr<const present::ShadowMesh> &mesh : added) {
+    const auto count = static_cast<std::uint32_t>(mesh->corners.size());
+    residents_[mesh.get()] = {.mesh = mesh, .first = residentEnd_, .count = count};
+    residentEnd_ += count;
+    for (const std::array<float, 3> &corner : mesh->corners) {
+      staged_.push_back({corner[0], corner[1], corner[2], 0.0F});
+    }
+  }
+  // A light draw's casters are places on the light's screen: their view positions from it.
+  const present::SceneCamera &light = scene.light.camera;
+  for (const present::ShadowCaster &caster : scene.casters) {
+    for (std::size_t n = 0; n < 3; ++n) {
+      const float z = caster.z.at(n);
+      staged_.push_back({(caster.x.at(n) - light.centreX) * z / light.focal,
+                         (caster.y.at(n) - light.centreY) * z / light.focal,
+                         z,
+                         0.0F});
+    }
+  }
+  if (staged_.empty()) {
+    return residentEnd_;
+  }
+  const auto bytes = static_cast<std::uint32_t>(staged_.size() * sizeof(Corner));
+  if (upload_ == nullptr || uploadBytes_ < bytes) {
+    device_.release(upload_);
+    uploadBytes_ = std::max(bytes, 2 * uploadBytes_);
+    upload_ = device_.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, uploadBytes_);
+  }
+  void *staging = SDL_MapGPUTransferBuffer(device_.handle(), upload_, true);
+  GPUCHK(staging, "shadow casters map");
+  std::memcpy(staging, staged_.data(), bytes);
+  SDL_UnmapGPUTransferBuffer(device_.handle(), upload_);
+  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+  const SDL_GPUTransferBufferLocation source = {upload_, 0};
+  const SDL_GPUBufferRegion destination = {corners_, from * static_cast<std::uint32_t>(sizeof(Corner)), bytes};
+  // Not cycled: the resident meshes before `from` stay.
+  SDL_UploadToGPUBuffer(copy, &source, &destination, false);
+  SDL_EndGPUCopyPass(copy);
+  work.uploadBytes += bytes;
+  return residentEnd_;
+}
+
 void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
                            const std::shared_ptr<const present::ShadowScene> &scene,
                            GpuWork &work) {
@@ -87,41 +169,7 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
     return;
   }
   drawn_ = scene;
-  const present::SceneCamera &light = scene->light.camera;
-  const std::size_t count = 3 * scene->casters.size();
-  const auto bytes = static_cast<std::uint32_t>(std::max<std::size_t>(count, 1) * sizeof(Corner));
-  if (corners_ == nullptr || cornerBytes_ < bytes) {
-    device_.release(corners_);
-    cornerBytes_ = std::max(bytes, 2 * cornerBytes_);
-    SDL_GPUBufferCreateInfo info = {};
-    info.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-    info.size = cornerBytes_;
-    corners_ = SDL_CreateGPUBuffer(device_.handle(), &info);
-    GPUCHK(corners_, "shadow casters");
-  }
-  if (upload_ == nullptr || uploadBytes_ < bytes) {
-    device_.release(upload_);
-    uploadBytes_ = std::max(bytes, 2 * uploadBytes_);
-    upload_ = device_.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, uploadBytes_);
-  }
-  auto *staging = static_cast<Corner *>(SDL_MapGPUTransferBuffer(device_.handle(), upload_, true));
-  GPUCHK(staging, "shadow casters map");
-  for (std::size_t c = 0; c < scene->casters.size(); ++c) {
-    const present::ShadowCaster &caster = scene->casters[c];
-    for (std::size_t n = 0; n < 3; ++n) {
-      const float z = caster.z.at(n);
-      staging[3 * c + n] = {(caster.x.at(n) - light.centreX) * z / light.focal,
-                            (caster.y.at(n) - light.centreY) * z / light.focal,
-                            z,
-                            0.0F};
-    }
-  }
-  SDL_UnmapGPUTransferBuffer(device_.handle(), upload_);
-  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
-  const SDL_GPUTransferBufferLocation source = {upload_, 0};
-  const SDL_GPUBufferRegion destination = {corners_, 0, bytes};
-  SDL_UploadToGPUBuffer(copy, &source, &destination, true);
-  SDL_EndGPUCopyPass(copy);
+  const std::uint32_t casters = upload(cmd, *scene, work);
 
   SDL_GPUColorTargetInfo colour = {};
   colour.texture = map_;
@@ -136,23 +184,50 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
   depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
   depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
   SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &colour, 1, &depth);
-  if (count > 0) {
+  if (!scene->placed.empty() || !scene->casters.empty()) {
     const MapFrame map = frame(scene->light);
-    const std::array<float, 4> area{map.originX,
-                                    map.originY,
-                                    static_cast<float>(kMapWidth) / map.texels,
-                                    static_cast<float>(kMapHeight) / map.texels};
-    SDL_PushGPUVertexUniformData(cmd, 0, area.data(), sizeof(area));
+    Placement uniform;
+    uniform.area = {map.originX,
+                    map.originY,
+                    static_cast<float>(kMapWidth) / map.texels,
+                    static_cast<float>(kMapHeight) / map.texels};
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
     SDL_BindGPUVertexStorageBuffers(pass, 0, &corners_, 1);
-    SDL_DrawGPUPrimitives(pass, static_cast<std::uint32_t>(count), 1, 0, 0);
     ++work.pipelineBinds;
-    ++work.draws;
-    work.triangles += scene->casters.size();
+    const auto drawCorners = [&](std::uint32_t first, std::uint32_t count) {
+      uniform.first = {first, 0, 0, 0};
+      SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
+      SDL_DrawGPUPrimitives(pass, count, 1, 0, 0);
+      ++work.draws;
+      work.triangles += count / 3;
+    };
+    // The light's view position of a world point: Rl world + Tl; of a placed corner, Rl (R corner + t) + Tl.
+    const present::SceneCamera &light = scene->light.camera;
+    for (const present::ShadowPlacement &placement : scene->placed) {
+      for (std::size_t r = 0; r < 3; ++r) {
+        float offset = light.translation.at(r);
+        for (std::size_t c = 0; c < 3; ++c) {
+          float m = 0.0F;
+          for (std::size_t k = 0; k < 3; ++k) {
+            m += light.rotation.at((r * 3) + k) * placement.rotation.at((k * 3) + c);
+          }
+          uniform.rows.at(r).at(c) = m;
+          offset += light.rotation.at((r * 3) + c) * placement.translation.at(c);
+        }
+        uniform.rows.at(r).at(3) = offset;
+      }
+      const Resident &at = residents_.at(placement.mesh.get());
+      if (at.count != 0) {
+        drawCorners(at.first, at.count);
+      }
+    }
+    if (!scene->casters.empty()) {
+      uniform.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+      drawCorners(casters, static_cast<std::uint32_t>(3 * scene->casters.size()));
+    }
   }
   SDL_EndGPURenderPass(pass);
   ++work.renderPasses;
-  work.uploadBytes += bytes;
 }
 
 ShadowUniform RecordShadowMap::uniform(const present::SceneCamera &view, const present::ShadowLight &light) {

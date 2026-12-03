@@ -507,9 +507,18 @@ The current SSAO, shadow and light mods are removed, not migrated.
 
 ## Shadows
 
-A title casts shadows from a light by drawing its scene a second time from that light (`present::ShadowAim`).
+A title casts shadows from a light (`present::ShadowAim`), either from meshes it places or by drawing its scene a
+second time from that light.
 
-- **Light draw.** Before each draw, `ReplayFrame::castShadows` runs the title's draw section once more, at the same
+- **Placed meshes.** Before each draw, `ReplayFrame::castShadows` asks the title's `scene`: the light's camera (its
+  rotation and translation; world to the light's view) and what stands still, such as the area's world. The scene is
+  made current, and the draw that follows (the real one or an in-between's replay) adds what it dispatches through
+  `ShadowScenes::place`, each a `ShadowMesh` at its world rotation and translation. No guest code runs for shadows, and
+  in-betweens place their casters at their own blended pose. `RecordShadowMap` keeps each mesh in one storage buffer
+  while a scene holds it (uploaded once, laid out again only when the buffer fills) and draws one placement a draw,
+  its rows the light's rotation times the placement's. Casters must stand ahead of the light's eye. Tomba 2 casts
+  this way (psx-tomba plan 0073).
+- **Light draw.** Spyro 1 still casts this way, until it places meshes too. Before each draw, `ReplayFrame::castShadows` runs the title's draw section once more, at the same
   t, inside a nested `GuestRedraw`. It runs before the real draw and before every in-between, with fps60 on or off.
   The title's `aim` writes the camera inputs its draw reads so the section draws from the light, and returns that
   camera and the shadow strength. Under `ShadowScenes::Lighting` the title's host producers that light or shade the
@@ -537,7 +546,10 @@ A title casts shadows from a light by drawing its scene a second time from that 
   two cameras (the view's rotation inverted, not transposed: a title's projection matrix may scale a row) and
   compares its depth against the map with 3x3 PCF, a caster shading it when it stands 1.2% of the depth nearer the
   light, then keeps `1 - strength * covered / 9` of the colour, dithered.
-- **Cost.** The light draw is a second guest draw per logic frame and per in-between. Tomba 2 at the seaside
+- **Cost.** Placed meshes, Tomba 2 in the town (`s2.state`, walking, fps60, 8x): whole frame 293.6 to 297.8 Minsn
+  per logic frame (+1.4%), 176 more draws and 7.7k more triangles a present, the map 0.013 ms of GPU time a present and
+  the record draw 1.48 to 1.54 ms. The light draw it replaced cost 277 to 369 there. The light draw is a second guest
+  draw per logic frame and per in-between. Tomba 2 at the seaside
   (400 frames, fps60, 8x): replay CPU p50 21.8 to 40.9 Minsn per logic frame, whole frame 125.8 to 146.8 (+17%).
   The GPU gains one render pass per present (2 to 3), about 480 more triangles and 24 KiB more upload. Spyro 1 at
   the Artisans start (400 frames from one state, fps60, 8x, p99): replay 42.2 to 94.0 Minsn per logic frame, whole

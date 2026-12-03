@@ -12,8 +12,18 @@ std::uint32_t ShadowScenes::add(ShadowScene scene) {
   if (next_ == 0) {
     next_ = 1;
   }
-  stored_.at(id % kKept) = {.id = id, .scene = std::make_shared<const ShadowScene>(std::move(scene))};
+  stored_.at(id % kKept) = {.id = id, .scene = std::make_shared<ShadowScene>(std::move(scene))};
   return id;
+}
+
+void ShadowScenes::place(ShadowPlacement placement) {
+  if (!current_) {
+    return;
+  }
+  const Stored &stored = stored_.at(*current_ % kKept);
+  if (stored.id == *current_) {
+    stored.scene->placed.push_back(std::move(placement));
+  }
 }
 
 std::shared_ptr<const ShadowScene> ShadowScenes::find(std::uint32_t id) const {
