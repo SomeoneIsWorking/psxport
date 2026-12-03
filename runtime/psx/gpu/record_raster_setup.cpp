@@ -552,7 +552,7 @@ public:
     for (WrittenMap &plane : synced_) {
       plane.clear();
     }
-    for (WrittenMap &plane : read_) {
+    for (ReadMap &plane : read_) {
       plane.clear();
     }
     plan_.clutPool = clutPool;
@@ -719,7 +719,7 @@ private:
   std::array<WrittenMap, kRecordPlanes> written_;
   std::array<WrittenMap, kRecordPlanes> synced_; // pixels written since the plane's last sync (unordered in-pass reads)
   std::array<WrittenMap, kRecordPlanes> grouped_;    // pixels the open depth group's polygons cover
-  std::array<WrittenMap, kRecordPlanes> read_;       // pixels the record read so far (RecordRasterPlan::overwritten)
+  std::array<ReadMap, kRecordPlanes> read_;          // pixels the record read so far (RecordRasterPlan::overwritten)
   std::array<RectRegion, kRecordPlanes> batchReads_; // RecordPlaneBatch::reads of the open batch
   std::uint32_t groupParity_ = 0;
   bool groupOpen_ = false;
