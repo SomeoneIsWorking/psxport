@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <utility>
+#include <vector>
 
 namespace psx::gpu {
 
@@ -51,8 +52,7 @@ private:
 class WrittenMap {
 public:
   bool any(const RecordRect &rect) const {
-    if (empty_ || rect.x1 <= rect.x0 || rect.y1 <= rect.y0 || rect.x1 <= bounds_.x0 || rect.x0 >= bounds_.x1 ||
-        rect.y1 <= bounds_.y0 || rect.y0 >= bounds_.y1) {
+    if (!overlaps(rect)) {
       return false;
     }
     const int y0 = std::max(rect.y0, bounds_.y0);
@@ -96,6 +96,11 @@ public:
   bool empty() const {
     return empty_;
   }
+  // Whether `rect` meets the bounds.
+  bool overlaps(const RecordRect &rect) const {
+    return !empty_ && rect.x1 > rect.x0 && rect.y1 > rect.y0 && rect.x1 > bounds_.x0 && rect.x0 < bounds_.x1 &&
+           rect.y1 > bounds_.y0 && rect.y0 < bounds_.y1;
+  }
   RecordRect bounds() const {
     return bounds_;
   }
@@ -112,6 +117,39 @@ private:
   VramBitmap bits_;
   RecordRect bounds_;
   bool empty_ = true;
+};
+
+// Pixels read so far, asked only whether a rect meets them: reads are kept as rects and marked only when an ask
+// lands inside their bounds, so a record that reads much and asks little marks little.
+class ReadMap {
+public:
+  void mark(const RecordRect &rect) {
+    if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0 || (!pending_.empty() && pending_.back() == rect)) {
+      return;
+    }
+    pending_.push_back(rect);
+    marked_.extend(rect);
+  }
+
+  bool any(const RecordRect &rect) {
+    if (!marked_.overlaps(rect)) {
+      return false;
+    }
+    for (const RecordRect &read : pending_) {
+      marked_.mark(read);
+    }
+    pending_.clear();
+    return marked_.any(rect);
+  }
+
+  void clear() {
+    pending_.clear();
+    marked_.clear();
+  }
+
+private:
+  std::vector<RecordRect> pending_; // read, not yet in marked_'s bits
+  WrittenMap marked_;               // bounds of every read
 };
 
 // `length` units from `start` on a ring of `modulus` units.
