@@ -800,6 +800,7 @@ public:
       for (std::size_t i = 0; i < font.glyphs.size(); i++) {
         state.wanted[i] = state.wanted[i] || drawn.at(f)[i];
       }
+      const std::span<const std::uint16_t> page = vram.settled(gpu::pageRect(font.page));
       std::vector<BitmapGlyph> bitmaps(font.glyphs.size());
       std::vector<char32_t> codepoints(font.glyphs.size(), psx::input::kNoGlyph);
       for (std::size_t i = 0; i < font.glyphs.size(); i++) {
@@ -807,7 +808,7 @@ public:
           continue;
         }
         const OutlineGlyph &glyph = font.glyphs[i];
-        bitmaps[i] = readGlyph(font, vram.all(), glyph);
+        bitmaps[i] = readGlyph(font, page, glyph);
         codepoints[i] =
             (glyph.button == 0                                                     ? glyph.codepoint
              : glyph.padArt && pads.family() == psx::input::PadFamily::PlayStation ? psx::input::kNoGlyph
@@ -816,7 +817,7 @@ public:
       const auto sameIndices = [](const BitmapGlyph &a, const BitmapGlyph &b) {
         return a.indices == b.indices;
       };
-      const FontLine line = font.typeset ? lineOf(font, vram.all()) : FontLine{};
+      const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
       if (state.built && codepoints == state.codepoints && line == state.line &&
           std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
         continue;
