@@ -21,12 +21,16 @@ ReplayFrame::ReplayFrame(const ReplaySection &section,
                          std::span<const MotionTrack> tracks,
                          std::span<MotionSource *const> sources,
                          const PaletteCycles *cycles,
-                         const ShadowAim *shadows)
+                         ShadowAim *shadows)
     : section_(section), motion_(tracks, sources), cycles_(cycles), shadows_(shadows) {}
 
 void ReplayFrame::castShadows(Core &core, float t) {
   core.shadowScenes.setCurrent(std::nullopt);
   if (shadows_ == nullptr) {
+    return;
+  }
+  if (std::optional<ShadowScene> placed = shadows_->scene(core)) {
+    core.shadowScenes.setCurrent(core.shadowScenes.add(std::move(*placed)));
     return;
   }
   std::optional<ShadowLight> aimed;
