@@ -3,7 +3,8 @@
 //
 // The map looks along the light's view axis with parallel rays: a texel is a fixed stretch of the world across the
 // light (ShadowLight::reach over the map's width), on a grid that stays put as the light's camera moves. Each texel
-// holds the nearest caster's depth along the axis, kNoCaster where none stands.
+// holds the nearest caster's depth along the axis, kNoCaster where none stands. Placed meshes stay in one storage
+// buffer while a scene holds them and are drawn one placement a draw; a light draw's casters follow them for the scene.
 #pragma once
 
 #include "gpu_work.h"
@@ -15,6 +16,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
+#include <vector>
 
 namespace psx::render {
 
@@ -43,12 +46,31 @@ public:
   [[nodiscard]] static ShadowUniform uniform(const present::SceneCamera &view, const present::ShadowLight &light);
 
 private:
+  // A mesh's corners in the buffer.
+  struct Resident {
+    std::weak_ptr<const present::ShadowMesh> mesh;
+    std::uint32_t first = 0;
+    std::uint32_t count = 0;
+  };
+  struct Corner {
+    float x = 0.0F;
+    float y = 0.0F;
+    float z = 0.0F;
+    float unused = 0.0F;
+  };
+  // The scene's meshes resident and its light-draw casters after them; the corner those start at.
+  std::uint32_t upload(SDL_GPUCommandBuffer *cmd, const present::ShadowScene &scene, GpuWork &work);
+  [[nodiscard]] bool resident(const present::ShadowMesh *mesh) const;
+
   RenderDevice &device_;
   SDL_GPUGraphicsPipeline *pipeline_ = nullptr;
   SDL_GPUTexture *map_ = nullptr;
   SDL_GPUTexture *depth_ = nullptr;
   SDL_GPUBuffer *corners_ = nullptr;
-  std::uint32_t cornerBytes_ = 0;
+  std::uint32_t capacity_ = 0; // corners
+  std::uint32_t residentEnd_ = 0;
+  std::unordered_map<const present::ShadowMesh *, Resident> residents_;
+  std::vector<Corner> staged_;
   SDL_GPUTransferBuffer *upload_ = nullptr;
   std::uint32_t uploadBytes_ = 0;
   std::weak_ptr<const present::ShadowScene> drawn_;

@@ -51,10 +51,10 @@ public:
               std::span<const MotionTrack> tracks,
               std::span<MotionSource *const> sources = {},
               const PaletteCycles *cycles = nullptr,
-              const ShadowAim *shadows = nullptr);
+              ShadowAim *shadows = nullptr);
 
-  // The section is about to run for real: draws it from the light when the title casts shadows, samples the inputs
-  // and, when they pair, replays the in-betweens (nothing while fps60 is off), each with its own draw from the light.
+  // The section is about to run for real: opens its shadow scene when the title casts shadows, samples the inputs and,
+  // when they pair, replays the in-betweens (nothing while fps60 is off), each into a shadow scene of its own.
   void beforeDraw(Core &core);
   // The frame did not run the section, or broke from the last (cut, load): the next sample pairs with nothing.
   void forget();
@@ -124,8 +124,9 @@ private:
   bool drawSection(Core &core, GuestRedraw &redraw, float t, Capture &capture);
   // The capture's windows and the layers its packets were drawn as, read while the replay's state stands.
   static void layer(Core &core, Capture &capture);
-  // With the inputs written for `t`: the section drawn from the light in a redraw of its own, stored and named current
-  // for the draw that follows; none when the title casts no shadows then.
+  // With the inputs written for `t`: the title's scene, which the draw that follows places its casters in, or the
+  // section drawn from the light in a redraw of its own; stored and named current for that draw, none when the title
+  // casts no shadows then.
   void castShadows(Core &core, float t);
   // In-between `k` of S from its capture; null, logged, when S's chain run cannot take it.
   [[nodiscard]] const FrameRecord *assemble(const FrameRecord &shown,
@@ -139,7 +140,7 @@ private:
   const ReplaySection &section_;
   MotionSet motion_;
   const PaletteCycles *cycles_;
-  const ShadowAim *shadows_;
+  ShadowAim *shadows_;
   // The light pass's capture and decode, reused.
   Capture light_;
   std::vector<RecordEntry> lightDecoded_;

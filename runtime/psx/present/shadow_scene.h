@@ -1,11 +1,11 @@
-// shadow_scene.h — what a present's shadows are cast from: a camera at the light and the polygons the title's draw
-// section drew through it (ShadowAim, ReplayFrame).
+// shadow_scene.h — what a present's shadows are cast from: a camera at the light and the casters it sees (ShadowAim,
+// ReplayFrame).
 //
-// A title that casts shadows aims each run of its draw section at the light: inside a GuestRedraw it writes the
-// camera inputs its draw reads so the section draws from the light, and names that camera. The section's own culls
-// then keep what the light sees. Its opaque polygons with view depth are the casters, kept at their places on the
-// light's screen. The scene is stored here under an id the title's real draw names in its record with the camera it
-// draws through (ShadowSceneRef), so the real frame and each in-between shade against their own.
+// A title names the light before each run of its draw section and either places meshes in the scene (the world it
+// knows, and what its draw dispatches, at their matrices) or aims a second run of the section at the light, whose
+// opaque polygons with view depth are the casters. The scene is stored here under an id the title's real draw names in
+// its record with the camera it draws through (ShadowSceneRef), so the real frame and each in-between shade against
+// their own.
 #pragma once
 
 #include "frame_record.h"
@@ -40,15 +40,32 @@ struct ShadowCaster {
   std::array<float, 3> z{};
 };
 
+// A caster's shape: triangles, three corners each, in its own space. Shared by every placement of it; the renderer
+// keeps it on the GPU while any scene holds it.
+struct ShadowMesh {
+  std::vector<std::array<float, 3>> corners;
+};
+
+// A mesh in the world: world = rotation * corner + translation, the rotation row-major.
+struct ShadowPlacement {
+  std::shared_ptr<const ShadowMesh> mesh;
+  std::array<float, 9> rotation{};
+  std::array<float, 3> translation{};
+};
+
 struct ShadowScene {
   ShadowLight light;
   std::vector<ShadowCaster> casters;
+  std::vector<ShadowPlacement> placed;
 };
 
 // The title's aim at the light.
 class ShadowAim {
 public:
   virtual ~ShadowAim() = default;
+  // The scene the draw about to run casts into: its light and what stands still, the draw placing what it dispatches
+  // (ShadowScenes::place). Reads guest state and runs no guest code; nothing when the title aims a light draw instead.
+  [[nodiscard]] virtual std::optional<ShadowScene> scene(Core &core) = 0;
   // Inside `redraw`, the section's inputs already written for the moment it draws: writes the camera inputs that make
   // the section draw from the light and names that light; nothing when this moment casts no shadows.
   [[nodiscard]] virtual std::optional<ShadowLight> aim(Core &core, GuestRedraw &redraw) const = 0;
@@ -62,6 +79,9 @@ public:
   // `scene` stored, its id (never 0).
   std::uint32_t add(ShadowScene scene);
   [[nodiscard]] std::shared_ptr<const ShadowScene> find(std::uint32_t id) const;
+
+  // `placement` added to the current scene, cast from as the draw about to run shades against it; nothing without one.
+  void place(ShadowPlacement placement);
 
   // The scene the draw about to run shades against, which the title's draw names in its record.
   void setCurrent(std::optional<std::uint32_t> id) {
@@ -96,7 +116,7 @@ public:
 private:
   struct Stored {
     std::uint32_t id = 0;
-    std::shared_ptr<const ShadowScene> scene;
+    std::shared_ptr<ShadowScene> scene;
   };
   std::array<Stored, kKept> stored_{};
   std::uint32_t next_ = 1;
