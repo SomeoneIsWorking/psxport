@@ -24,10 +24,13 @@ namespace psx::present {
 
 class GuestRedraw;
 
-// The light a title casts shadows from: a camera looking along it at what the picture shows.
+// The light a title casts shadows from: a camera looking along it at what the picture shows. Its rotation stays fixed
+// while the light's direction does: the map is drawn along that rotation's view axis, a sun's parallel rays, so where
+// the camera stands along the axis only picks which casters the draw keeps.
 struct ShadowLight {
   SceneCamera camera;    // its centre in drawing coordinates, as the casters' places
   float strength = 0.0F; // how much of a lit colour a shadowed pixel loses, 0 to 1
+  float reach = 0.0F;    // half the map's width across the light, in world units, about the camera's axis
 };
 
 // A triangle on the light's screen: drawing-coordinate places and view depth from the light.
