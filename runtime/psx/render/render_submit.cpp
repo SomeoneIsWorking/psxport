@@ -125,9 +125,13 @@ bool RenderDevice::submit(SDL_GPUCommandBuffer *cmd, const char *where) {
   if (cmd == nullptr) {
     return false;
   }
-  if (timeSubmits_) {
+  if (timeSubmits_ && !timer_->stamps()) {
     return waitTimed(cmd, where);
   }
+  if (timeSubmits_) {
+    timer_->mark(cmd, where);
+  }
+  timer_->forget(cmd);
   if (SDL_SubmitGPUCommandBuffer(cmd)) {
     return true;
   }
@@ -139,10 +143,14 @@ SDL_GPUFence *RenderDevice::submitFenced(SDL_GPUCommandBuffer *cmd, const char *
   if (cmd == nullptr) {
     return nullptr;
   }
-  if (timeSubmits_) {
+  if (timeSubmits_ && !timer_->stamps()) {
     waitTimed(cmd, where);
     return nullptr;
   }
+  if (timeSubmits_) {
+    timer_->mark(cmd, where);
+  }
+  timer_->forget(cmd);
   SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
   if (fence == nullptr) {
     failDevice(where, SDL_GetError());
@@ -170,24 +178,25 @@ bool RenderDevice::waitTimed(SDL_GPUCommandBuffer *cmd, const char *where) {
     }
   }
   SDL_ReleaseGPUFence(device_, fence);
-  const Uint64 ns = SDL_GetTicksNS() - begin;
-  std::size_t slot = 0;
-  while (slot + 1 < submitTimes_.size() && submitTimes_[slot].where != nullptr &&
-         std::strcmp(submitTimes_[slot].where, where) != 0) {
-    ++slot;
-  }
-  if (submitTimes_[slot].where == nullptr) {
-    submitTimes_[slot].where = where;
-  }
-  submitTimes_[slot].ns += ns;
-  ++submitTimes_[slot].submits;
+  timer_->charge(where, SDL_GetTicksNS() - begin);
   return true;
 }
 
-std::array<SubmitTime, RenderDevice::kSubmitLabels> RenderDevice::takeSubmitTimes() {
-  std::array<SubmitTime, kSubmitLabels> taken = submitTimes_;
-  submitTimes_ = {};
-  return taken;
+void RenderDevice::stage(SDL_GPUCommandBuffer *&cmd, const char *label) {
+  if (!timeSubmits_ || cmd == nullptr) {
+    return;
+  }
+  if (timer_->stamps()) {
+    timer_->mark(cmd, label);
+    return;
+  }
+  waitTimed(cmd, label);
+  cmd = acquire();
+}
+
+std::vector<GpuTimer::LabelTimes> RenderDevice::endPresentTimes() {
+  timer_->endPresent();
+  return timer_->takeResolved();
 }
 
 // SDL_WaitForGPUFences has no timeout, so the bound is built from the non-blocking query.
@@ -195,6 +204,7 @@ bool RenderDevice::submitAndWait(SDL_GPUCommandBuffer *cmd, const char *where) {
   if (cmd == nullptr) {
     return false;
   }
+  timer_->forget(cmd);
   SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
   if (fence == nullptr) {
     failDevice(where, SDL_GetError());
