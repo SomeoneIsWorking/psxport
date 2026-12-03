@@ -54,6 +54,12 @@ constexpr TexPage decodeTexPage(std::uint16_t attribute) {
                  static_cast<TexDepth>((attribute >> 7) & 3u)};
 }
 
+// The VRAM a page's 256x256 texels occupy: a quarter, half or all of 256 halfwords across, by depth.
+constexpr VramRect pageRect(TexPage page) {
+  const int across = page.depth == TexDepth::Indexed4 ? 64 : page.depth == TexDepth::Indexed8 ? 128 : 256;
+  return VramRect{page.x, page.y, across, 256};
+}
+
 // A CLUT word: the palette's first entry in VRAM.
 constexpr VramPoint decodeClut(std::uint16_t clut) {
   return VramPoint{static_cast<int>(clut & 0x3Fu) * 16, static_cast<int>((clut >> 6) & 0x1FFu)};
