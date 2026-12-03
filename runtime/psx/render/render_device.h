@@ -1,6 +1,7 @@
 // render_device.h — the SDL3 GPU device and its window, plus the samplers, pipelines and transfers every Game
 // presenting through it shares. Per-Game targets live on RenderState.
 #pragma once
+#include "gpu_timer.h"
 #include "gpu_work.h"
 #include "pixel_size.h"
 #include "render_shader.h"
@@ -14,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace psx::ui {
 class RmlUiLibrary;
@@ -165,17 +167,23 @@ public:
   SDL_GPUFence *submitFenced(SDL_GPUCommandBuffer *cmd, const char *where);
   // Whether the GPU finished the work before `fence`; a null fence has.
   bool retired(SDL_GPUFence *fence) const;
-  // Diagnostic (the `gputime` channel): every submit waits for the GPU and the wait is charged to its label, so the
-  // charge is that work's GPU time. It serializes the CPU and the GPU: pacing under it is not the player's.
-  static constexpr std::size_t kSubmitLabels = 16;
+  // Diagnostic (the `gputime` channel): each submit label's GPU time, from GPU timestamps where the device has them
+  // (GpuTimer), else by waiting on every submit, which serializes the CPU and the GPU so pacing under it is not the
+  // player's.
   void timeSubmits(bool on) {
     timeSubmits_ = on;
   }
   bool timingSubmits() const {
     return timeSubmits_;
   }
-  // The waits charged since the last take, by label; labels past kSubmitLabels go to the last slot.
-  std::array<SubmitTime, kSubmitLabels> takeSubmitTimes();
+  [[nodiscard]] bool stampsGpuTime() const {
+    return timer_->stamps();
+  }
+  // Under `gputime`, the work recorded into `cmd` since its last label is `label`'s: a timestamp, or a timed submit
+  // and a fresh buffer in `cmd`. Labels are static strings.
+  void stage(SDL_GPUCommandBuffer *&cmd, const char *label);
+  // One present's labels end here; the presents whose times are known, oldest first.
+  [[nodiscard]] std::vector<GpuTimer::LabelTimes> endPresentTimes();
 
   // A depth target's format and the test a pipeline runs against it.
   struct DepthTarget {
@@ -226,7 +234,7 @@ private:
   bool enabled_ = true;
   bool faulted_ = false;
   bool timeSubmits_ = false;
-  std::array<SubmitTime, kSubmitLabels> submitTimes_{};
+  std::unique_ptr<GpuTimer> timer_;
   bool waitTimed(SDL_GPUCommandBuffer *cmd, const char *where);
   FaultCause cause_ = FaultCause::Device;
   std::string fault_; // where and detail of the latched fault

@@ -146,8 +146,7 @@ private:
   // nothing drawn, when neither holds or `view` has no canvas yet.
   bool drawInBetween(const present::FrameRecord &record, int scale, const RecordView &view);
 
-  // Under `gputime`, the work recorded since the last stage is submitted and timed as `label`, and a new buffer
-  // continues; otherwise nothing. Labels are static strings (RenderDevice::kSubmitLabels).
+  // Under `gputime`, the work recorded since the last stage is timed as `label` (RenderDevice::stage).
   void stage(const char *label);
 
   struct Buffer {

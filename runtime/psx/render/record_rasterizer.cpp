@@ -867,11 +867,7 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
 }
 
 void RecordRasterizer::stage(const char *label) {
-  if (!device_.timingSubmits() || cmd_ == nullptr) {
-    return;
-  }
-  device_.submit(cmd_, label);
-  cmd_ = device_.acquire();
+  device_.stage(cmd_, label);
 }
 
 void RecordRasterizer::copyRegion(
@@ -1023,6 +1019,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   stage("record upload");
   if (plan.shadow != nullptr) {
     shadowMap_.draw(cmd_, plan.shadow, work_);
+    stage("record shadow map");
   }
 
   const int planes = 1 + static_cast<int>(canvases_.size());

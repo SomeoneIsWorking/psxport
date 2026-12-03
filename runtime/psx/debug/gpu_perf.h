@@ -71,8 +71,9 @@ public:
   }
   // The record rasterization of one present.
   void presentWork(const psx::render::GpuWork &work);
-  // Diagnostic `gputime`: one present's GPU time, waited for submit by submit and charged by submit label.
-  void presentGpuTime(std::span<const psx::render::SubmitTime> labels);
+  // Diagnostic `gputime`: one present's GPU time by submit label, from GPU timestamps when `stamped`, else waited for
+  // submit by submit.
+  void presentGpuTime(std::span<const psx::render::SubmitTime> labels, bool stamped);
 
   // The next present holds its picture for `fields` more display fields: the deadline a pacer gave it.
   // Calls before one present add up.
@@ -138,6 +139,7 @@ private:
   static constexpr std::size_t kGpuCounts = 11;
   std::array<lucent::perf::CountHistogram, kGpuCounts> mGpuWork;
   lucent::perf::CountHistogram mGpuTime; // ns per present
+  bool mGpuTimeStamped = false;
   static constexpr std::size_t kGpuLabels = 16;
   std::array<psx::render::SubmitTime, kGpuLabels> mGpuLabelTime{};
 

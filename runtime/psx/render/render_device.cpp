@@ -51,6 +51,7 @@ RenderDevice::RenderDevice() = default;
 RenderDevice::~RenderDevice() {
   if (device_ != nullptr) {
     SDL_WaitForGPUIdle(device_);
+    timer_.reset();
     rmlUi_.reset();
     release(presentPipeline_);
     release(imagePipeline_);
@@ -170,6 +171,7 @@ void RenderDevice::bringUp() {
                !fetchesTarget_      ? "from a snapshot"
                : ordersTargetReads_ ? "in-pass"
                                     : "in-pass after a sync");
+  timer_ = std::make_unique<GpuTimer>(device_);
   window_.claim(device_);
   nearest_ = makeSampler(SDL_GPU_FILTER_NEAREST);
   linear_ = makeSampler(SDL_GPU_FILTER_LINEAR);
@@ -196,6 +198,9 @@ void RenderDevice::bringUp() {
 SDL_GPUCommandBuffer *RenderDevice::acquire() {
   SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device_);
   GPUCHK(cmd, "SDL_AcquireGPUCommandBuffer");
+  if (timeSubmits_) {
+    timer_->begin(cmd);
+  }
   return cmd;
 }
 
