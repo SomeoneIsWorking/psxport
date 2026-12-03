@@ -43,8 +43,14 @@ public:
   }
   // True when every open run keeps the store, so it outlives them all.
   bool note(std::uint8_t *at, std::uint32_t width) {
-    entries_.push_back(Entry{.at = at, .width = width, .held = held_.size()});
-    held_.insert(held_.end(), at, at + width);
+    Entry entry{.at = at, .width = width};
+    if (width <= sizeof entry.small) {
+      std::memcpy(&entry.small, at, width);
+    } else {
+      entry.held = held_.size();
+      held_.insert(held_.end(), at, at + width);
+    }
+    entries_.push_back(entry);
     if (keeps_.empty()) {
       return false;
     }
@@ -65,7 +71,7 @@ public:
     };
     for (std::size_t i = entries_.size(); i-- > run.entries;) {
       if (!kept(entries_[i])) {
-        std::memcpy(entries_[i].at, held_.data() + entries_[i].held, entries_[i].width);
+        std::memcpy(entries_[i].at, entries_[i].old(held_), entries_[i].width);
       }
     }
     if (inner == 0) {
@@ -83,9 +89,12 @@ public:
       if (!kept(moved)) {
         continue;
       }
-      std::memmove(held_.data() + held, held_.data() + moved.held, moved.width);
-      entries_[entry] = Entry{.at = moved.at, .width = moved.width, .held = held};
-      held += moved.width;
+      entries_[entry] = moved;
+      if (!moved.holdsInline()) {
+        std::memmove(held_.data() + held, held_.data() + moved.held, moved.width);
+        entries_[entry].held = held;
+        held += moved.width;
+      }
       ++entry;
     }
     entries_.resize(entry);
@@ -99,7 +108,15 @@ private:
   struct Entry {
     std::uint8_t *at = nullptr;
     std::uint32_t width = 0;
-    std::size_t held = 0; // offset of the old bytes in held_
+    std::uint32_t small = 0; // the old bytes of a store no wider than a word
+    std::size_t held = 0;    // else their offset in held_
+
+    [[nodiscard]] bool holdsInline() const {
+      return width <= sizeof small;
+    }
+    [[nodiscard]] const void *old(const std::vector<std::uint8_t> &held) const {
+      return holdsInline() ? static_cast<const void *>(&small) : held.data() + this->held;
+    }
   };
   struct Range {
     std::uintptr_t begin = 0;
