@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -47,10 +49,106 @@ private:
   std::size_t count_ = 0;
 };
 
+// Native pixels of a plane: the whole of `bounds`, or one column run per row from bounds.y0.
+struct RowArea {
+  RecordRect bounds;
+  std::span<const ColumnRun> rows;
+};
+
+// Calls `visit(rect)` for each rect of `area`: its bounds, or each row.
+template <typename Visit> void forEachRect(const RowArea &area, Visit visit) {
+  if (area.rows.empty()) {
+    visit(area.bounds);
+    return;
+  }
+  int y = area.bounds.y0;
+  for (const ColumnRun &run : area.rows) {
+    visit(RecordRect{run.x0, y, run.x1, y + 1});
+    y++;
+  }
+}
+
+// The areas one op covers, each on its plane.
+class AreaList {
+public:
+  struct Entry {
+    int plane = 0;
+    RowArea area;
+  };
+
+  void rect(int plane, const RecordRect &rect) {
+    areas_.push_back(Stored{plane, rect, 0, 0});
+  }
+
+  // Row `y`'s columns, not empty; the row after the last area's on the same plane joins it.
+  void row(int plane, int y, ColumnRun run) {
+    if (areas_.empty() || areas_.back().rows == 0 || areas_.back().plane != plane || areas_.back().bounds.y1 != y) {
+      areas_.push_back(Stored{plane, {run.x0, y, run.x1, y}, static_cast<std::uint32_t>(runs_.size()), 0});
+    }
+    Stored &area = areas_.back();
+    runs_.push_back(run);
+    area.rows++;
+    area.bounds = {std::min(area.bounds.x0, run.x0), area.bounds.y0, std::max(area.bounds.x1, run.x1), y + 1};
+  }
+
+  std::size_t size() const {
+    return areas_.size();
+  }
+  Entry operator[](std::size_t i) const {
+    const Stored &area = areas_[i];
+    return {area.plane, {area.bounds, std::span(runs_).subspan(area.first, area.rows)}};
+  }
+
+  void clear() {
+    areas_.clear();
+    runs_.clear();
+  }
+
+private:
+  struct Stored {
+    int plane = 0;
+    RecordRect bounds;
+    std::uint32_t first = 0;
+    std::uint32_t rows = 0; // 0: the whole of bounds
+  };
+  std::vector<Stored> areas_;
+  std::vector<ColumnRun> runs_;
+};
+
 // Bits of a plane (VRAM or a canvas, at most VRAM-sized) written by the ops of the open batch, and the
 // bounds of every pixel they change.
 class WrittenMap {
 public:
+  bool any(const RowArea &area) const {
+    if (area.rows.empty()) {
+      return any(area.bounds);
+    }
+    if (!overlaps(area.bounds)) {
+      return false;
+    }
+    const int y0 = std::max(area.bounds.y0, bounds_.y0);
+    const int y1 = std::min(area.bounds.y1, bounds_.y1);
+    for (int y = y0; y < y1; y++) {
+      const ColumnRun &run = area.rows[static_cast<std::size_t>(y - area.bounds.y0)];
+      if (bits_.any(y, {std::max(run.x0, bounds_.x0), std::min(run.x1, bounds_.x1)})) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void mark(const RowArea &area) {
+    if (area.rows.empty()) {
+      mark(area.bounds);
+      return;
+    }
+    int y = area.bounds.y0;
+    for (const ColumnRun &run : area.rows) {
+      bits_.mark(y++, run);
+    }
+    extend(area.bounds);
+  }
+
   bool any(const RecordRect &rect) const {
     if (!overlaps(rect)) {
       return false;

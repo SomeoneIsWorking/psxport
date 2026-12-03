@@ -683,6 +683,8 @@ private:
   PlaneRect planeRect(const RecordRect &rect) const;
   // VRAM-space native pixels the op writes on the current target plane.
   void markWritten(const RecordRect &rect);
+  // One row's columns of markWritten, `covered` a row tall.
+  void markWrittenRow(const RecordRect &covered);
   // VRAM-space native pixels a sliver's triangles reach on the current target plane, which it does not write at 1x.
   void markReached(const RecordRect &rect);
   // A VRAM-space native rect drawn and written on the current target plane.
@@ -745,8 +747,8 @@ private:
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
   std::array<std::uint32_t, kRecordPlanes> batchStart_{};
   std::vector<PlaneShape> opShapes_;
-  std::vector<PlaneRect> opWrites_;
-  std::vector<PlaneRect> opReaches_; // a sliver's: its depth group counts them, its batch does not
+  AreaList opWrites_;
+  AreaList opReaches_; // a sliver's: its depth group counts them, its batch does not
   std::vector<RecordRect> opReads_;
   std::vector<PlaneRect> opPlaneReads_; // the planned primitive's canvas reads, for each op it commits
   bool reaches_ = false;
@@ -1118,11 +1120,21 @@ RecordPlanner::Builder::PlaneRect RecordPlanner::Builder::planeRect(const Record
 }
 
 void RecordPlanner::Builder::markWritten(const RecordRect &rect) {
-  opWrites_.push_back(planeRect(rect));
+  const PlaneRect mapped = planeRect(rect);
+  opWrites_.rect(mapped.plane, mapped.rect);
+}
+
+void RecordPlanner::Builder::markWrittenRow(const RecordRect &covered) {
+  if (mapping_ == kMappingCropUi) {
+    markWritten(covered);
+    return;
+  }
+  opWrites_.row(plane_, covered.y0 - originY_, {covered.x0 - originX_, covered.x1 - originX_});
 }
 
 void RecordPlanner::Builder::markReached(const RecordRect &rect) {
-  opReaches_.push_back(planeRect(rect));
+  const PlaneRect mapped = planeRect(rect);
+  opReaches_.rect(mapped.plane, mapped.rect);
 }
 
 void RecordPlanner::Builder::emit(const RecordRect &rect, std::uint32_t param) {
@@ -1191,17 +1203,19 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
     conflict = conflict || written_[static_cast<std::size_t>(read.plane)].any(read.rect);
   }
   if (readsDestination && !destinationInPass) {
-    for (const PlaneRect &write : opWrites_) {
-      conflict = conflict || written_[static_cast<std::size_t>(write.plane)].any(write.rect);
+    for (std::size_t i = 0; i < opWrites_.size() && !conflict; i++) {
+      const AreaList::Entry write = opWrites_[i];
+      conflict = written_[static_cast<std::size_t>(write.plane)].any(write.area);
     }
   }
   if (conflict) {
     closeBatch();
   }
   if (readsDestination && destinationInPass && !destinationOrdered) {
-    for (const PlaneRect &write : opWrites_) {
+    for (std::size_t i = 0; i < opWrites_.size(); i++) {
+      const AreaList::Entry write = opWrites_[i];
       const auto plane = static_cast<std::size_t>(write.plane);
-      if (synced_[plane].any(write.rect)) {
+      if (synced_[plane].any(write.area)) {
         plan_.syncs[plane].push_back(static_cast<std::uint32_t>(plan_.shapes[plane].size()));
         synced_[plane].clear();
       }
@@ -1226,17 +1240,24 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
     written_[static_cast<std::size_t>(pending.plane)].extend(
         {quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
   }
-  for (const PlaneRect &write : opWrites_) {
-    written_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+  for (std::size_t i = 0; i < opWrites_.size(); i++) {
+    const AreaList::Entry write = opWrites_[i];
+    written_[static_cast<std::size_t>(write.plane)].mark(write.area);
     if (destinationInPass && !destinationOrdered) {
-      synced_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+      synced_[static_cast<std::size_t>(write.plane)].mark(write.area);
     }
   }
-  for (const std::vector<PlaneRect> *rects : {&opWrites_, &opReaches_}) {
-    for (const PlaneRect &write : *rects) {
-      if (readBack_ && write.plane == 0 && rectsOverlap(write.rect, readBack_->pageVram)) {
-        readBack_.reset();
+  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
+    for (std::size_t i = 0; i < areas->size() && readBack_; i++) {
+      const AreaList::Entry write = (*areas)[i];
+      if (write.plane != 0 || !rectsOverlap(write.area.bounds, readBack_->pageVram)) {
+        continue;
       }
+      forEachRect(write.area, [&](const RecordRect &rect) {
+        if (readBack_ && rectsOverlap(rect, readBack_->pageVram)) {
+          readBack_.reset();
+        }
+      });
     }
   }
   opShapes_.clear();
@@ -1255,12 +1276,16 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
     batchReads_[static_cast<std::size_t>(read.plane)].add(read.rect);
   }
   if (readsDestination) {
-    for (const std::vector<PlaneRect> *rects : {&opWrites_, &opReaches_}) {
-      for (const PlaneRect &write : *rects) {
-        read_[static_cast<std::size_t>(write.plane)].mark(write.rect);
-        if (!destinationInPass) {
-          batchReads_[static_cast<std::size_t>(write.plane)].add(write.rect);
-        }
+    for (const AreaList *areas : {&opWrites_, &opReaches_}) {
+      for (std::size_t i = 0; i < areas->size(); i++) {
+        const AreaList::Entry write = (*areas)[i];
+        const auto plane = static_cast<std::size_t>(write.plane);
+        forEachRect(write.area, [&](const RecordRect &rect) {
+          read_[plane].mark(rect);
+          if (!destinationInPass) {
+            batchReads_[plane].add(rect);
+          }
+        });
       }
     }
   }
@@ -1268,18 +1293,26 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
   if (op[kOpFlags] != static_cast<std::uint32_t>(RecordOpKind::Fill)) {
     return;
   }
-  for (const PlaneRect &write : opWrites_) {
-    if (!cropPlane(write.plane) && !read_[static_cast<std::size_t>(write.plane)].any(write.rect)) {
-      plan_.overwritten[static_cast<std::size_t>(write.plane)].push_back(write.rect);
+  for (std::size_t i = 0; i < opWrites_.size(); i++) {
+    const AreaList::Entry write = opWrites_[i];
+    if (cropPlane(write.plane)) {
+      continue;
     }
+    const auto plane = static_cast<std::size_t>(write.plane);
+    forEachRect(write.area, [&](const RecordRect &rect) {
+      if (!read_[plane].any(rect)) {
+        plan_.overwritten[plane].push_back(rect);
+      }
+    });
   }
 }
 
 std::uint32_t RecordPlanner::Builder::depthGroup() {
   bool covered = false;
-  for (const std::vector<PlaneRect> *rects : {&opWrites_, &opReaches_}) {
-    for (const PlaneRect &write : *rects) {
-      covered = covered || grouped_[static_cast<std::size_t>(write.plane)].any(write.rect);
+  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
+    for (std::size_t i = 0; i < areas->size() && !covered; i++) {
+      const AreaList::Entry write = (*areas)[i];
+      covered = grouped_[static_cast<std::size_t>(write.plane)].any(write.area);
     }
   }
   if (covered) {
@@ -1289,9 +1322,10 @@ std::uint32_t RecordPlanner::Builder::depthGroup() {
     groupOpen_ = true;
     depthGroups_++;
   }
-  for (const std::vector<PlaneRect> *rects : {&opWrites_, &opReaches_}) {
-    for (const PlaneRect &write : *rects) {
-      grouped_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
+    for (std::size_t i = 0; i < areas->size(); i++) {
+      const AreaList::Entry write = (*areas)[i];
+      grouped_[static_cast<std::size_t>(write.plane)].mark(write.area);
     }
   }
   return groupParity_;
@@ -1537,7 +1571,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
       for (int row = nativeLow; row < nativeHigh; row++) {
         const RecordRect covered = coveredColumns(nativePart, {clip.x0, row, clip.x1 + 1, row + 1}, canvas);
         if (covered.x0 < covered.x1) {
-          markWritten(covered);
+          markWrittenRow(covered);
         }
       }
     }
