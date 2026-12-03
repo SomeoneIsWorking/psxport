@@ -414,6 +414,24 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
       })) {
     return count >= 3 ? count : 0;
   }
+  // Most others lie wholly past one side, which leaves nothing.
+  const auto allPast = [&](auto past) {
+    return std::all_of(polygon.begin(), polygon.begin() + count, past);
+  };
+  if (allPast([&](const ClipPoint &p) {
+        return p.x < x0;
+      }) ||
+      allPast([&](const ClipPoint &p) {
+        return p.x > x1;
+      }) ||
+      allPast([&](const ClipPoint &p) {
+        return p.y < y0;
+      }) ||
+      allPast([&](const ClipPoint &p) {
+        return p.y > y1;
+      })) {
+    return 0;
+  }
   const double bounds[4] = {x0, x1, y0, y1};
   for (int side = 0; side < 4 && count >= 3; side++) {
     const double bound = bounds[side];
