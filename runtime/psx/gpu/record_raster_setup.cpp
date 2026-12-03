@@ -1528,14 +1528,14 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     if (!nativeWalk) {
       continue;
     }
+    const bool canvas = unwraps(planeClip.plane);
     for (int i = 0; i < 2; i++) {
       const TrianglePart &nativePart = nativeWalk->parts[i];
       const int nativeLow = std::max(nativePart.rowLow, clip.y0);
       const int nativeHigh = std::min(nativePart.rowHigh, clip.y1 + 1);
       reaches_ = reaches_ || nativeLow < nativeHigh;
       for (int row = nativeLow; row < nativeHigh; row++) {
-        const RecordRect covered =
-            coveredColumns(nativePart, {clip.x0, row, clip.x1 + 1, row + 1}, unwraps(planeClip.plane));
+        const RecordRect covered = coveredColumns(nativePart, {clip.x0, row, clip.x1 + 1, row + 1}, canvas);
         if (covered.x0 < covered.x1) {
           markWritten(covered);
         }
