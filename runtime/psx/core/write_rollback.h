@@ -43,10 +43,8 @@ public:
   }
   // True when every open run keeps the store, so it outlives them all.
   bool note(std::uint8_t *at, std::uint32_t width) {
-    const std::size_t held = held_.size();
-    entries_.push_back(Entry{.at = at, .width = width, .held = held});
-    held_.resize(held + width);
-    std::memcpy(held_.data() + held, at, width);
+    entries_.push_back(Entry{.at = at, .width = width, .held = held_.size()});
+    held_.insert(held_.end(), at, at + width);
     if (keeps_.empty()) {
       return false;
     }
@@ -148,7 +146,7 @@ private:
     auto range = std::upper_bound(first, last, begin, [](std::uintptr_t at, const Range &r) {
       return at < r.begin;
     });
-    return range != first && end <= (--range)->end;
+    return range != first && end <= std::prev(range)->end;
   }
 
   std::vector<Entry> entries_;
