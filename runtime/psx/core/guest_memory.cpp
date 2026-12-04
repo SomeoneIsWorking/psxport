@@ -90,6 +90,15 @@ void Core::keepStores(GuestSpan span) {
   vertexPlaces.keepPlaces(span.address, span.bytes);
 }
 
+void Core::restoreWhole(GuestSpan span) {
+  uint8_t *p = host_ptr(span);
+  if (p == nullptr) {
+    lucent::error("redraw", "whole span 0x{:08X}+0x{:X} is not guest storage", span.address, span.bytes);
+    std::abort();
+  }
+  writeRollback.restoreWhole(p, span.bytes);
+}
+
 // The bookkeeping of one store into guest storage at `p` (null for a device); false when the write rollback will put
 // it back, so it names no writer and changes no code.
 bool Core::bookStore(uint8_t *p, GuestSpan store) {
