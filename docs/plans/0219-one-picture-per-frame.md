@@ -37,6 +37,21 @@ replay repeats it all under the journal. The order follows the cost.
    not a decision. As weighed: Beetle's software rasterizer goes. The device's VRAM holds what the CPU side writes itself (uploads, fills, VRAM copies,
    all cheap), every draw goes to the host GPU only, and a guest or record read of drawn pixels (StoreImage, a CLUT
    or texture page drawn into) reads them back from the record rasterizer's native-scale target.
+   The way there, each step checked by picture identity on the Tomba! 2 town and the Spyro 3 boot:
+   1. Count what reads drawn pixels per frame: guest StoreImage (GP0 C0), settled draws (`gp0_record_tap.cpp`'s
+      feedback uploads), CLUT rows on drawn pixels, resyncs and desyncs. The counts decide the rest.
+   2. The tap owns gpu.c's CLUT cache: reload only when `(clut & 0x7FFF) | mode << 16` changes, invalidated by
+      GP0(01), GP1(00) and power, kept across seals and in save states; checked against the device's while it runs.
+   3. A `VramMirror` of what the CPU side writes (uploads, fills, copies of undrawn pixels) with a drawn bitmap,
+      compared with Beetle on every read of undrawn pixels.
+   4. Texture feedback as a snapshot sync of the host image instead of the device's settled pixels.
+   5. Records always chain: no reseed from the device on `deviceAhead` or a desync.
+   6. Read-back from the host image for StoreImage, drawn CLUTs and save states (new state format); Spyro 1's
+      pause backdrop and Tomba! 2's greyscale pass checked by eye.
+   7. Draw words stop reaching gpu.c; the deferral log, the probe and the per-word verify go.
+   8. Our own GP1/GPUSTAT register file; Beetle's GPU moves to `tools/oracle`.
+   Read-backs are the host image (undithered, at scale), not Beetle's pixels; a title whose logic reads drawn pixels
+   sees that difference.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
