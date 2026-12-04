@@ -108,18 +108,14 @@ name is refused with a warning and the Core stays on `record`.
   reports polygon edge pixels (Spyro 1's attract demo: 57k to 60k differing display pixels a present, the rest
   dithering). Sprites, lines and transfers draw as rects. `record.frag` evaluates texel, modulation, blend and mask
   per pixel. It does not dither: the host picture keeps full colour precision while the device dithers as the guest asks, so `recordcheck` counts a dithered draw's pixels as mismatched by design. The console shows 5 bits per channel (low three bits zero), so the host picture reads on average 3-4 levels per channel brighter than the console's (psx-spyro 0213: 71/143/56 against 68/139/53; dropping the product's low three bits removes 2.4-3.9). Each op reads a
-  snapshot of the image; an op whose reads overlap pixels `gpu.c` wrote at 1x earlier in its batch
-  starts a new batch, so at 1x reads see VRAM as the device did. Which ops exist and where batches
-  split come from the 1x walk at every S: the `record_plan` line's ops and batches for one frame are
-  equal at every S, and only the GPU's pixels grow. The one exception is a triangle whose
-  stored places give it area where its words give none, such as a sliver a clip cut between two crossings
-  that round to one word: above 1x it draws the native pixels its triangle reaches (`addTriangle`); without
-  it the pieces either side of the sliver leave a seam. It writes no native pixel, as at 1x, so it never splits a
-  batch; a later read in its batch sees the snapshot without it. A tested sliver covers its neighbours' native
-  pixels, so it starts a depth group. Spyro 1 Stone Hill at 8x has about 48 slivers and 29 extra groups per record
-  (psxport issues 0199, 0206). A batch's snapshot refresh
-  covers every scaled pixel its shapes can reach. The 1x walk is CPU work every frame at any S; a line plans as one rect
-  per pixel.
+  snapshot of the image; an op whose texels overlap the native pixels an earlier op in its batch may write starts a
+  new batch, a triangle's writes being the native pixels its placed bounds reach (`addTriangle`). An op that reads
+  its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
+  its placed triangles' interiors meet one drawn since the plane was last seen (`unseen_`, the same `PlacedTriangles`
+  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A triangle
+  whose stored places give it area where its words give none, such as a sliver a clip cut between two crossings
+  that round to one word, draws and counts like any other. A batch's snapshot refresh covers every scaled pixel its
+  shapes can reach. A line plans as one rect per pixel.
 - **Scale.** S is the internal-resolution setting (`setires`, `mods.ires`). Vertices and the draw
   area scale; texels and CLUTs stay on the native grid; sprites, lines and fills cover
   S×S blocks; uploads replicate, copies run at full resolution. A texel reads the pixel of its S×S block
@@ -432,7 +428,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   interpolated 1/z. Every other depth-tested draw runs the plain shader and keeps early depth testing. A plane's
   depth (cleared to 0) and stencil clear on its first pass of each record. The test and the depth it leaves
   differ, which one fixed-function test cannot do, so the planner splits tested `Polygon` ops into depth
-  groups (`RecordPlanner::Builder::depthGroup`): a group's ops cover no native pixel twice, and the next op
+  groups (`RecordPlanner::Builder::depthGroup`): a group's ops cover no sample twice, and the next op
   that would starts a new group, whose number its `DepthPlane` op carries in `kDepthRun`, so two groups never share a
   run even where one has no shape in a plane between the other's. A group draws twice in its pass: GREATER_OR_EQUAL
   with no depth write, its colour where it passes and stencil 1 there; then ALWAYS with depth write and no
@@ -447,8 +443,9 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   ALWAYS with writes, so its last-drawn part's depth is the one kept, as its colour is; every other run uses
   the plain shader with ALWAYS and no write, in the same OT order, so marked and unmarked draws interleave
   exactly as the slot order says. A pass with none uses the pipeline with no depth target. Overlap is
-  judged on native pixels, as batches are; where two group members share only a scaled pixel, the later one
-  keeps it, as slot order does.
+  judged on the placed triangles (`TriangleGroup`): their corners on the GPU's 1/256 sub-pixel grid, and a
+  separating edge with every corner of the other triangle a sub-pixel past its line, or one of its own corners.
+  Interiors that meet start a new group, so two members never share a sample at any S.
 - **Interpolation.** In-betweens re-run the title's draw (a replay), so depth is re-projected with the
   vertex and captured with its word; there is no separate depth lerp.
 - **Off.** The `depth` setting (default on, `PSXPORT_DEPTH`, menu "Native Depth") off passes no policy: no
@@ -480,17 +477,16 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   CPU per pixel; on the GPU about 72 noise lookups per cloud-layer pixel at the target scale. Check: Tomba 2 A00 under
   `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry and the windmill (psx-tomba plan 0061).
 - **Cost.** On: one multiply per projected vertex read, one table write per stored vertex, one table
-  check per guest store, one extra op per tested triangle, and per tested `Polygon` op a check and a mark of its
-  native rows in the open group's map (`grouped_`); per depth group two draws and two pipeline binds. Off: an
+  check per guest store, one extra op per tested triangle, and per tested `Polygon` op a separating-edge test of
+  its triangles against the open group's whose bounds they meet (`grouped_`); per depth group two draws and two
+  pipeline binds. Off: an
   inline range test per store and an early return per stored vertex. A title or op that marks nothing pays no op
-  words, no groups and no shape depths. Nothing per pixel on the CPU. Slivers (Raster, below) add groups above 1x. Spyro 1
-  Stone Hill terrace (`warp 0/1/3`, `spyro-at 196200 148000 27000 1536`), 600 fields, ires 8x, 4K sink, unpaced,
-  main thread (`perf stat` instructions): 236.7 G on, 213.5 G off (+10.9%; the slot-order pass before depth
-  groups measured +2.7%). About 120 depth groups per record there. `perf record` on against off: the group map
-  (`WrittenMap::mark`, `any`, `depthGroup`) about 9.6 G, the driver's extra draws and pipeline binds about 6 G,
-  vertex depth tracking under 2 G. Spyro 2 Glimmer (`warp 0/1/0`, Up and Left held 1500 fields after a 1500-field
-  arrival, Spyro running, fps60, judgement settings, unpaced, whole process): 279.2 G on, 259.2 G off (+7.7%),
-  terrain, Spyro and `Model` mobys together.
+  words, no groups and no shape depths. Nothing per pixel on the CPU. Placed-triangle groups in place of native
+  rows (`PSXPORT_DEBUG=perf`, judgement settings, unpaced): the Spyro 3 boot's present phase p50 125.8 to 112.2
+  Minsn per logic frame with about 75 to 27 depth groups per record, the Tomba! 2 town's 96.5 to 66.6. Spyro 2
+  Glimmer (`warp 0/1/0`, Up and Left held 1500 fields after a 1500-field arrival, Spyro running, fps60, judgement
+  settings, unpaced, whole process), before them: 279.2 G on, 259.2 G off (+7.7%), terrain, Spyro and `Model` mobys
+  together.
 - **Check it.** Spyro 1, Toasty portal (`warp Artisans/Toasty/portal`): the rock wall meets the floor along its
   real intersection with depth on; `PSXPORT_DEPTH=0` shows the wall's slot-order overlap. Spyro,
   his toes, horns and crest draw the same with depth on and off. At the Toasty start (`warp 0/4/0`) the
@@ -866,8 +862,7 @@ Comparing two builds follows the `perf-units` skill: the same deterministic reci
 `perf_compare.py` over the logs. Measured on Spyro 1: on one build the GPU counts repeat exactly and the CPU phase
 totals within about 0.1%, whatever the host load. The meter's own cost (the boundary reads and the covered-pixel sums)
 is about 0.2% of the process's user-space instructions at 8x. A `preseq` dump converts the picture on the CPU inside
-the present phase, so meter runs take none. Spyro 1 Stone Hill, present phase 1x to 8x: +4.5% (draws +37%). Above
-1x the planner draws slivers, rows only at S and a second walk per triangle, all per primitive (psxport issue 0199).
+the present phase, so meter runs take none. The planner's work per primitive is the same at every S.
 
 ## Movies
 

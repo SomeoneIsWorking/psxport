@@ -172,25 +172,6 @@ TriVertex scaledVertex(const present::RecordVertex &vertex, int scale) {
                    vertex.b};
 }
 
-constexpr std::uint64_t makePolyXFP(std::int32_t x) {
-  return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) + ((1ull << 32) - (1ull << 11));
-}
-
-std::int64_t makePolyXFPStep(std::int32_t dx, std::int32_t dy) {
-  std::int64_t dxEx = static_cast<std::int64_t>(static_cast<std::uint64_t>(static_cast<std::int64_t>(dx)) << 32);
-  if (dxEx < 0) {
-    dxEx -= dy - 1;
-  }
-  if (dxEx > 0) {
-    dxEx += dy - 1;
-  }
-  return dxEx / dy;
-}
-
-std::int32_t polyXInt(std::uint64_t xfp) {
-  return static_cast<std::int32_t>(static_cast<std::int64_t>(xfp) >> 32);
-}
-
 std::int64_t lineDivide(std::int64_t delta, std::int32_t dk) {
   delta = static_cast<std::int64_t>(static_cast<std::uint64_t>(delta) << 32);
   if (delta < 0) {
@@ -202,50 +183,6 @@ std::int64_t lineDivide(std::int64_t delta, std::int32_t dk) {
   return delta / dk;
 }
 
-// One part of a triangle's edge walk (rows A..B or B..C), in VRAM-space scaled pixels. gpu.c plots
-// interpolant row r at row r + rowShift and covers [wrapped left, wrapped left + right - left) there.
-struct TrianglePart {
-  std::int32_t rowShift = 0;
-  std::uint64_t edge[2] = {}; // left, right x at interpolant row 0
-  std::uint64_t step[2] = {};
-  int rowLow = 0; // plotted rows, half open
-  int rowHigh = 0;
-  std::int64_t half = 0; // the 11-bit x wrap at the walk's scale
-};
-
-// Plotted columns [x0, x1), and how far wrapping moved them from the interpolant columns.
-struct PlottedSpan {
-  int x0 = 0;
-  int x1 = 0;
-  std::int64_t shift = 0;
-};
-
-PlottedSpan plottedSpan(const TrianglePart &part, int row) {
-  const auto yi = static_cast<std::uint64_t>(static_cast<std::int64_t>(row - part.rowShift));
-  const std::int32_t left = polyXInt(part.edge[0] + yi * part.step[0]);
-  const std::int32_t right = polyXInt(part.edge[1] + yi * part.step[1]);
-  const auto x0 = static_cast<int>(wrapSigned(left, part.half));
-  return {x0, x0 + (right - left), x0 - static_cast<std::int64_t>(left)};
-}
-
-// `area` narrowed to the columns any of its rows covers. Each edge is linear in the row. A canvas also covers the
-// unwrapped columns, which lie past VRAM's.
-RecordRect coveredColumns(const TrianglePart &part, RecordRect area, bool canvas) {
-  const PlottedSpan a = plottedSpan(part, area.y0);
-  const PlottedSpan b = area.y1 - 1 == area.y0 ? a : plottedSpan(part, area.y1 - 1);
-  if (a.shift == b.shift) {
-    std::int64_t x0 = std::min(a.x0, b.x0);
-    std::int64_t x1 = std::max(a.x1, b.x1);
-    if (canvas) {
-      x0 = std::min(x0, x0 - a.shift);
-      x1 = std::max(x1, x1 - a.shift);
-    }
-    area.x0 = static_cast<int>(std::max<std::int64_t>(x0, area.x0));
-    area.x1 = static_cast<int>(std::min<std::int64_t>(x1, area.x1));
-  }
-  return area;
-}
-
 std::int64_t calcis(const TriVertex vertices[3], std::int32_t TriVertex::*x, std::int32_t TriVertex::*y) {
   const TriVertex &A = vertices[0];
   const TriVertex &B = vertices[1];
@@ -254,12 +191,11 @@ std::int64_t calcis(const TriVertex vertices[3], std::int32_t TriVertex::*x, std
          static_cast<std::int64_t>(C.*x - B.*x) * (B.*y - A.*y);
 }
 
-// gpu_polygon.c DrawTriangle's vertex order and edge walk, in VRAM-space pixels at `s`.
+// gpu_polygon.c DrawTriangle's vertex order, in VRAM-space pixels at `s`.
 struct TriangleWalk {
   TriVertex vertices[3]; // sorted by y
   unsigned core = 0;
   std::int64_t denom = 0;
-  TrianglePart parts[2];
 };
 
 // gpu.c skips a polygon with an edge as long as VRAM in either axis.
@@ -277,8 +213,7 @@ bool withinVramSpan(const TriVertex input[3], int s) {
   return true;
 }
 
-// gpu.c's vertex order, core vertex and area, or nothing when it draws no triangle; the edge parts are left to
-// walkEdges, which only the native walk needs.
+// gpu.c's vertex order, core vertex and area, or nothing when it draws no triangle.
 std::optional<TriangleWalk> sortTriangle(const TriVertex input[3], int s) {
   if (!withinVramSpan(input, s)) {
     return std::nullopt;
@@ -315,74 +250,6 @@ std::optional<TriangleWalk> sortTriangle(const TriVertex input[3], int s) {
     return std::nullopt;
   }
   return walk;
-}
-
-void walkEdges(TriangleWalk &walk, int s) {
-  const TriVertex *vertices = walk.vertices;
-  const std::uint64_t baseCoord = makePolyXFP(vertices[0].x);
-  const std::int64_t baseStep = makePolyXFPStep(vertices[2].x - vertices[0].x, vertices[2].y - vertices[0].y);
-  std::int64_t boundUpper = 0;
-  bool rightFacing = false;
-  if (vertices[1].y == vertices[0].y) {
-    rightFacing = vertices[1].x > vertices[0].x;
-  } else {
-    boundUpper = makePolyXFPStep(vertices[1].x - vertices[0].x, vertices[1].y - vertices[0].y);
-    rightFacing = boundUpper > baseStep;
-  }
-  const std::int64_t boundLower = vertices[2].y == vertices[1].y
-                                      ? 0
-                                      : makePolyXFPStep(vertices[2].x - vertices[1].x, vertices[2].y - vertices[1].y);
-  const unsigned vo = walk.core != 0 ? 1u : 0u;
-  const unsigned vp = walk.core == 2 ? 3u : 0u;
-  struct Tripart {
-    std::uint64_t coord[2] = {};
-    std::uint64_t step[2] = {};
-    std::int32_t yCoord = 0;
-    std::int32_t yBound = 0;
-    bool decrement = false;
-  } tripart[2];
-  const auto along = [&](std::int32_t y) {
-    return baseCoord + static_cast<std::uint64_t>(static_cast<std::int64_t>(y - vertices[0].y) * baseStep);
-  };
-  const int r = rightFacing ? 1 : 0;
-  {
-    Tripart &part = tripart[vo];
-    part.yCoord = vertices[0 ^ vo].y;
-    part.yBound = vertices[1 ^ vo].y;
-    part.coord[r] = makePolyXFP(vertices[0 ^ vo].x);
-    part.step[r] = static_cast<std::uint64_t>(boundUpper);
-    part.coord[1 - r] = along(vertices[vo].y);
-    part.step[1 - r] = static_cast<std::uint64_t>(baseStep);
-    part.decrement = vo != 0;
-  }
-  {
-    Tripart &part = tripart[vo ^ 1];
-    part.yCoord = vertices[1 ^ vp].y;
-    part.yBound = vertices[2 ^ vp].y;
-    part.coord[r] = makePolyXFP(vertices[1 ^ vp].x);
-    part.step[r] = static_cast<std::uint64_t>(boundLower);
-    part.coord[1 - r] = along(vertices[1 ^ vp].y);
-    part.step[1 - r] = static_cast<std::uint64_t>(baseStep);
-    part.decrement = vp != 0;
-  }
-
-  // gpu.c plots 11-bit rows: a part stops at the clip, before its rows could wrap, so one shift serves it.
-  const std::int64_t half = static_cast<std::int64_t>(kVramWidth) * s;
-  for (int i = 0; i < 2; i++) {
-    const Tripart &rows = tripart[i];
-    TrianglePart &part = walk.parts[i];
-    const std::int32_t first = rows.decrement ? rows.yCoord - 1 : rows.yCoord;
-    const std::int32_t count = rows.decrement ? rows.yCoord - rows.yBound : rows.yBound - rows.yCoord;
-    part.half = half;
-    part.rowShift = static_cast<std::int32_t>(wrapSigned(first, half) - first);
-    part.rowLow = (rows.decrement ? rows.yBound : rows.yCoord) + part.rowShift;
-    part.rowHigh = part.rowLow + std::max(count, 0);
-    for (int side = 0; side < 2; side++) {
-      part.step[side] = rows.step[side];
-      part.edge[side] =
-          rows.coord[side] - static_cast<std::uint64_t>(static_cast<std::int64_t>(rows.yCoord)) * rows.step[side];
-    }
-  }
 }
 
 // A triangle's colour or texel interpolant as a plane over VRAM-space target coordinates, in channel units. At the
@@ -567,8 +434,9 @@ public:
     for (std::vector<std::uint32_t> &syncs : plan_.syncs) {
       syncs.clear();
     }
-    for (WrittenMap &plane : synced_) {
-      plane.clear();
+    for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
+      grouped_.at(plane).setScale(scale);
+      unseen_.at(plane).setScale(scale);
     }
     for (ReadMap &plane : read_) {
       plane.clear();
@@ -683,10 +551,6 @@ private:
   PlaneRect planeRect(const RecordRect &rect) const;
   // VRAM-space native pixels the op writes on the current target plane.
   void markWritten(const RecordRect &rect);
-  // One row's columns of markWritten, `covered` a row tall.
-  void markWrittenRow(const RecordRect &covered);
-  // VRAM-space native pixels a sliver's triangles reach on the current target plane, which it does not write at 1x.
-  void markReached(const RecordRect &rect);
   // A VRAM-space native rect drawn and written on the current target plane.
   void emit(const RecordRect &rect, std::uint32_t param = 0);
   // A VRAM-space scaled quad drawn on the current target plane, `written` its native footprint.
@@ -700,8 +564,8 @@ private:
   void commit(const RecordOp &op, bool readsDestination, const RecordOp *plane = nullptr);
   // Marks what the op reads in read_ and, for an opaque fill, adds what it writes unread to plan_.overwritten.
   void noteReads(const RecordOp &op, bool readsDestination);
-  // The depth group parity of a tested polygon writing opWrites_ and reaching opReaches_: a new group when it covers a
-  // pixel the open one does.
+  // The depth group parity of a tested polygon placed as opShapes_: a new group when one of its triangles may share a
+  // sample with the open group's.
   std::uint32_t depthGroup();
   void closeDepthGroup();
   // The stencil id of `model` in this record.
@@ -737,8 +601,9 @@ private:
   int scaledOriginY_ = 0;
   std::uint32_t mapping_ = kMappingPlane;
   std::array<WrittenMap, kRecordPlanes> written_;
-  std::array<WrittenMap, kRecordPlanes> synced_; // pixels written since the plane's last sync (unordered in-pass reads)
-  std::array<WrittenMap, kRecordPlanes> grouped_;    // pixels the open depth group's polygons cover
+  std::array<PlacedTriangles, kRecordPlanes> grouped_; // the open depth group's triangles
+  // Triangles drawn since a blending read last saw the plane: since the batch began, or since a sync in-pass.
+  std::array<PlacedTriangles, kRecordPlanes> unseen_;
   std::array<ReadMap, kRecordPlanes> read_;          // pixels the record read so far (RecordRasterPlan::overwritten)
   std::array<RectRegion, kRecordPlanes> batchReads_; // RecordPlaneBatch::reads of the open batch
   bool groupOpen_ = false;
@@ -746,8 +611,7 @@ private:
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
   std::array<std::uint32_t, kRecordPlanes> batchStart_{};
   std::vector<PlaneShape> opShapes_;
-  AreaList opWrites_;
-  AreaList opReaches_; // a sliver's: its depth group counts them, its batch does not
+  std::vector<PlaneRect> opWrites_;
   std::vector<RecordRect> opReads_;
   std::vector<PlaneRect> opPlaneReads_; // the planned primitive's canvas reads, for each op it commits
   bool reaches_ = false;
@@ -1119,21 +983,7 @@ RecordPlanner::Builder::PlaneRect RecordPlanner::Builder::planeRect(const Record
 }
 
 void RecordPlanner::Builder::markWritten(const RecordRect &rect) {
-  const PlaneRect mapped = planeRect(rect);
-  opWrites_.rect(mapped.plane, mapped.rect);
-}
-
-void RecordPlanner::Builder::markWrittenRow(const RecordRect &covered) {
-  if (mapping_ == kMappingCropUi) {
-    markWritten(covered);
-    return;
-  }
-  opWrites_.row(plane_, covered.y0 - originY_, {covered.x0 - originX_, covered.x1 - originX_});
-}
-
-void RecordPlanner::Builder::markReached(const RecordRect &rect) {
-  const PlaneRect mapped = planeRect(rect);
-  opReaches_.rect(mapped.plane, mapped.rect);
+  opWrites_.push_back(planeRect(rect));
 }
 
 void RecordPlanner::Builder::emit(const RecordRect &rect, std::uint32_t param) {
@@ -1189,7 +1039,6 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   if (!reaches_) {
     opShapes_.clear();
     opWrites_.clear();
-    opReaches_.clear();
     opReads_.clear();
     return;
   }
@@ -1201,22 +1050,21 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   for (const PlaneRect &read : opPlaneReads_) {
     conflict = conflict || written_[static_cast<std::size_t>(read.plane)].any(read.rect);
   }
-  if (readsDestination && !destinationInPass) {
-    for (std::size_t i = 0; i < opWrites_.size() && !conflict; i++) {
-      const AreaList::Entry write = opWrites_[i];
-      conflict = written_[static_cast<std::size_t>(write.plane)].any(write.area);
+  const bool blendsUnseen = readsDestination && !(destinationInPass && destinationOrdered);
+  if (blendsUnseen && !destinationInPass) {
+    for (const PlaneShape &shape : opShapes_) {
+      conflict = conflict || unseen_.at(static_cast<std::size_t>(shape.plane)).meets(shape.quad);
     }
   }
   if (conflict) {
     closeBatch();
   }
-  if (readsDestination && destinationInPass && !destinationOrdered) {
-    for (std::size_t i = 0; i < opWrites_.size(); i++) {
-      const AreaList::Entry write = opWrites_[i];
-      const auto plane = static_cast<std::size_t>(write.plane);
-      if (synced_[plane].any(write.area)) {
-        plan_.syncs[plane].push_back(static_cast<std::uint32_t>(plan_.shapes[plane].size()));
-        synced_[plane].clear();
+  if (blendsUnseen && destinationInPass) {
+    for (const PlaneShape &shape : opShapes_) {
+      const auto plane = static_cast<std::size_t>(shape.plane);
+      if (unseen_.at(plane).meets(shape.quad)) {
+        plan_.syncs.at(plane).push_back(static_cast<std::uint32_t>(plan_.shapes.at(plane).size()));
+        unseen_.at(plane).clear();
       }
     }
   }
@@ -1238,30 +1086,18 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
         cropPlane(pending.plane) ? canvases_[static_cast<std::size_t>(pending.plane - 1)].worldScale : plan_.scale;
     written_[static_cast<std::size_t>(pending.plane)].extend(
         {quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
-  }
-  for (std::size_t i = 0; i < opWrites_.size(); i++) {
-    const AreaList::Entry write = opWrites_[i];
-    written_[static_cast<std::size_t>(write.plane)].mark(write.area);
-    if (destinationInPass && !destinationOrdered) {
-      synced_[static_cast<std::size_t>(write.plane)].mark(write.area);
+    if (!(destinationInPass && destinationOrdered)) {
+      unseen_.at(static_cast<std::size_t>(pending.plane)).add(quad);
     }
   }
-  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
-    for (std::size_t i = 0; i < areas->size() && readBack_; i++) {
-      const AreaList::Entry write = (*areas)[i];
-      if (write.plane != 0 || !rectsOverlap(write.area.bounds, readBack_->pageVram)) {
-        continue;
-      }
-      forEachRect(write.area, [&](const RecordRect &rect) {
-        if (readBack_ && rectsOverlap(rect, readBack_->pageVram)) {
-          readBack_.reset();
-        }
-      });
+  for (const PlaneRect &write : opWrites_) {
+    written_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+    if (readBack_ && write.plane == 0 && rectsOverlap(write.rect, readBack_->pageVram)) {
+      readBack_.reset();
     }
   }
   opShapes_.clear();
   opWrites_.clear();
-  opReaches_.clear();
   opReads_.clear();
 }
 
@@ -1275,16 +1111,10 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
     batchReads_[static_cast<std::size_t>(read.plane)].add(read.rect);
   }
   if (readsDestination) {
-    for (const AreaList *areas : {&opWrites_, &opReaches_}) {
-      for (std::size_t i = 0; i < areas->size(); i++) {
-        const AreaList::Entry write = (*areas)[i];
-        const auto plane = static_cast<std::size_t>(write.plane);
-        forEachRect(write.area, [&](const RecordRect &rect) {
-          read_[plane].mark(rect);
-          if (!destinationInPass) {
-            batchReads_[plane].add(rect);
-          }
-        });
+    for (const PlaneRect &write : opWrites_) {
+      read_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+      if (!destinationInPass) {
+        batchReads_[static_cast<std::size_t>(write.plane)].add(write.rect);
       }
     }
   }
@@ -1292,28 +1122,17 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
   if (op[kOpFlags] != static_cast<std::uint32_t>(RecordOpKind::Fill)) {
     return;
   }
-  for (std::size_t i = 0; i < opWrites_.size(); i++) {
-    const AreaList::Entry write = opWrites_[i];
-    if (cropPlane(write.plane)) {
-      continue;
+  for (const PlaneRect &write : opWrites_) {
+    if (!cropPlane(write.plane) && !read_[static_cast<std::size_t>(write.plane)].any(write.rect)) {
+      plan_.overwritten[static_cast<std::size_t>(write.plane)].push_back(write.rect);
     }
-    const auto plane = static_cast<std::size_t>(write.plane);
-    forEachRect(write.area, [&](const RecordRect &rect) {
-      if (!read_[plane].any(rect)) {
-        plan_.overwritten[plane].push_back(rect);
-      }
-    });
   }
 }
 
 std::uint32_t RecordPlanner::Builder::depthGroup() {
-  bool covered = false;
-  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
-    for (std::size_t i = 0; i < areas->size() && !covered; i++) {
-      const AreaList::Entry write = (*areas)[i];
-      covered = grouped_[static_cast<std::size_t>(write.plane)].any(write.area);
-    }
-  }
+  const bool covered = std::ranges::any_of(opShapes_, [this](const PlaneShape &shape) {
+    return grouped_.at(static_cast<std::size_t>(shape.plane)).meets(shape.quad);
+  });
   if (covered) {
     closeDepthGroup();
   }
@@ -1321,11 +1140,8 @@ std::uint32_t RecordPlanner::Builder::depthGroup() {
     groupOpen_ = true;
     depthGroups_++;
   }
-  for (const AreaList *areas : {&opWrites_, &opReaches_}) {
-    for (std::size_t i = 0; i < areas->size(); i++) {
-      const AreaList::Entry write = (*areas)[i];
-      grouped_[static_cast<std::size_t>(write.plane)].mark(write.area);
-    }
+  for (const PlaneShape &shape : opShapes_) {
+    grouped_.at(static_cast<std::size_t>(shape.plane)).add(shape.quad);
   }
   return static_cast<std::uint32_t>(depthGroups_);
 }
@@ -1343,7 +1159,7 @@ void RecordPlanner::Builder::closeDepthGroup() {
   if (!groupOpen_) {
     return;
   }
-  for (WrittenMap &plane : grouped_) {
+  for (PlacedTriangles &plane : grouped_) {
     plane.clear();
   }
   groupOpen_ = false;
@@ -1360,7 +1176,7 @@ void RecordPlanner::Builder::closeBatch() {
     any = any || end > batchStart_[plane];
     batchStart_[plane] = end;
     written_[plane].clear();
-    synced_[plane].clear();
+    unseen_.at(plane).clear();
     batchReads_[plane].clear();
   }
   if (any) {
@@ -1449,13 +1265,6 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   const std::optional<TriangleWalk> walk = sortTriangle(scaled, s);
   if (!walk || !withinVramSpan(native, 1)) {
     return;
-  }
-  // The native walk decides what the op writes, so ops and batches are the same at every scale. A triangle whose
-  // places give it area where its words give none (a sliver a clip cut) writes no native pixel, as at 1x, but its
-  // triangles reach native pixels its neighbours cover, which only its depth group counts.
-  std::optional<TriangleWalk> nativeWalk = s == 1 ? walk : sortTriangle(native, 1);
-  if (nativeWalk) {
-    walkEdges(*nativeWalk, 1);
   }
   const TriVertex *vertices = walk->vertices;
   TriangleSetup setup;
@@ -1550,28 +1359,11 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     for (int k = 1; k + 1 < corners; k++) {
       const ClipPoint fan[3] = {
           polygon[0], polygon.at(static_cast<std::size_t>(k)), polygon.at(static_cast<std::size_t>(k) + 1)};
+      // The native pixels its bounds reach: a batch, sync or read test may only over-count them.
       const RecordRect bounds =
           placeTriangle(fan, triangle.data(), planes, shiftX, shiftY, texels, plane ? &*plane : nullptr);
-      if (!nativeWalk) {
-        reaches_ = true;
-        markReached(nativeReach(bounds, s));
-      }
-    }
-    if (!nativeWalk) {
-      continue;
-    }
-    const bool canvas = unwraps(planeClip.plane);
-    for (int i = 0; i < 2; i++) {
-      const TrianglePart &nativePart = nativeWalk->parts[i];
-      const int nativeLow = std::max(nativePart.rowLow, clip.y0);
-      const int nativeHigh = std::min(nativePart.rowHigh, clip.y1 + 1);
-      reaches_ = reaches_ || nativeLow < nativeHigh;
-      for (int row = nativeLow; row < nativeHigh; row++) {
-        const RecordRect covered = coveredColumns(nativePart, {clip.x0, row, clip.x1 + 1, row + 1}, canvas);
-        if (covered.x0 < covered.x1) {
-          markWrittenRow(covered);
-        }
-      }
+      markWritten(nativeReach(bounds, s));
+      reaches_ = true;
     }
   }
   target(0);
