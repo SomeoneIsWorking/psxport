@@ -19,12 +19,12 @@ by DMA6 and submitted by DMA2, and calls VSync once per field. Each scene runs 2
 
 | scene | drawer | expected rows |
 |---|---|---|
-| `turning-square` | `square_draw`, a turning POLY_F4; frames alternate 2 and 3 fields | `Moving` for `square_draw`; presents at thirds and halves, each showing S as drawn |
-| `drifter` | `drifter_draw`, a TILE stepping across the screen | `Moving` for `drifter_draw` |
-| `mmio-port` | `mmio_bar_draw`, a TILE written to GP0 | `Port mmio-gp0` for `mmio_bar_draw` |
-| `block-dma-port` | `dma_bar_draw`, a TILE sent by block DMA2 | `Port block-dma` for `dma_bar_draw` |
-| `reused-slot` | `square_draw` on a slot a new object takes every 12 frames | `Moving` for `square_draw` |
-| `overwritten-square` | `square_draw`, then `amend_draw` stores the packet's command word before submit | `Moving` for `amend_draw`, the packet's last writer |
+| `turning-square` | `square_draw`, a turning POLY_F4; frames alternate 2 and 3 fields | `IntervalHeld/not-replayed`; presents at thirds and halves, each showing S as drawn |
+| `drifter` | `drifter_draw`, a TILE stepping across the screen | `IntervalHeld/not-replayed` |
+| `mmio-port` | `mmio_bar_draw`, a TILE written to GP0 | `IntervalHeld/not-replayed` |
+| `block-dma-port` | `dma_bar_draw`, a TILE sent by block DMA2 | `IntervalHeld/not-replayed` |
+| `reused-slot` | `square_draw` on a slot a new object takes every 12 frames | `IntervalHeld/not-replayed` |
+| `overwritten-square` | `square_draw`, then `amend_draw` stores the packet's command word before submit | `IntervalHeld/not-replayed` |
 
 One more scene runs only when requested and never comes round in the cycle. It must end the session with a
 `[render:error] draw-list cycle` line, the player's text and exit status 3, and the frame it was drawn in never
@@ -46,18 +46,12 @@ behaviour: an R3000A takes their `break 7` / `break 6` into the exception handle
 psxport's deviation: the executor hands the guard's BREAK to `handleBreak` (`runtime/cpu/execution_services.cpp`),
 which logs its code and resumes after it, so the MIPS result stands and the host does not trap.
 
-`backdrop_draw`, a still TILE every scene draws without an owner, must never make a row. Besides the rows
-above the journal holds, by design:
+Besides the rows above the journal holds, by design:
 
 - one `IntervalHeld/stale-shown` and one `IntervalHeld/no-previous` row on `planted turning-square` from the first
-  presents after boot, before a drawing record and a shown predecessor exist;
-- at every scene change, one held interval for the drawer of the scene that ended (it vanished from S), on the
-  row of that drawer's reason with the new scene as its screen, since S belongs to the new scene. A run that
-  cycles the scenes k times has about k such intervals per scene change.
+  presents after boot, before a drawing record and a shown predecessor exist.
 
-The planted cases cover the reasons a draw no replay covers can raise (`Moving`, `Port`). `ReplayRefused`, `PlacelessVertex`, `ClosureFailed` and `BranchChange` have no case: the
-first needs a guest redraw the program does not yet make, the last three are
-reasons of stages 3 and 4 that the framework does not raise yet.
+The program replays no draw section, so every interval is held and shows S as drawn. `ReplayRefused` has no case: it needs a guest redraw the program does not make.
 
 ## Host
 
