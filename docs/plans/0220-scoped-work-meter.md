@@ -21,3 +21,10 @@ a tree of inclusive and self instructions per logic frame, p50 and total, like t
 
 The town (`psx-tomba/scratch/i0092/stops/s2.state`) with `PSXPORT_DEBUG=perf`: the scopes of each phase add up to
 the phase within the meter's own cost, and two runs give the same tree within the run-to-run spread.
+
+## Done
+
+2026-12-05: `GpuPerf::WorkScope` and the `[perf] cpu work` lines, metered with the phases' clock (a `read` of the
+thread's counter per scope end, so scopes stay at owner entries). Tomba! 2 town, two runs agreeing: ot-submit 36.7
+Minsn per logic frame (all of the `other` phase), record-plan 44.0 over two plans, record-show self 12.6,
+record-commit self 11.3, replay-undo 1.5. Still open: `rdpmc` reads, so finer scopes cost less.

@@ -854,7 +854,10 @@ channel is on (`PSXPORT_DEBUG=perf`, REPL `debug perf`); off, each hook is a cac
 
 Lines. At run end, always: `[playcheck] cadence: vblanks=… planned_presents=… unknown=… logic ticks advanced per
 60.00 Hz vblank: 0.50x… 0.00x…`. With `perf` on: `[perf] cpu run-end: <frames> logic frames metered in <unit>`, one
-`[perf] cpu <phase>: p50 p99 max Minsn/frame, total Minsn` line per phase and one for the whole `frame`, then
+`[perf] cpu <phase>: p50 p99 max Minsn/frame, total Minsn` line per phase and one for the whole `frame`, one
+`[perf] cpu work <owner>: p50 <inclusive> self <less nested work> Minsn/frame over p50 <n> calls` line per owner a
+`GpuPerf::WorkScope` meters at its entry (`ot-submit`, `record-commit`, `record-show`, `record-plan`, `replay-arm`,
+`replay-undo`; a work open inside itself counts once), then
 `[perf] gpu run-end: <n> record presents metered` and one `[perf] gpu <count>: p50 p99 max <unit>/present, total`
 line per count; with `gputime`, `[perf] gpu time: p50 p99 max ms/present` and one `[perf] gpu time <label>:
 ms/present` line per submit label (`record`, `record composed`, `present build`, `show`, …). Percentiles are at most
