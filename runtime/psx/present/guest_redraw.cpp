@@ -5,6 +5,7 @@
 #include "execution_control.h"
 #include "execution_exit.h"
 #include "game.h"
+#include "guest_memory_map.h"
 #include "native_dispatch.h"
 
 #include <lucent/log.h>
@@ -14,6 +15,14 @@
 
 namespace psx::present {
 
+namespace {
+
+inline constexpr std::uint32_t kStackPointer = 29;
+// How far below sp a run's call frames reach; stores deeper than this are logged.
+inline constexpr std::uint32_t kStackBelow = 0x4000u;
+
+} // namespace
+
 GuestRedraw::GuestRedraw(Core &core)
     : core_(core), gte_(core.gte()), hi_(core.hi), lo_(core.lo), pc_(core.pc), writerLatch_(core.writerLatch),
       journalScope_(core, journal_) {
@@ -21,6 +30,12 @@ GuestRedraw::GuestRedraw(Core &core)
   std::copy_n(core.cop0, cop0_.size(), cop0_.begin());
   interruptsEnabled_ = core.game->hle.irq_enabled;
   core_.writeRollback.arm();
+  // The scratchpad and the stack below sp take most of a run's scattered stores; one copy each beats logging them.
+  core_.restoreWhole({kScratchpadPhysicalBase, kScratchpadBytes});
+  if (const std::optional<std::uint32_t> top = mainRamOffset(physical(core.r[kStackPointer]));
+      top && *top >= kStackBelow) {
+    core_.restoreWhole({kKseg0Base | (*top - kStackBelow), kStackBelow});
+  }
   hostPackets_ = core_.hostPackets.open();
 }
 
