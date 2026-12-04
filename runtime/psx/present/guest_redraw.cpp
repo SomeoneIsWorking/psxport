@@ -40,6 +40,10 @@ void GuestRedraw::keep(std::uint32_t address, std::uint32_t bytes) {
   core_.keepStores({address, bytes});
 }
 
+void GuestRedraw::restoreWhole(GuestSpan range) {
+  core_.restoreWhole(range);
+}
+
 void GuestRedraw::keepNothing() {
   core_.writeRollback.keepNothing();
 }

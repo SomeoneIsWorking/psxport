@@ -38,6 +38,8 @@ public:
   void keep(std::uint32_t address, std::uint32_t bytes);
   // The run did not draw what it was for: every kept store goes back too.
   void keepNothing();
+  // The run rewrites `range` wholesale: it goes back as one copy, and its stores there are not logged.
+  void restoreWhole(GuestSpan range);
 
   // `word` at `address` through the guest's memory, put back with the rest.
   void writeWord(std::uint32_t address, std::uint32_t word);

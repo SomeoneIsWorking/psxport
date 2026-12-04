@@ -47,6 +47,13 @@ Tomba! 2 town: picture byte-identical, present 96.5 to 68.2 Minsn per logic fram
 present. Spyro 3 boot: present 125.8 to 114.3, draws 435 to 243 per present; about 20 pixels a frame change
 where two triangles that share a scaled sample but no native pixel used to sit in one group, and now depth decides.
 
+Step 1, first piece (psxport and psx-tomba, 2026-12-04): a replay's packet pools are put back as one copy
+(`ReplaySection::packetRanges`, `WriteRollback::restoreWhole`) instead of journaled store by store. Tomba! 2 town:
+pictures identical to the build before (frames 300-303, in-betweens included, two runs), replay 53.5 to 50.9 Minsn
+per logic frame. Running the replay over a `HostMemory` copy instead (every guest access to the pool routed to host
+bytes) was built and measured first: its per-access range lookups cost more than the journal they replaced (replay
+53.5 to 58.2, and a check on every guest access outside replays), so it was dropped.
+
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
 

@@ -242,6 +242,9 @@ the `motion` debug channel counts each track's paired records.
   go back; `keepNothing` puts them back too when the run is refused. A redraw opened inside another's run nests
   (`WriteRollback::arm` marks the log, each nested run has its own `run()`): its rollback puts back only what it
   wrote outside its kept spans, and the enclosing run still puts back everything, kept bytes included.
+  A section names the guest ranges it rewrites wholesale (`ReplaySection::packetRanges`, Tomba! 2's two packet
+  pools): each replay copies them once (`GuestRedraw::restoreWhole`) and puts the copy back at rollback, before the
+  log, so a store wholly inside one is neither logged nor booked, and nothing kept there survives.
 - **Transform.** A track that moves a GTE transform by t blends it with `blendGteControl` (`gte_control.*`): the
   rotation turns along the shorter arc (`lucent::rotation::between`: polar decomposition, slerp) and its stretch moves element by element, so a
   spinning part keeps its size between frames; translation moves by t, rounded to the nearest integer with ties to

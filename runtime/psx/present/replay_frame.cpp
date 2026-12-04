@@ -166,6 +166,9 @@ void ReplayFrame::layer(Core &core, Capture &capture) {
 bool ReplayFrame::drawSection(Core &core, GuestRedraw &redraw, float t, Capture &capture) {
   replaying_ = t;
   relinking_.clear();
+  for (const GuestSpan &range : section_.packetRanges()) {
+    redraw.restoreWhole(range);
+  }
   const std::optional<std::uint32_t> head = section_.draw(core, redraw);
   replaying_.reset();
   // The section's flatten assigned its packets buckets for a walk that never comes.

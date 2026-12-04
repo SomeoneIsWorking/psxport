@@ -10,6 +10,7 @@
 #include "device_vram.h"
 #include "frame_record.h"
 #include "gp0_draw_state.h"
+#include "guest_address_range.h"
 #include "motion_set.h"
 #include "palette_cycle.h"
 #include "record_cluts.h"
@@ -39,6 +40,10 @@ public:
   // at that wait holds the previous run's chain and this run belongs to the next drawing record.
   [[nodiscard]] virtual bool submitsAfterWait() const {
     return false;
+  }
+  // The guest ranges the section rewrites wholesale (its packet buffers), put back as one copy after each run.
+  [[nodiscard]] virtual std::span<const GuestSpan> packetRanges() const {
+    return {};
   }
 };
 
