@@ -52,6 +52,13 @@ replay repeats it all under the journal. The order follows the cost.
    8. Our own GP1/GPUSTAT register file; Beetle's GPU moves to `tools/oracle`.
    Read-backs are the host image (undithered, at scale), not Beetle's pixels; a title whose logic reads drawn pixels
    sees that difference.
+
+   Step 1, counted 2026-12-05 on the Ally (a temporary count in the tap, not kept): the Tomba! 2 town, 13 of the
+   2026-12-02 bug-report states and the Spyro 3 boot show no StoreImage, no settled draw and no desync. Tomba! 2
+   reads its CLUTs (about 550 reloads a frame) from a 64x240 block at x 768-831 that one textured sprite (GP0 65,
+   not from a packet) draws on the first frame after a state load; read back once, those rows are about 60 CLUT
+   reads on the next frame and none after. Tomba! 2 copies drawn pixels in VRAM once a frame (GP0 80), which stays
+   on the GPU. Read-backs are rare enough: the steps go ahead.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
