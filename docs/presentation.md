@@ -433,11 +433,12 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   depth (cleared to 0) and stencil clear on its first pass of each record. The test and the depth it leaves
   differ, which one fixed-function test cannot do, so the planner splits tested `Polygon` ops into depth
   groups (`RecordPlanner::Builder::depthGroup`): a group's ops cover no native pixel twice, and the next op
-  that would starts a new group (parity bit `kOpDepthGroup`). A group draws twice in its pass: GREATER_OR_EQUAL
+  that would starts a new group, whose number its `DepthPlane` op carries in `kDepthRun`, so two groups never share a
+  run even where one has no shape in a plane between the other's. A group draws twice in its pass: GREATER_OR_EQUAL
   with no depth write, its colour where it passes and stencil 1 there; then ALWAYS with depth write and no
   colour where stencil is 1, writing the moved-back depth and clearing the stencil. The stencil's high bit is
   that pass mark; its low seven bits name the `Model` whose depth a pixel holds, 0 for any other. A `Model` op
-  (`kOpDepthModel`) carries its model as a stencil id in its plane's `kDepthModel` (1..127 by first appearance in
+  (`kOpDepthModel`) carries its model as a stencil id in its plane's `kDepthRun` (1..127 by first appearance in
   the record, `RecordPlanner::Builder::modelId`; the 128th model shares the first's id, which makes their shared
   pixels paint in slot order). A run of one model's ops draws four times: LESS_OR_EQUAL where the id is not its
   own and ALWAYS where it is, both with colour, no depth write and the pass mark; then where marked, no colour,
