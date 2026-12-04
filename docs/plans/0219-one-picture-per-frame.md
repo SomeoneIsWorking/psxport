@@ -15,26 +15,31 @@ A PS1 frame costs the port about 235 Minsn of host work (Tomba! 2 town, fps60) w
    row at native scale on the CPU (`gpu.c`'s edge walk) to mark written, synced, grouped and read bitmaps.
 3. The host GPU draws the record.
 
-Around that, every guest and native store is booked four ways (vertex places, owner ledger, packet attribution,
+
 executable-write notification) whether or not anything reads the bookkeeping. Issue 0194 measured these in October
 and left them as design; this plan removes them.
 
 ## What goes, in order
 
-1. **The planner's CPU walk.** Batches, syncs and reads stay exact without a per-row walk: a conflict needs a read
-   rect to meet a pixel written earlier in the batch, which bounding rects over-approximate safely (an extra split
-   shows the same picture). Depth groups are the one consumer that needs exact coverage (a group's polygons cover
-   no native pixel twice, so a group tests in one draw and writes in the next); bounding rects would end a group at
-   every shared edge. Their replacement is decided first, from `record_rasterizer.cpp`'s depth runs: either the
-   GPU's stencil keeps a polygon from testing against its own group, or the group test becomes exact edge
-   functions between triangles whose bounds meet, with no rows walked.
-2. **Beetle on the draw path.** The record is the one decoder of GP0. Device VRAM is still exact for CPU reads
-   (StoreImage, texture feedback, title reads): the deferred device rasterizes from record entries when a read
-   needs pixels, instead of parsing every command as it arrives.
-3. **Store bookkeeping nobody reads.** The owner ledger books only for a title whose presenter judges ownership
-   (no replay frame); executable-write notification is a range test until a recompiled block exists over it;
-   vertex places only while a draw is being recorded.
-4. **The GTE through Beetle.** Our own GTE on `Core`'s registers, checked op by op against Beetle's.
+Tomba! 2's draw section is already native C++ (`EmitMemory` producers), yet each packet word it emits is stored into
+guest RAM through `Core::bookStore` (vertex places, write journal, packet attribution, executable-write
+notification), walked from the OT into `GpuDevice::gp0`, parsed by Beetle and decoded again by `Gp0RecordTap`; the
+replay repeats it all under the journal. The order follows the cost.
+
+1. **One emit path.** The title's primitive buffers become host memory (`EmitMemory` over `HostMemory`, with each
+   vertex's place kept beside its word), so packet stores never reach `bookStore`; a replay's packets are dropped by
+   scope rather than journaled. `gpu::decodePackets` becomes the one GP0 decoder for real frames as it already is for
+   replays, and the tap's per-word device check goes. The device keeps the frame's words and feeds Beetle only when
+   something needs its pixels (StoreImage, texture feedback, a resync upload), flushing at the seal otherwise.
+   Invariants: the OT walker reads hosted packets; CLUTs come from the pending words or a flush; guest code that
+   reads its packets sees the hosted words; no device reader ever sees a stale device.
+2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
+   the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
+   `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
+3. **Our own GTE** on `Core`'s registers, checked op by op against Beetle's.
+4. **The record rasterizer on its own thread**, once the work it carries is the plan and encode alone.
+
+Done: the owner ledger books only under the `owners` channel and the ownership verdict is gone (psxport e046f360).
 
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
