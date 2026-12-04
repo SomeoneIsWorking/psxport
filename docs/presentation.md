@@ -245,6 +245,8 @@ the `motion` debug channel counts each track's paired records.
   A section names the guest ranges it rewrites wholesale (`ReplaySection::packetRanges`, Tomba! 2's two packet
   pools): each replay copies them once (`GuestRedraw::restoreWhole`) and puts the copy back at rollback, before the
   log, so a store wholly inside one is neither logged nor booked, and nothing kept there survives.
+  Every redraw restores the scratchpad and the 16 KiB below the stack pointer the same way: they take most of a
+  run's scattered stores.
 - **Transform.** A track that moves a GTE transform by t blends it with `blendGteControl` (`gte_control.*`): the
   rotation turns along the shorter arc (`lucent::rotation::between`: polar decomposition, slerp) and its stretch moves element by element, so a
   spinning part keeps its size between frames; translation moves by t, rounded to the nearest integer with ties to
