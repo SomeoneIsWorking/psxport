@@ -13,8 +13,9 @@ namespace psx {
 // While armed, every store notes the bytes it is about to overwrite; `rollBack` writes them back, newest first,
 // and closes the run. A run armed inside another nests: its rollBack puts back only what it wrote, and the outer
 // run's still puts back everything. A run may keep host ranges: a store wholly inside one is not put back by that
-// run's rollBack, so it reaches the run outside it (or the machine, when no run is left that does not keep it).
-// The log keeps its capacity from run to run.
+// run's rollBack, so it reaches the run outside it (or the machine, when no run is left that does not keep it). A run
+// may also restore a range whole: its bytes are copied once and put back at rollBack, kept or not, and a store wholly
+// inside it is not logged. The log keeps its capacity from run to run.
 class WriteRollback {
 public:
   [[nodiscard]] bool armed() const {
@@ -28,7 +29,11 @@ public:
     if (!runs_.empty()) {
       settle(runs_.back());
     }
-    runs_.push_back(Run{.entries = entries_.size(), .held = held_.size(), .keeps = keeps_.size(), .outer = run_});
+    runs_.push_back(Run{.entries = entries_.size(),
+                        .held = held_.size(),
+                        .keeps = keeps_.size(),
+                        .wholes = wholes_.size(),
+                        .outer = run_});
     run_ = ++opened_;
   }
   // The innermost run leaves the `bytes` at `at` as its stores wrote them.
@@ -37,12 +42,22 @@ public:
     keeps_.push_back(Range{.begin = begin, .end = begin + bytes});
     runs_.back().sorted = false;
   }
+  // The innermost run puts the `bytes` at `at` back whole at rollBack; its stores inside them are not logged.
+  void restoreWhole(std::uint8_t *at, std::size_t bytes) {
+    wholes_.push_back(Whole{.at = at, .bytes = bytes, .held = held_.size()});
+    held_.insert(held_.end(), at, at + bytes);
+  }
   // The innermost run keeps nothing after all: its rollBack puts back every byte it wrote.
   void keepNothing() {
     runs_.back().keeping = false;
   }
   // True when every open run keeps the store, so it outlives them all.
   bool note(std::uint8_t *at, std::uint32_t width) {
+    for (std::size_t whole = runs_.back().wholes; whole < wholes_.size(); ++whole) {
+      if (at >= wholes_[whole].at && at + width <= wholes_[whole].at + wholes_[whole].bytes) {
+        return false;
+      }
+    }
     Entry entry{.at = at, .width = width};
     if (width <= sizeof entry.small) {
       std::memcpy(&entry.small, at, width);
@@ -69,6 +84,10 @@ public:
       const auto begin = reinterpret_cast<std::uintptr_t>(entry.at);
       return keeps(inner, begin, begin + entry.width);
     };
+    // A whole range's copy may postdate stores the log holds, so it goes back first.
+    for (std::size_t whole = run.wholes; whole < wholes_.size(); ++whole) {
+      std::memcpy(wholes_[whole].at, held_.data() + wholes_[whole].held, wholes_[whole].bytes);
+    }
     for (std::size_t i = entries_.size(); i-- > run.entries;) {
       if (!kept(entries_[i])) {
         std::memcpy(entries_[i].at, entries_[i].old(held_), entries_[i].width);
@@ -79,8 +98,10 @@ public:
       entries_.clear();
       held_.clear();
       keeps_.clear();
+      wholes_.clear();
       return;
     }
+    wholes_.resize(run.wholes);
     // What this run kept is still the outer run's to put back.
     std::size_t entry = run.entries;
     std::size_t held = run.held;
@@ -122,10 +143,16 @@ private:
     std::uintptr_t begin = 0;
     std::uintptr_t end = 0;
   };
+  struct Whole {
+    std::uint8_t *at = nullptr;
+    std::size_t bytes = 0;
+    std::size_t held = 0; // their old bytes' offset in held_
+  };
   struct Run {
     std::size_t entries = 0; // the log as the run found it
     std::size_t held = 0;
-    std::size_t keeps = 0; // its kept ranges start here in keeps_
+    std::size_t keeps = 0;  // its kept ranges start here in keeps_
+    std::size_t wholes = 0; // its whole ranges start here in wholes_
     std::uint32_t outer = 0;
     bool keeping = true;
     bool sorted = true; // its ranges ordered and merged
@@ -169,6 +196,7 @@ private:
   std::vector<Entry> entries_;
   std::vector<std::uint8_t> held_;
   std::vector<Range> keeps_;
+  std::vector<Whole> wholes_;
   std::vector<Run> runs_;
   std::uint32_t run_ = 0;
   std::uint32_t opened_ = 0;

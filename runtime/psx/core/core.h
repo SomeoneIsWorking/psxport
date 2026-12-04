@@ -123,6 +123,8 @@ public:
   psx::cpu::VertexPlaces vertexPlaces{writeRollback};
   // The innermost armed run keeps its stores to the guest storage `span` and the vertex places noted there.
   void keepStores(GuestSpan span);
+  // The innermost armed run puts the guest storage `span` back whole rather than store by store.
+  void restoreWhole(GuestSpan span);
 
   // Deferred work checked at guest-service points: PW_IRQ an interrupt may be deliverable, PW_HOST
   // the host field clock owes a turn.
