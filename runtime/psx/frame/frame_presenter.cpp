@@ -292,18 +292,11 @@ void FramePresenter::presentRecords(Core &core, int guestFields) {
     // A replay blends its tracks whatever the title declared afterwards, so across a cut S is shown as drawn.
     held = replay != nullptr;
     journal.record(core, {.reason = present::OwnerReason::IntervalHeld, .cause = present::HeldCause::Cut}, false);
-  } else if (replay != nullptr) {
-    if (!replay->covers({.shown = base.sequence(), .from = from->record->sequence(), .fields = fields})) {
-      held = true;
-      journal.record(
-          core, {.reason = present::OwnerReason::IntervalHeld, .cause = present::HeldCause::NotReplayed}, true);
-    }
-  } else {
-    const bool still = verdict_.judge(*from->record, base, core.owners);
-    held = !still;
-    for (const present::OwnerFinding &finding : verdict_.findings()) {
-      journal.record(core, finding, !still);
-    }
+  } else if (replay == nullptr ||
+             !replay->covers({.shown = base.sequence(), .from = from->record->sequence(), .fields = fields})) {
+    held = true;
+    journal.record(
+        core, {.reason = present::OwnerReason::IntervalHeld, .cause = present::HeldCause::NotReplayed}, true);
   }
   // A cut or a held interval shows no motion, so the latency returns to its least there.
   latency_ = held || cut ? lead + guestFields - 1

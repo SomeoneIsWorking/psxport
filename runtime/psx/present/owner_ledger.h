@@ -5,6 +5,8 @@
 #include "guest_address_range.h"
 #include "image_identity.h"
 
+#include <lucent/log.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -32,17 +34,26 @@ struct GuestWriter {
 
 const char *writerKindName(WriterKind kind);
 
+// Diagnostics alone read writers, so the ledger books only while this channel is on.
+inline constexpr lucent::Channel kOwnersChannel{"owners"};
+
 // One per Core, fed by Core::bookStore: every store binds its words to the writer running it.
 class OwnerLedger {
 public:
   explicit OwnerLedger(Core &core);
 
   // Binds every main-RAM word `store` touches to the running writer.
-  void noteStore(GuestSpan store);
-  // The writer of the word at `address`; kNoOwner outside main RAM or before any store.
+  void noteStore(GuestSpan store) {
+    if (kOwnersChannel) {
+      book(store);
+    }
+  }
+  // The writer of the word at `address`; kNoOwner outside main RAM, before any store or while not booking.
   OwnerHandle ownerOf(std::uint32_t address) const;
-  // The writer a GP0 port's words come from: the running code, through `kind`.
-  OwnerHandle port(WriterKind kind);
+  // The writer a GP0 port's words come from: the running code, through `kind`; kNoOwner while not booking.
+  OwnerHandle port(WriterKind kind) {
+    return kOwnersChannel ? running(kind) : kNoOwner;
+  }
   // The writer behind a handle, or null.
   const GuestWriter *writer(OwnerHandle handle) const;
 
@@ -54,6 +65,8 @@ private:
   static constexpr std::size_t kMaxWriters = 1u << 16;
   static constexpr std::size_t kWriterSlots = kMaxWriters * 2u;
 
+  void book(GuestSpan store);
+  OwnerHandle running(WriterKind kind);
   OwnerHandle intern(const GuestWriter &writer);
 
   Core &core_;

@@ -52,21 +52,24 @@ OwnerLedger::OwnerLedger(Core &core) : core_(core), words_(kMainRamWords, kNoOwn
   writers_.reserve(kMaxWriters);
 }
 
-void OwnerLedger::noteStore(GuestSpan store) {
+void OwnerLedger::book(GuestSpan store) {
   const std::optional<std::uint32_t> first = mainRamWord(store.address);
   const std::optional<std::uint32_t> last = mainRamWord(store.address + store.bytes - 1u);
   if (!first || !last || *last < *first) {
     return;
   }
-  std::fill(words_.begin() + *first, words_.begin() + *last + 1, port(WriterKind::Guest));
+  std::fill(words_.begin() + *first, words_.begin() + *last + 1, running(WriterKind::Guest));
 }
 
 OwnerHandle OwnerLedger::ownerOf(std::uint32_t address) const {
+  if (!kOwnersChannel) {
+    return kNoOwner;
+  }
   const std::optional<std::uint32_t> word = mainRamWord(address);
   return word ? words_[*word] : kNoOwner;
 }
 
-OwnerHandle OwnerLedger::port(WriterKind kind) {
+OwnerHandle OwnerLedger::running(WriterKind kind) {
   const GuestWriter running{.kind = kind,
                             .blockPc = core_.writerLatch.blockPc(),
                             .function = core_.writerLatch.function(),

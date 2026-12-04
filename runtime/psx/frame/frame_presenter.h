@@ -4,7 +4,6 @@
 #include "blob_codec.h"
 #include "field_cadence.h"
 #include "frame_record.h"
-#include "ownership_verdict.h"
 #include "record_geometry.h"
 
 #include <array>
@@ -153,7 +152,6 @@ private:
   bool pendingBreak_ = false;
   // The record whose picture the last present showed.
   std::optional<std::uint64_t> shownSequence_;
-  present::OwnershipVerdict verdict_;
   const present::FrameRecord *composed_ = nullptr;
   bool composedAdvances_ = false;
   PresentStability stability_;

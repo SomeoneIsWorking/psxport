@@ -1,5 +1,5 @@
-// owner_journal.h — the rows an agent turns into work: draws that moved in an interval no replay drew, draws through
-// a port, refused redraws and held intervals, each with the writer, the OT span, the screen and its warp.
+// owner_journal.h — the rows an agent turns into work: refused redraws and held intervals, each with the refused
+// section, the screen and its warp.
 #pragma once
 
 #include "owner_ledger.h"
@@ -15,8 +15,6 @@ class Core;
 namespace psx::present {
 
 enum class OwnerReason : std::uint8_t {
-  Moving,        // guest-written draws S' did not draw the same, in an interval no replay drew
-  Port,          // draws that reached GP0 through block DMA, MMIO or LoadImage and moved
   ReplayRefused, // a guest redraw that reached a device or a syscall
   IntervalHeld,  // the interval was shown at the logic rate for `HeldCause`
 };
@@ -33,31 +31,21 @@ enum class HeldCause : std::uint8_t {
 const char *ownerReasonName(OwnerReason reason);
 const char *heldCauseName(HeldCause cause);
 
-inline constexpr std::uint16_t kNoTable = 0xFFFFu;
-
 // One interval's finding before it lands in a row.
 struct OwnerFinding {
-  OwnerReason reason = OwnerReason::Moving;
+  OwnerReason reason = OwnerReason::IntervalHeld;
   HeldCause cause = HeldCause::None;
-  OwnerHandle writer = kNoOwner; // the writer or port, a sample of its group
-  std::uint32_t entry = 0;       // the refused section's entry, 0 when none
-  std::uint16_t table = kNoTable;
-  std::uint32_t bucketLo = 0;
-  std::uint32_t bucketHi = 0;
-  std::uint32_t primitives = 0;
+  std::uint32_t entry = 0; // the refused section's entry, 0 when none
   std::uint32_t sampleAddress = 0;
-  std::uint8_t sampleCommand = 0;
 };
 
 // A finding's aggregate on one screen.
 struct OwnerRow {
   OwnerFinding key;
-  GuestWriter writer; // copied, so the row outlives a ledger clear
+  GuestWriter writer; // the refused section's entry as a writer
   std::size_t screen = 0;
   std::uint64_t intervals = 0; // intervals the finding was seen in
   std::uint64_t intervalsLost = 0;
-  std::uint64_t primitives = 0;
-  std::uint32_t maxPrimitives = 0;
   std::uint32_t firstField = 0;
   std::uint32_t lastField = 0;
   std::uint64_t firstPresent = 0;
