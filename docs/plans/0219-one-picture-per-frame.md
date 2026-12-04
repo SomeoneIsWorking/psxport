@@ -31,6 +31,11 @@ replay repeats it all under the journal. The order follows the cost.
    something needs its pixels (StoreImage, texture feedback, a resync upload), flushing at the seal otherwise.
    Invariants: the OT walker reads hosted packets; CLUTs come from the pending words or a flush; guest code that
    reads its packets sees the hosted words; no device reader ever sees a stale device.
+   User, 2026-12-05, on Tomba! 2 (issue 0105): "I don't need the answer, just know that we maybe should drop SWrast
+   altogether" (asked first whether Beetle's hardware renderer could replace it). Where this step leads: Beetle's
+   software rasterizer goes. The device's VRAM holds what the CPU side writes itself (uploads, fills, VRAM copies,
+   all cheap), every draw goes to the host GPU only, and a guest or record read of drawn pixels (StoreImage, a CLUT
+   or texture page drawn into) reads them back from the record rasterizer's native-scale target.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
