@@ -15,9 +15,7 @@ A PS1 frame costs the port about 235 Minsn of host work (Tomba! 2 town, fps60) w
    row at native scale on the CPU (`gpu.c`'s edge walk) to mark written, synced, grouped and read bitmaps.
 3. The host GPU draws the record.
 
-
-executable-write notification) whether or not anything reads the bookkeeping. Issue 0194 measured these in October
-and left them as design; this plan removes them.
+Issue 0194 measured these in October and left them as design; this plan removes them.
 
 ## What goes, in order
 
