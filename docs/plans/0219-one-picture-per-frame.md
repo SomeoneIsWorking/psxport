@@ -39,6 +39,14 @@ replay repeats it all under the journal. The order follows the cost.
 
 Done: the owner ledger books only under the `owners` channel and the ownership verdict is gone (psxport e046f360).
 
+Done, step 2 (psxport 70fa5a54, b8a9bb37): depth groups and blending reads test placed triangles
+(`PlacedTriangles`, a 32-native-pixel grid of candidates); `written_` takes bounds; the native walk, the sliver case
+and the row areas are gone. A depth run is its group's number, so two groups no longer draw as one run where one
+has no shape in a plane between the other's (the parity bit did, about 7 times a record on the Spyro 3 boot).
+Tomba! 2 town: picture byte-identical, present 96.5 to 68.2 Minsn per logic frame, target syncs 36 to 40 per
+present. Spyro 3 boot: present 125.8 to 114.3, draws 435 to 243 per present; about 20 pixels a frame change
+where two triangles that share a scaled sample but no native pixel used to sit in one group, and now depth decides.
+
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
 
