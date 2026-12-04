@@ -32,8 +32,9 @@ replay repeats it all under the journal. The order follows the cost.
    Invariants: the OT walker reads hosted packets; CLUTs come from the pending words or a flush; guest code that
    reads its packets sees the hosted words; no device reader ever sees a stale device.
    User, 2026-12-05, on Tomba! 2 (issue 0105): "[quote removed]"
-(asked first whether Beetle's hardware renderer could replace it). Where this step leads: Beetle's
-   software rasterizer goes. The device's VRAM holds what the CPU side writes itself (uploads, fills, VRAM copies,
+(asked first whether Beetle's hardware renderer could replace it), then: "[quote removed]"
+. A direction to weigh on its cost and risk,
+   not a decision. As weighed: Beetle's software rasterizer goes. The device's VRAM holds what the CPU side writes itself (uploads, fills, VRAM copies,
    all cheap), every draw goes to the host GPU only, and a guest or record read of drawn pixels (StoreImage, a CLUT
    or texture page drawn into) reads them back from the record rasterizer's native-scale target.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
