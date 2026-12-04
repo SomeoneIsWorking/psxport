@@ -741,7 +741,6 @@ private:
   std::array<WrittenMap, kRecordPlanes> grouped_;    // pixels the open depth group's polygons cover
   std::array<ReadMap, kRecordPlanes> read_;          // pixels the record read so far (RecordRasterPlan::overwritten)
   std::array<RectRegion, kRecordPlanes> batchReads_; // RecordPlaneBatch::reads of the open batch
-  std::uint32_t groupParity_ = 0;
   bool groupOpen_ = false;
   int depthGroups_ = 0;
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
@@ -1028,9 +1027,9 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                                                  std::uint32_t texels,
                                                  const RecordOp *depth) {
   RecordShape shape{.mapping = mapping_, .kind = kShapeTriangle, .texels = texels};
-  float field[kDepthModel] = {};
+  float field[kDepthRun] = {};
   if (depth != nullptr) {
-    std::memcpy(&field[kDepthInverse], &(*depth)[kDepthInverse], sizeof(float) * (kDepthModel - kDepthInverse));
+    std::memcpy(&field[kDepthInverse], &(*depth)[kDepthInverse], sizeof(float) * (kDepthRun - kDepthInverse));
   }
   const double s = scale_;
   // The plane lies over the plotted native pixels, as the depth the guest's draw left there.
@@ -1224,11 +1223,11 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   noteReads(op, readsDestination);
   const auto opIndex = static_cast<std::uint32_t>(plan_.ops.size());
   plan_.ops.push_back(op);
-  if ((op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest) {
-    plan_.ops.back()[kOpFlags] |= depthGroup();
-  }
   if (plane != nullptr) {
     plan_.ops.push_back(*plane);
+    if ((op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest) {
+      plan_.ops.back()[kDepthRun] = depthGroup();
+    }
   }
   for (PlaneShape &pending : opShapes_) {
     pending.quad.op = opIndex;
@@ -1328,7 +1327,7 @@ std::uint32_t RecordPlanner::Builder::depthGroup() {
       grouped_[static_cast<std::size_t>(write.plane)].mark(write.area);
     }
   }
-  return groupParity_;
+  return static_cast<std::uint32_t>(depthGroups_);
 }
 
 std::uint32_t RecordPlanner::Builder::modelId(std::uint32_t model) {
@@ -1347,7 +1346,6 @@ void RecordPlanner::Builder::closeDepthGroup() {
   for (WrittenMap &plane : grouped_) {
     plane.clear();
   }
-  groupParity_ ^= kOpDepthGroup;
   groupOpen_ = false;
 }
 
@@ -1530,7 +1528,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
       }
       plane = depthPlane(primitive, firstVertex, *mark);
       if (mark->order == present::DepthOrder::Model) {
-        (*plane)[kDepthModel] = modelId(mark->model);
+        (*plane)[kDepthRun] = modelId(mark->model);
       }
     }
   }

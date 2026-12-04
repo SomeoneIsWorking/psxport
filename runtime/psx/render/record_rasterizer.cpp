@@ -88,8 +88,7 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
   }
   return kRecordFragment;
 }
-constexpr std::uint32_t kDepthRunFlags =
-    gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel | gpu::kOpDepthGroup;
+constexpr std::uint32_t kDepthRunFlags = gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel;
 // Stencil: the high bit marks where a run's test draw passed, until its write draw clears it; the low bits name the
 // Model whose depth a pixel holds (gpu::kModelIds), 0 for any other.
 constexpr std::uint8_t kPassed = 0x80;
@@ -225,17 +224,17 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
 
 struct DepthRun {
   std::uint32_t flags = 0;
-  std::uint32_t model = 0;
+  std::uint32_t run = 0; // a Model's stencil id or a depth group's number (gpu::kDepthRun)
   bool reads = false;
   RecordShader shader = RecordShader::Lean;
   bool operator==(const DepthRun &) const = default;
 };
 
-// With a depth target, a run also shares its depth flags and Model.
+// With a depth target, a run also shares its depth flags and its Model or depth group.
 DepthRun depthRun(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape, bool depthTarget) {
   const std::uint32_t flags = depthTarget ? plan.ops[shape.op][gpu::kOpFlags] & kDepthRunFlags : 0u;
   return {flags,
-          (flags & gpu::kOpDepthModel) != 0u ? plan.ops[shape.op + 1][gpu::kDepthModel] : 0u,
+          (flags & gpu::kOpDepthTest) != 0u ? plan.ops[shape.op + 1][gpu::kDepthRun] : 0u,
           readsTarget(plan, shape),
           recordShader(plan, shape)};
 }
@@ -1274,7 +1273,7 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       draw(set->plain, first, count);
     } else if ((key.flags & gpu::kOpDepthModel) != 0u) {
       // Its parts' colour where they pass or cover their own model, then the depth they leave.
-      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | key.model));
+      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | key.run));
       for (SDL_GPUGraphicsPipeline *pipeline : {set->modelTest, set->modelPaint, set->modelMark, set->modelClear}) {
         draw(pipeline, first, count);
       }

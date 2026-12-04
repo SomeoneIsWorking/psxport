@@ -74,8 +74,9 @@ enum RecordOpField : std::uint8_t {
 
 // A DepthPlane op's floats: 1/z at its triangle's first vertex, its x and y slopes per native pixel, that
 // vertex's native VRAM position, and the view units its written depth lies back by (its DepthMark::bin and back);
-// then, a word, a Model part's stencil id (kModelIds); then how much nearer than its vertices its depth lies, which
-// all three share when it is shaded against a shadow map.
+// then, a word, the depth run it draws in: a Model part's stencil id (kModelIds) or a tested Polygon's depth group
+// number; then how much nearer than its vertices its depth lies, which all three share when it is shaded against a
+// shadow map.
 enum RecordDepthField : std::uint8_t {
   kDepthInverse = 1,
   kDepthSlopeX = 2,
@@ -83,7 +84,7 @@ enum RecordDepthField : std::uint8_t {
   kDepthOriginX = 4,
   kDepthOriginY = 5,
   kDepthBin = 6,
-  kDepthModel = 7,
+  kDepthRun = 7,
   kDepthNearer = 8,
 };
 
@@ -129,13 +130,10 @@ enum RecordOpFlag : std::uint32_t {
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM
   kOpDepthTest = 1u << 25,   // tests depth (present::DepthTest); the next op is its DepthPlane
   kOpDepthObject = 1u << 26, // DepthOrder::Object: draws over what came before it and writes its depth
-  // A tested polygon's depth group parity. A group's polygons cover no native pixel twice, so the group tests in one
-  // draw and then writes its depth in another; consecutive groups differ in parity.
-  kOpDepthGroup = 1u << 27,
-  kOpDepthModel = 1u << 28, // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
-  kOpOutline = 1u << 29,    // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
-  kOpShadow = 1u << 30,     // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
-  kOpReplace = 1u << 31u,   // texels from the replacement atlas (present::TextureReplacements), not VRAM
+  kOpDepthModel = 1u << 28,  // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
+  kOpOutline = 1u << 29,     // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
+  kOpShadow = 1u << 30,      // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
+  kOpReplace = 1u << 31u,    // texels from the replacement atlas (present::TextureReplacements), not VRAM
 };
 
 // A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
