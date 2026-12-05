@@ -35,8 +35,9 @@ struct DepthMark {
 
 class DepthTest {
 public:
-  // The opaque world polygons whose every vertex `function` placed: its guest SWC2s, or the stores of the native
-  // override at that entry. World geometry, or a 2D fill placed at a world plane's depth (a portal opening); never HUD,
+  // The opaque world polygons whose every vertex `function` placed: its guest SWC2s of its own projections, or the
+  // stores of the native override at that entry. A guest copy of a placed word (SW, or MTC2/LWC2 then SWC2) keeps
+  // the site that placed it. World geometry, or a 2D fill placed at a world plane's depth (a portal opening); never HUD,
   // sky, translucent, decal or shadow draws. `bin` is the depth (title view units) one slot of the guest's sort spans
   // for a Polygon draw.
   void mark(std::uint32_t function, DepthOrder order, float bin = 0.0f) {
