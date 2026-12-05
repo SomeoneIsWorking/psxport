@@ -313,8 +313,9 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
 
 // A colour interpolant as a RecordShape stores it.
 std::uint32_t colourBits(double value) {
-  const double bits = std::round((value - kColourFloor) * kColourStep);
-  return static_cast<std::uint32_t>(std::clamp(bits, 0.0, 65535.0));
+  // Held to one step past the range first, so rounding sees no value a cast cannot hold.
+  const double steps = std::clamp((value - kColourFloor) * kColourStep, -1.0, 65536.0);
+  return static_cast<std::uint32_t>(std::clamp<std::int64_t>(roundHalfAway(steps), 0, 65535));
 }
 
 bool containsRect(const RecordRect &outer, const RecordRect &inner) {
