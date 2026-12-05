@@ -24,6 +24,8 @@ struct Facts {
   std::uint32_t requestedScene = 0;
   std::uint32_t buffer = 0;
   std::uint32_t divideResults = 0; // LO, HI word pairs, one per kDivideCases entry
+  std::uint32_t checkPixels = 0;   // the checked rect's halfwords as GPUREAD returned them
+  std::uint32_t checkFrame = 0;    // the frame they were drawn in
 
   // The table in `core`'s RAM; aborts when the loaded image is not the test program.
   static Facts read(Core &core);

@@ -2,6 +2,7 @@
 // pixels a draw may have written since.
 #pragma once
 
+#include "device_vram.h"
 #include "frame_record.h"
 #include "record_geometry.h"
 #include "vram_bitmap.h"
@@ -16,7 +17,7 @@ namespace psx::gpu {
 // A pixel is known while no draw may have written it since an upload, fill or copy of known pixels did, or since a
 // read resolved it from the image; a drawn pixel holds whatever the mirror last knew and is answered elsewhere. A
 // pending pixel is a drawn one the record in progress may have written, which no image holds yet.
-class VramMirror {
+class VramMirror final : public VramReader {
 public:
   VramMirror();
 
@@ -41,8 +42,12 @@ public:
   [[nodiscard]] std::span<const std::uint16_t> pixels() const {
     return pixels_;
   }
-  // `rect` (wrapping at VRAM's edges) row-major into `out`.
-  void read(VramRect rect, std::span<std::uint16_t> out) const;
+  // As written: drawn pixels hold stale words.
+  std::span<const std::uint16_t> settled(VramRect /*rect*/) override {
+    return pixels_;
+  }
+  // `rect` (wrapping at VRAM's edges) row-major into `out`; drawn pixels hold stale words.
+  void read(VramRect rect, std::span<std::uint16_t> out) override;
 
 private:
   // gpu.c wraps every VRAM address at the edges.

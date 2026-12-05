@@ -21,7 +21,8 @@ inline constexpr std::array<std::string_view, 11> kSceneNames{"turning-square",
                                                               "copy-drawn",
                                                               "clut-drawn"};
 
-// What each checked scene draws off screen (testprog.c): x, y, width, height in VRAM.
+// What each checked scene draws off screen and reads back (testprog.c CHECK_WIDTH x CHECK_HEIGHT): x, y, width,
+// height in VRAM.
 struct CheckRect {
   std::string_view scene;
   int x;
@@ -29,6 +30,9 @@ struct CheckRect {
   int width;
   int height;
 };
+
+// testprog.c BENCH_TEXTURE_X: the 4-bit benchmark texture's page.
+inline constexpr int kBenchTextureX = 640;
 
 inline constexpr std::array<CheckRect, 3> kCheckRects{{
     {"feedback", 512, 256, 96, 32},
