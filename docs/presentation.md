@@ -50,7 +50,7 @@ present plan / sink                           viewport, letterbox, window
 | `gpu/record_raster_setup.*` | a record's coverage and interpolants by `gpu.c`'s rules, at scale, per plane, in read-safe batches |
 | `gpu/record_raster_regions.h` | written-pixel map and VRAM-wrapped rects the batch split reads |
 | `render/record_rasterizer.*` | rasterizes a record in order into the VRAM image and display canvases; `presented()` |
-| `render/record_present.cpp` | `RenderPath::Record`: current record to the present source, `shot`, `recordcheck` |
+| `render/record_present.cpp` | `RenderPath::Record`: current record to the present source, `shot` |
 | `render/render_state.h`, `render_present.cpp`, `render_screen.cpp` | `RenderState`, one Game's present: the display picture (record image or device VRAM) through the present plan straight into the window at show, or a host picture or a pane's picture into the present image, then to the sink or a pane |
 | `render/render_readback.cpp` | what was presented, read back: `shot`, present shot, VRAM regions |
 | `render/render_device.*`, `render_submit.cpp`, `render_window.*` | `RenderDevice`: the SDL3 GPU device, its samplers and pipelines, uploads, downloads, submits and fault latch, the one window and swapchain, the RmlUi library |
@@ -77,30 +77,21 @@ chain alone. Each native pixel reads its S x S block's (0, 0) sample. The image 
 (replaced button glyphs, a host sky), so a read-back sees them. A drawn read with no image to answer it (render
 device off, a load before its first show) is a named fault.
 
-Until the device stops drawing (plan 0219 step 7), the guest's own reads (GPUREAD), the tap's checks and offline
-drawing (picker art, `GpuDevice::drawnVram`) read gpu.c's VRAM. It draws a command's
-pixels only when something reads them (beetle-psx `gpu_defer.c`): the GPU the guest talks to keeps every
-register and logs each command, and a second instance sharing its VRAM replays the log in order when a reader
-settles a rect (`BeetleVram`, `GPU_SettlePixels`) or a fill makes the log two frames long. A
-small read whose pending writers are only fills and uploads (a cycled palette row, the device's own CLUT cache
-fill) is answered from their data without replaying (`GPU_ReadPixels`). A draw
-that a later fill covers before anything reads it replays for its state alone, so a double-buffered title's
-frames are never rasterized on the CPU. VRAM, GPUREAD and save states are as the eager device leaves them;
-`PSXPORT_GPU_EAGER=1` draws every command as it runs, for comparison. Any other
-name is refused with a warning and the Core stays on `record`.
+Draw words never reach gpu.c (plan 0219 step 7): it keeps the registers, GPUSTAT and the VRAM uploads, fills and
+copies write, and a textured polygon's texpage reaches it as an E1 word. A guest VRAM read (GP0 C0) has its rect
+resolved into gpu.c's VRAM before gpu.c answers GPUREAD (`GpuDevice::resolveIntoBeetle`). A new record image is
+seeded from the mirror as written (`GpuDevice::writtenVram`). Picker art (`present/art_scene.cpp`) draws its raw
+sprites on the CPU.
 
 ## Record path
 
 - **Tap.** `GpuDevice::gp0` reports each consumed word to `Gp0RecordTap`, which frames packets as
-  `gpu.c` ProcessFIFO does and checks after every word that the device agrees (dispatch count, FIFO
-  depth, `InCmd`, no dropped word). A disagreement is a named fault (`Gp0RecordTap::desync`), as is a word behind an
-  unfinished VRAM read: the image follows the records alone, so the record cannot skip what the device ran.
-  Draw state and sprite flip come from the tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage
-  decoded from the words; GP1(09) and the interlaced field are taken at GP1 and status steps), and every word
-  checks it against the device's registers: a difference is a named fault. The CLUT attribute comes from the
-  packet words and is checked against the device's CLUT cache tag. The tap keeps gpu.c's CLUT cache itself
-  (`(clut & 0x7FFF) | mode << 16`, reloaded from VRAM on a tag change, emptied by GP0(01) and GP1(00), kept across
-  seals; a state load seeds it from the device) and checks each reload against the device's entries.
+  `gpu.c` ProcessFIFO does and decides which reach gpu.c: every word but a draw's (`onGp0` returns it). A word
+  behind an unfinished VRAM read is a named fault (`Gp0RecordTap::desync`). Draw state and sprite flip come from the
+  tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage decoded from the words; GP1(09) and the
+  interlaced field are taken at GP1 and status steps). The tap keeps gpu.c's CLUT cache itself
+  (`(clut & 0x7FFF) | mode << 16`, reloaded through `GpuDevice::vram()` on a tag change, so a drawn CLUT resolves
+  from the image; emptied by GP0(01) and GP1(00), kept across seals and in save states).
   `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
   test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
   area); a CLUT reload from undrawn pixels is checked against it. A state load seeds it from the state's native
@@ -123,10 +114,8 @@ name is refused with a warning and the Core stays on `record`.
   the GPU's fill rule, not `gpu.c`'s edge walk, and the CPU sets each corner's colour and texel interpolants from
   `gpu.c`'s setup at S so the hardware's value at a pixel centre is `gpu.c`'s at that pixel. A triangle is clipped to
   the draw area on the CPU, and its texels are held to its vertices' UV range (low to one short of high, as
-  DuckStation does), since the hardware covers edge pixels the walk does not. `recordcheck` at 1x therefore also
-  reports polygon edge pixels (Spyro 1's attract demo: 57k to 60k differing display pixels a present, the rest
-  dithering). Sprites, lines and transfers draw as rects. `record.frag` evaluates texel, modulation, blend and mask
-  per pixel. It does not dither: the host picture keeps full colour precision while the device dithers as the guest asks, so `recordcheck` counts a dithered draw's pixels as mismatched by design. The console shows 5 bits per channel (low three bits zero), so the host picture reads on average 3-4 levels per channel brighter than the console's (psx-spyro 0213: 71/143/56 against 68/139/53; dropping the product's low three bits removes 2.4-3.9). Each op reads a
+  DuckStation does), since the hardware covers edge pixels the walk does not. Sprites, lines and transfers draw as rects. `record.frag` evaluates texel, modulation, blend and mask
+  per pixel. It does not dither: the host picture keeps full colour precision while the device dithers as the guest asks, so a dithered draw reads back with full-precision colours. The console shows 5 bits per channel (low three bits zero), so the host picture reads on average 3-4 levels per channel brighter than the console's (psx-spyro 0213: 71/143/56 against 68/139/53; dropping the product's low three bits removes 2.4-3.9). Each op reads a
   snapshot of the image; an op whose texels overlap the native pixels an earlier op in its batch may write starts a
   new batch, a triangle's writes being the native pixels its placed bounds reach (`addTriangle`). An op that reads
   its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
@@ -153,14 +142,13 @@ name is refused with a warning and the Core stays on `record`.
   displayed field are skipped (`skipRowParity`), so the VRAM holds this frame's rows beside the previous frame's. A display
   shows one field at a time, so `RecordRasterizer::selectField` presents the field the shown record drew
   (`FrameRecord::undrawnRowParity`), each undrawn row repeating the drawn row of its pair. The weave stays in the VRAM
-  image and in `woven()`, which `recordcheck` compares against the device. A record that draws every row (E1 bit 10 set,
+  image and in `woven()`. A record that draws every row (E1 bit 10 set,
   or no interlace) is presented as drawn. A static scene loses the second field's vertical detail.
 - **Capture.** `RecordRasterizer::presented()` is the picture the last present showed (the VRAM
   image's display rect, a canvas, or an in-between copy). `shot`, `preseq` and the fps60 dump all go
   through `record_shot`, which downloads it and applies the present fade; nothing else reads it.
-- **Check.** On a title,
-  `PSXPORT_DEBUG=recordcheck` logs per present the display-area pixels that differ from the device
-  (at S > 1, each block's top-left pixel), and the replay/resync counts.
+- **Check.** The test program's checked scenes read drawn pixels back through GPUREAD against what they drew
+  (`docs/testprog.md`); `PSXPORT_DEBUG=recordcheck` logs the replay and resync counts.
 
 ## Frame model
 
