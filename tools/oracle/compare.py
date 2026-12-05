@@ -111,9 +111,7 @@ def fresh_card(product: Product, out_dir: Path) -> Product:
     """Point the product at a card image that does not exist yet, so it formats a blank card the way
     the console reference starts with one. A persistent card with a save changes the title's menu
     route (measured: Spyro's picker defaults to LOAD GAME over a saved slot), which is an
-    environment difference, not a product divergence. A title-specific card key in the product's
-    environment or .env still takes precedence in memcard.cpp; a title tool that has one passes it
-    through --product-env at this same path."""
+    environment difference, not a product divergence."""
     environment = blank_card_environment(product.environment, out_dir / "card.mcr")
     return Product(product.binary, product.executable, environment, product.cwd, product.disc)
 

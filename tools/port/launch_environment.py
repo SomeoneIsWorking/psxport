@@ -88,7 +88,9 @@ def agent_environment(environment: Mapping[str, str],
 
     The run gets its own settings file under ``scratch/settings/`` of the working directory, seeded
     from ``settings`` (or PSXPORT_SETTINGS) when given, so a tool run never reads or writes the
-    player's file and never rewrites a tracked seed. ``card`` starts the run on a blank memory card.
+    player's file and never rewrites a tracked seed. ``card`` starts the run on a blank memory card;
+    without it the run keeps ``scratch/saves/card.mcr`` of the working directory (or an inherited
+    PSXPORT_CARD), never the player's card in the user-data folder.
     """
     result = dict(environment)
     result.update(session_display(result))
@@ -99,6 +101,8 @@ def agent_environment(environment: Mapping[str, str],
     result["PSXPORT_SETTINGS"] = str(tool_settings(settings or result.get("PSXPORT_SETTINGS")))
     if card is not None:
         result = blank_card_environment(result, card)
+    elif not result.get(CARD_ENV):
+        result[CARD_ENV] = str(Path.cwd() / "scratch" / "saves" / "card.mcr")
     return result
 
 

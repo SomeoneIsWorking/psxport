@@ -39,10 +39,9 @@ namespace psx::game {
 
 class TitleDebugMenu;
 
-// Where a title's memory card and user data live; PSXPORT_CARD overrides the card for every title.
+// Where a title's player files live: Game::userDataDirectory, its memory card and bug reports.
 struct HostIdentity {
-  const char *cardDefaultPath = nullptr; // used when PSXPORT_CARD names no card
-  const char *userDataName = nullptr;    // one path component under the OS user-data root (bug reports)
+  const char *userDataName = nullptr; // one path component under the OS user-data root; null is "psxport"
 };
 
 class FrameDriver {

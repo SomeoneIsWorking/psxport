@@ -10,10 +10,20 @@
 
 #include <cstdlib>
 #include <lucent/log.h>
+#include <lucent/platform.h>
 
 psx::game::HostIdentity Game::hostIdentity() const {
   const psx::game::HostIdentity *declared = runtime.hostIdentity();
   return declared ? *declared : psx::game::HostIdentity{};
+}
+
+std::string_view Game::userDataName() const {
+  const char *declared = hostIdentity().userDataName;
+  return declared != nullptr ? std::string_view(declared) : std::string_view("psxport");
+}
+
+std::optional<std::filesystem::path> Game::userDataDirectory() const {
+  return lucent::platform::user_data_directory(userDataName());
 }
 
 psx::game::FrameDriver &Game::requireFrameDriver() const {
