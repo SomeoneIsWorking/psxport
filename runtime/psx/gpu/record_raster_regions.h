@@ -21,8 +21,16 @@ inline int positiveMod(int value, int modulus) {
   return wrapped < 0 ? wrapped + modulus : wrapped;
 }
 
+// `value / divisor` rounded down, for a positive divisor.
 inline int floorDivide(int value, int divisor) {
-  return (value - positiveMod(value, divisor)) / divisor;
+  return value / divisor - (value % divisor < 0 ? 1 : 0);
+}
+
+// llround of a value within 2^52, without its call: the fraction past its whole part is exact.
+inline std::int64_t roundHalfAway(double value) {
+  const auto whole = static_cast<std::int64_t>(value);
+  const double fraction = value - static_cast<double>(whole);
+  return whole + (fraction >= 0.5 ? 1 : 0) - (fraction <= -0.5 ? 1 : 0);
 }
 
 // The native pixels a rect of scaled pixels reaches.
@@ -165,12 +173,8 @@ public:
   private:
     friend class PlacedTriangles;
 
-    // llround of a coordinate on the sub-pixel grid, without its call: the fraction past the whole part is exact.
     static std::int64_t subpixel(double value) {
-      const double scaled = value * static_cast<double>(kSubpixel);
-      const auto whole = static_cast<std::int64_t>(scaled);
-      const double fraction = scaled - static_cast<double>(whole);
-      return whole + (fraction >= 0.5 ? 1 : 0) - (fraction <= -0.5 ? 1 : 0);
+      return roundHalfAway(value * static_cast<double>(kSubpixel));
     }
 
     void place(const std::array<double, 6> &xy) {
