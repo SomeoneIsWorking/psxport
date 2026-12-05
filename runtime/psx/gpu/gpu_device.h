@@ -1,10 +1,10 @@
 // gpu_device.h — the PSX GPU device: Beetle's gpu.c, the only VRAM and register file the guest sees.
 #pragma once
 
+#include "device_vram.h"
 #include "emulated_time.h"
 #include "gp0_record_tap.h"
 #include "rgb24_picture.h"
-#include "device_vram.h"
 #include "vram_rect.h"
 
 #include <cstdint>
@@ -95,8 +95,6 @@ public:
   // The GP0 work executed since the previous call, in execution order, into `into`, whose storage the next
   // record reuses.
   void sealRecord(present::FrameRecord &into);
-  // True when GP0 work executed since the last sealRecord().
-  bool hasUnsealedWork() const;
 
   // gpu.c's frame-end callback (PSX_RequestMLExit) for the bound device.
   static void noteFieldEnd();

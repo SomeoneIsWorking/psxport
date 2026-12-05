@@ -53,6 +53,16 @@ void RenderState::restoreRecords(std::vector<CanvasWindows> canvases, std::vecto
   restored_ = RestoredPicture{std::move(canvases), std::move(records)};
 }
 
+void RenderState::catchUp(const present::FrameRecord &record) {
+  if (!record_ || !device_.enabled() || !record_->behind(record)) {
+    return;
+  }
+  lucent::debug("recordcheck", "record {} reached the image without a present", record.sequence());
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  record_->catchUp(cmd, record);
+  device_.submit(cmd, "record catch-up");
+}
+
 void RenderState::presentRecord(present::PresentInputs &inputs) {
   presentsRecord_ = false;
   Core &core = game_.core;
@@ -74,7 +84,6 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   const present::FrameRecord &record = game_.presentation.currentRecord();
   const present::FrameRecord *composed = game_.presentation.composedRecord();
   const bool advances = game_.presentation.composedAdvances();
-  const bool deviceAhead = core.gpuDevice().hasUnsealedWork();
   const bool depth = game_.mods.depth != 0;
   // Vertex places are kept only while presents draw them: above native scale or testing depth.
   core.vertexPlaces.track(depth || scale > 1);
@@ -94,7 +103,6 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
                                           record,
                                           composed,
                                           advances,
-                                          deviceAhead,
                                           core.gpuDevice().vram(),
                                           scale,
                                           view,
@@ -133,12 +141,12 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   if ((drewComposed && (!advances || view.reach > 0)) || !lucent::channel_on("recordcheck")) {
     return;
   }
-  checkRecord(record, drewComposed, deviceAhead, scale);
+  checkRecord(record, drewComposed, scale);
 }
 
 // The record image against the device's VRAM over the display. The host picture is not dithered and the
 // device's is, so dithered draws mismatch by design.
-void RenderState::checkRecord(const present::FrameRecord &record, bool drewComposed, bool deviceAhead, int scale) {
+void RenderState::checkRecord(const present::FrameRecord &record, bool drewComposed, int scale) {
   const gpu::DisplayArea area = game_.core.gpuDevice().displayArea();
   const gpu::RecordRect rect = gpu::clampedVramRect({area.x, area.y, area.width, area.height});
   const MappedTransfer image =
@@ -169,13 +177,12 @@ void RenderState::checkRecord(const present::FrameRecord &record, bool drewCompo
     }
   }
   lucent::debug("recordcheck",
-                "seq={} composed={} complete={} entries={} ahead={} replayed={} resynced={} scale={} undrawn={} "
+                "seq={} composed={} complete={} entries={} replayed={} resynced={} scale={} undrawn={} "
                 "display {}x{}@{},{} mismatched={} first=({},{}) record={:#06x} device={:#06x}",
                 record.sequence(),
                 drewComposed ? 1 : 0,
                 record.complete() ? 1 : 0,
                 record.entries().size(),
-                deviceAhead ? 1 : 0,
                 record_->replayed(),
                 record_->resynced(),
                 scale,

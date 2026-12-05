@@ -9,6 +9,7 @@
 #include "gpu_device.h"
 #include "guest_widescreen_projection.h"
 #include "render_mode.h"
+#include "render_state.h"
 #include "replay_frame.h"
 #include "texture_feedback.h"
 #include "title_debug_menu.h"
@@ -63,6 +64,7 @@ void FramePresenter::commit(Core *core, int guestFields) {
   }
   // The last frame's present lands on its deadline before this frame's composition starts.
   core->game->display.finishShow();
+  core->game->render().catchUp(*current_);
   present::FrameRecord &slot = freeSlot();
   core->gpuDevice().sealRecord(slot);
   slot.setWindows(present::frameWindows(*core));

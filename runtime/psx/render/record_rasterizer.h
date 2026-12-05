@@ -78,11 +78,17 @@ public:
             const present::FrameRecord &record,
             const present::FrameRecord *composed,
             bool advanceToRecord,
-            bool deviceAhead,
             const gpu::DeviceVram &vram,
             int scale,
             const RecordView &view,
             const gpu::RecordDepth &depth);
+  // Brings the image to the end of `record` when it is the record after the last applied one and no present drew
+  // it (a frame shown by the device picture, a dropped present), so every sealed record reaches the image.
+  void catchUp(SDL_GPUCommandBuffer *&cmd, const present::FrameRecord &record);
+  // Whether the chained image ends before `record`.
+  [[nodiscard]] bool behind(const present::FrameRecord &record) const {
+    return vram_.image != nullptr && chained_ && record.sequence() > applied_;
+  }
 
   // The outline font atlas kOpOutline ops sample from the next show() on, uploaded when its generation is new, and
   // its button slots' face colours (present::buttonFaceColours).
@@ -132,13 +138,9 @@ public:
   }
 
 private:
-  // Brings the image to the end of `record` and shows `view`. `vram` is the device's VRAM, used when
-  // `record` does not continue the image; `deviceAhead` says it already holds work after `record`.
-  void update(const present::FrameRecord &record,
-              bool deviceAhead,
-              const gpu::DeviceVram &vram,
-              int scale,
-              const RecordView &view);
+  // Brings the image to the end of `record` and shows `view`. `vram` is the device's VRAM, which seeds the image
+  // when it has none yet or a state load interrupted `record`.
+  void update(const present::FrameRecord &record, const gpu::DeviceVram &vram, int scale, const RecordView &view);
 
   // Rasterizes `record` onto copies of the VRAM state before it and shows `view` of them, leaving the
   // chain untouched. That state is the image when `record` follows the last applied record, or the
@@ -186,7 +188,10 @@ private:
 
   void ensureImage(int scale);
   // Applies `record` on top of the image, or uploads the device VRAM when it does not follow.
-  void advance(const present::FrameRecord &record, bool deviceAhead, const gpu::DeviceVram &vram);
+  void advance(const present::FrameRecord &record, const gpu::DeviceVram &vram);
+  // Applies `record` on the chained image; false when the image needs seeding. A record that does not follow the
+  // last applied one is a fault.
+  bool follow(const present::FrameRecord &record);
   Plane makePlane(const gpu::RecordCanvas &shape, int scale);
   void releasePlane(Plane &plane);
   // Keeps a canvas for `view`'s display, created from the image with empty margins and `windows`.

@@ -42,7 +42,7 @@ present plan / sink                           viewport, letterbox, window
 | `present/guest_redraw.*`, `core/write_rollback.h` | `GuestRedraw`: a guest draw routine run again for an in-between, every store put back, registers and GTE restored, devices and guest time held (`SideEffectMode::Discard`) |
 | `gpu/ordering_table.*` | OT node decode and `OrderingTableWalk`, the one walk of a table as the GPU draws it (guest nodes, host packets, moves through `drawnPacket`, which the redraw capture shares) that the DrawOTag submit and the debug views (`scene`, `otattr`, `otwhere`) share; `OtTables`, the title-named tables whose bucket heads tag each entry's slot |
 | `gpu/host_packets.*` | `HostPackets` (`Core::hostPackets`): GP0 packets a title draws inside one DrawOTag walk without guest RAM, each just before a named node of the walk from a named root, and guest packets the walk draws moved; fixed storage, and running out or naming a node the walk never enters is a named fault |
-| `gpu/draw_list_cycle.*` | the refusal of a draw list that revisits a node, which a console's walk never leaves: the walk stops at the revisit and latches the presentation device off (`FaultCause::DrawListCycle`, one error line naming the node, the refusing walk and the writer of the edge into it), so nothing of that frame reaches the GPU and the session ends with the player told; `LinkCycleCheck`, the cycle check of every linked draw-list walk (OT walk, `PacketChainWalker`, title bin walks). A record past `FrameRecord::kMaxEntries` or its pools is port storage, not a console limit: it warns and is marked incomplete |
+| `gpu/draw_list_cycle.*` | the refusal of a draw list that revisits a node, which a console's walk never leaves: the walk stops at the revisit and latches the presentation device off (`FaultCause::DrawListCycle`, one error line naming the node, the refusing walk and the writer of the edge into it), so nothing of that frame reaches the GPU and the session ends with the player told; `LinkCycleCheck`, the cycle check of every linked draw-list walk (OT walk, `PacketChainWalker`, title bin walks). A record past `FrameRecord::kMaxEntries` or its pools is a named fault: the image cannot skip a record |
 | `present/packet_chains.*` | the packets of a chain a replayed section linked, captured with their words' places |
 | `frame/frame_presenter.*` | N and the last three records that drew, which record each present shows, cadence, both presents through the backend |
 | `present/display_presenter.*` | `DisplayPresenter` on `Game`: each present and in-between through its `RenderState`, the present counters, `PSXPORT_SHOT_AT`/`PRESENT_SHOT_AT`/`GPU_DUMP` captures |
@@ -83,7 +83,8 @@ name is refused with a warning and the Core stays on `record`.
 
 - **Tap.** `GpuDevice::gp0` reports each consumed word to `Gp0RecordTap`, which frames packets as
   `gpu.c` ProcessFIFO does and checks after every word that the device agrees (dispatch count, FIFO
-  depth, `InCmd`, no dropped word). A disagreement marks the record incomplete until both are idle.
+  depth, `InCmd`, no dropped word). A disagreement is a named fault (`Gp0RecordTap::desync`), as is a word behind an
+  unfinished VRAM read: the image follows the records alone, so the record cannot skip what the device ran.
   Draw state and sprite flip come from the tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage
   decoded from the words; GP1(09) and the interlaced field are taken at GP1 and status steps), and every word
   checks it against the device's registers: a difference is a named fault. The CLUT attribute comes from the
@@ -92,18 +93,21 @@ name is refused with a warning and the Core stays on `record`.
   seals; a state load seeds it from the device) and checks each reload against the device's entries.
   `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
   test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
-  area, an interrupted upload's rect); a CLUT reload from undrawn pixels is checked against it. After a desync the tap reseeds from the device; a state load resumes the record in progress the
-  save carried (`Gp0RecordTap::resume`), or reseeds when the saving tap was not synced.
+  area); a CLUT reload from undrawn pixels is checked against it. A state load resumes the record in progress the
+  save carried (`Gp0RecordTap::resume`), or starts an incomplete one when the saving tap was not synced.
 - **Chain decode.** `gpu::decodePackets` decodes captured chain packets (`PacketChainWalker::capture`) with the
   same `Gp0DrawState`, so a chain that never reached the device yields the entries the tap would have recorded,
   with the CLUT left unresolved (`clutWord` only). Seeded from a `RecordDrawState`, it starts with E1's flip,
   texture-disable and dfe bits clear.
 - **Seal.** `FramePresenter::commit` seals one record per logic frame. It keeps N, which is replayed, and
   the last three records that drew a primitive; a record that drew nothing is no picture. A record
-  sealed inside an upload is incomplete; one that starts between a quad's two triangles is too.
+  sealed inside an upload carries the pixels received so far and the next record the rest; an upload cut short
+  by GP1(00)/GP1(01) records the pixels the device wrote (`Gp0RecordTap::flushUpload`, whole rows and row parts).
 - **Raster.** The image is VRAM at scale S (RG8 1555). A record applies only on top of the record
-  before it (`sequence == applied + 1`, complete, device not ahead); otherwise the device VRAM is
-  uploaded. Sequence 0 is the presenter's empty record; the device's records start at 1. A polygon draws as real
+  before it (`sequence == applied + 1`). The device's VRAM seeds it only when it is first made, after a state load
+  and for the record a state load interrupted; any other gap is a named fault. A record no present drew (a frame
+  shown as the device picture, a dropped present) reaches the image at the next commit (`RenderState::catchUp`).
+  A scale change carries the image over by a nearest-sample blit instead of a reseed. Sequence 0 is the presenter's empty record; the device's records start at 1. A polygon draws as real
   triangles through the hardware rasterizer (since 2026-11-17, `docs/plans/hardware-triangles.md`): coverage follows
   the GPU's fill rule, not `gpu.c`'s edge walk, and the CPU sets each corner's colour and texel interpolants from
   `gpu.c`'s setup at S so the hardware's value at a pixel centre is `gpu.c`'s at that pixel. A triangle is clipped to

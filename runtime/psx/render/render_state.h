@@ -43,6 +43,8 @@ public:
   // built into the present image, which show() letterboxes into the window. `display` is the guest display rect in VRAM
   // at its native width.
   void buildDisplay(gpu::VramRect display, present::ScanoutWindow window);
+  // The record image takes `record` when no present drew it: called with the last sealed record before the next seal.
+  void catchUp(const present::FrameRecord &record);
   // A host RGBA8 picture (movie frame, splash) letterboxed 4:3 and faded by `fade`.
   void buildImage(const std::uint8_t *rgba, PixelSize size, float fade);
   // A host screen assembled from panes, drawn in order (render_panes.cpp).
@@ -89,7 +91,7 @@ private:
   // This present's guest display plan, latched before anything sizes, announces or draws it.
   void latchDisplay(gpu::VramRect display);
   void presentRecord(present::PresentInputs &inputs);
-  void checkRecord(const present::FrameRecord &record, bool drewComposed, bool deviceAhead, int scale);
+  void checkRecord(const present::FrameRecord &record, bool drewComposed, int scale);
   bool recordShot(const char *path);
   void drawPresentImage(SDL_GPUCommandBuffer *cmd, const present::PresentPlan &plan, SDL_GPUTexture *source);
   // The pending direct picture into the present image, in its own submit; nothing when none is pending.

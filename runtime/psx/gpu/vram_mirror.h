@@ -21,8 +21,6 @@ public:
 
   // gpu.c FBWriteWord over `upload`'s rect: a pixel whose mask bit is set stays when the upload checks it.
   void upload(const present::VramUpload &upload, std::span<const std::uint16_t> pixels);
-  // An upload cut short: its rect holds some of its pixels.
-  void interrupted(const present::VramUpload &upload);
   // gpu.c Command_FBFill: no mask test; rows of the skipped parity stay.
   void fill(const present::VramFill &fill);
   // gpu.c Command_FBCopy, 128 pixels a chunk; a drawn source pixel lands drawn.

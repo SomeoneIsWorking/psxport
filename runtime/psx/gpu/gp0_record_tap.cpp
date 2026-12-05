@@ -87,14 +87,45 @@ void Gp0RecordTap::resetFraming() {
   host_.clear();
   need_ = 0;
   uploadRemaining_ = 0;
+  uploadDone_ = 0;
   uploadPixels_.clear();
 }
 
-void Gp0RecordTap::desync() {
-  record_.markIncomplete();
-  feedback_.invalidateAll();
-  synced_ = false;
-  resetFraming();
+void Gp0RecordTap::desync(const char *why) const {
+  lucent::error("record-tap",
+                "{} after command {:#010x} (mode {}, {} words held): the record cannot follow the device",
+                why,
+                lastCommand_,
+                static_cast<int>(mode_),
+                words_.size());
+  std::abort();
+}
+
+void Gp0RecordTap::flushUpload() {
+  const auto width = static_cast<std::size_t>(upload_.width);
+  std::size_t next = 0;
+  while (next < uploadPixels_.size()) {
+    const std::size_t at = uploadDone_ + next;
+    const std::size_t row = at / width;
+    const std::size_t column = at % width;
+    const std::size_t left = uploadPixels_.size() - next;
+    present::VramUpload piece = upload_;
+    piece.x = upload_.x + static_cast<int>(column);
+    piece.y = upload_.y + static_cast<int>(row);
+    if (column == 0 && left >= width) {
+      piece.height = static_cast<int>(left / width);
+    } else {
+      piece.width = static_cast<int>(std::min(width - column, left));
+      piece.height = 1;
+    }
+    const std::size_t count = static_cast<std::size_t>(piece.width) * static_cast<std::size_t>(piece.height);
+    const auto pixels = std::span(uploadPixels_).subspan(next, count);
+    mirror_.upload(piece, pixels);
+    record_.appendUpload(piece, pixels);
+    next += count;
+  }
+  uploadDone_ += uploadPixels_.size();
+  uploadPixels_.clear();
 }
 
 void Gp0RecordTap::resyncIfIdle(const DeviceProbe &probe) {
@@ -121,8 +152,7 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const Devi
     break;
   case Mode::Read:
     // gpu.c queues words behind an unfinished VRAM read and runs them later.
-    desync();
-    return;
+    desync("a GP0 word behind an unfinished VRAM read");
   case Mode::Upload:
     consumeUploadWord(word);
     break;
@@ -202,10 +232,9 @@ void Gp0RecordTap::onSoftReset(const DeviceProbe &probe) {
 }
 
 void Gp0RecordTap::onCommandReset(const DeviceProbe &probe) {
-  if (mode_ == Mode::Upload && !uploadPixels_.empty()) {
-    // The device kept the pixels it already wrote; the record cannot say which.
-    record_.markIncomplete();
-    mirror_.interrupted(upload_);
+  if (mode_ == Mode::Upload) {
+    // The device kept the pixels it already wrote.
+    flushUpload();
   }
   resetFraming();
   clutTag_ = kInvalidClutTag;
@@ -272,13 +301,13 @@ void Gp0RecordTap::resume(TapResume &&resume) {
 }
 
 void Gp0RecordTap::seal(present::FrameRecord &into) {
+  if (mode_ == Mode::Upload) {
+    // The pixels so far land in this record; the rest of the upload in the next.
+    flushUpload();
+  }
   std::swap(into, record_);
   weld_.weld(into);
-  if (mode_ == Mode::Upload && !uploadPixels_.empty()) {
-    into.markIncomplete();
-  }
-  // A quad's second triangle cannot be replayed without its first.
-  record_.reset(nextSequence_++, synced_ && mode_ != Mode::QuadTail);
+  record_.reset(nextSequence_++, synced_);
   clutTag_ = kInvalidClutTag;
   clutOffset_ = present::kNoClut;
 }
@@ -296,10 +325,6 @@ void Gp0RecordTap::enterSlot(const std::optional<present::OtSlot> &slot,
   if (slot) {
     record_.beginSlot(*slot, descending, state);
   }
-}
-
-bool Gp0RecordTap::hasPendingWork() const {
-  return !record_.empty() || !record_.complete();
 }
 
 void Gp0RecordTap::notePlace(const Gp0Origin &origin) {
@@ -381,9 +406,7 @@ void Gp0RecordTap::verify(const DeviceProbe &probe) {
     break;
   }
   if (!agrees) {
-    desync();
-    resyncIfIdle(probe);
-    return;
+    desync("the device's command state disagrees with the tap's framing");
   }
   checkDrawState(probe);
 }
@@ -512,6 +535,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     upload_.sourceAddress = packetSource_;
     uploadRemaining_ = static_cast<std::uint32_t>(target.width) * static_cast<std::uint32_t>(target.height);
     uploadPixels_.clear();
+    uploadDone_ = 0;
     feedback_.invalidate();
     mode_ = Mode::Upload;
     words_.clear();
@@ -624,8 +648,7 @@ void Gp0RecordTap::consumePolyLineWord(std::uint32_t word, const DeviceProbe &pr
 void Gp0RecordTap::recordSprite(const DeviceProbe &probe) {
   std::optional<present::DrawPrimitive> decoded = decodePacketPrimitive(placedWords());
   if (!decoded) {
-    desync();
-    return;
+    desync("a sprite packet that does not decode");
   }
   present::DrawPrimitive &primitive = *decoded;
   primitive.sourceAddress = packetSource_;
@@ -672,9 +695,8 @@ void Gp0RecordTap::consumeUploadWord(std::uint32_t word) {
     uploadRemaining_--;
   }
   if (uploadRemaining_ == 0) {
-    mirror_.upload(upload_, uploadPixels_);
-    record_.appendUpload(upload_, uploadPixels_);
-    uploadPixels_.clear();
+    flushUpload();
+    uploadDone_ = 0;
     mode_ = Mode::Command;
   }
 }
