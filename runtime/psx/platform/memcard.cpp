@@ -7,7 +7,6 @@
 #include "core.h"
 #include "fs_util.h"
 #include "game.h" // c->game->hle.deliverEvent — Hle subsystem lives on Game
-#include "game_runtime.h"
 #include <chrono>
 #include <filesystem>
 #include <lucent/content.h>
@@ -23,23 +22,28 @@
 
 // class Memcard is a Game member (see memcard.h). All BIOS handlers below reach it via `c->game->memcard`.
 
-// PSXPORT_CARD, then the game's default path.
-std::string Memcard::resolvePath(const psx::game::HostIdentity &identity) {
+// PSXPORT_CARD, else card.mcr in the title's user-data directory (Game::userDataDirectory); empty when neither.
+std::string Memcard::resolvePath() const {
   const std::string configured = psx::config::card_path();
   if (!configured.empty()) {
     return configured;
   }
-  if (identity.cardDefaultPath && *identity.cardDefaultPath) {
-    return identity.cardDefaultPath;
+  if (game == nullptr) {
+    return {};
   }
-  return "scratch/saves/card.mcr";
+  const std::optional<std::filesystem::path> directory = game->userDataDirectory();
+  return directory ? (*directory / "card.mcr").string() : std::string();
 }
 
 void Memcard::init() {
   if (mCard) {
     return;
   }
-  mPath = resolvePath(game ? game->hostIdentity() : psx::game::HostIdentity{});
+  mPath = resolvePath();
+  if (mPath.empty()) {
+    lucent::error("card", "no memory card: no title user-data directory on this host; set PSXPORT_CARD");
+    return;
+  }
   Fs::ensureParentDirs(mPath);
 
   // Open existing for read+write; if absent, create zero-filled (a freshly formatted blank card).
@@ -114,7 +118,11 @@ psx::input::CardSnapshot Memcard::snapshot() {
   if (mCard) {
     fflush(mCard);
   } else {
-    path = resolvePath(game ? game->hostIdentity() : psx::game::HostIdentity{});
+    path = resolvePath();
+  }
+  if (path.empty()) {
+    lucent::error("card", "no memory card: no title user-data directory on this host; set PSXPORT_CARD");
+    return {.identity = {.kind = CardIdentity::Kind::Unknown, .sha256 = {}}, .image = {}};
   }
   // A card file that does not exist yet is the blank formatted image init() will create on first
   // access. Naming it that way keeps this query free of side effects: nothing is created to answer it.

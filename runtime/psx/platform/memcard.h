@@ -16,9 +16,6 @@
 #include <vector>
 struct Core;
 class Game;
-namespace psx::game {
-struct HostIdentity;
-}
 
 struct McFd {
   int used;
@@ -153,5 +150,5 @@ private:
   char mScanPat[64] = {0};     // firstfile/nextfile pattern, device prefix already stripped
   uint32_t mScanBlk = kBlocks; // next directory block to examine; kBlocks = scan exhausted/unarmed
 
-  static std::string resolvePath(const psx::game::HostIdentity &identity);
+  std::string resolvePath() const;
 };

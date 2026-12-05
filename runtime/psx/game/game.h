@@ -42,6 +42,10 @@
 #include "typed_config.h"
 #include "xa_state.h"
 
+#include <filesystem>
+#include <optional>
+#include <string_view>
+
 namespace psx::render {
 class RenderDevice;
 class RenderState;
@@ -116,8 +120,12 @@ public:
   // The authenticated executable the title booted from; empty for the selector.
   std::filesystem::path executable;
 
-  // The title's card and user-data names; fields are null when the title declares none.
+  // The title's declared identity; fields are null when the title declares none.
   psx::game::HostIdentity hostIdentity() const;
+  // The title's user-data directory name: its userDataName, else the framework's own "psxport".
+  std::string_view userDataName() const;
+  // `<OS user data>/<userDataName()>`: the player's memory card and bug reports; absent when the host has none.
+  std::optional<std::filesystem::path> userDataDirectory() const;
   // Declared after the subsystem state so the products are destroyed first. A derived driver may
   // retain references to the fully wired subsystem members it receives at creation.
   std::unique_ptr<psx::game::TitleSessionState> sessionState;

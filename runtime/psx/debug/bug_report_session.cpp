@@ -16,7 +16,6 @@
 #include <bug_report/form.h>
 #include <lucent/bug_report.h>
 #include <lucent/log.h>
-#include <lucent/platform.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -40,10 +39,6 @@ constexpr const char *kStateFile = "state.bin";
 
 // Fields a capture waits for a sealed frame and its present before it reports without them.
 constexpr int kReferenceWaitFields = 4;
-
-// The directory name under the user-data root when a title declares none: the framework's own, so
-// every report still lands in one known place.
-constexpr const char *kFallbackUserDataName = "psxport";
 
 bool writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -146,9 +141,7 @@ std::optional<std::filesystem::path> BugReportSession::reportRoot(Core &core) co
   if (!configured.empty()) {
     return std::filesystem::path(configured);
   }
-  const char *declared = core.game->hostIdentity().userDataName;
-  const std::optional<std::filesystem::path> userData =
-      lucent::platform::user_data_directory(declared != nullptr ? declared : kFallbackUserDataName);
+  const std::optional<std::filesystem::path> userData = core.game->userDataDirectory();
   if (!userData) {
     return std::nullopt;
   }
@@ -162,12 +155,10 @@ std::optional<lucent::bug_report::Draft> BugReportSession::openDraft(Core &core)
     lucent::error("bugreport", "no user-data directory on this host; set PSXPORT_BUG_REPORT_DIR");
     return std::nullopt;
   }
-  const psx::game::HostIdentity identity = game.hostIdentity();
   // The running title, not the collection it was picked from.
-  const std::string application(game.title != nullptr              ? game.title->displayName
-                                : !game.productName.empty()        ? game.productName
-                                : identity.userDataName != nullptr ? std::string_view(identity.userDataName)
-                                                                   : std::string_view(kFallbackUserDataName));
+  const std::string application(game.title != nullptr       ? game.title->displayName
+                                : !game.productName.empty() ? game.productName
+                                                            : game.userDataName());
   std::string error;
   std::optional<lucent::bug_report::Draft> draft =
       lucent::bug_report::Draft::open(*root, application, std::chrono::system_clock::now(), error);
