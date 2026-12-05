@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Record rasterizer: one target pixel per fragment, by gpu.c's rules; record_raster_setup.h sets up each op. A
+// Record rasterizer: one target pixel per fragment, by the console's rules; record_raster_setup.h sets up each op. A
 // triangle's coverage and interpolants are the hardware's; a rect's pixels are worked out here.
 // The target is a plane: the VRAM image or a display canvas, whose pixel p is VRAM-space pixel p + origin * scale.
 // A crop canvas's UI quads (kMappingCropUi) map instead at the UI scale from the UI origin.
@@ -70,12 +70,14 @@ int wrap(int value, int range) {
     return value - q * range;
 }
 
-// The texel column across VRAM at the op's mode and the VRAM row, after the texture window (gpu.c TWX/TWY).
+// The texel column across VRAM at the op's mode and the VRAM row, after the texture window (psx-spx GP0(E2h)).
 uint windowedU(uint u) { return (u & v_window.x) + v_window.y; }
 uint windowedV(uint v) { return (v & v_window.z) + v_window.w; }
 
-// gpu_common.h GetTexel. `fu`/`fv` (1/256 texel) pick the target pixel inside the texel's scaled block, so a
-// block drawn or copied at scale shows its detail; an uploaded block is uniform and reads as at 1x.
+// The texel at (u, v) (psx-spx GPU "Texture Page" and "CLUT"): a 4-bit or 8-bit one is an index into the CLUT,
+// read from its halfword low bits first; a 15-bit one is the pixel. `fu`/`fv` (1/256 texel) pick the target pixel
+// inside the texel's scaled block, so a block drawn or copied at scale shows its detail; an uploaded block is uniform
+// and reads as at 1x.
 uint texel(uint u, uint v, uint fu, uint fv, uint flags) {
     uint tm = (flags >> kOpTexModeShift) & 3u;
     uint uext = windowedU(u);
@@ -196,42 +198,29 @@ uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
 }
 
 // Colour as whole channel values 0..255 in floats. Each step below is exact: the products stay under 2^24 and every
-// scale is a power of two, so these are gpu.c's integer shifts and clamps bit for bit.
+// scale is a power of two, so these are the console's integer shifts and clamps bit for bit.
 uint packChannels(uvec3 c) { return c.r | (c.g << 5) | (c.b << 10); }
 
 uint pack(vec3 rgb) { return 0x8000u | packChannels(uvec3(rgb * 0.125)); }
 
-// The gouraud colour at this pixel: gpu.c's whole part of each interpolant, clamped.
+// The gouraud colour at this pixel: the whole part of each interpolant, clamped.
 vec3 gouraud() { return clamp(floor(v_colour), vec3(0.0), vec3(255.0)); }
 
 vec3 flatColour(uint colour) { return vec3(uvec3(colour, colour >> 8, colour >> 16) & 0xFFu); }
 
-// gpu.c: each 5-bit texel channel times the colour, >> 7, at most 31.
+// psx-spx GPU "Texture Blending": each 5-bit texel channel times the colour / 128, at most 31.
 uint modulate(uint t, vec3 rgb) {
     vec3 t5 = vec3((uvec3(t) >> uvec3(0u, 5u, 10u)) & 0x1Fu);
     return (t & 0x8000u) | packChannels(uvec3(min(t5 * rgb * (1.0 / 128.0), vec3(31.0))));
 }
 
-// gpu_common.h PlotPixelBlend.
+// Semi-transparency (psx-spx GPU "Semi-Transparency"): each 5-bit channel B/2+F/2, B+F, B-F or B+F/4 by `mode`,
+// clamped to 0..31; bit 15 stays the foreground's.
 uint blend(uint f, uint bg, uint mode) {
-    if (mode == 0u) {
-        bg |= 0x8000u;
-        return (((f + bg) - ((f ^ bg) & 0x0421u)) >> 1) & 0xFFFFu;
-    }
-    if (mode == 2u) {
-        bg |= 0x8000u;
-        f &= 0x7FFFu;
-        uint diff = bg - f + 0x108420u;
-        uint borrow = (diff - ((bg ^ f) & 0x108420u)) & 0x108420u;
-        return ((diff - borrow) & (borrow - (borrow >> 5))) & 0xFFFFu;
-    }
-    bg &= 0x7FFFu;
-    if (mode == 3u) {
-        f = ((f >> 2) & 0x1CE7u) | 0x8000u;
-    }
-    uint sum = f + bg;
-    uint carry = (sum - ((f ^ bg) & 0x8421u)) & 0x8420u;
-    return ((sum - carry) | (carry - (carry >> 5))) & 0xFFFFu;
+    ivec3 F = ivec3((uvec3(f) >> uvec3(0u, 5u, 10u)) & 0x1Fu);
+    ivec3 B = ivec3((uvec3(bg) >> uvec3(0u, 5u, 10u)) & 0x1Fu);
+    ivec3 c = mode == 0u ? (B + F) >> 1 : mode == 1u ? B + F : mode == 2u ? B - F : B + (F >> 2);
+    return (f & 0x8000u) | packChannels(uvec3(clamp(c, ivec3(0), ivec3(31))));
 }
 
 #ifdef RECORD_DEPTH_MARK
@@ -510,8 +499,8 @@ void main() {
 #else
         if (kind == kRecordOpKindTriangle) {
 #endif
-            // gpu.c takes the whole part of each 8.24 interpolant, u and v mod 256, and the fraction's top byte picks
-            // the target pixel inside a texel's scaled block.
+            // The console takes the whole part of each 8.24 interpolant, u and v mod 256, and the fraction's top byte
+            // picks the target pixel inside a texel's scaled block.
             rgb = gouraud();
             uvec4 limits = (uvec4(v_texels) >> uvec4(0u, 8u, 16u, 24u)) & 0xFFu;
             vec2 uv = clamp(v_uv / v_w, vec2(limits.xz), vec2(limits.yw) + 255.0 / 256.0);

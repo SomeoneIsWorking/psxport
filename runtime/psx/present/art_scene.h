@@ -1,4 +1,5 @@
-// art_scene.h — a title's still art as its own screen draws it: VRAM uploads and raw sprites, drawn as gpu.c would.
+// art_scene.h — a title's still art as its own screen draws it: VRAM uploads and raw sprites, drawn as the console
+// would.
 #pragma once
 
 #include "vram_rect.h"

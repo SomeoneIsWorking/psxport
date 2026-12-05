@@ -1,12 +1,12 @@
-// record_raster_setup.h — a FrameRecord turned into GPU draw work by gpu.c's own coverage rules.
+// record_raster_setup.h — a FrameRecord turned into GPU draw work by the console's coverage rules.
 //
 // Each primitive costs one op and a constant number of shapes whatever the scale. A polygon draws as real
-// triangles through the hardware rasterizer, its colour and texel interpolants set up from gpu.c's at the target
+// triangles through the hardware rasterizer, its colour and texel interpolants set up as the console's at the target
 // scale and interpolated by the hardware; sprites, lines and transfers draw as rects. shaders_gpu/record.frag
-// evaluates texel, modulation, blend and mask per pixel. Ops whose reads overlap pixels gpu.c wrote at 1x earlier in
-// the same batch start a new batch, so at 1x every read sees VRAM exactly as the device would and the ops
-// and batches are the same at every scale. This header is the op
-// layout's one source; tools/gen_gpu_shaders.py writes it into the shader as record_op.glsl.
+// evaluates texel, modulation, blend and mask per pixel. Ops whose reads overlap pixels the device wrote at 1x earlier
+// in the same batch start a new batch, so at 1x every read sees VRAM exactly as the device would and the ops and
+// batches are the same at every scale. This header is the op layout's one source; tools/gen_gpu_shaders.py writes it
+// into the shader as record_op.glsl.
 #pragma once
 
 #include "depth_test.h"
@@ -44,8 +44,8 @@ enum class RecordOpKind : std::uint8_t {
 enum RecordOpField : std::uint8_t {
   kOpFlags = 0,  // kind | RecordOpFlag bits
   kOpColour = 1, // flat colour r | g << 8 | b << 16, or a fill value; with kOpOutline its font << kOpColourFontShift
-  kOpWindowXAnd = 2, // gpu.c SUCV.TWX_AND
-  kOpWindowXAdd = 3, // gpu.c SUCV.TWX_ADD
+  kOpWindowXAnd = 2, // texture window (psx-spx GP0(E2h)): u AND this, plus kOpWindowXAdd, is the texel's column
+  kOpWindowXAdd = 3,
   kOpWindowYAnd = 4,
   kOpWindowYAdd = 5,
   kOpClut = 6,    // halfword index into the CLUT pool
@@ -157,7 +157,7 @@ enum RecordShapeKind : std::uint32_t {
 };
 
 // A triangle corner in its plane's target pixels, with its texel interpolants: at a pixel centre the hardware's
-// interpolation gives gpu.c's value at that pixel (bias and flip offsets included).
+// interpolation gives the console's value at that pixel (bias and flip offsets included).
 struct RecordCorner {
   float x = 0.0F;
   float y = 0.0F;
@@ -184,7 +184,7 @@ struct RecordShape {
   // Each corner's colour interpolants (kColourStep): r | g << 16, then b.
   std::array<std::array<std::uint32_t, 2>, 3> colours{};
   // A textured triangle's texels: u low | u high << 8 | v low << 16 | v high << 24, inclusive. The hardware covers edge
-  // pixels gpu.c's walk does not, whose interpolants lie just past the polygon's texels.
+  // pixels the console's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
   std::uint32_t perspective = 0; // 1: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z
   // A depth-tested triangle's 1/z at each corner (its DepthPlane there), which the hardware interpolates and tests;

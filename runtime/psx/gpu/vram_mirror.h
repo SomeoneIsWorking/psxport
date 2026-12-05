@@ -1,5 +1,5 @@
-// vram_mirror.h — the VRAM pixels the CPU side writes (uploads, fills, VRAM copies) as gpu.c writes them, and which
-// pixels a draw may have written since.
+// vram_mirror.h — the VRAM pixels the CPU side writes (uploads, fills, VRAM copies) as the device writes them, and
+// which pixels a draw may have written since.
 #pragma once
 
 #include "device_vram.h"
@@ -21,11 +21,12 @@ class VramMirror final : public VramReader {
 public:
   VramMirror();
 
-  // gpu.c FBWriteWord over `upload`'s rect: a pixel whose mask bit is set stays when the upload checks it.
+  // psx-spx GP0(A0h) over `upload`'s rect, under GP0(E6h): a pixel whose mask bit is set stays when the upload checks
+  // it.
   void upload(const present::VramUpload &upload, std::span<const std::uint16_t> pixels);
-  // gpu.c Command_FBFill: no mask test; rows of the skipped parity stay.
+  // psx-spx GP0(02h): no mask test or mask set; rows of the skipped parity stay.
   void fill(const present::VramFill &fill);
-  // gpu.c Command_FBCopy, 128 pixels a chunk; a drawn source pixel lands drawn.
+  // psx-spx GP0(80h) under GP0(E6h), read and written 128 pixels at a time; a drawn source pixel lands drawn.
   void copy(const present::VramCopy &copy);
   // A draw of the record in progress may have written `rect`, clipped to its draw area.
   void drew(RecordRect rect);
@@ -50,7 +51,7 @@ public:
   void read(VramRect rect, std::span<std::uint16_t> out) override;
 
 private:
-  // gpu.c wraps every VRAM address at the edges.
+  // Every VRAM address wraps at the edges.
   [[nodiscard]] static int wrapX(int x) {
     return static_cast<int>(static_cast<unsigned>(x) & (kVramWidth - 1u));
   }

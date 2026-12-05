@@ -77,7 +77,7 @@ std::optional<AxisRectangle> axisRectangle(const present::DrawPrimitive &primiti
     return AxisRectangle{.rect = {origin.x, origin.y, origin.x + primitive.width, origin.y + primitive.height}};
   }
   if (primitive.kind == present::PrimitiveKind::Line) {
-    // gpu.c plots both end points; a horizontal or vertical line covers the pixels between them.
+    // A line plots both end points; a horizontal or vertical one covers the pixels between them.
     const present::RecordVertex &end = primitive.vertices[1];
     const bool whole = origin.subX == 0.0f && origin.subY == 0.0f && end.subX == 0.0f && end.subY == 0.0f;
     if (!whole || (origin.x != end.x && origin.y != end.y)) {
