@@ -94,6 +94,12 @@ replay repeats it all under the journal. The order follows the cost.
      GPU, and `recordcheck` (image against device VRAM) moves to `tools/oracle` or goes.
    - With no image (render device off, or a load before its first show) a drawn read redraws the restored records
      on demand or faults by name; stale mirror words are never answered.
+   - Done 2026-12-05 (6a-c): `ResolvedVram`, `DrawnPixels`, prefix reads on the in-between plane. Town and Spyro 3
+     boot presents identical to main (two runs each); in normal play no host read lands on a drawn pixel. A
+     `vramraw` dump of the town resolves all of VRAM: outside the display buffers it equals gpu.c's VRAM but for a
+     palette row that cycled between the two dumps; the display buffers carry the port's glyphs and host sky.
+     Picker art draws offline on its own device and reads gpu.c's VRAM (`GpuDevice::drawnVram`) until step 7,
+     where it draws through the record rasterizer offscreen.
    - Step 4: `settleLast` and `TextureFeedback` go; a draw sampling pixels its own record drew reads the planner's
      snapshot sync.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
