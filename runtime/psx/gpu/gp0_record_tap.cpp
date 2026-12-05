@@ -32,54 +32,10 @@ unsigned firstDispatchWords(std::uint32_t word) {
   return full;
 }
 
-[[noreturn]] void
-refuseDrawStateDivergence(std::uint32_t command, const Gp0DrawRegisters &tap, const Gp0DrawRegisters &device) {
-  lucent::error("record-tap",
-                "draw state after GP0 0x{:08X} decodes as [{}] but the device holds [{}]",
-                command,
-                describe(tap),
-                describe(device));
-  std::abort();
-}
-
-[[noreturn]] void
-refuseClutContentDivergence(std::uint32_t tag, std::size_t entry, std::uint16_t ours, std::uint16_t device) {
-  lucent::error("record-tap",
-                "CLUT cache 0x{:08X} entry {} reads 0x{:04X} from VRAM but the device cached 0x{:04X}",
-                tag,
-                entry,
-                ours,
-                device);
-  std::abort();
-}
-
-[[noreturn]] void
-refuseMirrorDivergence(const char *what, VramRect rect, std::size_t index, std::uint16_t mirror, std::uint16_t device) {
-  lucent::error("record-tap",
-                "{} {}x{} at {},{}: pixel {} is 0x{:04X} in the mirror but 0x{:04X} on the device",
-                what,
-                rect.width,
-                rect.height,
-                rect.x,
-                rect.y,
-                index,
-                mirror,
-                device);
-  std::abort();
-}
-
-[[noreturn]] void refuseClutDivergence(std::uint16_t clutWord, int texMode, std::uint32_t deviceTag) {
-  lucent::error("record-tap",
-                "CLUT 0x{:04X} at texture mode {} decoded but the device cached 0x{:08X}",
-                clutWord,
-                texMode,
-                deviceTag);
-  std::abort();
-}
-
 } // namespace
 
-Gp0RecordTap::Gp0RecordTap(VramMirror &mirror) : record_(nextSequence_++, true), mirror_(mirror) {}
+Gp0RecordTap::Gp0RecordTap(VramMirror &mirror, VramReader &vram)
+    : record_(nextSequence_++, true), mirror_(mirror), vram_(vram) {}
 
 void Gp0RecordTap::resetFraming() {
   mode_ = Mode::Command;
@@ -129,7 +85,7 @@ void Gp0RecordTap::flushUpload() {
 }
 
 void Gp0RecordTap::resyncIfIdle(const DeviceProbe &probe) {
-  if (probe.command == DeviceCommandState::None && probe.fifoDepth == 0) {
+  if (probe.idle) {
     synced_ = true;
     resetFraming();
     // The words skipped while unsynced may have set the environment.
@@ -137,52 +93,52 @@ void Gp0RecordTap::resyncIfIdle(const DeviceProbe &probe) {
   }
 }
 
-void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin, const DeviceProbe &probe) {
+bool Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
   if (!synced_) {
-    resyncIfIdle(probe);
-    return;
+    return true;
   }
-  expectedDispatches_ = 0;
   if (consumeHostWord(word)) {
-    verify(probe);
-    return;
+    return false;
   }
   switch (mode_) {
   case Mode::Host:
-    break;
+    return false;
   case Mode::Read:
     // gpu.c queues words behind an unfinished VRAM read and runs them later.
     desync("a GP0 word behind an unfinished VRAM read");
   case Mode::Upload:
     consumeUploadWord(word);
-    break;
+    return true;
   case Mode::PolyLine:
     notePlace(origin);
-    consumePolyLineWord(word, probe);
-    break;
+    consumePolyLineWord(word);
+    return false;
   case Mode::QuadTail:
     notePlace(origin);
     words_.push_back(word);
     if (words_.size() == need_) {
-      finishQuad(probe);
+      finishQuad();
     }
-    break;
+    return false;
   case Mode::Command:
-    if (words_.empty()) {
-      packetSource_ = origin.sourceAddress;
-      packetNode_ = origin.packet;
-      packetOwner_ = origin.owner;
-      packetCommand_ = static_cast<std::uint8_t>(word >> 24);
-      need_ = firstDispatchWords(word);
-    }
-    notePlace(origin);
-    words_.push_back(word);
-    if (words_.size() == need_) {
-      executeCommand(probe);
-    }
     break;
   }
-  verify(probe);
+  if (words_.empty()) {
+    packetSource_ = origin.sourceAddress;
+    packetNode_ = origin.packet;
+    packetOwner_ = origin.owner;
+    packetCommand_ = static_cast<std::uint8_t>(word >> 24);
+    need_ = firstDispatchWords(word);
+    // Draws are the host GPU's alone; every other command keeps gpu.c's registers and CPU-side VRAM.
+    forwarding_ = !Gp0Command(word).isDrawable();
+  }
+  const bool forward = forwarding_;
+  notePlace(origin);
+  words_.push_back(word);
+  if (words_.size() == need_) {
+    executeCommand();
+  }
+  return forward;
 }
 
 bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
@@ -198,7 +154,6 @@ bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
     }
     return false;
   }
-  expectedDispatches_ = 1;
   if (host_.size() == HostEntryWords::length(host_.front())) {
     // Whole: every word continued the header.
     if (const std::optional<present::RecordEntry> entry = HostEntryWords::decode(host_, drawState_.state())) {
@@ -215,18 +170,15 @@ void Gp0RecordTap::onDeviceStep(const DeviceProbe &probe) {
     resyncIfIdle(probe);
     return;
   }
-  if (mode_ == Mode::Read && probe.command != DeviceCommandState::Read) {
+  if (mode_ == Mode::Read && !probe.reading) {
     mode_ = Mode::Command;
   }
   drawState_.setControl(probe.draw.texDisableAllowed, probe.draw.displaySkipParity);
-  expectedDispatches_ = 0;
-  verify(probe);
 }
 
-void Gp0RecordTap::onSoftReset(const DeviceProbe &probe) {
+void Gp0RecordTap::onSoftReset() {
   clutCacheTag_ = kInvalidClutTag;
   drawState_.softReset();
-  checkDrawState(probe);
 }
 
 void Gp0RecordTap::onCommandReset(const DeviceProbe &probe) {
@@ -246,10 +198,8 @@ void Gp0RecordTap::onStateReplaced(const DeviceProbe &probe) {
   drawState_ = Gp0DrawState(probe.draw);
   resetFraming();
   clutTag_ = kInvalidClutTag;
-  mirror_.seed(probe.vram.all());
-  // The cache came with the device's state.
-  clutCacheTag_ = probe.clutTag;
-  std::copy(probe.clut.begin(), probe.clut.end(), clutCache_.begin());
+  // The state carries the cache (resume).
+  clutCacheTag_ = kInvalidClutTag;
   synced_ = false;
   resyncIfIdle(probe);
 }
@@ -257,6 +207,10 @@ void Gp0RecordTap::onStateReplaced(const DeviceProbe &probe) {
 void Gp0RecordTap::save(psx::platform::BlobWriter &out) const {
   out.u64(record_.sequence());
   out.u64(nextSequence_);
+  out.u32(clutCacheTag_);
+  for (const std::uint16_t entry : clutCache_) {
+    out.u16(entry);
+  }
   const bool resumable = synced_ && mode_ == Mode::Command && words_.empty() && record_.complete();
   out.boolean(resumable);
   if (resumable) {
@@ -267,6 +221,10 @@ void Gp0RecordTap::save(psx::platform::BlobWriter &out) const {
 bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::string &error) {
   resume.recordSequence = in.u64();
   resume.nextSequence = in.u64();
+  resume.clutCacheTag = in.u32();
+  for (std::uint16_t &entry : resume.clutCache) {
+    entry = in.u16();
+  }
   if (!in.ok() || resume.nextSequence <= resume.recordSequence) {
     error = "record tap: its sequences do not decode";
     return false;
@@ -287,6 +245,8 @@ bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::s
 
 void Gp0RecordTap::resume(TapResume &&resume) {
   nextSequence_ = resume.nextSequence;
+  clutCacheTag_ = resume.clutCacheTag;
+  clutCache_ = resume.clutCache;
   if (resume.record && synced_) {
     record_ = std::move(*resume.record);
     replayWrites();
@@ -387,52 +347,14 @@ void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
   primitive.command = packetCommand_;
 }
 
-void Gp0RecordTap::verify(const DeviceProbe &probe) {
-  bool agrees = !probe.wordDropped && probe.dispatched == expectedDispatches_;
-  const auto queued = static_cast<unsigned>(words_.size());
-  switch (mode_) {
-  case Mode::Command:
-    agrees = agrees && probe.command == DeviceCommandState::None && probe.fifoDepth == queued;
-    break;
-  case Mode::QuadTail:
-    agrees = agrees && probe.command == DeviceCommandState::Quad && probe.fifoDepth == queued;
-    break;
-  case Mode::PolyLine:
-    agrees = agrees && probe.command == DeviceCommandState::PolyLine && probe.fifoDepth == queued;
-    break;
-  case Mode::Upload:
-    agrees = agrees && probe.command == DeviceCommandState::Upload && probe.fifoDepth == 0;
-    break;
-  case Mode::Read:
-    agrees = agrees && probe.command == DeviceCommandState::Read;
-    break;
-  case Mode::Host:
-    agrees = agrees && probe.command == DeviceCommandState::None && probe.fifoDepth == 0;
-    break;
-  }
-  if (!agrees) {
-    desync("the device's command state disagrees with the tap's framing");
-  }
-  checkDrawState(probe);
-}
-
-void Gp0RecordTap::checkDrawState(const DeviceProbe &probe) const {
-  if (drawState_.registers() != probe.draw) {
-    refuseDrawStateDivergence(lastCommand_, drawState_.registers(), probe.draw);
-  }
-}
-
-std::uint32_t Gp0RecordTap::captureClut(std::uint16_t clutWord, const DeviceProbe &probe) {
+std::uint32_t Gp0RecordTap::captureClut(std::uint16_t clutWord) {
   const int texMode = drawState_.state().texMode;
   if (texMode >= 2) {
     return present::kNoClut;
   }
   // gpu.c Update_CLUT_Cache's tag; the GPU ignores the word's top bit.
   const std::uint32_t tag = (clutWord & 0x7FFFu) | (static_cast<std::uint32_t>(texMode) << 16);
-  if (probe.clutTag != tag) {
-    refuseClutDivergence(clutWord, texMode, probe.clutTag);
-  }
-  loadClutCache(tag, probe);
+  loadClutCache(tag);
   if (tag != clutTag_ || clutOffset_ == present::kNoClut) {
     clutOffset_ = record_.appendClut(std::span(clutCache_).first(clutEntryCount(static_cast<TexDepth>(texMode))));
     clutTag_ = tag;
@@ -440,7 +362,7 @@ std::uint32_t Gp0RecordTap::captureClut(std::uint16_t clutWord, const DeviceProb
   return clutOffset_;
 }
 
-void Gp0RecordTap::loadClutCache(std::uint32_t tag, const DeviceProbe &probe) {
+void Gp0RecordTap::loadClutCache(std::uint32_t tag) {
   if (tag == clutCacheTag_) {
     return;
   }
@@ -448,31 +370,16 @@ void Gp0RecordTap::loadClutCache(std::uint32_t tag, const DeviceProbe &probe) {
   const int x = static_cast<int>(tag & 0x3Fu) * 16;
   const int y = static_cast<int>((tag >> 6u) & 0x1FFu);
   const VramRect rect{x, y, static_cast<int>(count), 1};
-  probe.vram.read(rect, std::span(clutCache_).first(count));
+  vram_.read(rect, std::span(clutCache_).first(count));
   clutCacheTag_ = tag;
-  if (!mirror_.anyDrawn(rect)) {
-    std::array<std::uint16_t, 256> mirrored{};
-    mirror_.read(rect, std::span(mirrored).first(count));
-    for (std::size_t entry = 0; entry < count; ++entry) {
-      if (mirrored[entry] != clutCache_[entry]) {
-        refuseMirrorDivergence("CLUT", rect, entry, mirrored[entry], clutCache_[entry]);
-      }
-    }
-  }
-  for (std::size_t entry = 0; entry < count; ++entry) {
-    if (clutCache_[entry] != probe.clut[entry]) {
-      refuseClutContentDivergence(tag, entry, clutCache_[entry], probe.clut[entry]);
-    }
-  }
 }
 
-void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
+void Gp0RecordTap::executeCommand() {
   const Gp0Command command(words_[0]);
-  expectedDispatches_ = 1;
   lastCommand_ = words_[0];
   drawState_.execute(words_);
   if (command.isPolygon()) {
-    recordPolygon(probe);
+    recordPolygon();
     if (command.polygonVertexCount() == 4) {
       quadOpcode_ = words_[0];
       mode_ = Mode::QuadTail;
@@ -490,7 +397,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     drawState_.offset(to);
     polyLineSite_ = placingSite();
     polyLinePointSite_ = wordSite(words_.size() - 1);
-    recordLineSegment(from, to, gouraud, command.flags().semiTransparent, probe);
+    recordLineSegment(from, to, gouraud, command.flags().semiTransparent);
     if (command.isPolyLine()) {
       mode_ = Mode::PolyLine;
       polyLinePoint_ = to;
@@ -504,7 +411,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     return;
   }
   if (command.isRectangleOrSprite()) {
-    recordSprite(probe);
+    recordSprite();
     words_.clear();
     return;
   }
@@ -541,7 +448,11 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     return;
   }
   if (command.isVramToCpuRead()) {
-    mode_ = probe.command == DeviceCommandState::Read ? Mode::Read : Mode::Command;
+    // gpu.c answers GPUREAD from its VRAM, which holds no draws: the device resolves the rect into it first, and its
+    // probe ends the read when gpu.c has sent every word (onDeviceStep).
+    const Gp0VramRect source = Gp0Command::transferRegion({words_[1], words_[2]});
+    readRect_ = VramRect{source.x, source.y, source.width, source.height};
+    mode_ = Mode::Read;
     words_.clear();
     return;
   }
@@ -552,7 +463,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   words_.clear();
 }
 
-void Gp0RecordTap::recordPolygon(const DeviceProbe &probe) {
+void Gp0RecordTap::recordPolygon() {
   const Gp0Command command(words_[0]);
   const Gp0PrimitiveFlags flags = command.flags();
   present::DrawPrimitive primitive;
@@ -571,16 +482,16 @@ void Gp0RecordTap::recordPolygon(const DeviceProbe &probe) {
   drawState_.apply(primitive);
   if (flags.textured) {
     primitive.clutWord = polygonTexture(words_).clut;
-    primitive.clutOffset = captureClut(primitive.clutWord, probe);
+    primitive.clutOffset = captureClut(primitive.clutWord);
+    polygonTexPage_ = polygonTexture(words_).texPage;
   }
   stampPacket(primitive);
   record_.append(primitive);
 }
 
-void Gp0RecordTap::finishQuad(const DeviceProbe &probe) {
+void Gp0RecordTap::finishQuad() {
   const Gp0Command command(quadOpcode_);
   const Gp0PrimitiveFlags flags = command.flags();
-  expectedDispatches_ = 1;
   present::RecordEntry *last = record_.last();
   auto *primitive = last != nullptr ? std::get_if<present::DrawPrimitive>(last) : nullptr;
   if (primitive != nullptr && primitive->kind == present::PrimitiveKind::Polygon && primitive->vertexCount == 3) {
@@ -597,8 +508,7 @@ void Gp0RecordTap::finishQuad(const DeviceProbe &probe) {
 void Gp0RecordTap::recordLineSegment(const present::RecordVertex &from,
                                      const present::RecordVertex &to,
                                      bool gouraud,
-                                     bool semi,
-                                     const DeviceProbe &probe) {
+                                     bool semi) {
   present::DrawPrimitive primitive;
   primitive.kind = present::PrimitiveKind::Line;
   primitive.vertexCount = 2;
@@ -613,7 +523,7 @@ void Gp0RecordTap::recordLineSegment(const present::RecordVertex &from,
   record_.append(primitive);
 }
 
-void Gp0RecordTap::consumePolyLineWord(std::uint32_t word, const DeviceProbe &probe) {
+void Gp0RecordTap::consumePolyLineWord(std::uint32_t word) {
   if (words_.empty() && Gp0Command::isPolyLineTerminator(word)) {
     mode_ = Mode::Command;
     return;
@@ -630,17 +540,16 @@ void Gp0RecordTap::consumePolyLineWord(std::uint32_t word, const DeviceProbe &pr
   const std::uint32_t pointSite = wordSite(gouraud ? 1 : 0);
   polyLineSite_ = pointSite == polyLinePointSite_ ? pointSite : 0u;
   polyLinePointSite_ = pointSite;
-  expectedDispatches_ = 1;
   packetSource_ = polyLineSource_;
   packetOwner_ = polyLineOwner_;
   packetNode_ = polyLineNode_;
   packetCommand_ = static_cast<std::uint8_t>(polyLineOpcode_ >> 24);
-  recordLineSegment(polyLinePoint_, to, gouraud, command.flags().semiTransparent, probe);
+  recordLineSegment(polyLinePoint_, to, gouraud, command.flags().semiTransparent);
   polyLinePoint_ = to;
   words_.clear();
 }
 
-void Gp0RecordTap::recordSprite(const DeviceProbe &probe) {
+void Gp0RecordTap::recordSprite() {
   std::optional<present::DrawPrimitive> decoded = decodePacketPrimitive(placedWords());
   if (!decoded) {
     desync("a sprite packet that does not decode");
@@ -650,7 +559,7 @@ void Gp0RecordTap::recordSprite(const DeviceProbe &probe) {
   primitive.site = placingSite();
   drawState_.apply(primitive);
   if (primitive.textured) {
-    primitive.clutOffset = captureClut(primitive.clutWord, probe);
+    primitive.clutOffset = captureClut(primitive.clutWord);
   }
   stampPacket(primitive);
   record_.append(primitive);

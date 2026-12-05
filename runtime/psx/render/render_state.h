@@ -96,7 +96,6 @@ private:
   // This present's guest display plan, latched before anything sizes, announces or draws it.
   void latchDisplay(gpu::VramRect display);
   void presentRecord(present::PresentInputs &inputs);
-  void checkRecord(const present::FrameRecord &record, bool drewComposed, int scale);
   bool recordShot(const char *path);
   void drawPresentImage(SDL_GPUCommandBuffer *cmd, const present::PresentPlan &plan, SDL_GPUTexture *source);
   // The pending direct picture into the present image, in its own submit; nothing when none is pending.

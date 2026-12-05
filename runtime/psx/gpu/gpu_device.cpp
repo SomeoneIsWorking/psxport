@@ -143,7 +143,7 @@ struct GpuDevice::Scanout {
   int32_t lineWidths[kScanoutHeight] = {};
 };
 
-GpuDevice::GpuDevice() : mScanout(std::make_unique<Scanout>()), mTap(mMirror) {
+GpuDevice::GpuDevice() : mScanout(std::make_unique<Scanout>()), mTap(mMirror, mResolved) {
   if (sLive == 0 && !GPU_Init(/*pal_clock_and_tv=*/false, /*sls=*/0, /*sle=*/239, /*upscale_shift=*/0)) {
     lucent::error("gpu-device", "Beetle GPU_Init failed");
     std::abort();
@@ -191,10 +191,6 @@ void GpuDevice::bind() {
   sBound = this;
 }
 
-GpuDevice::CensusMark GpuDevice::censusMark() {
-  return {psxport_gpu_census[PGC_CMDS_DISPATCHED], psxport_gpu_census[PGC_WORDS_DROPPED]};
-}
-
 void GpuDevice::advanceTo(frame::CpuTicks now) {
   bind();
   const auto cpuTicks = static_cast<uint64_t>(now);
@@ -216,28 +212,10 @@ void GpuDevice::advanceTo(frame::CpuTicks now) {
   psxport_gpu_grant_drawtime();
 }
 
-DeviceProbe GpuDevice::probe(CensusMark before) const {
+DeviceProbe GpuDevice::probe() const {
   DeviceProbe probe;
-  switch (GPU.InCmd) {
-  case INCMD_PLINE:
-    probe.command = DeviceCommandState::PolyLine;
-    break;
-  case INCMD_QUAD:
-    probe.command = DeviceCommandState::Quad;
-    break;
-  case INCMD_FBWRITE:
-    probe.command = DeviceCommandState::Upload;
-    break;
-  case INCMD_FBREAD:
-    probe.command = DeviceCommandState::Read;
-    break;
-  default:
-    probe.command = DeviceCommandState::None;
-    break;
-  }
-  probe.fifoDepth = static_cast<unsigned>(psxport_gpu_fifo_depth());
-  probe.dispatched = static_cast<unsigned>(psxport_gpu_census[PGC_CMDS_DISPATCHED] - before.dispatched);
-  probe.wordDropped = psxport_gpu_census[PGC_WORDS_DROPPED] != before.dropped;
+  probe.idle = GPU.InCmd == INCMD_NONE && psxport_gpu_fifo_depth() == 0;
+  probe.reading = GPU.InCmd == INCMD_FBREAD;
   probe.draw.state = drawState();
   probe.draw.texDisable = GPU.TexDisable;
   probe.draw.texDisableAllowed = GPU.TexDisableAllowChange;
@@ -247,9 +225,6 @@ DeviceProbe GpuDevice::probe(CensusMark before) const {
   if ((GPU.DisplayMode & 0x24) == 0x24 && !psx_gpu_rasterize_both_fields) {
     probe.draw.displaySkipParity = static_cast<int>((GPU.DisplayFB_YStart + (GPU.field_ram_readout ? 1u : 0u)) & 1u);
   }
-  probe.clutTag = GPU.CLUT_Cache_VB;
-  probe.clut = std::span<const uint16_t>(GPU.CLUT_Cache, 256);
-  probe.vram = DeviceVram(mBeetleVram);
   return probe;
 }
 
@@ -297,41 +272,65 @@ void GpuDevice::enterSlot(const std::optional<present::OtSlot> &slot, bool desce
 void GpuDevice::gp0(uint32_t word, const Gp0Origin &origin) {
   bind();
   psxport_gpu_grant_drawtime();
-  const CensusMark before = censusMark();
-  GPU_Write(0, kGp0Port, word);
-  mTap.onGp0(word, origin, probe(before));
+  const bool forward = mTap.onGp0(word, origin);
+  if (const std::optional<VramRect> rect = mTap.takeReadRect()) {
+    resolveIntoBeetle(*rect);
+  }
+  if (forward) {
+    GPU_Write(0, kGp0Port, word);
+  }
+  if (const std::optional<std::uint16_t> texPage = mTap.takePolygonTexPage()) {
+    // gpu.c SetTPage from a polygon; E1's other bits as gpu.c holds them.
+    GPU_Write(0,
+              kGp0Port,
+              0xE1000000u | (*texPage & 0x9FFu) | (static_cast<uint32_t>(GPU.dtd) << 9) |
+                  (static_cast<uint32_t>(GPU.dfe) << 10) | (GPU.SpriteFlip & 0x3000u));
+  }
+}
+
+void GpuDevice::resolveIntoBeetle(VramRect rect) {
+  rect.width = rect.width == 0 ? kVramWidth : rect.width;
+  std::vector<std::uint16_t> pixels(static_cast<std::size_t>(rect.width) * static_cast<std::size_t>(rect.height));
+  mResolved.read(rect, pixels);
+  GPU_SettlePixels(rect.x, rect.y, rect.width, rect.height);
+  std::uint16_t *vram = GPU_get_vram();
+  for (int row = 0; row < rect.height; ++row) {
+    for (int column = 0; column < rect.width; ++column) {
+      vram[(static_cast<std::size_t>((rect.y + row) & (kVramHeight - 1)) * kVramWidth) +
+           static_cast<std::size_t>((rect.x + column) & (kVramWidth - 1))] =
+          pixels[(static_cast<std::size_t>(row) * static_cast<std::size_t>(rect.width)) +
+                 static_cast<std::size_t>(column)];
+    }
+  }
 }
 
 void GpuDevice::gp1(uint32_t word, frame::CpuTicks now) {
   bind();
-  const CensusMark before = censusMark();
   advanceTo(now);
   GPU_Write(0, kGp1Port, word);
   const uint32_t command = word >> 24;
   if (command == 0x00) {
-    mTap.onSoftReset(probe(before));
+    mTap.onSoftReset();
   }
   if (command == 0x00 || command == 0x01) {
-    mTap.onCommandReset(probe(before));
+    mTap.onCommandReset(probe());
   } else {
-    mTap.onDeviceStep(probe(before));
+    mTap.onDeviceStep(probe());
   }
 }
 
 uint32_t GpuDevice::read() {
   bind();
-  const CensusMark before = censusMark();
   const uint32_t value = GPU_Read(0, kGp0Port);
-  mTap.onDeviceStep(probe(before));
+  mTap.onDeviceStep(probe());
   return value;
 }
 
 uint32_t GpuDevice::status(frame::CpuTicks now) {
   bind();
-  const CensusMark before = censusMark();
   advanceTo(now);
   const uint32_t value = GPU_Read(0, kGp1Port);
-  mTap.onDeviceStep(probe(before));
+  mTap.onDeviceStep(probe());
   return value;
 }
 
@@ -361,15 +360,6 @@ void GpuDevice::loadImage(VramRect rect, std::span<const uint16_t> pixels, std::
     const uint32_t high = i + 1 < count ? pixels[i + 1] : 0u; // an odd count pads the last word
     gp0(low | (high << 16), origin);
   }
-}
-
-std::span<const std::uint16_t> BeetleVram::settled(VramRect rect) {
-  GPU_SettlePixels(rect.x, rect.y, rect.width, rect.height);
-  return {GPU_get_vram(), static_cast<size_t>(kVramWidth) * kVramHeight};
-}
-
-void BeetleVram::read(VramRect rect, std::span<std::uint16_t> out) {
-  GPU_ReadPixels(rect.x, rect.y, rect.width, rect.height, out.data());
 }
 
 DeviceVram GpuDevice::vram() {
@@ -405,9 +395,7 @@ Rgb24Picture GpuDevice::picture(VramRect rect, bool depth24) {
   const int y = rect.y;
   const int width = rect.width;
   const int height = rect.height;
-  bind();
-  const uint16_t *vram =
-      DeviceVram(mBeetleVram).settled(depth24 ? VramRect{x, y, (width * 3 + 1) / 2, height} : rect).data();
+  const uint16_t *vram = mResolved.settled(depth24 ? VramRect{x, y, (width * 3 + 1) / 2, height} : rect).data();
   const auto at = [vram](int column, int row) {
     return vram[static_cast<size_t>(row & (kVramHeight - 1)) * kVramWidth +
                 static_cast<size_t>(column & (kVramWidth - 1))];
@@ -455,7 +443,7 @@ bool GpuDevice::loadState(std::span<const uint8_t> bytes, std::optional<uint64_t
   mFieldEnded = false;
   mClockStarted = clockTicks.has_value();
   mClockTicks = clockTicks.value_or(0);
-  mTap.onStateReplaced(probe(censusMark()));
+  mTap.onStateReplaced(probe());
   return true;
 }
 

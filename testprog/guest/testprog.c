@@ -8,6 +8,7 @@ typedef short s16;
 
 #define GP0 (*(volatile u32 *)0x1F801810)
 #define GP1 (*(volatile u32 *)0x1F801814)
+#define GPUREAD (*(volatile u32 *)0x1F801810)
 #define D2_MADR (*(volatile u32 *)0x1F8010A0)
 #define D2_BCR (*(volatile u32 *)0x1F8010A4)
 #define D2_CHCR (*(volatile u32 *)0x1F8010A8)
@@ -60,6 +61,12 @@ struct Square squares[2];
 u32 dma_tile[4];
 // LO and HI of each divide case, in testprog/host/debug_menu.h kDivideCases order.
 u32 divide_results[7][2];
+// The checked scene's rect as GPUREAD returned it after the scene drew (testprog/host/debug_menu.h kCheckRects), and
+// the frame it drew in.
+#define CHECK_WIDTH 96
+#define CHECK_HEIGHT 32
+u32 check_pixels[CHECK_WIDTH * CHECK_HEIGHT / 2];
+u32 check_frame;
 
 // Q12 sine of a 1/64 turn, the first quarter.
 const s16 sine_quarter[17] = {
@@ -88,6 +95,8 @@ __asm__(".section .text.0start,\"ax\",@progbits\n"
         "  .word requested_scene\n"
         "  .word buffer\n"
         "  .word divide_results\n"
+        "  .word check_pixels\n"
+        "  .word check_frame\n"
         ".set reorder\n"
         ".text\n");
 
@@ -305,7 +314,8 @@ __attribute__((noinline)) void bench_clut_draw(void) {
   for (u32 i = 0; i < 8u; i++) {
     const u32 a = (i * 2u + frame_counter) & 15u;
     const u32 b = (i * 2u + 1u + frame_counter) & 15u;
-    p[4 + i] = (a * 2u) | ((31u - a * 2u) << 5) | ((a + 8u) << 10) | (((b * 2u) | ((31u - b * 2u) << 5) | ((b + 8u) << 10)) << 16);
+    p[4 + i] = (a * 2u) | ((31u - a * 2u) << 5) | ((a + 8u) << 10) |
+               (((b * 2u) | ((31u - b * 2u) << 5) | ((b + 8u) << 10)) << 16);
   }
   link(p, 11, OT_LENGTH - 2);
 }
@@ -405,7 +415,20 @@ __attribute__((noinline)) void clut_drawn_draw(void) {
     GP0 = 0x68000000u | ((i * 16u) << 16) | (((i * 5u + frame_counter) & 0xFFu) << 8) | (255u - i * 16u);
     GP0 = xy(512 + (s32)i, 400);
   }
+  // The CLUT cache keeps last frame's dots until GP0 01 empties it.
+  GP0 = 0x01000000u;
   sprite(576, 400, (400u << 6) | (512u / 16u), BENCH_TEXTURE_X / 64);
+}
+
+// GP0 C0 over the checked rect at x, y, every word through GPUREAD.
+static void read_back(s32 x, s32 y) {
+  GP0 = 0xC0000000u;
+  GP0 = xy(x, y);
+  GP0 = xy(CHECK_WIDTH, CHECK_HEIGHT);
+  for (u32 i = 0; i < CHECK_WIDTH * CHECK_HEIGHT / 2; i++) {
+    check_pixels[i] = GPUREAD;
+  }
+  check_frame = frame_counter;
 }
 
 static void clear_ot(void) {
@@ -505,10 +528,13 @@ void cstart(void) {
       dma_bar_draw();
     } else if (scene == Feedback) {
       feedback_draw();
+      read_back(512, 256);
     } else if (scene == CopyDrawn) {
       copy_drawn_draw();
+      read_back(512, 320);
     } else if (scene == ClutDrawn) {
       clut_drawn_draw();
+      read_back(512, 400);
     }
     for (u32 field = 0; field < frame_fields; field++) {
       vsync(0);
