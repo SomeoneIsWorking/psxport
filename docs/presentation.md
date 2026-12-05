@@ -120,7 +120,10 @@ sprites on the CPU.
   new batch, a triangle's writes being the native pixels its placed bounds reach (`addTriangle`). An op that reads
   its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
   its placed triangles' interiors meet one drawn since the plane was last seen (`unseen_`, the same `PlacedTriangles`
-  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A triangle
+  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A shape is
+  placed on the sub-pixel grid once for every test and set its op meets; a set links a member into its fixed grid
+  only when a shape is asked about, and the written and read maps keep rects, marking their bits only when a read
+  lands inside their bounds, so work nothing asks about is never done. A triangle
   whose stored places give it area where its words give none, such as a sliver a clip cut between two crossings
   that round to one word, draws and counts like any other. A batch's snapshot refresh covers every scaled pixel its
   shapes can reach. A line plans as one rect per pixel.

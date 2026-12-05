@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -52,32 +51,32 @@ private:
   std::size_t count_ = 0;
 };
 
-// Bits of a plane (VRAM or a canvas, at most VRAM-sized) written by the ops of the open batch, and the
-// bounds of every pixel they change.
+// Pixels of a plane (VRAM or a canvas, at most VRAM-sized) the open batch writes or the record reads, and the bounds
+// of every pixel they may change. Rects are kept as given and marked into bits only when an ask lands inside their
+// bounds, so a map asked little marks little.
 class WrittenMap {
 public:
-  bool any(const RecordRect &rect) const {
+  bool any(const RecordRect &rect) {
     if (!overlaps(rect)) {
       return false;
     }
+    for (const RecordRect &pending : pending_) {
+      bits_.mark(pending.y0, pending.y1, {pending.x0, pending.x1});
+    }
+    pending_.clear();
     const int y0 = std::max(rect.y0, bounds_.y0);
     const int y1 = std::min(rect.y1, bounds_.y1);
     const int x0 = std::max(rect.x0, bounds_.x0);
     const int x1 = std::min(rect.x1, bounds_.x1);
-    for (int y = y0; y < y1; y++) {
-      if (bits_.any(y, {x0, x1})) {
-        return true;
-      }
-    }
-    return false;
+    return bits_.any(y0, y1, {x0, x1});
   }
 
   void mark(const RecordRect &rect) {
     if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0) {
       return;
     }
-    for (int y = rect.y0; y < rect.y1; y++) {
-      bits_.mark(y, {rect.x0, rect.x1});
+    if (pending_.empty() || !(pending_.back() == rect)) {
+      pending_.push_back(rect);
     }
     extend(rect);
   }
@@ -114,11 +113,13 @@ public:
     if (empty_) {
       return;
     }
+    pending_.clear();
     bits_.clear();
     empty_ = true;
   }
 
 private:
+  std::vector<RecordRect> pending_; // marked, not yet in bits_
   VramBitmap bits_;
   RecordRect bounds_;
   bool empty_ = true;
@@ -126,62 +127,9 @@ private:
 
 // One plane's triangles, placed as the hardware rasterizes them. A shape meets them when its interior may share a
 // sample with one of theirs: disjoint interiors share none under the fill rule. Candidates come from a grid of cells
-// kCellPixels native pixels square at the plan's scale.
+// kCellPixels native pixels square at the plan's scale, clamped to kGridColumns by kGridRows; a member enters the grid
+// only when a shape is asked about, so a set cleared unasked costs its members alone.
 class PlacedTriangles {
-public:
-  void setScale(int scale) {
-    clear();
-    cell_ = static_cast<std::int64_t>(kCellPixels) * scale * kSubpixel;
-  }
-
-  bool meets(const RecordShape &shape) {
-    bool met = false;
-    forEachTriangle(shape, [&](const Placed &placed) {
-      if (++query_ == 0) {
-        std::ranges::fill(seen_, 0);
-        query_ = 1;
-      }
-      forEachCell(placed, [&](std::vector<std::uint32_t> &members) {
-        for (std::size_t k = 0; k < members.size() && !met; k++) {
-          const std::uint32_t member = members[k];
-          if (seen_[member] != query_) {
-            seen_[member] = query_;
-            met = interiorsMeet(members_[member], placed);
-          }
-        }
-      });
-    });
-    return met;
-  }
-
-  void add(const RecordShape &shape) {
-    forEachTriangle(shape, [this](const Placed &placed) {
-      const auto index = static_cast<std::uint32_t>(members_.size());
-      members_.push_back(placed);
-      seen_.push_back(0);
-      forEachCell(placed, [&](std::vector<std::uint32_t> &members) {
-        if (members.empty()) {
-          touched_.push_back(&members);
-        }
-        members.push_back(index);
-      });
-    });
-  }
-
-  void clear() {
-    for (std::vector<std::uint32_t> *members : touched_) {
-      members->clear();
-    }
-    touched_.clear();
-    members_.clear();
-    seen_.clear();
-  }
-
-private:
-  // The hardware's sub-pixel grid: 8 bits.
-  static constexpr std::int64_t kSubpixel = 256;
-  static constexpr int kCellPixels = 32;
-
   // Counter-clockwise corners on the sub-pixel grid, and their bounds.
   struct Placed {
     std::array<std::int64_t, 3> x{};
@@ -192,60 +140,184 @@ private:
     std::int64_t y1 = 0;
   };
 
-  template <typename Visit> static void forEachTriangle(const RecordShape &shape, Visit visit) {
-    if (shape.kind == kShapeTriangle) {
-      const std::array<double, 6> xy{shape.corners[0].x,
-                                     shape.corners[0].y,
-                                     shape.corners[1].x,
-                                     shape.corners[1].y,
-                                     shape.corners[2].x,
-                                     shape.corners[2].y};
-      place(xy, visit);
-      return;
+public:
+  // A shape's triangles placed once, for every set it is tested against or added to.
+  class Shape {
+  public:
+    explicit Shape(const RecordShape &shape) {
+      if (shape.kind == kShapeTriangle) {
+        place({shape.corners[0].x,
+               shape.corners[0].y,
+               shape.corners[1].x,
+               shape.corners[1].y,
+               shape.corners[2].x,
+               shape.corners[2].y});
+        return;
+      }
+      const auto x0 = static_cast<double>(shape.x0);
+      const auto y0 = static_cast<double>(shape.y0);
+      const auto x1 = static_cast<double>(shape.x1);
+      const auto y1 = static_cast<double>(shape.y1);
+      place({x0, y0, x1, y0, x1, y1});
+      place({x0, y0, x1, y1, x0, y1});
     }
-    const auto x0 = static_cast<double>(shape.x0);
-    const auto y0 = static_cast<double>(shape.y0);
-    const auto x1 = static_cast<double>(shape.x1);
-    const auto y1 = static_cast<double>(shape.y1);
-    place({x0, y0, x1, y0, x1, y1}, visit);
-    place({x0, y0, x1, y1, x0, y1}, visit);
+
+  private:
+    friend class PlacedTriangles;
+
+    // llround of a coordinate on the sub-pixel grid, without its call: the fraction past the whole part is exact.
+    static std::int64_t subpixel(double value) {
+      const double scaled = value * static_cast<double>(kSubpixel);
+      const auto whole = static_cast<std::int64_t>(scaled);
+      const double fraction = scaled - static_cast<double>(whole);
+      return whole + (fraction >= 0.5 ? 1 : 0) - (fraction <= -0.5 ? 1 : 0);
+    }
+
+    void place(const std::array<double, 6> &xy) {
+      Placed placed;
+      for (std::size_t i = 0; i < 3; i++) {
+        placed.x.at(i) = subpixel(xy.at(2 * i));
+        placed.y.at(i) = subpixel(xy.at(2 * i + 1));
+      }
+      const std::int64_t area = cross(placed, 0, placed.x[2], placed.y[2]);
+      if (area == 0) {
+        return; // no interior, no sample
+      }
+      if (area < 0) {
+        std::swap(placed.x[1], placed.x[2]);
+        std::swap(placed.y[1], placed.y[2]);
+      }
+      placed.x0 = std::min({placed.x[0], placed.x[1], placed.x[2]});
+      placed.y0 = std::min({placed.y[0], placed.y[1], placed.y[2]});
+      placed.x1 = std::max({placed.x[0], placed.x[1], placed.x[2]});
+      placed.y1 = std::max({placed.y[0], placed.y[1], placed.y[2]});
+      triangles_.push_back(placed);
+    }
+
+    FixedList<Placed, 2> triangles_;
+  };
+
+  PlacedTriangles() {
+    heads_.fill(kNoLink);
   }
 
-  template <typename Visit> static void place(const std::array<double, 6> &xy, Visit visit) {
-    Placed placed;
-    for (std::size_t i = 0; i < 3; i++) {
-      placed.x.at(i) = std::llround(xy.at(2 * i) * static_cast<double>(kSubpixel));
-      placed.y.at(i) = std::llround(xy.at(2 * i + 1) * static_cast<double>(kSubpixel));
-    }
-    const std::int64_t area = cross(placed, 0, placed.x[2], placed.y[2]);
-    if (area == 0) {
-      return; // no interior, no sample
-    }
-    if (area < 0) {
-      std::swap(placed.x[1], placed.x[2]);
-      std::swap(placed.y[1], placed.y[2]);
-    }
-    placed.x0 = std::min({placed.x[0], placed.x[1], placed.x[2]});
-    placed.y0 = std::min({placed.y[0], placed.y[1], placed.y[2]});
-    placed.x1 = std::max({placed.x[0], placed.x[1], placed.x[2]});
-    placed.y1 = std::max({placed.y[0], placed.y[1], placed.y[2]});
-    visit(placed);
+  void setScale(int scale) {
+    clear();
+    cell_ = static_cast<std::int64_t>(kCellPixels) * scale * kSubpixel;
   }
+
+  bool meets(const Shape &shape) {
+    for (const Placed &placed : shape.triangles_) {
+      if (members_.empty() || placed.x0 >= bounds_.x1 || bounds_.x0 >= placed.x1 || placed.y0 >= bounds_.y1 ||
+          bounds_.y0 >= placed.y1) {
+        continue;
+      }
+      for (; indexed_ < members_.size(); indexed_++) {
+        index(static_cast<std::uint32_t>(indexed_));
+      }
+      if (++query_ == 0) {
+        std::ranges::fill(seen_, 0);
+        query_ = 1;
+      }
+      const Cells cells = cellsOf(placed);
+      for (int cy = cells.y0; cy <= cells.y1; cy++) {
+        for (int cx = cells.x0; cx <= cells.x1; cx++) {
+          for (std::int32_t link = heads_[cellIndex(cx, cy)]; link != kNoLink;) {
+            const Link &entry = links_[static_cast<std::size_t>(link)];
+            if (seen_[entry.member] != query_) {
+              seen_[entry.member] = query_;
+              if (interiorsMeet(members_[entry.member], placed)) {
+                return true;
+              }
+            }
+            link = entry.next;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  void add(const Shape &shape) {
+    for (const Placed &placed : shape.triangles_) {
+      if (members_.empty()) {
+        bounds_ = placed;
+      } else {
+        bounds_.x0 = std::min(bounds_.x0, placed.x0);
+        bounds_.y0 = std::min(bounds_.y0, placed.y0);
+        bounds_.x1 = std::max(bounds_.x1, placed.x1);
+        bounds_.y1 = std::max(bounds_.y1, placed.y1);
+      }
+      members_.push_back(placed);
+      seen_.push_back(0);
+    }
+  }
+
+  void clear() {
+    for (const std::size_t cell : touched_) {
+      heads_[cell] = kNoLink;
+    }
+    touched_.clear();
+    links_.clear();
+    members_.clear();
+    seen_.clear();
+    indexed_ = 0;
+  }
+
+private:
+  // The hardware's sub-pixel grid: 8 bits.
+  static constexpr std::int64_t kSubpixel = 256;
+  static constexpr int kCellPixels = 32;
+  static constexpr int kGridColumns = 64;
+  static constexpr int kGridRows = 32;
+  static constexpr std::int32_t kNoLink = -1;
+
+  // A member in a cell, and the cell's next.
+  struct Link {
+    std::uint32_t member = 0;
+    std::int32_t next = kNoLink;
+  };
+  // Inclusive cell columns and rows.
+  struct Cells {
+    int x0 = 0;
+    int y0 = 0;
+    int x1 = 0;
+    int y1 = 0;
+  };
 
   static std::int64_t floorDiv(std::int64_t value, std::int64_t divisor) {
     const std::int64_t quotient = value / divisor;
     return quotient * divisor > value ? quotient - 1 : quotient;
   }
 
-  template <typename Visit> void forEachCell(const Placed &placed, Visit visit) {
-    const std::int64_t cx1 = floorDiv(placed.x1, cell_);
-    const std::int64_t cy1 = floorDiv(placed.y1, cell_);
-    for (std::int64_t cy = floorDiv(placed.y0, cell_); cy <= cy1; cy++) {
-      for (std::int64_t cx = floorDiv(placed.x0, cell_); cx <= cx1; cx++) {
-        visit(cells_[(static_cast<std::uint64_t>(static_cast<std::uint32_t>(cx)) << 32) |
-                     static_cast<std::uint32_t>(cy)]);
+  // Clamping keeps overlapping spans overlapping, so a triangle past the grid only costs candidates.
+  Cells cellsOf(const Placed &placed) const {
+    const auto column = [this](std::int64_t x) {
+      return static_cast<int>(std::clamp<std::int64_t>(floorDiv(x, cell_), 0, kGridColumns - 1));
+    };
+    const auto row = [this](std::int64_t y) {
+      return static_cast<int>(std::clamp<std::int64_t>(floorDiv(y, cell_), 0, kGridRows - 1));
+    };
+    return {column(placed.x0), row(placed.y0), column(placed.x1), row(placed.y1)};
+  }
+
+  // Links member `member` into every cell it reaches.
+  void index(std::uint32_t member) {
+    const Cells cells = cellsOf(members_[member]);
+    for (int cy = cells.y0; cy <= cells.y1; cy++) {
+      for (int cx = cells.x0; cx <= cells.x1; cx++) {
+        std::int32_t &head = heads_[cellIndex(cx, cy)];
+        if (head == kNoLink) {
+          touched_.push_back(cellIndex(cx, cy));
+        }
+        links_.push_back(Link{member, head});
+        head = static_cast<std::int32_t>(links_.size() - 1);
       }
     }
+  }
+
+  static std::size_t cellIndex(int cx, int cy) {
+    return static_cast<std::size_t>(cy) * kGridColumns + static_cast<std::size_t>(cx);
   }
 
   // Twice the signed area of edge `i` of `t` and the point (x, y): positive inside a counter-clockwise triangle.
@@ -279,43 +351,13 @@ private:
 
   std::int64_t cell_ = kCellPixels * kSubpixel;
   std::vector<Placed> members_;
+  std::size_t indexed_ = 0;         // members in the grid
+  Placed bounds_;                   // every member's bounds
   std::vector<std::uint32_t> seen_; // the last query that tested each member
   std::uint32_t query_ = 0;
-  std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> cells_;
-  std::vector<std::vector<std::uint32_t> *> touched_; // cells holding members
-};
-
-// Pixels read so far, asked only whether a rect meets them: reads are kept as rects and marked only when an ask
-// lands inside their bounds, so a record that reads much and asks little marks little.
-class ReadMap {
-public:
-  void mark(const RecordRect &rect) {
-    if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0 || (!pending_.empty() && pending_.back() == rect)) {
-      return;
-    }
-    pending_.push_back(rect);
-    marked_.extend(rect);
-  }
-
-  bool any(const RecordRect &rect) {
-    if (!marked_.overlaps(rect)) {
-      return false;
-    }
-    for (const RecordRect &read : pending_) {
-      marked_.mark(read);
-    }
-    pending_.clear();
-    return marked_.any(rect);
-  }
-
-  void clear() {
-    pending_.clear();
-    marked_.clear();
-  }
-
-private:
-  std::vector<RecordRect> pending_; // read, not yet in marked_'s bits
-  WrittenMap marked_;               // bounds of every read
+  std::array<std::int32_t, static_cast<std::size_t>(kGridColumns) * kGridRows> heads_{}; // each cell's last link
+  std::vector<Link> links_;
+  std::vector<std::size_t> touched_; // cells holding links
 };
 
 // `length` units from `start` on a ring of `modulus` units.

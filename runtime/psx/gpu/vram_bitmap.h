@@ -24,22 +24,26 @@ public:
   VramBitmap() : words_(static_cast<std::size_t>(kVramHeight) * kWordsPerRow, 0) {}
 
   void mark(int row, ColumnRun run) {
+    mark(row, row + 1, run);
+  }
+
+  // Columns `run` of rows [y0, y1).
+  void mark(int y0, int y1, ColumnRun run) {
     if (run.x1 <= run.x0) {
       return;
     }
-    markedRows_[static_cast<std::size_t>(row) / 64u] |= std::uint64_t{1} << (row % 64);
-    forEachWord(words_, row, run, [](std::uint64_t &word, std::uint64_t mask) {
-      word |= mask;
+    for (int row = y0; row < y1; row++) {
+      markedRows_[static_cast<std::size_t>(row) / 64u] |= std::uint64_t{1} << (static_cast<unsigned>(row) % 64u);
+    }
+    forEachWord(y0, y1, run, [this](std::size_t index, std::uint64_t mask) {
+      words_[index] |= mask;
       return false;
     });
   }
 
   void unmark(int row, ColumnRun run) {
-    if (run.x1 <= run.x0) {
-      return;
-    }
-    forEachWord(words_, row, run, [](std::uint64_t &word, std::uint64_t mask) {
-      word &= ~mask;
+    forEachWord(row, row + 1, run, [this](std::size_t index, std::uint64_t mask) {
+      words_[index] &= ~mask;
       return false;
     });
   }
@@ -59,8 +63,12 @@ public:
     }
   }
   bool any(int row, ColumnRun run) const {
-    return forEachWord(words_, row, run, [](const std::uint64_t &word, std::uint64_t mask) {
-      return (word & mask) != 0;
+    return any(row, row + 1, run);
+  }
+
+  bool any(int y0, int y1, ColumnRun run) const {
+    return forEachWord(y0, y1, run, [this](std::size_t index, std::uint64_t mask) {
+      return (words_[index] & mask) != 0;
     });
   }
 
@@ -103,16 +111,26 @@ private:
     return ones << bits.x0;
   }
 
-  // Calls `visit(word, mask)` for each word the run touches; stops when it returns true.
-  template <typename Words, typename Visit> static bool forEachWord(Words &words, int row, ColumnRun run, Visit visit) {
-    const std::size_t base = static_cast<std::size_t>(row) * kWordsPerRow;
-    for (int x = run.x0; x < run.x1;) {
-      const int bit = x % 64;
-      const int end = std::min(64, bit + run.x1 - x);
-      if (visit(words[base + static_cast<std::size_t>(x / 64)], wordMask({bit, end}))) {
+  // Calls `visit(word index, mask)` for each word the run touches in rows [y0, y1), its masks made once; stops when
+  // it returns true.
+  template <typename Visit> static bool forEachWord(int y0, int y1, ColumnRun run, Visit visit) {
+    if (run.x1 <= run.x0) {
+      return false;
+    }
+    const int first = run.x0 / 64;
+    const int last = (run.x1 - 1) / 64;
+    const std::uint64_t firstMask = wordMask({run.x0 % 64, first == last ? run.x1 - first * 64 : 64});
+    const std::uint64_t lastMask = wordMask({0, run.x1 - last * 64});
+    for (int row = y0; row < y1; row++) {
+      const std::size_t base = static_cast<std::size_t>(row) * kWordsPerRow;
+      if (visit(base + static_cast<std::size_t>(first), firstMask)) {
         return true;
       }
-      x += end - bit;
+      for (int word = first + 1; word <= last; word++) {
+        if (visit(base + static_cast<std::size_t>(word), word == last ? lastMask : ~std::uint64_t{0})) {
+          return true;
+        }
+      }
     }
     return false;
   }
