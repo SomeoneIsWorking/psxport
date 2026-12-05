@@ -154,7 +154,7 @@ bool VramMirror::anyDrawn(VramRect rect) const {
   return false;
 }
 
-void VramMirror::read(VramRect rect, std::span<std::uint16_t> out) const {
+void VramMirror::read(VramRect rect, std::span<std::uint16_t> out) {
   std::size_t next = 0;
   for (int row = 0; row < rect.height; ++row) {
     for (int column = 0; column < rect.width; ++column, ++next) {

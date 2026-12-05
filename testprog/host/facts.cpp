@@ -31,6 +31,8 @@ Facts Facts::read(Core &core) {
   facts.requestedScene = next();
   facts.buffer = next();
   facts.divideResults = next();
+  facts.checkPixels = next();
+  facts.checkFrame = next();
   return facts;
 }
 

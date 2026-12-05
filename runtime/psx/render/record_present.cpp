@@ -131,7 +131,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
                                           record,
                                           composed,
                                           advances,
-                                          core.gpuDevice().drawnVram(),
+                                          core.gpuDevice().writtenVram(),
                                           scale,
                                           view,
                                           gpu::RecordDepth{.test = depth ? &core.depthTest : nullptr,
@@ -165,65 +165,6 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
                 advances ? 1 : 0,
                 drewComposed ? 1 : 0);
   device_.submit(cmd, drewComposed ? "record composed" : "record");
-  // An in-between has no device picture to match; the t = 1 composed frame at 4:3 must match it.
-  if ((drewComposed && (!advances || view.reach > 0)) || !lucent::channel_on("recordcheck")) {
-    return;
-  }
-  checkRecord(record, drewComposed, scale);
-}
-
-// The record image against the device's VRAM over the display. The host picture is not dithered and the
-// device's is, so dithered draws mismatch by design.
-void RenderState::checkRecord(const present::FrameRecord &record, bool drewComposed, int scale) {
-  const gpu::DisplayArea area = game_.core.gpuDevice().displayArea();
-  const gpu::RecordRect rect = gpu::clampedVramRect({area.x, area.y, area.width, area.height});
-  const MappedTransfer image =
-      record_->download({drewComposed ? record_->woven().texture : record_->image(), rect, rect, scale});
-  if (!image) {
-    return;
-  }
-  const auto *ours = reinterpret_cast<const std::uint16_t *>(image.bytes());
-  const std::span<const std::uint16_t> vram = game_.core.gpuDevice().drawnVram().all();
-  const int width = rect.x1 - rect.x0;
-  long mismatched = 0;
-  int firstX = -1;
-  int firstY = -1;
-  std::uint16_t firstImage = 0;
-  std::uint16_t firstDevice = 0;
-  for (int row = 0; row < rect.y1 - rect.y0; row++) {
-    for (int column = 0; column < width; column++) {
-      const std::uint16_t mine = ours[static_cast<std::size_t>(row * scale) * static_cast<std::size_t>(width * scale) +
-                                      static_cast<std::size_t>(column * scale)];
-      const std::uint16_t device =
-          vram[static_cast<std::size_t>(rect.y0 + row) * gpu::kVramWidth + static_cast<std::size_t>(rect.x0 + column)];
-      if (mine != device && mismatched++ == 0) {
-        firstX = rect.x0 + column;
-        firstY = rect.y0 + row;
-        firstImage = mine;
-        firstDevice = device;
-      }
-    }
-  }
-  lucent::debug("recordcheck",
-                "seq={} composed={} complete={} entries={} replayed={} resynced={} scale={} undrawn={} "
-                "display {}x{}@{},{} mismatched={} first=({},{}) record={:#06x} device={:#06x}",
-                record.sequence(),
-                drewComposed ? 1 : 0,
-                record.complete() ? 1 : 0,
-                record.entries().size(),
-                record_->replayed(),
-                record_->resynced(),
-                scale,
-                record.undrawnRowParity().value_or(-1),
-                width,
-                rect.y1 - rect.y0,
-                rect.x0,
-                rect.y0,
-                mismatched,
-                firstX,
-                firstY,
-                firstImage,
-                firstDevice);
 }
 
 bool RenderState::recordShot(const char *path) {

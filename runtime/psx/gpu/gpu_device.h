@@ -1,4 +1,4 @@
-// gpu_device.h — the PSX GPU device: Beetle's gpu.c, the only VRAM and register file the guest sees.
+// gpu_device.h — the PSX GPU device: Beetle's gpu.c for registers and GPUSTAT, draws in the record alone.
 #pragma once
 
 #include "device_vram.h"
@@ -41,14 +41,6 @@ struct DisplayArea {
 
 // One machine's GPU. gpu.c keeps its state in globals, so one device is bound to them at a time:
 // every entry point binds its own device first, parking the previously bound one's state with it.
-// gpu.c's own VRAM, settled when read (GPU_SetDeferPixels): what the tap checks the device against until the
-// device stops drawing.
-class BeetleVram final : public VramReader {
-public:
-  std::span<const std::uint16_t> settled(VramRect rect) override;
-  void read(VramRect rect, std::span<std::uint16_t> out) override;
-};
-
 class GpuDevice {
 public:
   GpuDevice();
@@ -84,10 +76,9 @@ public:
   // 1024x512 1555 halfwords, row-major, settled as read.
   // VRAM as guest and host readers see it: the mirror, drawn pixels resolved through `drawn`.
   DeviceVram vram();
-  // gpu.c's own VRAM, every draw in it: what seeds the record image and checks it, and what a device drawing offline
-  // (picker art) reads, while gpu.c still draws.
-  DeviceVram drawnVram() {
-    return DeviceVram(mBeetleVram);
+  // VRAM as uploads, fills and copies left it, drawn pixels as last known: what seeds a new record image.
+  DeviceVram writtenVram() {
+    return DeviceVram(mMirror);
   }
   void useDrawnPixels(DrawnPixels *drawn) {
     mResolved.useDrawnPixels(drawn);
@@ -127,14 +118,10 @@ private:
   struct Scanout;
 
   void bind();
-  // gpu.c's census counters before a step; probe() reports the step's delta from them.
-  struct CensusMark {
-    unsigned long dispatched = 0;
-    unsigned long dropped = 0;
-  };
-  static CensusMark censusMark();
   void advanceTo(frame::CpuTicks now);
-  DeviceProbe probe(CensusMark before) const;
+  DeviceProbe probe() const;
+  // gpu.c answers GPUREAD from its own VRAM: `rect` resolved into it before the read starts.
+  void resolveIntoBeetle(VramRect rect);
   // The draw environment a primitive submitted now is drawn under.
   present::RecordDrawState drawState() const;
 
@@ -144,7 +131,6 @@ private:
   bool mClockStarted = false;
   uint64_t mClockTicks = 0; // CPU tick the scanline clock has reached
   bool mFieldEnded = false;
-  mutable BeetleVram mBeetleVram;
   VramMirror mMirror;
   Gp0RecordTap mTap;
   ResolvedVram mResolved{mMirror, mTap};
