@@ -98,14 +98,20 @@ replay repeats it all under the journal. The order follows the cost.
      boot presents identical to main (two runs each); in normal play no host read lands on a drawn pixel. A
      `vramraw` dump of the town resolves all of VRAM: outside the display buffers it equals gpu.c's VRAM but for a
      palette row that cycled between the two dumps; the display buffers carry the port's glyphs and host sky.
-     Picker art draws offline on its own device and reads gpu.c's VRAM (`GpuDevice::drawnVram`) until step 7,
-     where it draws through the record rasterizer offscreen.
+     Picker art draws its raw sprites on the CPU (step 7).
    - Done 2026-12-05 (6d): the GPU section carries native VRAM read from the image (layout 12); a load seeds the
      mirror and the restored image from it, and the tap's resume replays the carried record's writes. Tomba! 2 town
      state saved and loaded: the town shows whole, no fault; boot presents identical to main (town, Spyro 3).
    - Step 4: `settleLast` and `TextureFeedback` go; a draw sampling pixels its own record drew reads the planner's
      snapshot sync.
      Done 2026-12-05, with the GPU state layout at 11.
+   Step 7, done 2026-12-05: draw words stop at the tap; gpu.c gets every other word and a textured polygon's
+   texpage as E1, and a GP0 C0 rect is resolved into its VRAM before GPUREAD. The probe's census and per-word
+   verify, the tap's draw-state and CLUT checks, `BeetleVram` and `recordcheck` are gone; the CLUT cache is carried
+   in save states (GPU layout 13). Picker art draws on the CPU (picture identical). Test program checked scenes read
+   back through GPUREAD with 0 pixels differing; Tomba! 2 town boot and Spyro 3 boot presents identical to main (two
+   runs each); a Tomba! 2 town state saved and loaded shows whole. Per logic frame: Tomba! 2 town "other" 34.1 to
+   14.3 Minsn, Spyro 3 boot present 114.3 to 101.7. The deferral log in beetle-psx stays until step 8.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
