@@ -26,3 +26,6 @@ falls back to N's own present (S) instead of S', which the image already holds.
 `applied_` through `update` once `drawInBetween` refuses it. Both were tried on CTR, but this run has a raised latency
 only on the load screen, whose chain is broken (every composed record there has `drawn=0` in `recordcheck`), so the
 change could not be shown on a screen that interpolates. It lands with a reproduction on a chained screen.
+
+## Session transcripts (2026-12-05)
+Transcripts: the 2026-11-14 CTR pass reports it "found but couldn't fix"; no later session landed the `replayAt` change.

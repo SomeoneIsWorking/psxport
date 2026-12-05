@@ -77,3 +77,6 @@ Per-frame traces of both cores (`psx-tomba/scratch/player-bugs-3/song_trace.log`
 None is a product defect in the sequencer, the Start skip or the SPU. The comparator now treats a voice silent on
 both cores as heard by nobody (`tools/oracle/spu_state.py`, docs/oracle.md), and Tomba! 2's `gameplay[0]` matches
 across cores (`psx-tomba/scratch/player-bugs-3/oracle-b.log`).
+
+## Session transcripts (2026-12-05)
+Transcripts: the 2026-10-27 Tomba agent landed the timed SPU and latch rule; it was found on the trace of the user's 2026-10-27 Tomba report ("[quote removed]"); no session closes the native-override gap above.

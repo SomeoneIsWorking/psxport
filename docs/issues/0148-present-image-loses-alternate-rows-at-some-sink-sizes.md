@@ -75,3 +75,6 @@ reverted; this issue is what remains.
 
 Then compare even/odd row means over RGB only. Measuring over RGBA hides this, because the
 missing rows carry alpha 255.
+
+## Session transcripts (2026-12-05)
+Transcripts show the defect still seen on 2026-10-29 (a C-12 media agent left title and menu shots out for the alternating dark rows, citing 0148); no fix reported.

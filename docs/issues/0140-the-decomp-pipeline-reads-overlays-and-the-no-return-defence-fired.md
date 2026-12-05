@@ -9,7 +9,7 @@ symptom: the shared decomp pipeline stood up in 0139 read only a resident PS-X E
   been seen to fail.
 tags: re,decomp,ghidra,overlays,diagnostics
 created: 2026-09-29
-updated: 2026-09-29
+updated: 2026-12-05
 ---
 
 ## Overlays, and the wall they were behind
@@ -49,7 +49,7 @@ puts a resident EXE and a module through the SAME `ImageWindow` and checks the t
 disagree while both stay live — one reader, two kinds, **18 checks**. The overlay path comes from
 `PSXPORT_VAGRANT_BATTLE` and is **never hardcoded**, because a committed absolute home path is both a
 machine-specific path in a tracked file and a control that would pass on one machine and skip
-everywhere else. With the overlay absent the run reports **"[quote removed]"** —
+everywhere else. With the overlay absent the run reports **"CONTROLS PARTIAL: 3 of 18 checks ran"** —
 a skipped comparison is not a passing one, and ctest's exit code cannot tell them apart, so the
 denominator is what a reader has to notice.
 
@@ -62,7 +62,7 @@ denominator is what a reader has to notice.
 | **`0x800` low** (the resident text-offset error) | **2 of 3** |
 
 **The last row is the finding.** A base `0x800` low still covers *both code addresses*, so a reader
-that only asked "[quote removed]" would accept it and report every address one page
+that only asked "does my window cover this target?" would accept it and report every address one page
 out. What catches it is the pipeline's own seed: at a wrong base the declared entry holds **non-code**
 (`0x8006946C` → `0x800A3FA8`; `0x80079C6C` → `0x14620009`), and the pre-script raises when
 disassembly from the declared entry yields zero instructions.
@@ -118,8 +118,8 @@ scanned nothing** — the dead-tap family, inside the instrument built to end th
 1. a linear sweep of the fixture decoded **2 instructions of 336** and found 0 functions, because the
    fixture opens with an infinite branch loop the sweep entered and never left;
 2. seeding only the spinner's entry left **0 functions**, so the post-script decompiled nothing and
-   every row read 0 bytes — which reads as "[quote removed]" and is "[quote removed]"
-;
+   every row read 0 bytes — which reads as "the failure did not reproduce" and is "there was nothing
+   to decompile";
 3. `getAnalysisOptions` does not exist as a GhidraScript method; asking for it raises NameError and
    leaves the pre-script unrun while the run reports success. (The same trap the spyro pre-script
    recorded.)
@@ -195,8 +195,8 @@ target `0x80016004` and treat `0x80015FD4`/`0x80015FE0` as **not entry points**.
 ## NOT established
 
 - **No-return on a REAL image is still unmeasured.** The fixture sets the flag itself; the analyzer
-  has not been observed to mislabel a real PSX title. So "[quote removed]"
-remains unestablished for every title, and the defence is now proven to WORK when the
+  has not been observed to mislabel a real PSX title. So "N of M functions on title X would have been
+  truncated" remains unestablished for every title, and the defence is now proven to WORK when the
   flag is present, not proven to be NEEDED at a rate.
 - **Only three images have been run end to end**: spyro1, vagrant_battle, megamanx4. The other
   manifest entries are proven by the header cross-check, not by analysis.
@@ -207,3 +207,6 @@ remains unestablished for every title, and the defence is now proven to WORK whe
   could form addresses a third way.
 - **No overlay-to-overlay identity check exists.** BATTLE and TITLE share a base, so an address is
   meaningless without the module name; the tool reports the name but does not stop a caller mixing two.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session adding the missing overlay manifest entries or an overlay-identity check.

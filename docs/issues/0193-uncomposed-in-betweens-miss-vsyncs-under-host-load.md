@@ -78,3 +78,6 @@ window by window. None of these is a quiet-host result.
   interval's shows: a held interval shows one build at each of its deadlines, and a composed one builds into a second
   present image, with the pacer planning from the queued deadlines instead of finishing the show first. It changes
   pacing for every title, so it is its own change with the all-title real-time check.
+
+## Session transcripts (2026-12-05)
+Transcripts: the 2026-10-28 pass reported it "only partly fixed" (misses remain under load); no later session landed the queued-shows change.

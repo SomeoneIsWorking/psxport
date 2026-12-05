@@ -5,7 +5,7 @@ status: open
 symptom: Crash Bash completes its paced 189-sector read and advances, but its strict true-oracle comparator refuses the missing guest-visible completion-pending result
 tags: crashbash,cdrom,irq,hookentryint,returnfromexception,oracle
 created: 2026-08-21
-updated: 2026-08-21
+updated: 2026-12-05
 ---
 
 ## Proven boundary
@@ -34,3 +34,6 @@ Use Crash Bash's executable-backed read-completion comparator with a true-oracle
 capture from the same 189-sector read. The instrument must observe both answers: accept the oracle's
 guest-visible `1 -> 0` sequence and refuse a port capture where `async=1` exists only between guest
 return boundaries.
+
+## Session transcripts (2026-12-05)
+No session transcript mentions this issue after its filing; nothing shows the completion-pending handshake fixed or reported again.

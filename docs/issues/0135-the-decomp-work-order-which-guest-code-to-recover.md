@@ -8,7 +8,7 @@ symptom: six titles show a visible defect, and for most of them the responsible 
   readable and debuggable overrides".
 tags: re,decomp,overrides,frontier,widescreen,fps60
 created: 2026-09-28
-updated: 2026-09-28
+updated: 2026-12-05
 ---
 
 ## The criterion, because "as much as needed" is otherwise unbounded
@@ -16,8 +16,8 @@ updated: 2026-09-28
 `SCUS_942.28`'s text is 103,936 words. Decompiling all of it is not a plan; it is a second project
 with no debugging value at the end of it. This issue fixes the filter:
 
-> [quote removed]
-> [quote removed]
+> **Recover guest code that (a) sits on the path of a defect the player can SEE, and
+> (b) has no native owner yet.**
 
 Both halves are load-bearing. (a) is what keeps the work aimed at the actual deliverable. (b) is
 what keeps it out of the JIT's way: guest code that already has a hand-written native override is
@@ -65,9 +65,9 @@ what the native override is misreading.** This is the "debuggable" half of the o
 most literal sense — the defect is unfixable-by-inspection until the layout is named.
 
 **The instrument for attributing it already exists and is already wired.** `core.rsub.census.report()`
-in `game/core/runtime_run.cpp` answers "[quote removed]", and
-`report()` **refuses loudly** when it was never fed, so a zero cannot read as "[quote removed]"
-. It was added for precisely this frame and has, as yet, been **observed to print nothing at
+in `game/core/runtime_run.cpp` answers "which producer owns the thing I am looking at", and
+`report()` **refuses loudly** when it was never fed, so a zero cannot read as "no producer drew
+anything". It was added for precisely this frame and has, as yet, been **observed to print nothing at
 all** on a rebuilt run. **Establishing whether the census fires is step zero, and it is cheaper than
 any decompilation.**
 
@@ -148,3 +148,6 @@ not make it **correct**. Rows 1–6 are six different frontiers — a data layou
 CD delivery path, an authored-array overflow, a budget exit, and a missing submission primitive — and
 only the first is a strong candidate for "read the layout, fix the read". If step 3 shows the layout
 matches what the producer reads, that is a real result and the next probe is named, not a failure.
+
+## Session transcripts (2026-12-05)
+Transcripts show only a 2026-10-27 skill-pointer edit to this file (`20f3817b`); no session reports the work order carried out.

@@ -7,7 +7,7 @@ symptom: the operator's directive is "convert the game code into readable C++ un
   repository -- none of which could be shown to fail.
 tags: re,decomp,ghidra,tooling,diagnostics
 created: 2026-09-28
-updated: 2026-09-28
+updated: 2026-12-05
 ---
 
 ## What this is
@@ -100,18 +100,18 @@ to coordinate is paid by somebody who is not running this tool.
 
 | trap | what it does | what the tool does |
 |---|---|---|
-| `analyzeHeadless` cannot run a Python script | logs "[quote removed]", prints "Post-analysis succeeded", **exits 0** | uses the `pyghidra.ghidra_launch` module; and requires the inventory file to exist, because exit code is not evidence |
+| `analyzeHeadless` cannot run a Python script | logs "Ghidra was not started with PyGhidra", prints "Post-analysis succeeded", **exits 0** | uses the `pyghidra.ghidra_launch` module; and requires the inventory file to exist, because exit code is not evidence |
 | the `pyghidraRun` wrapper mis-parses | a correct command line arrives as "Bad argument: <project name>", **exits 0** | invokes the module, not the wrapper |
 | the Raw Binary loader defines no entry point | 0 instructions, 0 functions, "Analysis succeeded", **exits 0** | a pre-script disassembles **from the image's own declared entry point**, and records that it did so |
-| the project directory must pre-exist | "[quote removed]" is the whole error | created before the launch |
+| the project directory must pre-exist | "Directory not found" is the whole error | created before the launch |
 | a Ghidra script's return value is discarded | a script that "returns 3" continues the run as if it had not checked | both scripts RAISE, which is the only way Ghidra reports a refusal |
-| a Python script with `main()` and no call to it | runs, writes nothing, "Post-analysis succeeded"[quote removed]"__main__"` entry point, and the selftest checks for it in the source |
+| a Python script with `main()` and no call to it | runs, writes nothing, "Post-analysis succeeded", **exits 0** | both scripts have an `if __name__ == "__main__"` entry point, and the selftest checks for it in the source |
 | a script that raises leaves Ghidra running anyway | the analysis proceeds and the run reports success | the pre-script records what it did in `preseed.json`; a missing record is a REFUSAL |
-| `name in globals()` is False for every GhidraScript name | a "[quote removed]" guard written that way never fires | `__name__ == "__main__"` is the only discriminator used |
+| `name in globals()` is False for every GhidraScript name | a "am I inside Ghidra" guard written that way never fires | `__name__ == "__main__"` is the only discriminator used |
 
 **Every one of these is an absence dressed as a success.** That is why the pipeline's hard
-requirement is not "[quote removed]" but "[quote removed]"
-.
+requirement is not "Ghidra exited 0" but "the inventory file exists, says 4 of 4 functions scanned,
+records a pre-script seed, and every requested target has a body present".
 
 ## MEASURED, on the first real run: the tool caught itself twice
 
@@ -168,8 +168,8 @@ Measured on the three targets, all three pass those checks:
 
 `0x800258F0` having **zero direct call sites** is a real and useful reading: 4,994 instructions with
 no `jal` at all, so it reaches everything through `jalr` and tail-jumps, and its 130 KB of C is one
-enormous function. It is also why the `FUN_`-name comparison cannot be read as "[quote removed]"
-— the denominator says the sites are indirect.
+enormous function. It is also why the `FUN_`-name comparison cannot be read as "the C called
+nothing" — the denominator says the sites are indirect.
 
 ## Denominators, and the rule that zero is a refusal
 
@@ -243,7 +243,7 @@ This is finished when any of these is observed:
 - a Ghidra auto-analysis of one of these text windows that cannot complete under a 1400 MB heap. The
   number is a measured ceiling, not a guess, and it is the one value here that will need revisiting
   first if the machine's memory budget changes;
-- an image whose load geometry the manifest cannot express, which would mean the "[quote removed]"
+- an image whose load geometry the manifest cannot express, which would mean the "data, not code"
   claim is wrong.
 
 ## NOT established
@@ -261,8 +261,8 @@ This is finished when any of these is observed:
   test are the defence, and the read-back is tested; but on Spyro 1 the analyzer marked **0** of 673
   functions, so **no decompilation in this repository has yet been shown to be wrong in the way this
   tool exists to prevent.** The evidence that it "can happen" is inherited from the incident, not
-  produced here. It was not separately measured with the policy OFF, so "[quote removed]"
-is not established for any title. The defence is asserted and unexercised, which is
+  produced here. It was not separately measured with the policy OFF, so "N of M would have been
+  truncated" is not established for any title. The defence is asserted and unexercised, which is
   exactly the state a reader should distrust — and the honest next step is a fixture where the
   analyzer does mark something, so the read-back is seen refusing.
 - **`FUN_800258F0` has 0 direct call sites in 4,994 instructions**, so the one large target this run
@@ -282,3 +282,6 @@ is not established for any title. The defence is asserted and unexercised, which
   its own selftest; migrating it is a separate change, and until it is done there are two
   implementations in the workspace. The one to retire is spyro's, because this one is the one with
   the body-presence column and the audit.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session retiring spyro's `decomp_ghidra.py` or otherwise closing what this issue leaves open.

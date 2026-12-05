@@ -16,3 +16,6 @@ The October restructure plan is finished except these items; the plan itself is 
 - The config registry is accessors over the CVar ladder, not one immutable `Config` reached through `Game`;
   hot paths cache knobs in function-local statics.
 - `ProjParams::sCurrent` and Beetle's `GTE_BindState`/`GTE_CurState` are process globals.
+
+## Session transcripts (2026-12-05)
+Transcripts: the 2026-11-10 restructure close-out moved these items here; no later session reports any of them done.

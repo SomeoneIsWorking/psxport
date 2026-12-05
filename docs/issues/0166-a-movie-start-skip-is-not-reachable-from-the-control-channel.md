@@ -24,3 +24,6 @@ applied by the pad service, which does not run while a movie plays.
 ## Fix
 The movie step runs the title's pad service for the field instead of `pollHostInput`, so host, replay and
 control input reach the skip alike.
+
+## Session transcripts (2026-12-05)
+Transcripts: filed 2026-10-20 by the Tomba 2 movie agent and still cited as unfixed in the 2026-10-21 report; no session reports the movie steps moved to the pad service (`boot_cards.cpp` still calls `pollHostInput` at HEAD).
