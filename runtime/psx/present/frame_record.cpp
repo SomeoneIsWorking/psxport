@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstdlib>
-#include <tuple>
 #include <utility>
 
 namespace psx::present {
@@ -694,31 +693,46 @@ void PlaceWeld::weld(FrameRecord &record) {
       continue;
     }
     for (int v = 0; v < primitive->vertexCount; v++) {
-      members_.push_back({.site = primitive->site, .vertex = &primitive->vertices[static_cast<std::size_t>(v)]});
+      members_.push_back({.vertex = &primitive->vertices[static_cast<std::size_t>(v)], .group = primitive->site});
     }
   }
-  const auto key = [](const Member &member) {
-    return std::tuple(member.site, member.vertex->model, member.vertex->x, member.vertex->y);
-  };
-  std::ranges::sort(members_, {}, key);
-  for (auto first = members_.begin(); first != members_.end();) {
-    const auto last = std::find_if(first, members_.end(), [&](const Member &member) {
-      return key(member) != key(*first);
-    });
-    if (last - first > 1) {
-      double subX = 0.0;
-      double subY = 0.0;
-      for (auto at = first; at != last; ++at) {
-        subX += at->vertex->subX;
-        subY += at->vertex->subY;
+  // At most half full, a power of two.
+  std::size_t slots = 16;
+  while (slots < members_.size() * 2) {
+    slots *= 2;
+  }
+  groups_.assign(slots, Group{});
+  const std::size_t mask = slots - 1;
+  for (Member &member : members_) {
+    const std::uint32_t site = member.group;
+    const RecordVertex &vertex = *member.vertex;
+    std::uint64_t hash = (static_cast<std::uint64_t>(site) * 0x9E3779B97F4A7C15ull) ^
+                         (static_cast<std::uint64_t>(vertex.model) * 0xC2B2AE3D27D4EB4Full) ^
+                         (static_cast<std::uint64_t>(static_cast<std::uint32_t>(vertex.x)) << 32) ^
+                         static_cast<std::uint32_t>(vertex.y) * 0x165667B1u;
+    hash ^= hash >> 29;
+    std::size_t at = static_cast<std::size_t>(hash * 0xBF58476D1CE4E5B9ull >> 32) & mask;
+    for (;; at = (at + 1) & mask) {
+      Group &group = groups_[at];
+      if (group.count == 0) {
+        group = {.site = site, .model = vertex.model, .x = vertex.x, .y = vertex.y};
+      } else if (group.site != site || group.model != vertex.model || group.x != vertex.x || group.y != vertex.y) {
+        continue;
       }
-      const auto count = static_cast<double>(last - first);
-      for (auto at = first; at != last; ++at) {
-        at->vertex->subX = static_cast<float>(subX / count);
-        at->vertex->subY = static_cast<float>(subY / count);
-      }
+      group.subX += vertex.subX;
+      group.subY += vertex.subY;
+      ++group.count;
+      member.group = static_cast<std::uint32_t>(at);
+      break;
     }
-    first = last;
+  }
+  for (const Member &member : members_) {
+    const Group &group = groups_[member.group];
+    if (group.count > 1) {
+      const auto count = static_cast<double>(group.count);
+      member.vertex->subX = static_cast<float>(group.subX / count);
+      member.vertex->subY = static_cast<float>(group.subY / count);
+    }
   }
 }
 
