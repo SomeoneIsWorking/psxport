@@ -63,6 +63,32 @@ void RenderState::catchUp(const present::FrameRecord &record) {
   device_.submit(cmd, "record catch-up");
 }
 
+void RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) {
+  const present::FrameRecord &sealed = game_.presentation.currentRecord();
+  catchUp(sealed);
+  if (!record_ || !record_->holds(sealed)) {
+    lucent::error("vram",
+                  "{}x{} at {},{} read drawn pixels before the record image holds record {}",
+                  rect.width,
+                  rect.height,
+                  rect.x,
+                  rect.y,
+                  sealed.sequence());
+    std::abort();
+  }
+  if (inProgress != nullptr && !inProgress->complete()) {
+    lucent::error("vram",
+                  "{}x{} at {},{} read pixels the record a state load interrupted drew",
+                  rect.width,
+                  rect.height,
+                  rect.x,
+                  rect.y);
+    std::abort();
+  }
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  record_->readNative(cmd, rect, inProgress, out);
+}
+
 void RenderState::presentRecord(present::PresentInputs &inputs) {
   presentsRecord_ = false;
   Core &core = game_.core;

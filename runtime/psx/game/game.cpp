@@ -2,6 +2,7 @@
 #include "bios_libc_leaf.h"
 #include "bios_load_exec.h"
 #include "config_vars.h"
+#include "gpu_device.h"
 #include "ot_attr.h"
 #include "render_device.h"
 #include "render_state.h"
@@ -42,6 +43,7 @@ Game::Game(psx::game::GameRuntime &runtime,
 
 void Game::wireRuntimeMembers() {
   core.game = this;
+  core.gpuDevice().useDrawnPixels(render_.get());
   core.dispatchEpoch.advance(); // verdicts now read this Game's service tables
   timing.game = this;
   hostInput.attachOverlay(&rml_overlay);

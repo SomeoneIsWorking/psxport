@@ -99,19 +99,6 @@ constexpr int kScanoutHeight = 512;
 // Less than one scanline of CPU clock, so a field end is always seen before the next line 0.
 constexpr uint64_t kClockStepTicks = 2048;
 
-// gpu.c draws a command's pixels when something reads them (GPU_SetDeferPixels); a reader settles what it reads.
-void settleVram(VramRect rect) {
-  GPU_SettlePixels(rect.x, rect.y, rect.width, rect.height);
-}
-
-void readVram(VramRect rect, std::span<uint16_t> out) {
-  GPU_ReadPixels(rect.x, rect.y, rect.width, rect.height, out.data());
-}
-
-DeviceVram deviceVram() {
-  return {{GPU_get_vram(), static_cast<size_t>(kVramWidth) * kVramHeight}, settleVram, readVram};
-}
-
 std::vector<uint8_t> captureBeetleState() {
   StateMem stream{};
   if (GPU_StateAction(&stream, 0, 0) == 0 || stream.len == 0) {
@@ -156,7 +143,7 @@ struct GpuDevice::Scanout {
   int32_t lineWidths[kScanoutHeight] = {};
 };
 
-GpuDevice::GpuDevice() : mScanout(std::make_unique<Scanout>()) {
+GpuDevice::GpuDevice() : mScanout(std::make_unique<Scanout>()), mTap(mMirror) {
   if (sLive == 0 && !GPU_Init(/*pal_clock_and_tv=*/false, /*sls=*/0, /*sle=*/239, /*upscale_shift=*/0)) {
     lucent::error("gpu-device", "Beetle GPU_Init failed");
     std::abort();
@@ -262,7 +249,7 @@ DeviceProbe GpuDevice::probe(CensusMark before) const {
   }
   probe.clutTag = GPU.CLUT_Cache_VB;
   probe.clut = std::span<const uint16_t>(GPU.CLUT_Cache, 256);
-  probe.vram = deviceVram();
+  probe.vram = DeviceVram(mBeetleVram);
   return probe;
 }
 
@@ -376,9 +363,17 @@ void GpuDevice::loadImage(VramRect rect, std::span<const uint16_t> pixels, std::
   }
 }
 
+std::span<const std::uint16_t> BeetleVram::settled(VramRect rect) {
+  GPU_SettlePixels(rect.x, rect.y, rect.width, rect.height);
+  return {GPU_get_vram(), static_cast<size_t>(kVramWidth) * kVramHeight};
+}
+
+void BeetleVram::read(VramRect rect, std::span<std::uint16_t> out) {
+  GPU_ReadPixels(rect.x, rect.y, rect.width, rect.height, out.data());
+}
+
 DeviceVram GpuDevice::vram() {
-  bind();
-  return deviceVram();
+  return DeviceVram(mResolved);
 }
 
 DisplayArea GpuDevice::displayArea() {
@@ -411,7 +406,8 @@ Rgb24Picture GpuDevice::picture(VramRect rect, bool depth24) {
   const int width = rect.width;
   const int height = rect.height;
   bind();
-  const uint16_t *vram = deviceVram().settled(depth24 ? VramRect{x, y, (width * 3 + 1) / 2, height} : rect).data();
+  const uint16_t *vram =
+      DeviceVram(mBeetleVram).settled(depth24 ? VramRect{x, y, (width * 3 + 1) / 2, height} : rect).data();
   const auto at = [vram](int column, int row) {
     return vram[static_cast<size_t>(row & (kVramHeight - 1)) * kVramWidth +
                 static_cast<size_t>(column & (kVramWidth - 1))];

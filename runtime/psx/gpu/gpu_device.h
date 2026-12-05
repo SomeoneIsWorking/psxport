@@ -2,9 +2,12 @@
 #pragma once
 
 #include "device_vram.h"
+#include "drawn_pixels.h"
 #include "emulated_time.h"
 #include "gp0_record_tap.h"
+#include "resolved_vram.h"
 #include "rgb24_picture.h"
+#include "vram_mirror.h"
 #include "vram_rect.h"
 
 #include <cstdint>
@@ -38,6 +41,14 @@ struct DisplayArea {
 
 // One machine's GPU. gpu.c keeps its state in globals, so one device is bound to them at a time:
 // every entry point binds its own device first, parking the previously bound one's state with it.
+// gpu.c's own VRAM, settled when read (GPU_SetDeferPixels): what the tap checks the device against until the
+// device stops drawing.
+class BeetleVram final : public VramReader {
+public:
+  std::span<const std::uint16_t> settled(VramRect rect) override;
+  void read(VramRect rect, std::span<std::uint16_t> out) override;
+};
+
 class GpuDevice {
 public:
   GpuDevice();
@@ -71,7 +82,15 @@ public:
   void loadImage(VramRect rect, std::span<const uint16_t> pixels, std::uint32_t owner);
 
   // 1024x512 1555 halfwords, row-major, settled as read.
+  // VRAM as guest and host readers see it: the mirror, drawn pixels resolved through `drawn`.
   DeviceVram vram();
+  // gpu.c's own VRAM: what it drew itself, for a device that draws offline and never presents (picker art).
+  DeviceVram drawnVram() {
+    return DeviceVram(mBeetleVram);
+  }
+  void useDrawnPixels(DrawnPixels *drawn) {
+    mResolved.useDrawnPixels(drawn);
+  }
   DisplayArea displayArea();
   // Top-left of the GP0(E3) drawing area: where the frame being drawn lands.
   VramPoint drawAreaOrigin();
@@ -120,7 +139,10 @@ private:
   bool mClockStarted = false;
   uint64_t mClockTicks = 0; // CPU tick the scanline clock has reached
   bool mFieldEnded = false;
+  mutable BeetleVram mBeetleVram;
+  VramMirror mMirror;
   Gp0RecordTap mTap;
+  ResolvedVram mResolved{mMirror, mTap};
 
   static inline GpuDevice *sBound = nullptr;
   static inline int sLive = 0;

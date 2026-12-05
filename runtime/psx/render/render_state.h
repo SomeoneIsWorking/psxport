@@ -1,5 +1,6 @@
 // render_state.h — RenderState: one Game's present targets on the RenderDevice it presents through.
 #pragma once
+#include "drawn_pixels.h"
 #include "pixel_size.h"
 #include "present_clip.h"
 #include "present_plan.h"
@@ -23,7 +24,7 @@ namespace psx::render {
 
 class RenderDevice;
 
-class RenderState {
+class RenderState final : public gpu::DrawnPixels {
 public:
   RenderState(Game &game, RenderDevice &device);
   // Releases this Game's device objects; the device outlives this.
@@ -45,6 +46,8 @@ public:
   void buildDisplay(gpu::VramRect display, present::ScanoutWindow window);
   // The record image takes `record` when no present drew it: called with the last sealed record before the next seal.
   void catchUp(const present::FrameRecord &record);
+  // Drawn VRAM pixels from the record image at native scale, after the last sealed record reached it.
+  void resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) override;
   // A host RGBA8 picture (movie frame, splash) letterboxed 4:3 and faded by `fade`.
   void buildImage(const std::uint8_t *rgba, PixelSize size, float fade);
   // A host screen assembled from panes, drawn in order (render_panes.cpp).

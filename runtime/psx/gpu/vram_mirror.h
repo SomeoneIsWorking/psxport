@@ -13,8 +13,9 @@
 
 namespace psx::gpu {
 
-// A pixel is known while no draw may have written it since an upload, fill or copy of known pixels did; a drawn pixel
-// holds whatever the mirror last knew and is answered elsewhere.
+// A pixel is known while no draw may have written it since an upload, fill or copy of known pixels did, or since a
+// read resolved it from the image; a drawn pixel holds whatever the mirror last knew and is answered elsewhere. A
+// pending pixel is a drawn one the record in progress may have written, which no image holds yet.
 class VramMirror {
 public:
   VramMirror();
@@ -25,12 +26,21 @@ public:
   void fill(const present::VramFill &fill);
   // gpu.c Command_FBCopy, 128 pixels a chunk; a drawn source pixel lands drawn.
   void copy(const present::VramCopy &copy);
-  // A draw may have written `rect`, clipped to its draw area.
+  // A draw of the record in progress may have written `rect`, clipped to its draw area.
   void drew(RecordRect rect);
+  // The record in progress was sealed: its draws are the image's to answer.
+  void sealed();
   // Every pixel from `all` (1024x512), none drawn: a machine state's VRAM.
   void seed(std::span<const std::uint16_t> all);
+  // `rect`'s drawn pixels take `pixels` (row-major, `rect`'s size) and are known again.
+  void resolved(VramRect rect, std::span<const std::uint16_t> pixels);
 
   [[nodiscard]] bool anyDrawn(VramRect rect) const;
+  [[nodiscard]] bool anyPending(VramRect rect) const;
+  // All of VRAM, 1024x512; drawn pixels hold stale words.
+  [[nodiscard]] std::span<const std::uint16_t> pixels() const {
+    return pixels_;
+  }
   // `rect` (wrapping at VRAM's edges) row-major into `out`.
   void read(VramRect rect, std::span<std::uint16_t> out) const;
 
@@ -51,14 +61,19 @@ private:
   [[nodiscard]] bool drawnAt(int x, int y) const {
     return drawn_.test({wrapX(x), wrapY(y)});
   }
-  void setDrawn(int x, int y, bool on) {
-    drawn_.set({wrapX(x), wrapY(y)}, on);
+  void setDrawn(int x, int y, bool drawn, bool pending) {
+    drawn_.set({wrapX(x), wrapY(y)}, drawn);
+    pending_.set({wrapX(x), wrapY(y)}, pending);
   }
-  // `rect`'s pixels (wrapping) drawn or not.
-  void markRect(VramRect rect, bool on);
+  [[nodiscard]] bool pendingAt(int x, int y) const {
+    return pending_.test({wrapX(x), wrapY(y)});
+  }
+  // `rect`'s pixels (wrapping) known.
+  void clearRect(VramRect rect);
 
   std::vector<std::uint16_t> pixels_;
   VramBitmap drawn_;
+  VramBitmap pending_;
 };
 
 } // namespace psx::gpu
