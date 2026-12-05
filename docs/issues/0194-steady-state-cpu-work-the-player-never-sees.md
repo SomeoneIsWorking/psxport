@@ -1,3 +1,11 @@
+---
+id: 0194
+title: steady-state CPU work the player never sees
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0194: steady-state CPU work the player never sees
 
 Status: fixed (2026-10-28) for the costs below (VramBitmap, FMV AC decode, block-boundary dispatch); the rest is design, listed under Left. Owner:

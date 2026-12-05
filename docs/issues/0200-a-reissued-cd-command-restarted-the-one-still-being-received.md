@@ -1,3 +1,11 @@
+---
+id: 0200
+title: a re-issued CD command restarted the one still being received
+status: resolved
+created: 2026-11-12
+updated: 2026-12-05
+---
+
 # 0200: a re-issued CD command restarted the one still being received
 
 Status: fixed

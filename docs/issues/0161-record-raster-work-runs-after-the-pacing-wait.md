@@ -1,3 +1,11 @@
+---
+id: 0161
+title: record raster work runs after the pacing wait, so a heavy field's present lands late
+status: resolved
+created: 2026-10-16
+updated: 2026-12-05
+---
+
 # 0161: record raster work runs after the pacing wait, so a heavy field's present lands late
 
 Status: fixed

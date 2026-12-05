@@ -1,3 +1,11 @@
+---
+id: 0203
+title: Crop widescreen (optional)
+status: in-progress
+created: 2026-11-12
+updated: 2026-12-05
+---
+
 # 0203 — Crop widescreen (optional)
 
 User, 2026-11-12: an optional widescreen mode for every title that crops the picture's height to 16:9

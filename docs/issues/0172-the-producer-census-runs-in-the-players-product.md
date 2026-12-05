@@ -1,3 +1,11 @@
+---
+id: 0172
+title: the producer census runs in the player's product
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0172: the producer census runs in the player's product
 
 Status: fixed (psx-spyro 0196 pass 4). Owner: `runtime/psx/config/config.cpp` `cv_producers`, `runtime/psx/debug/ot_attr.h`.

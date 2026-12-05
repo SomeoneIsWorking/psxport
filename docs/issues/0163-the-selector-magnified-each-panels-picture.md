@@ -1,3 +1,11 @@
+---
+id: 0163
+title: the selector magnified each panel's picture instead of showing it at the resolution selected
+status: resolved
+created: 2026-10-20
+updated: 2026-12-05
+---
+
 # 0163: the selector magnified each panel's picture instead of showing it at the resolution selected
 
 Status: fixed

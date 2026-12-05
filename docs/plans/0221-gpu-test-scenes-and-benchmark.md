@@ -1,3 +1,11 @@
+---
+id: 0221
+title: GPU test scenes and benchmark in the test program
+status: in-progress
+created: 2026-12-05
+updated: 2026-12-05
+---
+
 # 0221 GPU test scenes and benchmark in the test program
 
 Asked 2026-12-05 (Fedora) by the user: a test program for this kind of work instead of driving the games each

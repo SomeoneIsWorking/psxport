@@ -1,3 +1,11 @@
+---
+id: 0157
+title: a fill in a pass that drew nothing left the older picture shown
+status: resolved
+created: 2026-10-16
+updated: 2026-12-05
+---
+
 # 0157: a fill in a pass that drew nothing left the older picture shown
 
 Status: fixed

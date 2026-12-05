@@ -1,7 +1,7 @@
 ---
 id: 0201
 title: Hot reload of title code
-status: planned (not started)
+status: planned
 created: 2026-11-12
 ---
 

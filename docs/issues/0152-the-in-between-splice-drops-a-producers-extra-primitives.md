@@ -1,3 +1,11 @@
+---
+id: 0152
+title: the in-between splice drops a producer's extra primitives
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0152: the in-between splice drops a producer's extra primitives
 
 Status: fixed

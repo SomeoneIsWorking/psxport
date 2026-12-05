@@ -1,3 +1,11 @@
+---
+id: 0203
+title: a load leaves internal-resolution pixels and the SPU capture buffers unrestored
+status: open
+created: 2026-11-13
+updated: 2026-12-05
+---
+
 # 0203: a load leaves internal-resolution pixels and the SPU capture buffers unrestored
 
 Status: open

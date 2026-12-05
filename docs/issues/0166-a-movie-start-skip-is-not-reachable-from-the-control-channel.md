@@ -1,3 +1,11 @@
+---
+id: 0166
+title: a movie's Start skip is not reachable from the control channel
+status: open
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0166: a movie's Start skip is not reachable from the control channel
 
 Status: open. Owner: the titles' movie steps (Tomba! 2 `game/core/frame/boot_cards.cpp` `BootCards::stepMovie`,

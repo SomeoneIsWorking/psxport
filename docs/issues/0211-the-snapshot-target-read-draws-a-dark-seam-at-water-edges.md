@@ -1,3 +1,11 @@
+---
+id: 0211
+title: The snapshot target read draws a dark seam at water edges
+status: open
+created: 2026-11-27
+updated: 2026-12-05
+---
+
 # 0211 — The snapshot target read draws a dark seam at water edges
 
 Status: open (found 2026-11-27). Owner: the record rasterizer's snapshot path (`RecordRasterizer`, the planner's batch

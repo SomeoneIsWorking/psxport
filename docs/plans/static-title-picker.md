@@ -1,3 +1,11 @@
+---
+id: 0225
+title: Static title picker
+status: done
+created: 2026-11-25
+updated: 2026-12-05
+---
+
 # Static title picker
 
 The selector shows each title as a still picture decoded from the player's own disc. Nothing runs until a title is

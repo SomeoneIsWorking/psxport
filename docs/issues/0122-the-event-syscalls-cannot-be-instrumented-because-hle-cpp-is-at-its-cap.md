@@ -58,3 +58,7 @@ and already known: five `deliverEvent` call sites (`mem.cpp` x1, `memcard.cpp` x
 
 Reproduce the measurement by applying the five lines above locally, building, and running with
 `PSXPORT_DEBUG=ev`. Do not raise the cap.
+
+## Update (2026-12-05)
+The line cap is gone (`hle.cpp` is 504 lines and no cap check exists), so the probe could land. The owner part is
+still open: the event syscalls (0x07..0x0D) and `deliverEvent` are still in `hle.cpp`.

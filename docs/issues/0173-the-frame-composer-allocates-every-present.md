@@ -1,3 +1,11 @@
+---
+id: 0173
+title: the frame composer allocates every present
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0173: the frame composer allocates every present
 
 Status: fixed (pass 6). Owner: `runtime/psx/present/frame_composer.cpp` `FrameComposer`, `runtime/psx/frame/frame_presenter.cpp`.

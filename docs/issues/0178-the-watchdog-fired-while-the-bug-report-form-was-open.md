@@ -1,3 +1,11 @@
+---
+id: 0178
+title: the watchdog fired while the bug-report form was open
+status: resolved
+created: 2026-10-23
+updated: 2026-12-05
+---
+
 # 0178: the watchdog fired while the bug-report form was open
 
 Status: fixed (2026-10-23). Owner: `runtime/psx/platform/watchdog.*`.

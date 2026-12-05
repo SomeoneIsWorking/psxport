@@ -1,3 +1,11 @@
+---
+id: 0132
+title: GP0(0xE6) check-mask is decoded and never honoured, so overlapping prims composite twice
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # 0130 — GP0(0xE6) check-mask is decoded and never honoured, so overlapping prims composite twice
 
 **State:** resolved 2026-10-15: the native rasterizer is deleted; Beetle's `gpu.c` and the record rasteriser (`record_raster_setup.cpp`, `kOpMaskCheck`) both honour check-mask. Recorded Found 2026-09-28 while making the GP0 command word readable; a

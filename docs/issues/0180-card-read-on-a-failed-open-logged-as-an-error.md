@@ -1,3 +1,11 @@
+---
+id: 0180
+title: Card read on a failed open logged as an error
+status: resolved
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0180 — Card read on a failed open logged as an error
 
 Status: closed (2026-10-27). Owner: `runtime/psx/platform/memcard.cpp` (`file_read`).

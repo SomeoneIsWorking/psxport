@@ -1,6 +1,14 @@
+---
+id: 0040
+title: The store observer perturbs guest register state, and on Mega Man X4 that faults the scheduler
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # The store observer perturbs guest register state, and on Mega Man X4 that faults the scheduler
 
-**Status:** open. Instrument defect, root cause localised to the observed effect, the earlier
+**Status:** resolved 2026-12-05 (Lightrec removed, see Resolution). Instrument defect, root cause localised to the observed effect, the earlier
 root-cause hypothesis **withdrawn and reverted**.
 
 ## THE CORRECTION FIRST, because this file previously said something false
@@ -163,3 +171,8 @@ the `(lut_entry << 16) | offset` the untagged branch uses, so the offset is not 
 This is a change to a shared dependency's public callback signature, so it lands in `shared/lightrec`
 first and psxport's pin moves after - the same order as the reverted fix, but this time the premise
 is read out of the code rather than inferred from a crash.
+
+## Resolution (2026-12-05)
+Cause: the observed run was Lightrec code with the observer's register-cache reset at every store (issue 0039).
+Fix: Lightrec was removed in `883972ed` (2026-11-16); an armed observer now runs its blocks on the interpreter
+(`recompiler.cpp`, `Refusal::StoreObserverArmed`), so it no longer perturbs guest registers.

@@ -1,7 +1,7 @@
 ---
 id: 120
 title: fps60seq described the captured queue, not the stream that was drawn, so tile attribution never worked
-status: open
+status: wontfix
 symptom: a tile inside a specific run was no more likely to have moved than a tile inside none, and a deliberately wrong mapping scored better than the real one; every owner table built from `fps60_check.py --seq` is unsound
 tags: fps60, diagnostics, attribution, retraction
 created: 2026-09-19
@@ -73,3 +73,7 @@ background.
 Everything the tool derives from the images alone: the STATIC/BETWEEN/STALE/AHEAD classification, the
 per-tile best-shift, and the finding that the forward-snapping population does not respond to the
 interpolation factor. None of those consult a run.
+
+## Closed (2026-12-05)
+Not fixed: the `fps60seq` producer (`Fps60::dumpSequenceRuns`) was deleted with the Fps60 presenter in `bab9e001`
+(2026-10-16), so nothing emits the runs. `tools/port/fps60_check.py --seq` still parses them and has no input.

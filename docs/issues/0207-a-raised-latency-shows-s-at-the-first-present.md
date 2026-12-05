@@ -1,3 +1,11 @@
+---
+id: 0207
+title: a raised latency shows S at the first present
+status: open
+created: 2026-11-14
+updated: 2026-12-05
+---
+
 # 0207: a raised latency shows S at the first present
 
 Status: open. Owner: `runtime/psx/frame/frame_presenter.cpp`, `FramePresenter::commitSealed` (`replayAt`), with

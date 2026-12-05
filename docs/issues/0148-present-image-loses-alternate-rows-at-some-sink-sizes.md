@@ -1,3 +1,11 @@
+---
+id: 0148
+title: The presented image loses alternate rows at some sink sizes (unfixed, driver-sensitive)
+status: open
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # The presented image loses alternate rows at some sink sizes (unfixed, driver-sensitive)
 
 Status: **open, not being fixed now.** Measured 2026-10-02 on C-12. A real defect in what a capture

@@ -1,3 +1,11 @@
+---
+id: 0176
+title: movie frames fall behind on a busy host
+status: resolved
+created: 2026-10-22
+updated: 2026-12-05
+---
+
 # 0176: movie frames fall behind on a busy host
 
 Status: fixed

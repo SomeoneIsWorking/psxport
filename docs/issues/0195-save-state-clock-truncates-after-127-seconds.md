@@ -1,3 +1,11 @@
+---
+id: 0195
+title: The save-state clock truncates after 127 seconds
+status: open
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0195 — The save-state clock truncates after 127 seconds
 
 Status: open (2026-10-28). Owner: `frame/emulated_time.h:EmulatedTime::q32`.

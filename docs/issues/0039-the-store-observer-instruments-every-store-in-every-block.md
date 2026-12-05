@@ -1,7 +1,7 @@
 ---
 id: 0039
 title: The store observer invalidates EVERY block and instruments EVERY store, so a run with it armed is not the program
-status: open
+status: resolved
 kind: finding
 owner: psxport
 ---
@@ -104,3 +104,9 @@ mid-emission is not a passive tap.
 
 The "delay slot" correlation across three PCs is a correlation, not a mechanism, and the mechanism
 that was supposed to explain it is refuted. A negative case is the named next step.
+
+## Resolution (2026-12-05)
+Cause: Lightrec's store observer (`lightrec_set_store_observer`, its emitter hook and `store-observer.c`) freed every
+block, instrumented every store and reset the register cache at each one. Fix: Lightrec was removed in `883972ed`
+(2026-11-16). On psxport's own recompiler an armed observer refuses translation (`recompiler.cpp`,
+`Refusal::StoreObserverArmed`) and the block runs on the interpreter, which changes no guest state.

@@ -1,3 +1,11 @@
+---
+id: 0215
+title: Card file data starts one frame into its block
+status: open
+created: 2026-12-02
+updated: 2026-12-05
+---
+
 # 0215 — Card file data starts one frame into its block
 
 Found 2026-12-02 while fixing psx-mega-man-x4 issue 0049.

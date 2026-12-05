@@ -1,3 +1,11 @@
+---
+id: 0186
+title: A host-run CD command leaves its interrupt unlatched
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0186 — A host-run CD command leaves its interrupt unlatched
 
 Status: fixed (2026-10-28, `d7bbc0d3`). Owner: `runtime/psx/cd/stock_libcd.cpp` `StockLibcd::applyCommand`.

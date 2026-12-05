@@ -1,3 +1,11 @@
+---
+id: 0202
+title: the CD head waited for sectors the guest never took
+status: resolved
+created: 2026-11-12
+updated: 2026-12-05
+---
+
 # 0202: the CD head waited for sectors the guest never took
 
 Status: fixed

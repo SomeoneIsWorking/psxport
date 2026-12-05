@@ -1,3 +1,11 @@
+---
+id: 0187
+title: An SPU DMA over 64K words was cut at the staging buffer
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0187 — An SPU DMA over 64K words was cut at the staging buffer
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/core/mem.cpp` (the DMA4 CHCR write).

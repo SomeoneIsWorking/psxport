@@ -1,3 +1,11 @@
+---
+id: 0214
+title: Seven frame drivers begin their logic frame past LogicFrame::begin
+status: open
+created: 2026-12-02
+updated: 2026-12-05
+---
+
 # 0214 — Seven frame drivers begin their logic frame past LogicFrame::begin
 
 Found 2026-12-02 (Fedora) while wiring plan 0259's steady vertices: `psx::frame::LogicFrame::begin` is the framework's

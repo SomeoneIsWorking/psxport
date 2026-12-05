@@ -1,6 +1,14 @@
+---
+id: 0183
+title: A key latch written twice in one field loses the first write
+status: open
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0183 — A key latch written twice in one field loses the first write
 
-Status: partial (2026-10-27). Owner: `runtime/psx/audio/spu_beetle.cpp` (`catchUp`, `takePendingKeys`, `beginField`,
+Status: open; partial fix landed 2026-10-27 (`5f338079`, `bc6f6602`), the remaining gap is below. Owner: `runtime/psx/audio/spu_beetle.cpp` (`catchUp`, `takePendingKeys`, `beginField`,
 `finishField`).
 
 ## Observed

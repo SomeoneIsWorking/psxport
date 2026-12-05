@@ -1,3 +1,11 @@
+---
+id: 0160
+title: movie frames present in bursts on the XA sector clock
+status: resolved
+created: 2026-10-16
+updated: 2026-12-05
+---
+
 # 0160: movie frames present in bursts on the XA sector clock
 
 Status: fixed

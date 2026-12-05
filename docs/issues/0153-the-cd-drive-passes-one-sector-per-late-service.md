@@ -1,3 +1,11 @@
+---
+id: 0153
+title: the CD drive passes one sector per late service
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0153: the CD drive passes one sector per late service
 
 Status: fixed

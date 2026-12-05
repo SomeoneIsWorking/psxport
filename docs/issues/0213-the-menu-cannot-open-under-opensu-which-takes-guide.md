@@ -1,3 +1,11 @@
+---
+id: 0213
+title: The menu cannot open while openSU is in front: openSU takes Guide
+status: resolved
+created: 2026-12-01
+updated: 2026-12-05
+---
+
 # 0213 — The menu cannot open while openSU is in front: openSU takes Guide
 
 Status: fixed 2026-12-01 in openSU 37df583b, shown on the Ally in Spyro (Guide + Y, Settings › Guide chords, sends a plain Guide press to the

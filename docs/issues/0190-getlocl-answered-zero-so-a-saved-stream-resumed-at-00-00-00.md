@@ -1,3 +1,11 @@
+---
+id: 0190
+title: GetlocL answered zero, so a saved stream resumed at 00:00:00
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0190 — GetlocL answered zero, so a saved stream resumed at 00:00:00
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/cd/cdc_native.cpp` (`CdController::getlocL`), answered for stock

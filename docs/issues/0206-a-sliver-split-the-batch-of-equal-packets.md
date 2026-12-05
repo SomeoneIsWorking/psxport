@@ -1,3 +1,11 @@
+---
+id: 0206
+title: a sliver split the batch of equal packets
+status: resolved
+created: 2026-11-14
+updated: 2026-12-05
+---
+
 # 0206: a sliver split the batch of equal packets
 
 Status: fixed. Owner: `runtime/psx/gpu/record_raster_setup.cpp`, `RecordPlanner::Builder::addTriangle`.

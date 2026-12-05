@@ -1,3 +1,11 @@
+---
+id: 0168
+title: one-field logic frames got an in-between; the in-between half overran its deadline
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0168: one-field logic frames got an in-between; the in-between half overran its deadline
 
 Status: fixed. Owner: `runtime/psx/frame/frame_presenter.cpp` `FramePresenter::presentRecords`,

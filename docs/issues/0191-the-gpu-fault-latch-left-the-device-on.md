@@ -1,3 +1,11 @@
+---
+id: 0191
+title: The GPU-fault latch left the device on
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0191 — The GPU-fault latch left the device on
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/render/render_submit.cpp` (`RenderDevice::latchFault`).

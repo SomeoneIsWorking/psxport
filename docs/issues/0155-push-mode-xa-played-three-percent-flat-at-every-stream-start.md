@@ -1,3 +1,11 @@
+---
+id: 0155
+title: push-mode XA played three percent flat at every stream start
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0155: push-mode XA played three percent flat at every stream start
 
 Status: fixed

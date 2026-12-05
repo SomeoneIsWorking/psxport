@@ -1,3 +1,11 @@
+---
+id: 0182
+title: A second B in the selector opens no report
+status: resolved
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0182 — A second B in the selector opens no report
 
 Status: closed (2026-10-27). Owners: `runtime/psx/input/host_input.cpp` (`HostInput::drainEvents`),

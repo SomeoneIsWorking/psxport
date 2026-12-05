@@ -1,3 +1,11 @@
+---
+id: 0170
+title: disc open and hunk decode on the guest thread made load fields present late
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0170: disc open and hunk decode on the guest thread made load fields present late
 
 Status: fixed. Owner: `runtime/psx/cd/disc.cpp` `Disc::residentHunk`, `runtime/psx/cd/hunk_reader.*` `HunkReader`,

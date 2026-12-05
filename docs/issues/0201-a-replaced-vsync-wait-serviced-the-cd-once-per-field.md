@@ -1,3 +1,11 @@
+---
+id: 0201
+title: a replaced VSync wait serviced the CD drive once per field
+status: resolved
+created: 2026-11-12
+updated: 2026-12-05
+---
+
 # 0201: a replaced VSync wait serviced the CD drive once per field
 
 Status: fixed

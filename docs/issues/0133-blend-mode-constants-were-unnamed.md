@@ -1,3 +1,11 @@
+---
+id: 0133
+title: the rasterizer's blending constants were unnamed, and two of them were load-bearing
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # 0133 — the rasterizer's blending constants were unnamed, and two of them were load-bearing
 
 **State:** resolved 2026-10-15: the native rasterizer that held these constants is deleted; the record
