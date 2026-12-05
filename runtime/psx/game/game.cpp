@@ -90,7 +90,6 @@ void Game::wireRuntimeMembers() {
 // A process-wide bind point that still names this Game would dangle once it is freed; one that names
 // another live Game is left alone.
 void Game::releaseHardwareBindings() {
-  core.gte().release();
   spu.release();
   mdec.release();
   xa.releaseSamplePull();

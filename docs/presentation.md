@@ -259,7 +259,7 @@ the `motion` debug channel counts each track's paired records.
   strip places every line of it.
 - **Sub-pixel place.** A screen vertex is a `gte::ProjectedVertex`: the SXY word the GPU reads and its place,
   where it lay before the word rounded it. The GTE hands SXY FIFO entries out only as that type
-  (`Gte::projected`, the place from Beetle's projection push); `readData` of SXY0..SXYP aborts, and `writeData` to
+  (`Gte::projected`, the place from `GteEngine`'s projection push); `readData` of SXY0..SXYP aborts, and `writeData` to
   the FIFO places the entry on its word's pixel. `saveRaw`/`restoreRaw` (`GteGuard`, `MachineSnapshot`) carry the
   places; a save-state load puts each entry whose word it replaces on that word's
   pixel (`placeReplacedScreenEntries`), so a direct guest write never pairs with an old place. A body stores a vertex with `EmitMemory::storeVertex` and reads
@@ -346,8 +346,8 @@ over 3D. A depth buffer applied to all of that is wrong. Native depth corrects o
 between opaque world meshes, where a polygon's bucket says less than its pixels' real distance (a ledge
 trim over Spyro's feet, a wall seam over the floor), and leaves everything else to the slot order.
 
-- **Where depth comes from.** The Beetle GTE hook keeps each projection's view depth beside its
-  sub-pixel place (`GtePlace.z`: Beetle's SZ3, at least H/2). `Gte::projected` maps it through the open
+- **Where depth comes from.** Each projection keeps its view depth beside its
+  sub-pixel place (`GtePlace.z`: SZ3, at least H/2; `GteEngine::projectVertex`). `Gte::projected` maps it through the open
   `psx::cpu::DepthUnit`: SZ times `scale`, less `nearer`, in the title's common view units, 0 (unknown)
   when that is not in front of the eye. `scale` is derived from the draw site's own transform against the
   common one (Spyro 1: terrain views the camera word >> 2; a moby's translation is that view << 2 >>

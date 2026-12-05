@@ -1,7 +1,6 @@
-// psx::cpu::Gte over the Beetle GTE (mednafen/psx/gte.c, compiled as C from the beetle-psx fork).
-#include "beetle_gte.h"
-#include "core.h"
 #include "gte.h"
+
+#include "core.h"
 #include "render_substrate.h"
 
 #include <lucent/log.h>
@@ -9,12 +8,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
-
-// Knobs the vendored gte.c reads by extern; all off for faithful math.
-bool psx_gte_overclock = false;
-uint8_t widescreen_hack = 0;
-uint8_t widescreen_hack_aspect_ratio_setting = 0;
-uint32_t gMode = 0;
 
 namespace psx::cpu {
 
@@ -29,32 +22,18 @@ bool isScreenFifo(std::uint32_t reg) {
 
 } // namespace
 
-Gte::Gte(Core &core) : core_(core) {
-  GTE_Init();
-}
-
-void Gte::bind() {
-  GTE_BindState(&regs_);
-}
-
-void Gte::release() {
-  if (GTE_CurState() == &regs_) {
-    GTE_BindState(nullptr);
-  }
-}
+Gte::Gte(Core &core) : core_(core) {}
 
 std::uint32_t Gte::readData(std::uint32_t reg) {
   if (isScreenFifo(reg)) {
     lucent::error("gte", "data register {} read as a word; a projected vertex is read through Gte::projected", reg);
     std::abort();
   }
-  bind();
-  return GTE_ReadDR(reg);
+  return engine_.readData(reg);
 }
 
 void Gte::writeData(std::uint32_t reg, std::uint32_t value) {
-  bind();
-  GTE_WriteDR(reg, value);
+  engine_.writeData(reg, value);
   if (!isScreenFifo(reg)) {
     return;
   }
@@ -69,7 +48,6 @@ void Gte::writeData(std::uint32_t reg, std::uint32_t value) {
 }
 
 gte::ProjectedVertex Gte::projected(std::uint32_t entry) {
-  bind();
   GtePlace place = regs_.places[entry];
   float scale = depthScale_;
   float nearer = depthNearer_;
@@ -82,26 +60,29 @@ gte::ProjectedVertex Gte::projected(std::uint32_t entry) {
   const float depth = place.z * scale;
   place.z = std::max(depth - nearer, 0.0f);
   place.nearer = std::max(depth, 0.0f) - place.z;
-  return {GTE_ReadDR(gte::kSxy0 + entry), place};
+  return {engine_.readData(gte::kSxy0 + entry), place};
 }
 
 std::uint32_t Gte::readControl(std::uint32_t reg) {
-  bind();
-  return GTE_ReadCR(reg);
+  return engine_.readControl(reg);
 }
 
 void Gte::writeControl(std::uint32_t reg, std::uint32_t value) {
-  bind();
-  GTE_WriteCR(reg, value);
+  engine_.writeControl(reg, value);
   if (reg == gte::kTranslationZ) {
     regs_.translationDepth = {};
   }
 }
 
 void Gte::execute(std::uint32_t instruction) {
-  bind();
-  observer_.observeAround(&core_, core_.pc, instruction, [instruction] {
-    GTE_Instruction(instruction);
+  observer_.observeAround(&core_, core_.pc, instruction, [this, instruction] {
+    if (!opLog_.enabled()) {
+      engine_.execute(instruction);
+      return;
+    }
+    const GteRegs before = regs_;
+    engine_.execute(instruction);
+    opLog_.record(instruction, before, regs_);
   });
   const std::uint32_t op = instruction & kOpMask;
   if (op != kOpRtps && op != kOpRtpt) {

@@ -152,9 +152,6 @@ bool readGteSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   gte.FLAGS = flags;
   // The saved TRZ was written by no tracked CTC2.
   gte.translationDepth = {};
-  // DR and CR alias REG and REG+32.
-  gte.DR = gte.REG;
-  gte.CR = gte.REG + 32;
   return true;
 }
 
