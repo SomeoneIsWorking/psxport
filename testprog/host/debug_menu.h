@@ -9,8 +9,14 @@
 
 namespace psx::testprog {
 
-inline constexpr std::array<std::string_view, 7> kSceneNames{
-    "turning-square", "drifter", "mmio-port", "block-dma-port", "reused-slot", "overwritten-square", "looping-ot"};
+inline constexpr std::array<std::string_view, 8> kSceneNames{"turning-square",
+                                                             "drifter",
+                                                             "mmio-port",
+                                                             "block-dma-port",
+                                                             "reused-slot",
+                                                             "overwritten-square",
+                                                             "looping-ot",
+                                                             "bench-field"};
 
 struct DivideCase {
   std::string_view name;

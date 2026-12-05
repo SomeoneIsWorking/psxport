@@ -26,7 +26,8 @@ by DMA6 and submitted by DMA2, and calls VSync once per field. Each scene runs 2
 | `reused-slot` | `square_draw` on a slot a new object takes every 12 frames | `IntervalHeld/not-replayed` |
 | `overwritten-square` | `square_draw`, then `amend_draw` stores the packet's command word before submit | `IntervalHeld/not-replayed` |
 
-One more scene runs only when requested and never comes round in the cycle. It must end the session with a
+Requested scenes (`planted <scene>`, or `PSXPORT_TESTPROG_SCENE=<scene>` from the first frame) stay until another is
+requested. One more scene runs only when requested and never comes round in the cycle. It must end the session with a
 `[render:error] draw-list cycle` line, the player's text and exit status 3, and the frame it was drawn in never
 presents:
 
@@ -53,9 +54,25 @@ Besides the rows above the journal holds, by design:
 
 The program replays no draw section, so every interval is held and shows S as drawn. `ReplayRefused` has no case: it needs a guest redraw the program does not make.
 
+## Benchmark
+
+`bench-field` is the benchmark load, run only when requested: a 64x64 4-bit texture uploaded at boot, a CLUT
+cycled by an upload from the list each frame, and four layers of 20x15 textured Gouraud quads (two `POLY_GT3`
+each) over the whole screen, the back one opaque and the rest semi-transparent, their corners wobbling with the
+frame: 2400 triangles a frame.
+
+`tools/testprog/bench.py build <label> [--ref REF]` builds `psxtest_port` into `build/bench/<label>` (the working
+tree, or another revision); `bench.py run <a> <b>` runs each twice unpaced at the player's settings with
+`PSXPORT_DEBUG=perf`, prints `tools/perf_compare.py`'s CPU and GPU tables with each side's spread, and says whether
+every run's shots equal the first. On 2026-12-05 (Fedora, Vulkan) one frame cost 45 Minsn of game logic (the
+guest's 113k instructions with the record tap and gpu.c behind it) and 16 Minsn of present; a present cost 685
+draws and 682 target syncs, one per semi-transparent draw, over 30 Mpx at 8x.
+
 ## Host
 
-`testprog/host/` is the title: `Runtime` binds VSync and names the OT from the facts, `FrameDriver` runs fields until the frame counter moves and commits once with the guest's field count, and
+`testprog/host/` is the title: `Settings` reads `PSXPORT_TESTPROG_SCENE`, `Runtime` binds VSync, names the OT
+from the facts and requests that scene, `FrameDriver` runs fields until the frame counter moves (resuming after a guest `break` the executor handled) and
+commits once with the guest's field count, metering game logic and present for `perf`, and
 `DebugMenu` names the scene
 as the journal's screen with `planted <name>` as its route.
 
