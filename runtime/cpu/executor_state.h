@@ -55,6 +55,10 @@ public:
   // MFC2 of an SXY entry carries its place in the GPR it loads; any other transfer into a GPR ends what it carried.
   // CTC2 of TRZ hands the GTE the translation depth its GPR carries.
   void cop2Transfer(std::uint32_t instruction, std::uint32_t value);
+  // MTC2 of `value`: an SXY entry takes the place its GPR carries with it.
+  void moveToGte(std::uint32_t instruction, std::uint32_t value);
+  // LWC2 from `address`: an SXY entry takes the place noted with the word there.
+  void loadToGte(std::uint32_t instruction, std::uint32_t address);
 
   // ---- Memory ----
 
@@ -91,6 +95,7 @@ public:
 private:
   void store(std::uint32_t instruction, std::uint32_t address, std::uint32_t value, std::uint32_t width);
   std::optional<NotedPlace> screenPlace(std::uint32_t reg, std::uint32_t value);
+  void writeGteData(std::uint32_t reg, std::uint32_t value, const std::optional<NotedPlace> &noted);
   void storedPlace(std::uint32_t instruction, std::uint32_t address, std::uint32_t value);
   void loadedPlace(std::uint32_t instruction, std::uint32_t address, std::uint32_t value);
   StoreObserverTargetCounts *observedStore(std::uint32_t pc);

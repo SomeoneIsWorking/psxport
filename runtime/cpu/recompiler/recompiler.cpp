@@ -336,9 +336,7 @@ Recompiler::helperStore(JitContext *context, std::uint32_t instruction, std::uin
 }
 
 void Recompiler::helperLwc2(JitContext *context, std::uint32_t instruction, std::uint32_t address) {
-  ExecutorState &state = owner(context).state_;
-  const std::uint32_t value = state.load(instruction, address);
-  state.core.gte().writeData(rtField(instruction), value);
+  owner(context).state_.loadToGte(instruction, address);
 }
 
 void Recompiler::helperGteCommand(JitContext *context, std::uint32_t instruction) {
@@ -360,7 +358,7 @@ std::uint32_t Recompiler::helperCfc2(JitContext *context, std::uint32_t instruct
 }
 
 void Recompiler::helperMtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {
-  owner(context).state_.core.gte().writeData(rdField(instruction), value);
+  owner(context).state_.moveToGte(instruction, value);
 }
 
 void Recompiler::helperCtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {

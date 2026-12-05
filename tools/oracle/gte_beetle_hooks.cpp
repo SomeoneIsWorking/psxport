@@ -17,7 +17,7 @@ void PGXP_pushSXYZ2f(float x, float y, float z, uint32_t) {
   GteRegs *regs = GTE_CurState();
   regs->places[0] = regs->places[1];
   regs->places[1] = regs->places[2];
-  regs->places[2] = GtePlace{x, y, z, 0.0f, 0, 0.0f};
+  regs->places[2] = GtePlace{x, y, z, 0.0f, 0, 0.0f, 0};
 }
 
 int PGXP_NCLIP_valid(uint32_t, uint32_t, uint32_t) {
