@@ -120,6 +120,14 @@ replay repeats it all under the journal. The order follows the cost.
    back through GPUREAD with 0 pixels differing; Tomba! 2 town boot and Spyro 3 boot presents identical to main (two
    runs each); a Tomba! 2 town state saved and loaded shows whole. Per logic frame: Tomba! 2 town "other" 34.1 to
    14.3 Minsn, Spyro 3 boot present 114.3 to 101.7. The deferral log in beetle-psx stays until step 8.
+   Step 8, done 2026-12-05: gpu.c is out of the product. `GpuRegisters` (GP1 file and GPUSTAT), `ScanlineClock`
+   (line, vblank and field timing) and `GpuReadPort` (GP0 C0 words from `ResolvedVram`, GP1(10)) answer the guest;
+   GPUSTAT's idle and ready bits follow the tap's framing. Re-expressed from psx-spx on 2026-12-06 (issue 0220). The GPU section carries our registers, clock and read latch and the tap's E1-E6 words
+   (layout 14); a save inside a GP0 command or a VRAM read is refused. Test program checked scenes 0 pixels differ;
+   bench pictures identical (two runs each), guest instructions equal, game logic 32.8 to 30.9 Minsn per frame.
+   Tomba! 2 town boot and Spyro 3 boot presents identical to main (two runs each), cadence lines unchanged; a Tomba!
+   2 town state saved and loaded shows whole. Per logic frame: Tomba! 2 town "other" 14.3 to 12.1, Spyro 3 boot
+   present 101.7 to 100.7. gpu.c stays only in the console oracle build; its deferral log is still in the fork.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.

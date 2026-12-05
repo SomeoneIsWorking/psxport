@@ -19,7 +19,7 @@ widescreen and how each part is tested.
 ```
 guest CPU ─ GP1, DMA2/OT walk               gpu_ports, ordering_table, gp0_command
    │
-GpuDevice (Beetle gpu.c)                      the only VRAM, GPUSTAT/GPUREAD, display mode
+GpuDevice                                     GP0 framing, GP1/GPUSTAT/GPUREAD, display mode, VRAM
    │  each executed command is appended, in execution order, to
 FrameRecord N                                 primitives and VRAM ops; a primitive may carry a key
    │
@@ -34,7 +34,9 @@ present plan / sink                           viewport, letterbox, window
 
 | module | owns |
 |---|---|
-| `gpu/gpu_device.*` | Beetle `gpu.c` per `Core`: VRAM, GP0/GP1, GPUSTAT, GPUREAD, display area (incl. PAL) |
+| `gpu/gpu_device.*` | the GPU per `Core`: GP0 into the record tap, GP1, GPUSTAT, GPUREAD, VRAM as readers see it |
+| `gpu/gpu_registers.*`, `display_registers.*`, `scanline_clock.*` | the GP1 register file and GPUSTAT word (psx-spx); the display area (incl. PAL); the scanline, vblank and interlaced-field clock |
+| `gpu/gpu_read_port.*` | GPUREAD: a GP0(C0) read's words from `ResolvedVram`, GP1(10) answers |
 | `gpu/gpu_ports.*` | GP1 writes at the device's scanline clock, DMA2 block and linked-list modes; titles call `core.gpuDevice()` for GP0, GPUREAD, `loadImage` and `vram` |
 | `present/render_mode.h` | the Core's `RenderPath` (`record` or `device`) and its parse |
 | `present/frame_record.*` | ordered primitives and VRAM ops of one logic frame |
@@ -77,26 +79,32 @@ chain alone. Each native pixel reads its S x S block's (0, 0) sample. The image 
 (replaced button glyphs, a host sky), so a read-back sees them. A drawn read with no image to answer it (render
 device off, a load before its first show) is a named fault.
 
-Draw words never reach gpu.c (plan 0219 step 7): it keeps the registers, GPUSTAT and the VRAM uploads, fills and
-copies write, and a textured polygon's texpage reaches it as an E1 word. A guest VRAM read (GP0 C0) has its rect
-resolved into gpu.c's VRAM before gpu.c answers GPUREAD (`GpuDevice::resolveIntoBeetle`). A new record image is
+Beetle's `gpu.c` is not in the product (plan 0219 step 8); it is built only inside the console oracle
+(`tools/oracle`). The device's registers are written from psx-spx's GPU chapter (issue 0220): `GpuRegisters` holds
+GP1(00-09) and composes GPUSTAT from them, the scanline clock, the tap's draw environment and its FIFO state
+(`Gp0RecordTap::fifo`: bit 26 between commands, bit 28 cleared from a polygon's or line's command word until it
+runs); `ScanlineClock` counts 3413 video clocks a line at 53.693175 MHz (3406 in PAL mode), 263 lines a frame (314
+PAL, 262/263 and 312/313 interlaced), its field turning as vblank begins, run to the CPU tick at each GP1 write and
+GPUSTAT read; `GpuReadPort` answers GPUREAD: a GP0(C0) read takes its rect from `ResolvedVram` when it starts, an
+odd count's last word padded with 0, and GPUREAD otherwise gives the last word sent or GP1(10) answer. A new record image is
 seeded from the mirror as written (`GpuDevice::writtenVram`). Picker art (`present/art_scene.cpp`) draws its raw
-sprites on the CPU.
+sprites on the CPU. A machine state carries the registers, the clock and the GPUREAD latch (GPU layout 14) and the
+tap's draw environment as its E1-E6 words; a save while a GP0 command is partly sent or a VRAM read is unfinished
+is refused by name.
 
 ## Record path
 
-- **Tap.** `GpuDevice::gp0` reports each consumed word to `Gp0RecordTap`, which frames packets as
-  `gpu.c` ProcessFIFO does and decides which reach gpu.c: every word but a draw's (`onGp0` returns it). A word
-  behind an unfinished VRAM read is a named fault (`Gp0RecordTap::desync`). Draw state and sprite flip come from the
+- **Tap.** `GpuDevice::gp0` gives each word to `Gp0RecordTap`, which frames packets by each command's word count;
+  a word behind an unfinished VRAM read is a named fault in the device. Draw state and sprite flip come from the
   tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage decoded from the words; GP1(09) and the
-  interlaced field are taken at GP1 and status steps). The tap keeps gpu.c's CLUT cache itself
+  interlaced field are pushed from the registers after each GP1 write and GPUSTAT read). The tap keeps the GPU's CLUT cache itself
   (`(clut & 0x7FFF) | mode << 16`, reloaded through `GpuDevice::vram()` on a tag change, so a drawn CLUT resolves
-  from the image; emptied by GP0(01) and GP1(00), kept across seals and in save states).
+  from the image; emptied by GP0(01) and GP1(00/01), kept across seals and in save states).
   `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
   test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
   area); a CLUT reload from undrawn pixels is checked against it. A state load seeds it from the state's native
   VRAM and resumes the record in progress the save carried (`Gp0RecordTap::resume`, its writes replayed into the
-  mirror), or starts an incomplete one when the saving tap was not synced.
+  mirror), or starts an incomplete one when the saved record was not complete.
 - **Chain decode.** `gpu::decodePackets` decodes captured chain packets (`PacketChainWalker::capture`) with the
   same `Gp0DrawState`, so a chain that never reached the device yields the entries the tap would have recorded,
   with the CLUT left unresolved (`clutWord` only). Seeded from a `RecordDrawState`, it starts with E1's flip,

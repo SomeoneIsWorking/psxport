@@ -63,12 +63,13 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/frame/frame_presenter.*` — frame fence: seal the logic frame record, cut, compose, present, pace
 - `runtime/psx/frame/frame_pacer.*`, `pace_plan.h`, `field_cadence.h`, `field_rate.h`, `timing.*`, `emulated_time.*` — frame pacing, NTSC / PAL field rate, field cadence, emulated CPU clock, root counters 1 and 2
 - `runtime/psx/frame/frame_time_histogram.*` — frame time percentiles
-- `runtime/psx/gpu/gpu_device.*`, `gpu_display_mode.h`, `gpu_ports.*` — GPU device (Beetle gpu.c): VRAM, GP0 / GP1, display area and mode, DMA2 blocks and ordering-table walk
+- `runtime/psx/gpu/gpu_device.*`, `gpu_display_mode.h`, `gpu_ports.*` — GPU device: GP0 into the record tap, GP1, GPUSTAT, GPUREAD, display area and mode, DMA2 blocks and ordering-table walk
+- `runtime/psx/gpu/gpu_registers.*`, `display_registers.*`, `scanline_clock.*`, `gpu_read_port.*` — the GP1 register file and GPUSTAT (psx-spx), the display area, the scanline / vblank / field clock, GPUREAD (VRAM read words, GP1(10) answers)
 - `runtime/psx/present/device_vram.h` — the VRAM handle every reader holds, over a `VramReader`
 - `runtime/psx/gpu/resolved_vram.*`, `drawn_pixels.h` — VRAM as readers see it: the mirror, drawn pixels resolved from the record image through `DrawnPixels`
 - `runtime/psx/gpu/ordering_table.*`, `host_packets.*` — ordering table / OT / DrawOTag node decode and `OrderingTableWalk`, the one walk the submit and the debug views share; packets a title draws before or after a node of a walk (placed, with their draw site), or moves, without guest RAM, a redraw's own scoped to it
 - `runtime/psx/gpu/draw_list_cycle.*` — a draw list that revisits a node, refused before the GPU (latches the presentation fault); the linked-walk cycle check
-- `runtime/psx/gpu/gp0_draw_state.*` — GP0 draw environment (E1-E6, polygon texpage) decoded from command words as gpu.c keeps it; captured chain packets decoded under it
+- `runtime/psx/gpu/gp0_draw_state.*` — GP0 draw environment (E1-E6, polygon texpage) decoded from command words; captured chain packets decoded under it
 - `runtime/psx/gpu/host_entry_words.*` — host GP0 NOP entries a title's draw inserts (sky shade, shadow scene): their length, decode into record entries, and encode
 - `runtime/psx/gpu/sky_shade_words.*` — a present::SkyShade as Sky op words and as the host GP0 NOP words a title draws it with
 - `runtime/psx/gpu/gp0_record_tap.*`, `texture_feedback.*`, `vram_mirror.*` — GP0 work recorded per logic frame, texture cache feedback / stale VRAM reads, VRAM as the CPU side writes it
@@ -80,7 +81,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/shaders_gpu/`, `cmake/gpu_shaders.cmake`, `tools/gen_gpu_shaders.py` — shaders and SPIR-V, generated record op layout
 - `runtime/psx/present/display_presenter.*`, `present_plan.h`, `video_plan.h`, `pixel_size.h` — present: guest display to screen, letterbox, fade, 24bpp, internal resolution scale
 - `runtime/psx/present/render_mode.h`, `render_substrate.*` — render path (Record, Device), per-Core host render state
-- `runtime/psx/present/art_scene.*` — a title's still art as its own screen draws it (VRAM uploads, raw sprites), drawn by gpu.c on a scratch device
+- `runtime/psx/present/art_scene.*` — a title's still art as its own screen draws it (VRAM uploads, raw sprites), drawn on the CPU as gpu.c would
 - `runtime/psx/present/frame_record.*`, `emit_memory.*`, `packet_chains.*`, `blend.h` — frame record, the writer of each primitive's packet, guest or host emit memory, a replayed chain's capture, lerp blends, sub-pixel vertex places stored with their words (`storeVertex`/`loadVertex`)
 - `runtime/psx/present/shadow_scene.*`, `runtime/psx/render/record_shadow_map.*` — shadows: a title's aim at the light (`ShadowAim`), placed meshes (`ShadowMesh`, `ShadowPlacement`), the light draw's casters and the scene ring (`ShadowScenes`), and the shadow map the record raster shades receivers against (Shadows in `docs/presentation.md`)
 - `runtime/psx/present/replay_frame.*`, `motion_set.*`, `record_cluts.*`, `palette_cycle.*` — replay in-betweens: a title's draw section re-run in a `GuestRedraw` with motion tracks (keys, title record identity, `TransformRule`) and title motion sources blended into guest RAM, its captured chain spliced over S's chain run, and each chain it relinked (a draw environment) over S's run from that head; CLUT pool of the splice; a title-declared palette cycle row cross-fades between the two ticks' frames

@@ -1,10 +1,13 @@
-// gpu_device.h — the PSX GPU device: Beetle's gpu.c for registers and GPUSTAT, draws in the record alone.
+// gpu_device.h — the PSX GPU device: GP0 into the record, GP1/GPUSTAT/GPUREAD, VRAM as readers see it.
 #pragma once
 
 #include "device_vram.h"
+#include "display_registers.h"
 #include "drawn_pixels.h"
 #include "emulated_time.h"
 #include "gp0_record_tap.h"
+#include "gpu_read_port.h"
+#include "gpu_registers.h"
 #include "resolved_vram.h"
 #include "rgb24_picture.h"
 #include "vram_mirror.h"
@@ -14,37 +17,15 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace psx::gpu {
 
-// Beetle gpu.c's default visible scanlines (LineVisFirst + 16 or 20, 240 or 288 lines).
-inline constexpr int kNtscWindowFirstLine = 16;
-inline constexpr int kNtscWindowLines = 240;
-inline constexpr int kPalWindowFirstLine = 20;
-inline constexpr int kPalWindowLines = 288;
-
-// The VRAM rectangle the display scans out, as GP1(05/07/08) programmed it.
-struct DisplayArea {
-  int x = 0;
-  int y = 0;
-  int width = 0;
-  int height = 0; // GP1(07) range lines (x2 at 480-line interlace)
-  // Beetle's fixed scanout window, scanlines 16 (NTSC) or 20 (PAL) on, 240 or 288 per field; the range sits
-  // windowTop rows below its top and the window's other rows scan out black.
-  int windowLines = 0;
-  int windowTop = 0;
-  bool depth24 = false;
-  bool pal = false;     // GP1(08) video mode: 50 Hz fields
-  bool enabled = false; // GP1(03) display enable: off scans out black
-};
-
-// One machine's GPU. gpu.c keeps its state in globals, so one device is bound to them at a time:
-// every entry point binds its own device first, parking the previously bound one's state with it.
+// One machine's GPU, powered on.
 class GpuDevice {
 public:
-  GpuDevice();
-  ~GpuDevice();
+  GpuDevice() = default;
   GpuDevice(const GpuDevice &) = delete;
   GpuDevice &operator=(const GpuDevice &) = delete;
 
@@ -64,7 +45,7 @@ public:
   // A DrawOTag walk of the chain at `head` begins and ends: the record notes its entries as one chain run.
   void beginChain(std::uint32_t head);
   void endChain();
-  // The device's scanline clock runs from `now`.
+  // The device's scanline clock runs to `now` first.
   void gp1(uint32_t word, frame::CpuTicks now);
   uint32_t read();
   uint32_t status(frame::CpuTicks now);
@@ -83,60 +64,44 @@ public:
   void useDrawnPixels(DrawnPixels *drawn) {
     mResolved.useDrawnPixels(drawn);
   }
-  DisplayArea displayArea();
+  DisplayArea displayArea() const {
+    return mRegisters.display().area();
+  }
   // Top-left of the GP0(E3) drawing area: where the frame being drawn lands.
-  VramPoint drawAreaOrigin();
+  VramPoint drawAreaOrigin() const;
   // A VRAM rectangle as 8-bit RGB, read as 15-bit pixels or as 24-bit display data.
   Rgb24Picture picture(VramRect rect, bool depth24);
 
-  // Beetle's own state stream for this device.
-  std::vector<uint8_t> saveState();
-  // The CPU tick the scanline clock has reached; none before its first access.
-  std::optional<uint64_t> clockTicks() const;
-  // `clockTicks` resumes the scanline clock where the saving machine left it.
-  bool loadState(std::span<const uint8_t> bytes, std::optional<uint64_t> clockTicks);
-  // The record tap's sequences and record in progress, carried beside saveState(); resumeRecord follows loadState().
+  // The registers, scanline clock and GPUREAD latch; refused while a command is partly sent or a read is unfinished.
+  bool save(psx::platform::BlobWriter &out, std::string &error) const;
+  // Replaces the device's state with save()'s; the record tap follows with resumeRecord.
+  bool load(psx::platform::BlobReader &in, std::string &error);
+  // The record tap's sequences and record in progress, carried beside save(); resumeRecord follows load().
   void saveRecord(psx::platform::BlobWriter &out) const {
     mTap.save(out);
   }
-  // After loadState and before resumeRecord: a machine state's native VRAM (1024x512), none of it drawn.
+  // After load and before resumeRecord: a machine state's native VRAM (1024x512), none of it drawn.
   void seedVram(std::span<const std::uint16_t> vram) {
     mMirror.seed(vram);
   }
   void resumeRecord(TapResume &&resume) {
-    mTap.resume(std::move(resume));
+    mTap.resume(std::move(resume), mRegisters.texDisableAllowed(), mRegisters.skipParity());
   }
 
   // The GP0 work executed since the previous call, in execution order, into `into`, whose storage the next
   // record reuses.
   void sealRecord(present::FrameRecord &into);
 
-  // gpu.c's frame-end callback (PSX_RequestMLExit) for the bound device.
-  static void noteFieldEnd();
-
 private:
-  struct Scanout;
-
-  void bind();
   void advanceTo(frame::CpuTicks now);
-  DeviceProbe probe() const;
-  // gpu.c answers GPUREAD from its own VRAM: `rect` resolved into it before the read starts.
-  void resolveIntoBeetle(VramRect rect);
-  // The draw environment a primitive submitted now is drawn under.
-  present::RecordDrawState drawState() const;
+  // The GP1 side of the draw environment, after a GP1 write or a clock step.
+  void syncControl();
 
-  std::unique_ptr<Scanout> mScanout;
-  std::vector<uint8_t> mParked; // this device's state while another device is bound
-  bool mPowered = false;
-  bool mClockStarted = false;
-  uint64_t mClockTicks = 0; // CPU tick the scanline clock has reached
-  bool mFieldEnded = false;
+  GpuRegisters mRegisters;
+  GpuReadPort mReadPort;
   VramMirror mMirror;
-  Gp0RecordTap mTap;
+  Gp0RecordTap mTap{mMirror, mResolved};
   ResolvedVram mResolved{mMirror, mTap};
-
-  static inline GpuDevice *sBound = nullptr;
-  static inline int sLive = 0;
 };
 
 } // namespace psx::gpu

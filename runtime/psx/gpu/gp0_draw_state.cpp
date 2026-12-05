@@ -1,4 +1,4 @@
-// gp0_draw_state.cpp — gpu.c's draw environment commands (Command_DrawMode .. Command_MaskSetting, SetTPage).
+// gp0_draw_state.cpp — the draw environment commands GP0(E1-E6) and a textured primitive's texpage (psx-spx).
 #include "gp0_draw_state.h"
 
 #include "gp0_command.h"
@@ -13,12 +13,20 @@
 namespace psx::gpu {
 namespace {
 
+constexpr std::uint32_t kDitherBit = 1u << 9;
 constexpr std::uint32_t kDrawToDisplayBit = 1u << 10;
 constexpr std::uint32_t kTexDisableBit = 1u << 11;
 constexpr std::uint32_t kSpriteFlipXBit = 1u << 12;
 constexpr std::uint32_t kSpriteFlipYBit = 1u << 13;
-// gpu.c keeps TexMode 3 and draws it as 15-bit.
+// psx-spx: texpage colour mode 3 is reserved and draws as 15-bit (2).
 constexpr int kDirectTexMode = 2;
+constexpr std::uint16_t kTexPageBits = 0x1FFu;
+constexpr std::uint32_t kAreaAxisMask = 0x3FFu;
+constexpr std::uint32_t kOffsetAxisMask = 0x7FFu;
+
+std::uint32_t environmentWord(Gp0Opcode opcode, std::uint32_t operand) {
+  return (static_cast<std::uint32_t>(opcode) << 24) | operand;
+}
 
 bool decodePacket(const CapturedPacket &packet,
                   std::span<const std::uint32_t> words,
@@ -127,6 +135,7 @@ void Gp0DrawState::execute(std::span<const std::uint32_t> command) {
     registers_.spriteFlipX = (command[0] & kSpriteFlipXBit) != 0;
     registers_.spriteFlipY = (command[0] & kSpriteFlipYBit) != 0;
     registers_.drawToDisplay = (command[0] & kDrawToDisplayBit) != 0;
+    registers_.dither = (command[0] & kDitherBit) != 0;
     updateSkipParity();
     return;
   case Gp0Opcode::SetTextureWindow: {
@@ -169,6 +178,42 @@ void Gp0DrawState::execute(std::span<const std::uint32_t> command) {
   }
 }
 
+std::array<std::uint32_t, 6> environmentWords(const Gp0DrawRegisters &registers) {
+  const present::RecordDrawState &s = registers.state;
+  const auto bit = [](bool on, std::uint32_t mask) {
+    return on ? mask : 0u;
+  };
+  const auto axis = [](int value, std::uint32_t mask, unsigned shift) {
+    return (static_cast<std::uint32_t>(value) & mask) << shift;
+  };
+  return {
+      environmentWord(Gp0Opcode::SetDrawMode,
+                      registers.texPage | bit(registers.dither, kDitherBit) |
+                          bit(registers.drawToDisplay, kDrawToDisplayBit) | bit(registers.texDisable, kTexDisableBit) |
+                          bit(registers.spriteFlipX, kSpriteFlipXBit) | bit(registers.spriteFlipY, kSpriteFlipYBit)),
+      environmentWord(Gp0Opcode::SetTextureWindow,
+                      axis(s.windowMaskX, 0x1Fu, 0) | axis(s.windowMaskY, 0x1Fu, 5) | axis(s.windowOffsetX, 0x1Fu, 10) |
+                          axis(s.windowOffsetY, 0x1Fu, 15)),
+      environmentWord(Gp0Opcode::SetDrawAreaTopLeft,
+                      axis(s.clipX0, kAreaAxisMask, 0) | axis(s.clipY0, kAreaAxisMask, 10)),
+      environmentWord(Gp0Opcode::SetDrawAreaBottomRight,
+                      axis(s.clipX1, kAreaAxisMask, 0) | axis(s.clipY1, kAreaAxisMask, 10)),
+      environmentWord(Gp0Opcode::SetDrawOffset,
+                      axis(s.offsetX, kOffsetAxisMask, 0) | axis(s.offsetY, kOffsetAxisMask, 11)),
+      environmentWord(Gp0Opcode::SetMaskBits, bit(s.maskSet, 1u) | bit(s.maskCheck, 2u)),
+  };
+}
+
+void Gp0DrawState::restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed, int displaySkipParity) {
+  registers_ = Gp0DrawRegisters{};
+  // E1's texture-disable bit was kept whatever GP1(09) says now.
+  setControl(true, displaySkipParity);
+  for (const std::uint32_t word : words) {
+    execute(std::span(&word, 1));
+  }
+  setControl(texDisableAllowed, displaySkipParity);
+}
+
 void Gp0DrawState::softReset() {
   registers_ = Gp0DrawRegisters{};
 }
@@ -203,6 +248,7 @@ void Gp0DrawState::apply(present::DrawPrimitive &primitive) const {
 
 void Gp0DrawState::setTexPage(std::uint16_t attribute) {
   applyTexPageAttribute(registers_.state, attribute);
+  registers_.texPage = attribute & kTexPageBits;
   registers_.state.texMode = std::min(registers_.state.texMode, kDirectTexMode);
   if (registers_.texDisableAllowed) {
     registers_.texDisable = (attribute & kTexDisableBit) != 0;
