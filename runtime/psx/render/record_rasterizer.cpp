@@ -795,14 +795,16 @@ void RecordRasterizer::apply(const present::FrameRecord &record) {
   beforeHeld_ = true;
 }
 
-void RecordRasterizer::redrawRestored(const gpu::DeviceVram &vram, const RecordView &view) {
+void RecordRasterizer::redrawRestored(const RecordView &view) {
   restorePending_ = false;
   const std::vector<present::FrameRecord> records = std::move(restoredRecords_);
   const std::vector<CanvasWindows> canvases = std::move(restoredCanvases_);
+  const std::vector<std::uint16_t> vram = std::move(restoredVram_);
   restoredRecords_.clear();
   restoredCanvases_.clear();
+  restoredVram_.clear();
   // The records drawn again over the VRAM they left, at scale: what each covers shows as the saving run drew it.
-  execute(planner_.planVramUpload(vram.all(), scale_, {}), false);
+  execute(planner_.planVramUpload(vram, scale_, {}), false);
   readBack_.reset();
   resynced_++;
   if (view.reach > 0 && !view.crop.active()) {
@@ -896,7 +898,7 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
   cmd_ = cmd;
   if (restorePending_) {
     ensureImage(std::max(scale, 1));
-    redrawRestored(vram, view);
+    redrawRestored(view);
   }
   bool drewComposed = false;
   if (composed != nullptr && drawInBetween(*composed, scale, view)) {
@@ -1394,7 +1396,9 @@ std::vector<CanvasWindows> RecordRasterizer::canvasWindows() const {
   return windows;
 }
 
-void RecordRasterizer::restore(std::vector<CanvasWindows> canvases, std::vector<present::FrameRecord> records) {
+void RecordRasterizer::restore(std::vector<CanvasWindows> canvases,
+                               std::vector<present::FrameRecord> records,
+                               std::vector<std::uint16_t> vram) {
   for (Canvas &canvas : canvases_) {
     releasePlane(canvas.plane);
   }
@@ -1404,6 +1408,7 @@ void RecordRasterizer::restore(std::vector<CanvasWindows> canvases, std::vector<
   readBack_.reset();
   restoredCanvases_ = std::move(canvases);
   restoredRecords_ = std::move(records);
+  restoredVram_ = std::move(vram);
   restorePending_ = true;
 }
 

@@ -121,10 +121,12 @@ public:
 
   // Each margin canvas's buffer and windows.
   std::vector<CanvasWindows> canvasWindows() const;
-  // A state load: the image and canvases are the replaced run's. The next show uploads the device's VRAM, makes a
-  // canvas for each of `canvases` and draws `records` (oldest first) again at scale on top, then continues the chain
-  // from the last of them, so the pictures they drew show as the saving run showed them.
-  void restore(std::vector<CanvasWindows> canvases, std::vector<present::FrameRecord> records);
+  // A state load: the image and canvases are the replaced run's. The next show uploads `vram` (the saved native VRAM,
+  // 1024x512), makes a canvas for each of `canvases` and draws `records` (oldest first) again at scale on top, then
+  // continues the chain from the last of them, so the pictures they drew show as the saving run showed them.
+  void restore(std::vector<CanvasWindows> canvases,
+               std::vector<present::FrameRecord> records,
+               std::vector<std::uint16_t> vram);
 
   SDL_GPUTexture *image() const {
     return vram_.image;
@@ -216,7 +218,7 @@ private:
   // `record` rasterized on top of the image and canvases, the state before it kept.
   void apply(const present::FrameRecord &record);
   // The restore(): the device's VRAM, the carried canvases and the carried records drawn again.
-  void redrawRestored(const gpu::DeviceVram &vram, const RecordView &view);
+  void redrawRestored(const RecordView &view);
   // A new crop canvas: its band copied from the image at the canvas's scale.
   void seedCrop(Canvas &canvas);
   // The canvas `view` shows at this image scale.
@@ -317,6 +319,7 @@ private:
   // A state load's canvases and records, until the next show draws them.
   std::vector<CanvasWindows> restoredCanvases_;
   std::vector<present::FrameRecord> restoredRecords_;
+  std::vector<std::uint16_t> restoredVram_;
   RecordPicture presented_;
   RecordPicture woven_;
   SDL_GPUTexture *field_ = nullptr;
