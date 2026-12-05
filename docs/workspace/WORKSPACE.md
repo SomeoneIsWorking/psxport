@@ -32,6 +32,10 @@ Fresh machine: `git clone https://github.com/SomeoneIsWorking/psxport.git ~/repo
 
 ## Focus
 
+User, 2026-12-05, Fedora, after the per-title fan-out: "[quote removed]". Tomba! 2
+(its user reports and goal rows) and psxport cost (plan 0219, psx-tomba issue 0105) come first; other titles get
+only what is already started.
+
 User, 2026-12-05, Fedora, asked to fan out all remaining work "[quote removed]":
 every title in the scope below, one agent per title repo, each taking its user-reported issues (the bug-report records
 `feedback_inbox.py list --all` names) one defect at a time, then its title-scope goal rows. The rest of the issue
