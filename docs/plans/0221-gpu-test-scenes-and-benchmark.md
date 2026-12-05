@@ -30,8 +30,8 @@ Each scene exercises one record-path rule and checks itself: the guest reads the
 
 ### Benchmark
 
-`bench <scene> <frames>` on the control channel, or `PSXPORT_TESTPROG_BENCH=<scene>`, runs a fixed heavy scene
-unpaced for a fixed number of frames and exits with the run-end `[perf]` lines (`perf-units`): many textured
+`PSXPORT_TESTPROG_SCENE=<scene>` with `PSXPORT_NATIVE_FRAMES` runs a fixed heavy scene unpaced for a fixed number
+of frames and exits with the run-end `[perf]` lines (`perf-units`): many textured
 Gouraud triangles, full-screen overdraw, semi-transparent layers, per-frame uploads. A script
 (`tools/testprog/bench.py`) builds two psxport revisions, runs each scene twice per build and reports the
 per-phase instruction counts and GPU work against the run-to-run spread, plus picture identity between all four
@@ -39,7 +39,8 @@ runs.
 
 ## Order
 
-1. Benchmark mode and `bench.py` over the existing scenes plus one heavy textured scene.
+1. Benchmark mode and `bench.py` over the existing scenes plus one heavy textured scene. Done 2026-12-05:
+   `bench-field`, `PSXPORT_TESTPROG_SCENE`, `tools/testprog/bench.py`, GPU counters in `tools/perf_compare.py`.
 2. The checked scenes, one at a time, each landing with its expected result in `docs/testprog.md`.
 3. Plan 0219 steps 6d, 6e, 7 and 8 are checked here first; Tomba 2 and Spyro are run once per step to show it
    in the games.
