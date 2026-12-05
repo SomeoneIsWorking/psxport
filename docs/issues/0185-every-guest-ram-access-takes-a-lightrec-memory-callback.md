@@ -1,3 +1,11 @@
+---
+id: 0185
+title: Every guest RAM access takes a Lightrec memory callback
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0185 — Every guest RAM access takes a Lightrec memory callback
 
 Status: closed (2026-11-16), superseded. Owner: `runtime/cpu/lightrec_executor.cpp` (`Impl::initializeMaps`, `kMemoryOps`), since removed.

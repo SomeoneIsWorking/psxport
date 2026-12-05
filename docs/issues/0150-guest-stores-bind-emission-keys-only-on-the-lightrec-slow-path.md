@@ -1,3 +1,11 @@
+---
+id: 0150
+title: guest stores bind emission keys only on the Lightrec slow path
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # 0150: guest stores bind emission keys only on the Lightrec slow path
 
 Status: fixed

@@ -1,3 +1,11 @@
+---
+id: 0174
+title: level code compiles on its first field
+status: wontfix
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0174: level code compiles on its first field
 
 Status: closed, no visible defect. Owner: `runtime/cpu/lightrec_executor.cpp` `LightrecExecutor::executeWithBoundary`.

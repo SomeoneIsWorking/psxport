@@ -1,3 +1,11 @@
+---
+id: 0223
+title: Online netplay
+status: planned
+created: 2026-11-11
+updated: 2026-12-05
+---
+
 # Online netplay
 
 The user, 2026-11-11: "how can we integrate zerotier support for my multiplayer games ... OpenSU, Little Fighter,

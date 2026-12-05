@@ -1,3 +1,11 @@
+---
+id: 0204
+title: Visual mods: replacement textures and models, with HTTP-driven editors
+status: in-progress
+created: 2026-11-13
+updated: 2026-12-05
+---
+
 # 0204 — Visual mods: replacement textures and models, with HTTP-driven editors
 
 User, 2026-11-13: "we can maybe mod some visuals in other games too, I was thinking maybe we can remodel

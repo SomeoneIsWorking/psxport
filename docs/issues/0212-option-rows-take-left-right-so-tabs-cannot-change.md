@@ -1,3 +1,11 @@
+---
+id: 0212
+title: Option rows take Left/Right, so a pane of them cannot change tab
+status: resolved
+created: 2026-12-01
+updated: 2026-12-05
+---
+
 # 0212 — Option rows take Left/Right, so a pane of them cannot change tab
 
 Status: fixed 2026-12-01 (A starts editing a row; only the edited row takes Left/Right). Owner: `runtime/ui/menu_document.cpp`

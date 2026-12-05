@@ -1,3 +1,11 @@
+---
+id: 0162
+title: a picker panel showed a retained copy refreshed on a gate
+status: resolved
+created: 2026-10-20
+updated: 2026-12-05
+---
+
 # 0162: a picker panel showed a retained copy refreshed on a gate
 
 Status: fixed

@@ -1,3 +1,11 @@
+---
+id: 0189
+title: A recorded GPU fault refused every later launch
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0189 — A recorded GPU fault refused every later launch
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/render/render_submit.cpp` (`RenderDevice::reportRecordedFault`).

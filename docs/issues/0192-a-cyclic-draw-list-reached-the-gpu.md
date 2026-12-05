@@ -1,3 +1,11 @@
+---
+id: 0192
+title: A cyclic draw list reached the GPU
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0192 — A cyclic draw list reached the GPU
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/gpu/draw_list_cycle.*`, called by `gpu/ordering_table.cpp`,

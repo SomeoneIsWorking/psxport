@@ -1,3 +1,11 @@
+---
+id: 0222
+title: Hardware triangles and fixed-function blending
+status: in-progress
+created: 2026-11-16
+updated: 2026-12-05
+---
+
 # Hardware triangles and fixed-function blending
 
 User, 2026-11-16: "I want hardware triangles and hardware blending, pixel-exact isn't a constraint".

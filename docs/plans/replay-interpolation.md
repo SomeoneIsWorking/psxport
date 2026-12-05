@@ -1,3 +1,11 @@
+---
+id: 0224
+title: Replay interpolation: in-betweens from the guest's own draw code
+status: in-progress
+created: 2026-11-10
+updated: 2026-12-05
+---
+
 # Replay interpolation: in-betweens from the guest's own draw code
 
 Replaces per-draw-site native producers as the way a title gets 60 fps, real depth and sub-pixel motion.

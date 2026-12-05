@@ -1,3 +1,11 @@
+---
+id: 0209
+title: An override's original body holds interrupts until the override returns
+status: resolved
+created: 2026-11-17
+updated: 2026-12-05
+---
+
 # 0209 — An override's original body holds interrupts until the override returns
 
 Status: fixed (2026-11-18). Owner: `runtime/cpu/native_dispatch.cpp` (`NativeExecutionScope`, `executeOriginal`), with

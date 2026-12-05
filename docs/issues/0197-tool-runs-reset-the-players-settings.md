@@ -1,3 +1,11 @@
+---
+id: 0197
+title: Tool runs reset the player's settings
+status: resolved
+created: 2026-11-03
+updated: 2026-12-05
+---
+
 # 0197 — Tool runs reset the player's settings
 
 Status: fixed (2026-11-03). Owner: `config/config.cpp:load_settings`/`save_settings`, `game/mods.cpp:Mods::save`, `lucent::cvar::save_file`.

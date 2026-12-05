@@ -1,3 +1,11 @@
+---
+id: 0199
+title: Present-phase CPU work grows with ires
+status: wontfix
+created: 2026-11-11
+updated: 2026-12-05
+---
+
 # 0199 — Present-phase CPU work grows with ires
 
 Status: closed, not a defect. Above 1x the present draws geometry that has no pixel at 1x, and its depth groups

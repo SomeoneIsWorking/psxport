@@ -1,3 +1,11 @@
+---
+id: 0179
+title: journal rows lack routes and overlay images in most titles
+status: open
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0179: journal rows lack routes and overlay images in most titles
 
 Status: open. Owner: each title's `TitleDebugMenu` (`screen`, `decompImage`).

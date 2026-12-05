@@ -1,3 +1,11 @@
+---
+id: 0205
+title: Hybrid crop + extend widescreen
+status: planned
+created: 2026-11-13
+updated: 2026-12-05
+---
+
 # 0205 — Hybrid crop + extend widescreen
 
 User, 2026-11-13: "The crop idea won't work well in wider resolutions so maybe we can add hybrids

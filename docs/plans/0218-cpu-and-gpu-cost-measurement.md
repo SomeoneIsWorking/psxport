@@ -1,3 +1,11 @@
+---
+id: 0218
+title: Measuring CPU and GPU cost
+status: in-progress
+created: 2026-12-03
+updated: 2026-12-05
+---
+
 # 0218 — Measuring CPU and GPU cost
 
 User, 2026-12-03, Fedora: "I think you can make a more efficient renderer, in zelda3d-revamps, we added native

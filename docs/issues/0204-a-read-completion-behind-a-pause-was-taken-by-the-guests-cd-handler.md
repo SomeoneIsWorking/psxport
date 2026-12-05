@@ -1,3 +1,11 @@
+---
+id: 0204
+title: a read completion behind a Pause was taken by the guest's CD handler
+status: resolved
+created: 2026-11-14
+updated: 2026-12-05
+---
+
 # 0204: a read completion behind a Pause was taken by the guest's CD handler
 
 Status: fixed. Owner: `runtime/psx/cd/cdc_native.cpp:CdController::serviceReadCompletions`, with

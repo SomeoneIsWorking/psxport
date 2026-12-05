@@ -1,3 +1,11 @@
+---
+id: 0207
+title: Outline ("SVG") fonts for game text
+status: in-progress
+created: 2026-11-13
+updated: 2026-12-05
+---
+
 # 0207 — Outline ("SVG") fonts for game text
 
 User, 2026-11-13: "Also probably should add xbox glyphs and svg fonts". An "SVG font" is an outline

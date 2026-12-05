@@ -1,3 +1,11 @@
+---
+id: 0196
+title: Unfocused picker panels ran and starved the focused demo
+status: resolved
+created: 2026-11-03
+updated: 2026-12-05
+---
+
 # 0196 — Unfocused picker panels ran and starved the focused demo
 
 Status: fixed (2026-11-03). Owner: `runtime/psx/host/panel_sessions.cpp` (`PanelSessions`).

@@ -1,3 +1,11 @@
+---
+id: 0167
+title: a tool run cannot measure present pacing
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0167: a tool run cannot measure present pacing
 
 Status: fixed. Owner: `runtime/psx/render/render_window.cpp` `RenderWindow::create`, `render_device.cpp`.

@@ -1,3 +1,11 @@
+---
+id: 0181
+title: The selected picker panel shares its boot with the others
+status: resolved
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0181 — The selected picker panel shares its boot with the others
 
 Status: closed (2026-10-27). Owners: `runtime/psx/host/panel_sessions.cpp` (`PanelSessions::nextPanelNeedingWork`),

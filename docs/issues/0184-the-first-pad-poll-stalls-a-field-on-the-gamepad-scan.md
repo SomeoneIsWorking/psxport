@@ -1,3 +1,11 @@
+---
+id: 0184
+title: The first pad poll stalls a field on the gamepad device scan
+status: resolved
+created: 2026-10-27
+updated: 2026-12-05
+---
+
 # 0184 — The first pad poll stalls a field on the gamepad device scan
 
 Status: closed (2026-10-27). Owner: `runtime/psx/input/host_input.cpp` (`psx::input::HostInput`).
