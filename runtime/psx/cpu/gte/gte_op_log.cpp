@@ -1,7 +1,8 @@
 #include "gte_op_log.h"
 
+#include "gte_place_words.h"
+
 #include <array>
-#include <bit>
 #include <string>
 
 namespace psx::cpu {
@@ -24,12 +25,9 @@ void appendFile(std::string &line, const GteRegs &regs) {
   }
   appendHex(line, regs.FLAGS);
   for (const GtePlace &place : regs.places) {
-    appendHex(line, std::bit_cast<std::uint32_t>(place.x));
-    appendHex(line, std::bit_cast<std::uint32_t>(place.y));
-    appendHex(line, std::bit_cast<std::uint32_t>(place.z));
-    appendHex(line, std::bit_cast<std::uint32_t>(place.back));
-    appendHex(line, place.model);
-    appendHex(line, std::bit_cast<std::uint32_t>(place.nearer));
+    for (const std::uint32_t word : placeWords(place)) {
+      appendHex(line, word);
+    }
   }
 }
 
