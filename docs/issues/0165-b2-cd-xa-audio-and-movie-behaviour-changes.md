@@ -1,6 +1,14 @@
+---
+id: 0165
+title: B2 (CD, XA, audio, movie) changes shipped behaviour on purpose
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0165: B2 (CD, XA, audio, movie) changes shipped behaviour on purpose
 
-Status: landed in B2 (`refactor(b2)`, `fix(b2)`); open items below
+Status: landed in B2 (`refactor(b2)`, `fix(b2)` `f90405b9`). The open items below are tracked elsewhere: psx-spyro issue 0203 (fixed) and issue 0166.
 
 ## Intentional changes
 - A register-path Setmode that clears STRSND stops the XA stream (`CdController::setMode`); before, only the
@@ -36,5 +44,5 @@ Status: landed in B2 (`refactor(b2)`, `fix(b2)`); open items below
   wrong PC: psx-spyro issue 0203. That, not the CD read path, is the Spyro 3 load failure and the Spyro 2
   Lightrec fault B2 reported.
 - Spyro 2 and 3 have no MDEC movies (their discs carry only `SPEECH.STR`, all XA audio sectors), so the
-  plan's "[quote removed]" proof has nothing to run; Tomba! 2's boot movies stand in.
+  plan's "Spyro 2 and 3 boot movies" proof has nothing to run; Tomba! 2's boot movies stand in.
 - A movie's Start skip is not reachable from the control channel: issue 0166.

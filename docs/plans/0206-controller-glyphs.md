@@ -1,3 +1,11 @@
+---
+id: 0206
+title: Controller glyphs (Xbox and PlayStation)
+status: in-progress
+created: 2026-11-13
+updated: 2026-12-05
+---
+
 # 0206 — Controller glyphs (Xbox and PlayStation)
 
 User, 2026-11-13: "[quote removed]".

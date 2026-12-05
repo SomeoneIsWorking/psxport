@@ -1,3 +1,11 @@
+---
+id: 0156
+title: the audio queue never steered toward its cushion
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0156: the audio queue never steered toward its cushion
 
 Status: fixed

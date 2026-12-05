@@ -1,10 +1,18 @@
+---
+id: 0196
+title: Unfocused picker panels ran and starved the focused demo
+status: resolved
+created: 2026-11-03
+updated: 2026-12-05
+---
+
 # 0196 — Unfocused picker panels ran and starved the focused demo
 
 Status: fixed (2026-11-03). Owner: `runtime/psx/host/panel_sessions.cpp` (`PanelSessions`).
 
 ## Observed
-"[quote removed]"
-The user also wants the attract demos back, with the game logo.
+"Spyro's game selector still feels like something hacked together ... it's slowed down and the other titles
+play some frames even when not active." The user also wants the attract demos back, with the game logo.
 
 Reproduced on HEAD `f33ee4c6` (Spyro selector, hidden, unpaced, `PSXPORT_NATIVE_FRAMES=1500`, sink 3840x2160,
 `psx-spyro/scratch/picker/head`): every panel booted at start; in 1012 of the 1500 selector frames the focused
@@ -103,7 +111,7 @@ presents `fields=2/2` at t 0.5 and 1, 1210 `1/1`). Crash: `psx-crash/scratch/pic
 ## Follow-up 4 (2026-11-03, picker3 review)
 - `drawnLogo` no longer rasterizes: it replays the logo's recorded primitives through gpu.c on a scratch
   `GpuDevice` over the live VRAM, with the E6 mask bit forced so the written pixels are the alpha; the bounds
-  follow gpu.c's exclusive right column and bottom row. The "[quote removed]" test is gone.
+  follow gpu.c's exclusive right column and bottom row. The "1 visible texel in 50" test is gone.
 - A logo is taken on the second step in a row with the title's gate open (`PanelSessions::takeLogo`), not after
   two equal sizes; Spyro's gates are each title screen's resting-logo state (psx-spyro 0201). `logoRect` draws
   every panel's logo at the whole texel scale at which the largest one fits, so Spyro 1/2/3 share one scale

@@ -1,3 +1,11 @@
+---
+id: 0169
+title: in-betweens snapped every projected vertex to a whole native pixel
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0169: in-betweens snapped every projected vertex to a whole native pixel
 
 Status: fixed. Every screen vertex a producer stores carries its place; Tomba 2 needs no declarations.

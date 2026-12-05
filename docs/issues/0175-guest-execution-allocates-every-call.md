@@ -1,3 +1,11 @@
+---
+id: 0175
+title: guest execution allocates on every native and host-service call
+status: open
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0175: guest execution allocates on every native and host-service call
 
 Status: open. Owner: `runtime/cpu/execution_exit.h` `ExecutionResult`, `runtime/cpu/native_dispatch.cpp`,

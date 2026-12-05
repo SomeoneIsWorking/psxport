@@ -1,6 +1,14 @@
+---
+id: 0164
+title: three copies of the GP0(E1) draw-mode rule disagreed on what it applies to
+status: resolved
+created: 2026-10-20
+updated: 2026-12-05
+---
+
 # 0164: three copies of the GP0(E1) draw-mode rule disagreed on what it applies to
 
-Status: fixed in psxport and Crash Bash; Spyro's copy moves onto it in B4
+Status: fixed in psxport and Crash Bash; Spyro's `guest_memory::DrawMode` was deleted in psx-spyro `3eff8e17` (B4).
 
 ## Observed
 `present/host_ordering_table.cpp` applied the last E1 texpage to every primitive but a polygon, Spyro's

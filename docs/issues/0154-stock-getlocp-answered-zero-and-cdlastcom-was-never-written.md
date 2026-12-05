@@ -1,3 +1,11 @@
+---
+id: 0154
+title: stock GetlocP answered zero and CdLastCom was never written
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0154: stock GetlocP answered zero and CdLastCom was never written
 
 Status: fixed

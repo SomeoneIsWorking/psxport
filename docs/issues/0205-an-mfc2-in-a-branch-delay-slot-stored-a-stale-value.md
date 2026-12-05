@@ -1,3 +1,11 @@
+---
+id: 0205
+title: an MFC2 in a branch delay slot stored a stale value
+status: resolved
+created: 2026-11-14
+updated: 2026-12-05
+---
+
 # 0205: an MFC2 in a branch delay slot stored a stale value
 
 Status: fixed. Owner: Lightrec fork `lightrec.c:lightrec_mfc_cb` and `emitter.c:rec_mfc`, fork commit

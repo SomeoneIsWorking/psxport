@@ -1,6 +1,14 @@
+---
+id: 0040
+title: The store observer perturbs guest register state, and on Mega Man X4 that faults the scheduler
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # The store observer perturbs guest register state, and on Mega Man X4 that faults the scheduler
 
-**Status:** open. Instrument defect, root cause localised to the observed effect, the earlier
+**Status:** resolved 2026-12-05 (Lightrec removed, see Resolution). Instrument defect, root cause localised to the observed effect, the earlier
 root-cause hypothesis **withdrawn and reverted**.
 
 ## THE CORRECTION FIRST, because this file previously said something false
@@ -68,7 +76,7 @@ store. The instrument is not broken in general; it is *disruptive* in a way that
 ## The trap worth keeping, because it will recur
 
 The failing runs report **0 events**. Zero is the truthful reading — the counter never reached a
-value — but a reader scanning "[quote removed]" reads it as a clean negative
+value — but a reader scanning "did the observer see anything" reads it as a clean negative
 measurement of the guest. **It is not: the guest faulted and the port aborted before any report.**
 Three separate readings in this investigation were wrong in exactly this way — a `MATCHED NONE`
 from a tap nothing writes, `is3d` reading zero because its feeders were deleted, and now a
@@ -115,12 +123,12 @@ argument, and the interpreter's `int_io`/`int_store` pass `inter->block, inter->
 
 ### A CORRECTION TO A CORRECTION, because I made the same mistake twice
 
-I told the operator that `core.pc` "[quote removed]" **That is
+I told the operator that `core.pc` "is the NEXT block's pc, not the block that executed." **That is
 imprecise, and the record now says so.** `copyLightrecToCore` sets `core.pc = nextPc` only at a
 segment boundary, and nothing writes `core.pc` during JIT execution, so during a segment it holds
 the pc the segment was ENTERED at. psxport's own code already says this - `commitDeviceClock` notes
-that the spin detector samples `Core::pc` and that "[quote removed]"
-
+that the spin detector samples `Core::pc` and that "inside a segment that is the PC the segment
+ENTERED at."
 
 Both statements agree on the one thing that matters and I should have led with: **`core.pc` is not
 the store's pc, so a watchpoint cannot name the instruction.** The precise mechanism is the segment
@@ -163,3 +171,8 @@ the `(lut_entry << 16) | offset` the untagged branch uses, so the offset is not 
 This is a change to a shared dependency's public callback signature, so it lands in `shared/lightrec`
 first and psxport's pin moves after - the same order as the reverted fix, but this time the premise
 is read out of the code rather than inferred from a crash.
+
+## Resolution (2026-12-05)
+Cause: the observed run was Lightrec code with the observer's register-cache reset at every store (issue 0039).
+Fix: Lightrec was removed in `883972ed` (2026-11-16); an armed observer now runs its blocks on the interpreter
+(`recompiler.cpp`, `Refusal::StoreObserverArmed`), so it no longer perturbs guest registers.

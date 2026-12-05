@@ -1,3 +1,11 @@
+---
+id: 0171
+title: a block store was booked one byte at a time
+status: resolved
+created: 2026-10-21
+updated: 2026-12-05
+---
+
 # 0171: a block store was booked one byte at a time
 
 Status: fixed. Owner: `runtime/psx/core/guest_memory.cpp` `Core::mem_write`.

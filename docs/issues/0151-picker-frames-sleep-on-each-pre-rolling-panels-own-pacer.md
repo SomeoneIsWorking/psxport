@@ -1,3 +1,11 @@
+---
+id: 0151
+title: picker frames sleep on each pre-rolling panel's own pacer
+status: resolved
+created: 2026-10-13
+updated: 2026-12-05
+---
+
 # 0151: picker frames sleep on each pre-rolling panel's own pacer
 
 Status: fixed

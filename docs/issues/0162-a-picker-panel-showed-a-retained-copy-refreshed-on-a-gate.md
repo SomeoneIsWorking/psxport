@@ -1,9 +1,17 @@
+---
+id: 0162
+title: a picker panel showed a retained copy refreshed on a gate
+status: resolved
+created: 2026-10-20
+updated: 2026-12-05
+---
+
 # 0162: a picker panel showed a retained copy refreshed on a gate
 
 Status: fixed
 
 ## Observed
-"[quote removed]"
+"Spyro game select runs at 1 fps; the game reports a normal fps ~50 but visually it is 1 fps."
 
 A picker panel was a slideshow. Measured 2026-10-17 on the built port
 (`psx-spyro/scratch/picker-fps-probe/probe.py`, paced headless, all three panels settled as `demo`,

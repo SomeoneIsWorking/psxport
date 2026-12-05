@@ -1,3 +1,11 @@
+---
+id: 0132
+title: GP0(0xE6) check-mask is decoded and never honoured, so overlapping prims composite twice
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # 0130 — GP0(0xE6) check-mask is decoded and never honoured, so overlapping prims composite twice
 
 **State:** resolved 2026-10-15: the native rasterizer is deleted; Beetle's `gpu.c` and the record rasteriser (`record_raster_setup.cpp`, `kOpMaskCheck`) both honour check-mask. Recorded Found 2026-09-28 while making the GP0 command word readable; a
@@ -22,8 +30,8 @@ is used as a pixel test. The rasterizer's `put_px_b` (`runtime/psx/gpu/gpu_nativ
 pixel unconditionally.
 
 The file has carried a `PSXPORT_DEBUG=maskbit` probe for this since before the decode was named, and
-that probe is the only thing that looks at the bits. Its comment already said "[quote removed]"
-— that was correct then and is correct now.
+that probe is the only thing that looks at the bits. Its comment already said "Neither is modelled.
+Bit 1 matters for correctness" — that was correct then and is correct now.
 
 ## Why it was not fixed here
 

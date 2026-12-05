@@ -1,3 +1,11 @@
+---
+id: 0219
+title: One picture per frame
+status: in-progress
+created: 2026-12-04
+updated: 2026-12-05
+---
+
 # 0219 — One picture per frame
 
 User, 2026-12-04, Fedora, on Tomba! 2 (psx-tomba issue 0105): "[quote removed]"

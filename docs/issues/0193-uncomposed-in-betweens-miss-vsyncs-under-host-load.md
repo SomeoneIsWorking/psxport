@@ -1,3 +1,11 @@
+---
+id: 0193
+title: Uncomposed in-betweens miss vsyncs under host load
+status: open
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0193 — Uncomposed in-betweens miss vsyncs under host load
 
 Status: open; the redundant raster is removed, the misses are not (2026-10-28). Owner: `frame/frame_presenter.cpp:FramePresenter::presentRecords` (the in-between

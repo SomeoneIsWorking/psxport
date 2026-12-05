@@ -1,3 +1,11 @@
+---
+id: 0188
+title: The NTSC field was the broadcast 59.94 Hz, not the console's
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0188 — The NTSC field was the broadcast 59.94 Hz, not the console's
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/frame/field_rate.h`.

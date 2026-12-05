@@ -1,3 +1,11 @@
+---
+id: 0159
+title: first-run translation stalls two frames at a code hand-off
+status: resolved
+created: 2026-10-16
+updated: 2026-12-05
+---
+
 # 0159: first-run translation stalls two frames at a code hand-off
 
 Status: closed (2026-11-16), superseded.

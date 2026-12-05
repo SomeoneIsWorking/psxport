@@ -1,7 +1,7 @@
 ---
 id: 0039
 title: The store observer invalidates EVERY block and instruments EVERY store, so a run with it armed is not the program
-status: open
+status: resolved
 kind: finding
 owner: psxport
 ---
@@ -88,7 +88,7 @@ nothing**. It is reverted (`e1a6a09`) and psxport's lightrec pin restored. A sha
 branch contract must not change on a premise a test refutes.
 
 The claim was wrong because `libc_start_main` appears in **every** backtrace, including a clean
-`abort()` — so "aborted=1" was really "[quote removed]" and I read it as a JIT fault.
+`abort()` — so "aborted=1" was really "the process died by any means" and I read it as a JIT fault.
 The trace says the aborting frame is Mega Man X4's own `callWithoutKnownReturn`, `signal = 06`.
 
 The real finding, and the first measurement in this project showing the observer change a
@@ -104,3 +104,9 @@ mid-emission is not a passive tap.
 
 The "delay slot" correlation across three PCs is a correlation, not a mechanism, and the mechanism
 that was supposed to explain it is refuted. A negative case is the named next step.
+
+## Resolution (2026-12-05)
+Cause: Lightrec's store observer (`lightrec_set_store_observer`, its emitter hook and `store-observer.c`) freed every
+block, instrumented every store and reset the register cache at each one. Fix: Lightrec was removed in `883972ed`
+(2026-11-16). On psxport's own recompiler an armed observer refuses translation (`recompiler.cpp`,
+`Refusal::StoreObserverArmed`) and the block runs on the interpreter, which changes no guest state.

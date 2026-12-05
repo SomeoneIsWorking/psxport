@@ -1,3 +1,11 @@
+---
+id: 0131
+title: the pool diagnostic's OT node count is one MORE than the walk read, when the walk was cut short
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # 0131 — the pool diagnostic's OT node count is one MORE than the walk read, when the walk was cut short
 
 **State:** resolved 2026-10-15: the `pool` channel that printed this count was deleted with `gpu_native.cpp` in (c) stage 2. Recorded, deliberately not fixed at the time. The readability refactor that named the walk

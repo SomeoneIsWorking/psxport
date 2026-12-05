@@ -1,3 +1,11 @@
+---
+id: 0051
+title: The Linux setup action duplicated the Lightrec pin and drifted behind the framework
+status: resolved
+created: 2026-10-08
+updated: 2026-12-05
+---
+
 # The Linux setup action duplicated the Lightrec pin and drifted behind the framework
 
 - status: resolved

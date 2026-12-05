@@ -1,3 +1,11 @@
+---
+id: 0191
+title: The GPU-fault latch left the device on
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0191 — The GPU-fault latch left the device on
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/render/render_submit.cpp` (`RenderDevice::latchFault`).
@@ -16,8 +24,8 @@ cycled a fresh transfer buffer and command buffer every present. The latch now c
 ## What the player sees after a fault
 Until 2026-10-28 the window kept its last picture, the guest ran on, nothing drew (the ESC menu included) and nothing
 told the player. Now the session ends at its next step (`TitleSession::End::DrawFault`; the picker's
-`Outcome::DrawFault`), `ProductHost::endOnDrawFault` shows an error box over the window, "[quote removed]"
-with `GPU fault at <where>: <detail>`
+`Outcome::DrawFault`), `ProductHost::endOnDrawFault` shows an error box over the window, "The graphics device failed
+and the game cannot draw any more, so it will close." with `GPU fault at <where>: <detail>`
 (`RenderWindow::showError`; a tool's unmapped window logs it instead), and the process exits with status 3. The
 control channel's `gpufault` latches the device without a device failure (`RenderDevice::latchFault` with
 `FaultCause::Device`; only a failed submit or fence writes the marker, `failDevice`). A refused draw-list cycle

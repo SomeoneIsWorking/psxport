@@ -1,3 +1,11 @@
+---
+id: 0198
+title: Restructure leftovers
+status: open
+created: 2026-11-10
+updated: 2026-12-05
+---
+
 # 0198 — Restructure leftovers
 
 Status: open. Owner: `config/` (registry), `cpu/gte_beetle.cpp` (GTE globals), `.clang-tidy`.

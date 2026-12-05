@@ -1,3 +1,11 @@
+---
+id: 0208
+title: The selector rebooted the picked title and was not the Slant Stage
+status: resolved
+created: 2026-11-17
+updated: 2026-12-05
+---
+
 # 0208 — The selector rebooted the picked title and was not the Slant Stage
 
 Status: fixed (2026-11-17). Owner: `runtime/psx/host/panel_sessions.cpp` (`PanelSessions`), with

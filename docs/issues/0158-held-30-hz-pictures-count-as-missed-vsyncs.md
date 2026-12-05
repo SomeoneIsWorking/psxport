@@ -1,3 +1,11 @@
+---
+id: 0158
+title: held 30 Hz pictures count as missed vsyncs
+status: resolved
+created: 2026-10-16
+updated: 2026-12-05
+---
+
 # 0158: held 30 Hz pictures count as missed vsyncs
 
 Status: fixed

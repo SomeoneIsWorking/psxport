@@ -1,3 +1,11 @@
+---
+id: 0192
+title: A cyclic draw list reached the GPU
+status: resolved
+created: 2026-10-28
+updated: 2026-12-05
+---
+
 # 0192 — A cyclic draw list reached the GPU
 
 Status: fixed (2026-10-28). Owner: `runtime/psx/gpu/draw_list_cycle.*`, called by `gpu/ordering_table.cpp`,
@@ -20,8 +28,8 @@ cycles the same way.
 `PacketChainWalker::walk` and Spyro's `assignPair`. A revisit calls `refuseDrawListCycle`, which latches the
 presentation device off with `FaultCause::DrawListCycle` (`RenderDevice::latchFault`, 0191) and the walk stops
 there. The latch disables the device before the frame is sealed, so nothing of that frame is submitted; the session
-ends at its next step (`TitleSession::End::DrawFault`), the player gets the error box "[quote removed]"
-with the node, the refusing walk and the guest
+ends at its next step (`TitleSession::End::DrawFault`), the player gets the error box "The game asked to draw a list
+that never ends, which hangs a PlayStation, so it will close." with the node, the refusing walk and the guest
 writer, and the process exits with status 3. `kOtNodeLimit` is deleted; `PacketBound::anywhere()` replaces Spyro's
 `count(kOtNodeLimit)`.
 

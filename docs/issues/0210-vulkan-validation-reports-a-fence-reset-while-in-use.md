@@ -1,3 +1,11 @@
+---
+id: 0210
+title: Vulkan validation reports a fence reset while it is in use
+status: open
+created: 2026-11-27
+updated: 2026-12-05
+---
+
 # 0210 — Vulkan validation reports a fence reset while it is in use
 
 Status: open (found 2026-11-27). Owner: not yet traced; SDL_GPU's Vulkan backend (`vkResetFences` in the fence pool) or

@@ -1,3 +1,11 @@
+---
+id: 0177
+title: a poly-line packet ended its bucket walk and decoded to no primitive
+status: resolved
+created: 2026-10-23
+updated: 2026-12-05
+---
+
 # 0177: a poly-line packet ended its bucket walk and decoded to no primitive
 
 Status: fixed (2026-10-23). Owner: `runtime/psx/present/gp0_primitive_decode.*`, `runtime/psx/present/packet_chains.cpp`.
