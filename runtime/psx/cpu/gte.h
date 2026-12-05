@@ -30,6 +30,8 @@ public:
   std::uint32_t readData(std::uint32_t reg);
   // A write to the SXY FIFO puts that entry on the pixel its word names.
   void writeData(std::uint32_t reg, std::uint32_t value);
+  // A guest move (MTC2, LWC2) of a placed word: an SXY entry takes `place` as noted, its depth unscaled by `projected`.
+  void moveData(std::uint32_t reg, std::uint32_t value, const GtePlace &place);
   std::uint32_t readControl(std::uint32_t reg);
   void writeControl(std::uint32_t reg, std::uint32_t value);
   // One COP2 command at the Core's current PC, with the Core's GTE observer.
@@ -54,7 +56,8 @@ public:
     loadControl(gte::kTranslationX, words);
   }
 
-  // SXY entry 0..2 with its place: from the projection that pushed it, or its word's pixel once a write replaced it.
+  // SXY entry 0..2 with its place: from the projection that pushed it, as noted for a placed word a guest moved in, or
+  // its word's pixel once any other write replaced it.
   // Its depth is in the title's common view units: SZ times the open DepthUnit's scale less its nearer, and times the
   // carried translation's scale less its nearer, 0 when that is not in front of the eye; its `back` gains the carried
   // translation's slot and it takes that translation's model.

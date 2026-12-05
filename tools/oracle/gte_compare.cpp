@@ -22,7 +22,8 @@ namespace {
 
 constexpr std::size_t kPlaceWords = 3 * psx::cpu::kPlaceWordCount;
 constexpr std::size_t kFileWords = 64 + 1 + kPlaceWords;
-constexpr std::array<const char *, 6> kPlaceParts = {"x", "y", "z", "back", "model", "nearer"};
+constexpr std::array<const char *, psx::cpu::kPlaceWordCount> kPlaceParts = {
+    "x", "y", "z", "back", "model", "nearer", "site"};
 constexpr std::array<std::uint16_t, 10> kHalfEdges = {
     0x0000, 0x0001, 0x7FFF, 0x8000, 0xFFFF, 0x1000, 0xF000, 0x0FFF, 0x7FF0, 0x8001};
 constexpr std::array<std::uint32_t, 6> kWordEdges = {0, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x00010000, 0x01000000};
@@ -66,7 +67,7 @@ std::string fieldName(std::size_t index) {
     return "FLAGS";
   }
   const std::size_t place = index - 65;
-  return "place" + std::to_string(place / 6) + "." + kPlaceParts[place % 6];
+  return "place" + std::to_string(place / psx::cpu::kPlaceWordCount) + "." + kPlaceParts[place % psx::cpu::kPlaceWordCount];
 }
 
 std::array<std::uint32_t, kFileWords> fileWords(const GteRegs &regs) {
@@ -295,7 +296,8 @@ GteRegs randomFile(Random &random) {
                      100.0f,
                      0.0f,
                      random.next(),
-                     0.0f};
+                     0.0f,
+                     0};
   }
   regs.exactPlaces = random.below(2);
   return regs;
