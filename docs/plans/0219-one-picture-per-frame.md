@@ -100,6 +100,9 @@ replay repeats it all under the journal. The order follows the cost.
      palette row that cycled between the two dumps; the display buffers carry the port's glyphs and host sky.
      Picker art draws offline on its own device and reads gpu.c's VRAM (`GpuDevice::drawnVram`) until step 7,
      where it draws through the record rasterizer offscreen.
+   - Done 2026-12-05 (6d): the GPU section carries native VRAM read from the image (layout 12); a load seeds the
+     mirror and the restored image from it, and the tap's resume replays the carried record's writes. Tomba! 2 town
+     state saved and loaded: the town shows whole, no fault; boot presents identical to main (town, Spyro 3).
    - Step 4: `settleLast` and `TextureFeedback` go; a draw sampling pixels its own record drew reads the planner's
      snapshot sync.
      Done 2026-12-05, with the GPU state layout at 11.

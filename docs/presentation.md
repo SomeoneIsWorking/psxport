@@ -103,8 +103,9 @@ name is refused with a warning and the Core stays on `record`.
   seals; a state load seeds it from the device) and checks each reload against the device's entries.
   `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
   test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
-  area); a CLUT reload from undrawn pixels is checked against it. A state load resumes the record in progress the
-  save carried (`Gp0RecordTap::resume`), or starts an incomplete one when the saving tap was not synced.
+  area); a CLUT reload from undrawn pixels is checked against it. A state load seeds it from the state's native
+  VRAM and resumes the record in progress the save carried (`Gp0RecordTap::resume`, its writes replayed into the
+  mirror), or starts an incomplete one when the saving tap was not synced.
 - **Chain decode.** `gpu::decodePackets` decodes captured chain packets (`PacketChainWalker::capture`) with the
   same `Gp0DrawState`, so a chain that never reached the device yields the entries the tap would have recorded,
   with the CLUT left unresolved (`clutWord` only). Seeded from a `RecordDrawState`, it starts with E1's flip,
@@ -630,9 +631,13 @@ psx-mega-man-x4 issue 0044). Each record entry is planned once per plane:
   samples but never captures. User: Spyro 1's pause backdrop (psx-spyro issue 0212).
 
 Internal-resolution pictures and margins exist only on the host, so the machine state's GPU section carries what
-draws them again: the tap's record in progress, each margin canvas's buffer and windows
+draws them again: native VRAM as the record image holds it after the last sealed record (1 MiB, read back through
+`RenderState::resolve`; a save with no image to read faults by name), the tap's record in progress, each margin
+canvas's buffer and windows
 (`RecordRasterizer::canvasWindows`), and the presenter's newest two sealed records with their cut and screen
-(`FramePresenter::save`). A load drops every canvas; the next show uploads the device's VRAM, makes the carried
+(`FramePresenter::save`). A load seeds `VramMirror` with the carried VRAM, none of it drawn, and the tap's resume
+replays the carried record in progress's uploads, fills, copies and draw bounds into it. It drops every canvas; the
+next show uploads the carried VRAM, makes the carried
 canvases at the current reach and applies the carried records over it at scale (`RecordRasterizer::redrawRestored`),
 then chains from the last of them. A double-buffered title shows the two buffers those records drew, so the first
 presents after a load are the saving run's at full detail and full width (psx-mega-man-x4 issue 0044); an incomplete
