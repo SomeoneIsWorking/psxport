@@ -126,6 +126,14 @@ replay repeats it all under the journal. The order follows the cost.
 3. **Our own GTE** on `Core`'s registers, checked op by op against Beetle's.
 4. **The record rasterizer on its own thread**, once the work it carries is the plan and encode alone.
 
+Done, item 3 (2026-12-05): `psx::cpu::GteEngine` (`runtime/psx/cpu/gte/`) runs every command, FLAG bit, saturation,
+the UNR divider and the register ports on `Core`'s register file with no binding; Beetle's gte.c left the product and
+stays only in `tools/oracle/gte_compare`, which ran both GTEs op by op with 0 mismatches over 40,983 commands the
+Tomba! 2 town boot and Spyro 3 boot logged (`gteops` channel), 20M randomized commands and 10M randomized port
+steps (the test program issues none). Pictures identical to main (two runs each; a Tomba! 2 state saved and loaded
+too). Per logic frame: Tomba! 2 town boot game-logic 52.95 to 50.33 Minsn, replay 48.23 to 46.14; Spyro 3 boot
+present 101.71 to 100.66, replay 44.04 to 43.52; run-to-run spread 0 on both builds.
+
 Done: the owner ledger books only under the `owners` channel and the ownership verdict is gone (psxport e046f360).
 
 Done, step 2 (psxport 70fa5a54, b8a9bb37): depth groups and blending reads test placed triangles
