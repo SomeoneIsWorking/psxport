@@ -20,3 +20,6 @@ water edge, about 0.01% of the frame, the same in two runs. The in-pass read on 
 ## Next
 Not reachable on Vulkan or Metal any more. Reproduce on a device without the in-pass read and trace which draw reads a
 stale snapshot pixel there.
+
+## Session transcripts (2026-12-05)
+Transcripts show nothing after the 2026-11-27 finding.

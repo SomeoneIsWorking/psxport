@@ -23,3 +23,6 @@ Proper fix: data at `block * 64 + off / 128`, size 0x2000 per block. Every card 
 the file API (Tomba 2, Spyro and others, on Fedora and the Ally, plus the cards inside bug reports) holds its files
 one frame later, so the change comes with a one-time conversion of those images: in each used block, move frames
 1..63 to 0..62.
+
+## Session transcripts (2026-12-05)
+Transcripts: recorded 2026-12-02 while fixing psx-mega-man-x4 0049, "recorded but not fixed"; `mc_data_frame` still adds one frame at HEAD.

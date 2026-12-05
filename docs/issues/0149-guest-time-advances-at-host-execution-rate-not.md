@@ -5,7 +5,7 @@ status: open
 symptom: A title whose Setmode selects 150 sectors/s receives its streaming sectors at 304.8 sectors/s, so XA audio is produced twice as fast as it is consumed and the stream overruns its own video
 tags: timing,cdrom,xa,accuracy,emulated-time
 created: 2026-08-23
-updated: 2026-08-23
+updated: 2026-12-05
 ---
 
 ## Measurement (Toy Story 2, `toy2fmv` STR streams)
@@ -51,3 +51,6 @@ its own change with its own measurement. Acceptance: a title selecting 150 secto
 
 A clock that never runs ahead makes wall-clock measurements meaningful; until then every headless
 timing and A/V-sync figure for a streaming title is a statement about the host, not the console.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session bounding guest time to the field rate; no user report either way.

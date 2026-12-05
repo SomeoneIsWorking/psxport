@@ -5,7 +5,7 @@ status: open
 symptom: emulated CPU time charges one tick per guest instruction, about half an R3000's cycles; CD deadlines and VBlank placement inside long draw-less work are ordered but not cycle-accurate
 tags: cdrom,timing,r3000,accuracy
 created: 2026-08-21
-updated: 2026-10-28
+updated: 2026-12-05
 ---
 
 ## Resolved: yielded-field starvation
@@ -70,3 +70,6 @@ Reopen when a player-visible defect traces to the clock. The fix then is a cost 
 oracle's cycle timestamps across code paths with different instruction and stall mixes, starting
 from the Spyro 1 level-start span above. Until then, diagnostics and claims say "emulated CPU ticks"
 or "nominal threshold", never "cycle-accurate" or "physical 75/150 Hz".
+
+## Session transcripts (2026-12-05)
+Transcripts (2026-10-28 workflow agents) only record the deferral above and psx-spyro 0215 deferred with it; no later fix or user report.
