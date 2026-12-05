@@ -21,8 +21,8 @@ typedef short s16;
 #define SCENE_FRAMES 240
 #define NO_SCENE 0xFFFFFFFFu
 
-// LoopingOt ends the session with a refused draw-list cycle; BenchField is the benchmark load. Both run only when
-// requested.
+// LoopingOt ends the session with a refused draw-list cycle; BenchField is the benchmark load; Feedback, CopyDrawn
+// and ClutDrawn draw into VRAM off screen for testprog/host's `vramcheck`. They run only when requested.
 enum Scene {
   TurningSquare,
   Drifter,
@@ -33,6 +33,9 @@ enum Scene {
   CycledSceneCount,
   LoopingOt = CycledSceneCount,
   BenchField,
+  Feedback,
+  CopyDrawn,
+  ClutDrawn,
   SceneCount
 };
 
@@ -349,6 +352,62 @@ __attribute__((noinline)) void bench_draw(void) {
   }
 }
 
+// The checked scenes work in VRAM off screen, x 512-639, y 256-511 (testprog/host/debug_menu.h kCheckRects).
+static void draw_area_all(void) {
+  GP0 = 0xE3000000u;
+  GP0 = 0xE4000000u | (511u << 10) | 1023u;
+  GP0 = 0xE5000000u;
+}
+
+static void tile(s32 x, s32 y, s32 w, s32 h, u32 color) {
+  GP0 = 0x60000000u | color;
+  GP0 = xy(x, y);
+  GP0 = xy(w, h);
+}
+
+// A 32x32 pattern that changes every frame: a backing tile and an inner one.
+static void pattern(s32 x, s32 y) {
+  tile(x, y, 32, 32, ((frame_counter * 7u) & 0xFFu) | 0x204000u);
+  tile(x + 4 + (s32)(frame_counter % 8u), y + 8, 16, 12, (((frame_counter * 13u) & 0xFFu) << 8) | 0x0000E0u);
+}
+
+// A raw textured 32x32 sprite at x, y sampling u, v of the page E1 selects with `clut`.
+static void sprite(s32 x, s32 y, u32 clut, u32 page) {
+  GP0 = 0xE1000400u | page;
+  GP0 = 0x65808080u;
+  GP0 = xy(x, y);
+  GP0 = clut << 16;
+  GP0 = xy(32, 32);
+  GP0 = 0xE1000400u;
+}
+
+// Drawn, then sampled as a 15-bit texture in the same frame.
+__attribute__((noinline)) void feedback_draw(void) {
+  draw_area_all();
+  pattern(512, 256);
+  sprite(576, 256, 0, (2u << 7) | (1u << 4) | 8u);
+}
+
+// Drawn, then copied VRAM to VRAM in the same frame.
+__attribute__((noinline)) void copy_drawn_draw(void) {
+  draw_area_all();
+  pattern(512, 320);
+  GP0 = 0x80000000u;
+  GP0 = xy(512, 320);
+  GP0 = xy(576, 320);
+  GP0 = xy(32, 32);
+}
+
+// A CLUT drawn pixel by pixel, then used by a 4-bit sprite of the benchmark's texture in the same frame.
+__attribute__((noinline)) void clut_drawn_draw(void) {
+  draw_area_all();
+  for (u32 i = 0; i < 16u; i++) {
+    GP0 = 0x68000000u | ((i * 16u) << 16) | (((i * 5u + frame_counter) & 0xFFu) << 8) | (255u - i * 16u);
+    GP0 = xy(512 + (s32)i, 400);
+  }
+  sprite(576, 400, (400u << 6) | (512u / 16u), BENCH_TEXTURE_X / 64);
+}
+
 static void clear_ot(void) {
   D6_MADR = (u32)&ot[buffer][OT_LENGTH - 1];
   D6_BCR = OT_LENGTH;
@@ -444,6 +503,12 @@ void cstart(void) {
       mmio_bar_draw();
     } else if (scene == BlockDmaPort) {
       dma_bar_draw();
+    } else if (scene == Feedback) {
+      feedback_draw();
+    } else if (scene == CopyDrawn) {
+      copy_drawn_draw();
+    } else if (scene == ClutDrawn) {
+      clut_drawn_draw();
     }
     for (u32 field = 0; field < frame_fields; field++) {
       vsync(0);
