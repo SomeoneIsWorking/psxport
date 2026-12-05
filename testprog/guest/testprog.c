@@ -22,8 +22,8 @@ typedef short s16;
 #define SCENE_FRAMES 240
 #define NO_SCENE 0xFFFFFFFFu
 
-// LoopingOt ends the session with a refused draw-list cycle; BenchField is the benchmark load; Feedback, CopyDrawn
-// and ClutDrawn draw into VRAM off screen for testprog/host's `vramcheck`. They run only when requested.
+// LoopingOt ends the session with a refused draw-list cycle; BenchField is the benchmark load; the scenes from Feedback
+// on draw into VRAM off screen for testprog/host's `vramcheck`. They run only when requested.
 enum Scene {
   TurningSquare,
   Drifter,
@@ -37,6 +37,11 @@ enum Scene {
   Feedback,
   CopyDrawn,
   ClutDrawn,
+  ReadDrawn,
+  Mask,
+  Semi,
+  UploadMid,
+  State,
   SceneCount
 };
 
@@ -54,19 +59,23 @@ u32 *cursor;
 u32 buffer;
 u32 frame_counter;
 u32 frame_fields;
+// The field of the frame each VSync call ends: 0 is the first after the frame was drawn.
+volatile u32 frame_field;
 u32 scene;
 u32 scene_frames;
+u32 scene_start;
 u32 requested_scene = NO_SCENE;
 struct Square squares[2];
 u32 dma_tile[4];
 // LO and HI of each divide case, in testprog/host/debug_menu.h kDivideCases order.
 u32 divide_results[7][2];
-// The checked scene's rect as GPUREAD returned it after the scene drew (testprog/host/debug_menu.h kCheckRects), and
-// the frame it drew in.
+// The checked scene's rect as GPUREAD returned it after the scene drew, halfwords row by row; the rect (x, y, width,
+// height), the frame it drew in and the frame its scene began.
 #define CHECK_WIDTH 96
 #define CHECK_HEIGHT 32
 u32 check_pixels[CHECK_WIDTH * CHECK_HEIGHT / 2];
 u32 check_frame;
+u32 check_rect[4];
 
 // Q12 sine of a 1/64 turn, the first quarter.
 const s16 sine_quarter[17] = {
@@ -97,6 +106,9 @@ __asm__(".section .text.0start,\"ax\",@progbits\n"
         "  .word divide_results\n"
         "  .word check_pixels\n"
         "  .word check_frame\n"
+        "  .word check_rect\n"
+        "  .word scene_start\n"
+        "  .word frame_field\n"
         ".set reorder\n"
         ".text\n");
 
@@ -362,7 +374,7 @@ __attribute__((noinline)) void bench_draw(void) {
   }
 }
 
-// The checked scenes work in VRAM off screen, x 512-639, y 256-511 (testprog/host/debug_menu.h kCheckRects).
+// The checked scenes work in VRAM off screen, x 512-639, y 256-511, each in its own rect.
 static void draw_area_all(void) {
   GP0 = 0xE3000000u;
   GP0 = 0xE4000000u | (511u << 10) | 1023u;
@@ -381,21 +393,24 @@ static void pattern(s32 x, s32 y) {
   tile(x + 4 + (s32)(frame_counter % 8u), y + 8, 16, 12, (((frame_counter * 13u) & 0xFFu) << 8) | 0x0000E0u);
 }
 
-// A raw textured 32x32 sprite at x, y sampling u, v of the page E1 selects with `clut`.
-static void sprite(s32 x, s32 y, u32 clut, u32 page) {
+// A raw textured 32x32 sprite at x, y sampling `uv` (v << 8 | u) of the page E1 selects with `clut`.
+static void sprite(s32 x, s32 y, u32 clut, u32 page, u32 uv) {
   GP0 = 0xE1000400u | page;
   GP0 = 0x65808080u;
   GP0 = xy(x, y);
-  GP0 = clut << 16;
+  GP0 = (clut << 16) | uv;
   GP0 = xy(32, 32);
   GP0 = 0xE1000400u;
 }
+
+// The 15-bit page at (512, 256) that holds every checked rect.
+#define CHECK_PAGE ((2u << 7) | (1u << 4) | 8u)
 
 // Drawn, then sampled as a 15-bit texture in the same frame.
 __attribute__((noinline)) void feedback_draw(void) {
   draw_area_all();
   pattern(512, 256);
-  sprite(576, 256, 0, (2u << 7) | (1u << 4) | 8u);
+  sprite(576, 256, 0, CHECK_PAGE, 0);
 }
 
 // Drawn, then copied VRAM to VRAM in the same frame.
@@ -417,17 +432,140 @@ __attribute__((noinline)) void clut_drawn_draw(void) {
   }
   // The CLUT cache keeps last frame's dots until GP0 01 empties it.
   GP0 = 0x01000000u;
-  sprite(576, 400, (400u << 6) | (512u / 16u), BENCH_TEXTURE_X / 64);
+  sprite(576, 400, (400u << 6) | (512u / 16u), BENCH_TEXTURE_X / 64, 0);
 }
 
-// GP0 C0 over the checked rect at x, y, every word through GPUREAD.
-static void read_back(s32 x, s32 y) {
+// Tiles of each fixed size and a flat axis-aligned quad, read back over an odd-sized rect at an odd x.
+__attribute__((noinline)) void read_drawn_draw(void) {
+  const s32 x = 513;
+  const s32 y = 289;
+  draw_area_all();
+  tile(x, y, 95, 31, ((frame_counter * 3u) & 0xFFu) | 0x306000u);
+  GP0 = 0x68000000u | (((frame_counter * 9u) & 0xFFu) << 16) | 0xF0F0u;
+  GP0 = xy(x + 1, y + 1);
+  GP0 = 0x7000F000u | ((frame_counter * 5u) & 0xFFu);
+  GP0 = xy(x + 4, y + 4);
+  GP0 = 0x78800000u | (((frame_counter * 11u) & 0xFFu) << 8);
+  GP0 = xy(x + 16, y + 8);
+  GP0 = 0x28000000u | (((frame_counter * 17u) & 0xFFu) << 16) | 0x00C0u;
+  GP0 = xy(x + 40, y + 2);
+  GP0 = xy(x + 70, y + 2);
+  GP0 = xy(x + 40, y + 22);
+  GP0 = xy(x + 70, y + 22);
+  tile(x + 72 + (s32)(frame_counter % 8u), y + 10, 12, 14, 0x20E0E0u ^ ((frame_counter & 0xFu) << 4));
+}
+
+static void mask_mode(u32 bits) {
+  GP0 = 0xE6000000u | bits;
+}
+
+// Tiles drawn with the mask bit set, then over them with the mask checked: protected pixels survive.
+__attribute__((noinline)) void mask_draw(void) {
+  const s32 x = 512;
+  const s32 y = 352;
+  const u32 f = frame_counter;
+  draw_area_all();
+  tile(x, y, 96, 32, 0x102030u);
+  mask_mode(1u);
+  tile(x, y, 32, 32, ((f * 3u) & 0xFFu) | 0xC00000u);
+  mask_mode(0u);
+  tile(x + 16, y, 32, 32, (((f * 5u) & 0xFFu) << 8) | 0x000080u);
+  mask_mode(2u);
+  tile(x, y, 64, 32, (((f * 7u) & 0xFFu) << 16) | 0x00F000u);
+  mask_mode(3u);
+  tile(x + 56, y, 40, 16, ((f * 11u) & 0xFFu) | 0x8000F0u);
+  mask_mode(2u);
+  tile(x + 48, y, 48, 32, (((f * 13u) & 0xFFu) << 8) | 0xE00000u);
+  mask_mode(0u);
+}
+
+// Per mode, four opaque stripes under two semi-transparent tiles of that mode (E1 bits 5-6).
+__attribute__((noinline)) void semi_draw(void) {
+  const s32 y = 432;
+  const u32 f = frame_counter;
+  draw_area_all();
+  for (u32 mode = 0; mode < 4u; mode++) {
+    const s32 x = 512 + (s32)(mode * 24u);
+    for (u32 stripe = 0; stripe < 4u; stripe++) {
+      const u32 r = (stripe * 80u + f * 3u) & 0xFFu;
+      const u32 g = (255u - stripe * 70u - f * 5u) & 0xFFu;
+      const u32 b = (stripe * 40u + f * 9u + 100u) & 0xFFu;
+      tile(x, y + (s32)(stripe * 8u), 24, 8, r | (g << 8) | (b << 16));
+    }
+    GP0 = 0xE1000400u | (mode << 5);
+    for (u32 half = 0; half < 2u; half++) {
+      const u32 r = (half * 140u + mode * 30u + f * 7u) & 0xFFu;
+      const u32 g = (half * 90u + 200u + f * 2u) & 0xFFu;
+      const u32 b = (half * 60u + mode * 50u + f * 13u) & 0xFFu;
+      GP0 = 0x62000000u | r | (g << 8) | (b << 16);
+      GP0 = xy(x + (s32)(half * 12u), y);
+      GP0 = xy(12, 32);
+    }
+    GP0 = 0xE1000400u;
+  }
+}
+
+// An upload over a tile, a sprite sampling the upload, then a tile over part of the upload, all in one frame.
+__attribute__((noinline)) void upload_mid_draw(void) {
+  const s32 x = 512;
+  const s32 y = 464;
+  const u32 f = frame_counter;
+  draw_area_all();
+  tile(x, y, 96, 32, (((f * 3u) & 0xFFu) << 8) | 0x400040u);
+  GP0 = 0xA0000000u;
+  GP0 = xy(x, y);
+  GP0 = (32u << 16) | 32u;
+  for (u32 row = 0; row < 32u; row++) {
+    for (u32 column = 0; column < 32u; column += 2u) {
+      u32 pair = 0;
+      for (u32 n = 0; n < 2u; n++) {
+        const u32 c = column + n;
+        const u32 texel = (1u + (c + f) % 31u) | (((row * 2u + f) & 31u) << 5) | (((c ^ row) & 31u) << 10);
+        pair |= texel << (n * 16u);
+      }
+      GP0 = pair;
+    }
+  }
+  sprite(x + 64, y, 0, CHECK_PAGE, (u32)(y - 256) << 8);
+  tile(x + 16, y + 8, 32, 16, (((f * 7u) & 0xFFu) << 16) | 0x00E020u);
+}
+
+// A list sprite showing the state scene's cells on screen, as the last frame left them.
+__attribute__((noinline)) void state_draw(void) {
+  u32 *p = packet(6);
+  p[1] = 0xE1000400u | CHECK_PAGE;
+  p[2] = 0x65808080u;
+  p[3] = xy(112, 80);
+  p[4] = (384u - 256u) << 8;
+  p[5] = xy(96, 16);
+  p[6] = 0xE1000400u;
+  link(p, 6, 5);
+}
+
+// One 4x4 cell of 96 at (512, 384) per frame, never cleared: what a state load must bring back.
+__attribute__((noinline)) void state_cell_draw(void) {
+  const u32 cell = (frame_counter - scene_start) % 96u;
+  const u32 f = frame_counter;
+  draw_area_all();
+  tile(512 + (s32)(cell % 24u * 4u),
+       384 + (s32)(cell / 24u * 4u),
+       4,
+       4,
+       ((f * 5u) & 0xFFu) | (((f * 3u) & 0xFFu) << 8) | (((255u - f) & 0xFFu) << 16));
+}
+
+// GP0 C0 over the checked rect, every word through GPUREAD; an odd pixel count ends on a half-filled word.
+static void read_back(s32 x, s32 y, u32 width, u32 height) {
   GP0 = 0xC0000000u;
   GP0 = xy(x, y);
-  GP0 = xy(CHECK_WIDTH, CHECK_HEIGHT);
-  for (u32 i = 0; i < CHECK_WIDTH * CHECK_HEIGHT / 2; i++) {
+  GP0 = (height << 16) | width;
+  for (u32 i = 0; i < (width * height + 1u) / 2u; i++) {
     check_pixels[i] = GPUREAD;
   }
+  check_rect[0] = (u32)x;
+  check_rect[1] = (u32)y;
+  check_rect[2] = width;
+  check_rect[3] = height;
   check_frame = frame_counter;
 }
 
@@ -458,9 +596,11 @@ static void update(void) {
     scene = requested_scene % SceneCount;
     requested_scene = NO_SCENE;
     scene_frames = 0;
+    scene_start = frame_counter;
   } else if (++scene_frames >= SCENE_FRAMES && scene < CycledSceneCount) {
     scene = (scene + 1u) % CycledSceneCount;
     scene_frames = 0;
+    scene_start = frame_counter;
   }
   // The turning square's scene alternates 2- and 3-field frames; the rest run at 2.
   frame_fields = scene == TurningSquare ? 2u + (frame_counter & 1u) : 2u;
@@ -517,6 +657,9 @@ void cstart(void) {
     case BenchField:
       bench_draw();
       break;
+    case State:
+      state_draw();
+      break;
     default:
       break;
     }
@@ -528,15 +671,30 @@ void cstart(void) {
       dma_bar_draw();
     } else if (scene == Feedback) {
       feedback_draw();
-      read_back(512, 256);
+      read_back(512, 256, 96, 32);
     } else if (scene == CopyDrawn) {
       copy_drawn_draw();
-      read_back(512, 320);
+      read_back(512, 320, 96, 32);
     } else if (scene == ClutDrawn) {
       clut_drawn_draw();
-      read_back(512, 400);
+      read_back(512, 400, 96, 32);
+    } else if (scene == ReadDrawn) {
+      read_drawn_draw();
+      read_back(513, 289, 95, 31);
+    } else if (scene == Mask) {
+      mask_draw();
+      read_back(512, 352, 96, 32);
+    } else if (scene == Semi) {
+      semi_draw();
+      read_back(512, 432, 96, 32);
+    } else if (scene == UploadMid) {
+      upload_mid_draw();
+      read_back(512, 464, 96, 32);
+    } else if (scene == State) {
+      state_cell_draw();
+      read_back(512, 384, 96, 16);
     }
-    for (u32 field = 0; field < frame_fields; field++) {
+    for (frame_field = 0; frame_field < frame_fields; frame_field++) {
       vsync(0);
     }
     GP1 = 0x05000000u | ((buffer * 256u) << 10);
