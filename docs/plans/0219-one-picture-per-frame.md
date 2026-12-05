@@ -191,3 +191,6 @@ polygon's op, depth mark and clips are computed once for both triangles. Per log
 243/1, 685/682), pictures identical to main in two runs each. bench-field's 682 syncs stay: each quad overlaps its
 neighbour's blend and RADV reads the destination unordered. About 5k instructions a primitive remain, in
 `addTriangle`'s clip and setup math.
+Landing check, 2026-12-06 on the Ally (Fedora 45 build): presents identical to main over two runs each on the town,
+Coal-Mining Town and Donglin Forest states and the Spyro 3 boot. Present per logic frame: town 66.6 to 55.1, Spyro 3
+boot 97.5 to 87.0, the other two states 7.1 to 5.7 and 12.6 to 10.1 Minsn; game-logic and replay unchanged.
