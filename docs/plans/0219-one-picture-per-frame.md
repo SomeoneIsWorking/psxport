@@ -133,6 +133,10 @@ Tomba! 2 town boot and Spyro 3 boot logged (`gteops` channel), 20M randomized co
 steps (the test program issues none). Pictures identical to main (two runs each; a Tomba! 2 state saved and loaded
 too). Per logic frame: Tomba! 2 town boot game-logic 52.95 to 50.33 Minsn, replay 48.23 to 46.14; Spyro 3 boot
 present 101.71 to 100.66, replay 44.04 to 43.52; run-to-run spread 0 on both builds.
+Later the same day the engine was re-expressed from psx-spx and named through `gte_registers.h`: the divider and
+seed table in psx-spx's form, one 44-bit MAC check at the psx-spx bound, DPCS/DPCT/INTPL/DCPL on one far-colour
+step. Pictures and counts unchanged; `gte_compare` reports Beetle's off-by-one 44-bit flag as a separate boundary
+count (`docs/prior-art.md`, `docs/oracle.md`).
 
 Done: the owner ledger books only under the `owners` channel and the ownership verdict is gone (psxport e046f360).
 

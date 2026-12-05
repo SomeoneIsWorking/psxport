@@ -35,6 +35,7 @@ inline constexpr std::uint32_t kMac1 = 25;
 inline constexpr std::uint32_t kMac2 = 26;
 inline constexpr std::uint32_t kMac3 = 27;
 inline constexpr std::uint32_t kIrgb = 28;
+inline constexpr std::uint32_t kOrgb = 29;
 inline constexpr std::uint32_t kLzcs = 30;
 inline constexpr std::uint32_t kLzcr = 31;
 
