@@ -8,6 +8,7 @@
 #include "owner_ledger.h"
 #include "texture_feedback.h"
 #include "vertex_places.h"
+#include "vram_mirror.h"
 
 #include <array>
 #include <cstdint>
@@ -97,6 +98,10 @@ public:
   void seal(present::FrameRecord &into);
   // True when the device executed work since the last seal.
   bool hasPendingWork() const;
+  // VRAM as the commands decoded so far left it, where no draw may have written it.
+  [[nodiscard]] const VramMirror &mirror() const {
+    return mirror_;
+  }
 
 private:
   // Host: inside a host entry's words (HostEntryWords), which the device runs as NOPs.
@@ -119,8 +124,10 @@ private:
   void consumeUploadWord(std::uint32_t word);
   void consumePolyLineWord(std::uint32_t word, const DeviceProbe &probe);
   void resyncIfIdle(const DeviceProbe &probe);
-  // The CLUT `clutWord` selects, as the device sampled it.
+  // The CLUT `clutWord` selects, as the device's cache holds it.
   std::uint32_t captureClut(std::uint16_t clutWord, const DeviceProbe &probe);
+  // gpu.c Update_CLUT_Cache: the cache holds `tag`'s entries, read from VRAM when it held another.
+  void loadClutCache(std::uint32_t tag, const DeviceProbe &probe);
   void verify(const DeviceProbe &probe);
   void checkDrawState(const DeviceProbe &probe) const;
   void desync();
@@ -176,11 +183,17 @@ private:
   std::vector<std::uint16_t> settledPixels_;
 
   TextureFeedback feedback_;
+  VramMirror mirror_;
   Gp0DrawState drawState_;
   std::uint32_t lastCommand_ = 0; // the last command word executed
 
+  // The record's last CLUT and its offset in the record.
   std::uint32_t clutTag_ = 0xFFFFFFFFu;
   std::uint32_t clutOffset_ = present::kNoClut;
+  // gpu.c's CLUT cache (CLUT_Cache, CLUT_Cache_VB): reloaded from VRAM when a textured draw's tag differs, emptied only
+  // by GP0(01), GP1(00) and power, so it outlives seals.
+  std::array<std::uint16_t, 256> clutCache_{};
+  std::uint32_t clutCacheTag_ = 0xFFFFFFFFu;
 };
 
 } // namespace psx::gpu

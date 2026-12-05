@@ -8,6 +8,7 @@
 
 #include <lucent/log.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <utility>
 
@@ -38,6 +39,32 @@ refuseDrawStateDivergence(std::uint32_t command, const Gp0DrawRegisters &tap, co
                 command,
                 describe(tap),
                 describe(device));
+  std::abort();
+}
+
+[[noreturn]] void
+refuseClutContentDivergence(std::uint32_t tag, std::size_t entry, std::uint16_t ours, std::uint16_t device) {
+  lucent::error("record-tap",
+                "CLUT cache 0x{:08X} entry {} reads 0x{:04X} from VRAM but the device cached 0x{:04X}",
+                tag,
+                entry,
+                ours,
+                device);
+  std::abort();
+}
+
+[[noreturn]] void
+refuseMirrorDivergence(const char *what, VramRect rect, std::size_t index, std::uint16_t mirror, std::uint16_t device) {
+  lucent::error("record-tap",
+                "{} {}x{} at {},{}: pixel {} is 0x{:04X} in the mirror but 0x{:04X} on the device",
+                what,
+                rect.width,
+                rect.height,
+                rect.x,
+                rect.y,
+                index,
+                mirror,
+                device);
   std::abort();
 }
 
@@ -167,6 +194,7 @@ void Gp0RecordTap::onDeviceStep(const DeviceProbe &probe) {
 }
 
 void Gp0RecordTap::onSoftReset(const DeviceProbe &probe) {
+  clutCacheTag_ = kInvalidClutTag;
   feedback_.invalidate();
   drawState_.softReset();
   feedback_.texturePage(drawState_.state(), drawState_.registers().texDisable);
@@ -177,6 +205,7 @@ void Gp0RecordTap::onCommandReset(const DeviceProbe &probe) {
   if (mode_ == Mode::Upload && !uploadPixels_.empty()) {
     // The device kept the pixels it already wrote; the record cannot say which.
     record_.markIncomplete();
+    mirror_.interrupted(upload_);
   }
   resetFraming();
   clutTag_ = kInvalidClutTag;
@@ -192,6 +221,10 @@ void Gp0RecordTap::onStateReplaced(const DeviceProbe &probe) {
   feedback_.texturePage(drawState_.state(), drawState_.registers().texDisable);
   resetFraming();
   clutTag_ = kInvalidClutTag;
+  mirror_.seed(probe.vram.all());
+  // The cache came with the device's state.
+  clutCacheTag_ = probe.clutTag;
+  std::copy(probe.clut.begin(), probe.clut.end(), clutCache_.begin());
   synced_ = false;
   resyncIfIdle(probe);
 }
@@ -312,6 +345,12 @@ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
 }
 
 void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
+  const RecordRect bounds = drawBounds(primitive);
+  const present::RecordDrawState &state = primitive.state;
+  mirror_.drew({std::max(bounds.x0, state.clipX0),
+                std::max(bounds.y0, state.clipY0),
+                std::min(bounds.x1, state.clipX1 + 1),
+                std::min(bounds.y1, state.clipY1 + 1)});
   primitive.slot = slot_;
   primitive.packet = packetNode_;
   primitive.owner = packetOwner_;
@@ -360,16 +399,43 @@ std::uint32_t Gp0RecordTap::captureClut(std::uint16_t clutWord, const DeviceProb
   if (texMode >= 2) {
     return present::kNoClut;
   }
-  // gpu.c Update_CLUT_Cache's tag.
-  const std::uint32_t tag = clutWord | (static_cast<std::uint32_t>(texMode) << 16);
+  // gpu.c Update_CLUT_Cache's tag; the GPU ignores the word's top bit.
+  const std::uint32_t tag = (clutWord & 0x7FFFu) | (static_cast<std::uint32_t>(texMode) << 16);
   if (probe.clutTag != tag) {
     refuseClutDivergence(clutWord, texMode, probe.clutTag);
   }
+  loadClutCache(tag, probe);
   if (tag != clutTag_ || clutOffset_ == present::kNoClut) {
-    clutOffset_ = record_.appendClut(probe.clut.first(clutEntryCount(static_cast<TexDepth>(texMode))));
+    clutOffset_ = record_.appendClut(std::span(clutCache_).first(clutEntryCount(static_cast<TexDepth>(texMode))));
     clutTag_ = tag;
   }
   return clutOffset_;
+}
+
+void Gp0RecordTap::loadClutCache(std::uint32_t tag, const DeviceProbe &probe) {
+  if (tag == clutCacheTag_) {
+    return;
+  }
+  const std::size_t count = clutEntryCount(static_cast<TexDepth>(tag >> 16u));
+  const int x = static_cast<int>(tag & 0x3Fu) * 16;
+  const int y = static_cast<int>((tag >> 6u) & 0x1FFu);
+  const VramRect rect{x, y, static_cast<int>(count), 1};
+  probe.vram.read(rect, std::span(clutCache_).first(count));
+  clutCacheTag_ = tag;
+  if (!mirror_.anyDrawn(rect)) {
+    std::array<std::uint16_t, 256> mirrored{};
+    mirror_.read(rect, std::span(mirrored).first(count));
+    for (std::size_t entry = 0; entry < count; ++entry) {
+      if (mirrored[entry] != clutCache_[entry]) {
+        refuseMirrorDivergence("CLUT", rect, entry, mirrored[entry], clutCache_[entry]);
+      }
+    }
+  }
+  for (std::size_t entry = 0; entry < count; ++entry) {
+    if (clutCache_[entry] != probe.clut[entry]) {
+      refuseClutContentDivergence(tag, entry, clutCache_[entry], probe.clut[entry]);
+    }
+  }
 }
 
 void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
@@ -419,6 +485,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   }
   if (command.opcodeByte() == static_cast<std::uint8_t>(Gp0Opcode::FillRect)) {
     const present::VramFill fill = decodeFill(words_, drawState_.state());
+    mirror_.fill(fill);
     feedback_.written({fill.x, fill.y, fill.x + fill.width, fill.y + fill.height});
     record_.append(fill);
     words_.clear();
@@ -427,6 +494,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   if (command.isVramCopy()) {
     present::VramCopy copy = decodeCopy(placedWords(), drawState_.state());
     copy.slot = slot_;
+    mirror_.copy(copy);
     feedback_.invalidate();
     record_.append(copy);
     words_.clear();
@@ -457,6 +525,7 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   }
   if (command.opcode() == Gp0Opcode::ClearCache) {
     clutTag_ = kInvalidClutTag;
+    clutCacheTag_ = kInvalidClutTag;
     feedback_.invalidate();
   }
   words_.clear();
@@ -603,6 +672,7 @@ void Gp0RecordTap::consumeUploadWord(std::uint32_t word) {
     uploadRemaining_--;
   }
   if (uploadRemaining_ == 0) {
+    mirror_.upload(upload_, uploadPixels_);
     record_.appendUpload(upload_, uploadPixels_);
     uploadPixels_.clear();
     mode_ = Mode::Command;

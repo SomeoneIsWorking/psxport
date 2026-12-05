@@ -34,6 +34,30 @@ public:
     });
   }
 
+  void unmark(int row, ColumnRun run) {
+    if (run.x1 <= run.x0) {
+      return;
+    }
+    forEachWord(words_, row, run, [](std::uint64_t &word, std::uint64_t mask) {
+      word &= ~mask;
+      return false;
+    });
+  }
+  bool test(VramPoint at) const {
+    const auto column = static_cast<unsigned>(at.x);
+    return ((words_[static_cast<std::size_t>(at.y) * kWordsPerRow + column / 64u] >> (column % 64u)) & 1u) != 0;
+  }
+  void set(VramPoint at, bool on) {
+    const auto column = static_cast<unsigned>(at.x);
+    std::uint64_t &word = words_[static_cast<std::size_t>(at.y) * kWordsPerRow + column / 64u];
+    const std::uint64_t bit = std::uint64_t{1} << (column % 64u);
+    if (on) {
+      markedRows_[static_cast<std::size_t>(at.y) / 64u] |= std::uint64_t{1} << (static_cast<unsigned>(at.y) % 64u);
+      word |= bit;
+    } else {
+      word &= ~bit;
+    }
+  }
   bool any(int row, ColumnRun run) const {
     return forEachWord(words_, row, run, [](const std::uint64_t &word, std::uint64_t mask) {
       return (word & mask) != 0;
