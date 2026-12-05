@@ -43,14 +43,16 @@ void RenderState::latchRestoredDisplay() {
   latchDisplay(present::DisplayPresenter::presentedRect(game_.core));
 }
 
-void RenderState::restoreRecords(std::vector<CanvasWindows> canvases, std::vector<present::FrameRecord> records) {
+void RenderState::restoreRecords(std::vector<CanvasWindows> canvases,
+                                 std::vector<present::FrameRecord> records,
+                                 std::vector<std::uint16_t> vram) {
   if (record_) {
     // A picture still drawn from a canvas is kept as an image before the canvas is replaced.
     buildDirectImage();
-    record_->restore(std::move(canvases), std::move(records));
+    record_->restore(std::move(canvases), std::move(records), std::move(vram));
     return;
   }
-  restored_ = RestoredPicture{std::move(canvases), std::move(records)};
+  restored_ = RestoredPicture{std::move(canvases), std::move(records), std::move(vram)};
 }
 
 void RenderState::catchUp(const present::FrameRecord &record) {
@@ -100,7 +102,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
     record_ = std::make_unique<RecordRasterizer>(device_);
   }
   if (restored_) {
-    record_->restore(std::move(restored_->canvases), std::move(restored_->records));
+    record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
     restored_.reset();
   }
   const gpu::RecordRect display = gpu::clampedVramRect({inputs.sx, inputs.sy, inputs.native_w, inputs.disp_h});

@@ -108,6 +108,10 @@ public:
   void saveRecord(psx::platform::BlobWriter &out) const {
     mTap.save(out);
   }
+  // After loadState and before resumeRecord: a machine state's native VRAM (1024x512), none of it drawn.
+  void seedVram(std::span<const std::uint16_t> vram) {
+    mMirror.seed(vram);
+  }
   void resumeRecord(TapResume &&resume) {
     mTap.resume(std::move(resume));
   }
