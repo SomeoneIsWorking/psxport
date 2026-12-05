@@ -41,9 +41,7 @@ void FrameDriver::stepFrame(Core &core, std::uint32_t frame) {
     }
     // VSync returns to its caller.
     core.pc = core.r[psx::cpu::kRa];
-    const std::uint32_t drawn = core.mem_r32(facts.frameCounter);
-    if (drawn != committed_) {
-      committed_ = drawn;
+    if (core.mem_r32(facts.frameField) == 0) {
       game_.perf.phaseEnd(GpuPerf::Phase::GameLogic);
       game_.perf.phaseBegin(GpuPerf::Phase::Present);
       game_.presentation.commit(&core, static_cast<int>(core.mem_r32(facts.frameFields)));

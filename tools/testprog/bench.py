@@ -14,13 +14,16 @@ unpaced at the player's settings (ires 0, fps60, a 3840x2160 sink) with the perf
 spread (tools/perf_compare.py), and whether every run's pictures equal the first run of <a>. Logs and shots go to
 scratch/bench/<label>/run<k>/.
 
-`check <label>` runs each checked scene (CHECKED) for --frames frames with the control channel on and prints the
-test program's `vramcheck` reply: how many of the scene's off-screen pixels, as VRAM readers see them, differ from
-gpu.c's. Logs go to scratch/bench/<label>/check-<scene>.log.
+`check <label>` runs each checked scene (CHECKED, or each --scene) with the control channel on, steps it paused until
+the guest's frame counter reads --frames, and prints the test program's `vramcheck` reply: how many of the pixels the
+scene drew differ, as the guest read them back through GPUREAD, from what its words draw. `state` saves the machine at
+--frames, shoots the presents 20 and 21 frames on, runs 200 frames past the save, loads it, shoots the same frames
+again and says whether each pair is byte-identical. Logs, states and shots go to scratch/bench/<label>/.
 """
 from __future__ import annotations
 
 import argparse
+import http.client
 import os
 import subprocess
 import sys
@@ -85,36 +88,104 @@ def run_once(label: str, k: int, args: argparse.Namespace) -> Path:
     return out
 
 
-CHECKED = ("feedback", "copy-drawn", "clut-drawn")
+CHECKED = ("feedback", "copy-drawn", "clut-drawn", "read-drawn", "mask", "semi", "upload-mid", "state")
+# testprog.c's facts table: its address and the index of the frame counter's address in it.
+FACTS = 0x8001000C
+FACTS_FRAME_COUNTER = 6
 
 
-def check(label: str, frames: int, port: int) -> None:
+class Channel:
+    """The product's control channel on `port`."""
+
+    def __init__(self, port: int) -> None:
+        self.url = f"http://127.0.0.1:{port}/command"
+
+    def ask(self, line: str) -> str:
+        request = urllib.request.Request(self.url, data=line.encode())
+        return urllib.request.urlopen(request, timeout=120).read().decode().strip()
+
+    def wait_ready(self, proc: subprocess.Popen) -> None:
+        for _ in range(300):
+            if proc.poll() is not None:
+                raise SystemExit(f"the product exited {proc.returncode} before its control channel answered")
+            try:
+                self.ask("help")
+                return
+            except OSError:
+                time.sleep(0.2)
+        raise SystemExit("the control channel never answered")
+
+    def word(self, address: int) -> int:
+        return int(self.ask(f"rw {address:08X} 1").split()[1], 16)
+
+    def frame(self) -> int:
+        return self.word(self.word(FACTS + 4 * FACTS_FRAME_COUNTER))
+
+    def run_to(self, target: int) -> None:
+        """Paused, step until the guest's frame counter reads `target`; `step` returns before its frames run."""
+        now = self.frame()
+        if now > target:
+            raise SystemExit(f"frame {now} is already past {target}")
+        if now < target:
+            self.ask(f"step {target - now}")
+        for _ in range(6000):
+            now = self.frame()
+            if now >= target:
+                break
+            time.sleep(0.02)
+        if now != target:
+            raise SystemExit(f"stepped to frame {now}, not {target}")
+
+
+def check_state(channel: Channel, out: Path, frames: int) -> str:
+    """Save at `frames`, shoot two presents 20 frames on, run past a full cycle of cells, load, and shoot the same
+    two frames again: each must equal its unbroken shot."""
+    saved = frames
+    shown = (saved + 20, saved + 21)
+    state = out / "check-state.state"
+    channel.run_to(saved)
+    channel.ask(f"state save {state}")
+    for frame in shown:
+        channel.run_to(frame)
+        channel.ask(f"pshot {out / f'state-unbroken-{frame}.png'}")
+    channel.run_to(saved + 200)
+    reply = channel.ask(f"state load {state}")
+    if "REFUSED" in reply:
+        return reply
+    for frame in shown:
+        channel.run_to(frame)
+        channel.ask(f"pshot {out / f'state-loaded-{frame}.png'}")
+    differ = [f for f in shown
+              if (out / f"state-unbroken-{f}.png").read_bytes() != (out / f"state-loaded-{f}.png").read_bytes()]
+    presents = "presents after load equal unbroken" if not differ else f"presents DIFFER at frames {differ}"
+    return f"{channel.ask('vramcheck')}; {presents}"
+
+
+def check(label: str, frames: int, port: int, scenes: list[str]) -> None:
     binary = ROOT / "build/bench" / label / "bin/psxtest_port"
     out = ROOT / "scratch/bench" / label
     out.mkdir(parents=True, exist_ok=True)
     settings = out / "check-settings.ini"
     settings.write_text("ires=0\nfps60=1\n")
-    for scene in CHECKED:
+    for scene in scenes:
         env = agent_environment(dict(os.environ, PSXPORT_PRESENT_SINK="3840x2160", PSXPORT_TESTPROG_SCENE=scene,
                                      PSXPORT_DEBUG_SERVER=str(port)), settings)
         log = out / f"check-{scene}.log"
         with log.open("w") as sink:
             proc = subprocess.Popen([str(binary)], cwd=ROOT, env=env, stdout=sink, stderr=subprocess.STDOUT)
             try:
-                url = f"http://127.0.0.1:{port}/command"
-                ask = lambda line: urllib.request.urlopen(urllib.request.Request(url, data=line.encode()),
-                                                          timeout=120).read().decode().strip()
-                for _ in range(300):
-                    try:
-                        ask("help")
-                        break
-                    except OSError:
-                        time.sleep(0.2)
-                ask("pause")
-                ask(f"step {frames}")
-                print(ask("vramcheck"))
-                ask("quit")
+                channel = Channel(port)
+                channel.wait_ready(proc)
+                channel.ask("pause")
+                if scene == "state":
+                    print(check_state(channel, out, frames))
+                else:
+                    channel.run_to(frames)
+                    print(channel.ask("vramcheck"))
+                channel.ask("quit")
                 proc.wait(timeout=60)
+            except (OSError, http.client.HTTPException):
+                print(f"{scene}: the product ended with status {proc.wait(timeout=60)} mid-check; see {log}")
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -151,9 +222,10 @@ def main() -> int:
     c.add_argument("label")
     c.add_argument("--frames", type=int, default=30, help="frames to step before checking (default 30)")
     c.add_argument("--port", type=int, default=7431, help="control channel port (default 7431)")
+    c.add_argument("--scene", action="append", choices=CHECKED, help="check only this scene (repeatable)")
     args = parser.parse_args()
     if args.command == "check":
-        check(args.label, args.frames, args.port)
+        check(args.label, args.frames, args.port, args.scene or list(CHECKED))
     elif args.command == "build":
         build(args.label, args.ref)
     else:

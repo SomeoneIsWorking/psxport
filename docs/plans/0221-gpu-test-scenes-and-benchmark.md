@@ -50,6 +50,12 @@ runs.
 1. Benchmark mode and `bench.py` over the existing scenes plus one heavy textured scene. Done 2026-12-05:
    `bench-field`, `PSXPORT_TESTPROG_SCENE`, `tools/testprog/bench.py`, GPU counters in `tools/perf_compare.py`.
 2. The checked scenes, one at a time, each landing with its expected result in `docs/testprog.md`. `feedback`,
-   `copy-drawn` and `clut-drawn` done 2026-12-05 with `vramcheck` and `bench.py check`.
+   `copy-drawn` and `clut-drawn` done 2026-12-05 with `vramcheck` and `bench.py check`. `read-drawn`, `mask`,
+   `semi`, `upload-mid` and `state` done 2026-12-05, with `bench.py check` waiting on the guest's frame counter
+   (`step` replies before its frames run) and the frame driver committing on a guest word so a state load
+   resumes right: the first four read back with 0 pixels differing at ires 0, two runs each; `state` stops at the
+   first GP0 C0 after a load (`record_present.cpp` `RenderState::resolve`: the record image does not hold the
+   restored record), a framework defect still to fix. `bench-field` is unchanged by the new guest: equal Minsn and
+   GPU work to main's, pictures the same in all four runs.
 3. Plan 0219 steps 6d, 6e, 7 and 8 are checked here first; Tomba 2 and Spyro are run once per step to show it
    in the games.

@@ -33,6 +33,9 @@ Facts Facts::read(Core &core) {
   facts.divideResults = next();
   facts.checkPixels = next();
   facts.checkFrame = next();
+  facts.checkRect = next();
+  facts.sceneStart = next();
+  facts.frameField = next();
   return facts;
 }
 

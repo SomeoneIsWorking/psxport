@@ -26,6 +26,7 @@ psxport_add_product(
   CATALOG psx::testprog::createCatalog
   HEADER catalog.h
   SOURCES testprog/host/catalog.cpp
+          testprog/host/checked_scenes.cpp
           testprog/host/debug_menu.cpp
           testprog/host/facts.cpp
           testprog/host/frame_driver.cpp

@@ -26,6 +26,9 @@ struct Facts {
   std::uint32_t divideResults = 0; // LO, HI word pairs, one per kDivideCases entry
   std::uint32_t checkPixels = 0;   // the checked rect's halfwords as GPUREAD returned them
   std::uint32_t checkFrame = 0;    // the frame they were drawn in
+  std::uint32_t checkRect = 0;     // x, y, width, height words of the rect read back
+  std::uint32_t sceneStart = 0;    // the frame the scene shown began
+  std::uint32_t frameField = 0;    // the field of its frame the guest's VSync call ends, 0 first
 
   // The table in `core`'s RAM; aborts when the loaded image is not the test program.
   static Facts read(Core &core);

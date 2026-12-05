@@ -9,7 +9,7 @@
 
 namespace psx::testprog {
 
-inline constexpr std::array<std::string_view, 11> kSceneNames{"turning-square",
+inline constexpr std::array<std::string_view, 16> kSceneNames{"turning-square",
                                                               "drifter",
                                                               "mmio-port",
                                                               "block-dma-port",
@@ -19,26 +19,12 @@ inline constexpr std::array<std::string_view, 11> kSceneNames{"turning-square",
                                                               "bench-field",
                                                               "feedback",
                                                               "copy-drawn",
-                                                              "clut-drawn"};
-
-// What each checked scene draws off screen and reads back (testprog.c CHECK_WIDTH x CHECK_HEIGHT): x, y, width,
-// height in VRAM.
-struct CheckRect {
-  std::string_view scene;
-  int x;
-  int y;
-  int width;
-  int height;
-};
-
-// testprog.c BENCH_TEXTURE_X: the 4-bit benchmark texture's page.
-inline constexpr int kBenchTextureX = 640;
-
-inline constexpr std::array<CheckRect, 3> kCheckRects{{
-    {"feedback", 512, 256, 96, 32},
-    {"copy-drawn", 512, 320, 96, 32},
-    {"clut-drawn", 512, 400, 96, 32},
-}};
+                                                              "clut-drawn",
+                                                              "read-drawn",
+                                                              "mask",
+                                                              "semi",
+                                                              "upload-mid",
+                                                              "state"};
 
 struct DivideCase {
   std::string_view name;

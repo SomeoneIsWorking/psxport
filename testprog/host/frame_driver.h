@@ -10,8 +10,8 @@ class Game;
 
 namespace psx::testprog {
 
-// Each guest VSync ends a turn at a field boundary; the first boundary after the frame counter moves commits the
-// frame it drew, for the fields the guest says it will wait.
+// Each guest VSync ends a turn at a field boundary; the frame's first field boundary commits the frame it drew, for
+// the fields the guest says it will wait. Both are guest words, so a state load resumes mid-frame correctly.
 class FrameDriver final : public psx::game::FrameDriver {
 public:
   explicit FrameDriver(Game &game) : game_(game) {}
@@ -23,7 +23,6 @@ private:
   static constexpr int kMaxFieldsPerFrame = 8;
 
   Game &game_;
-  std::uint32_t committed_ = 0;
 };
 
 } // namespace psx::testprog
