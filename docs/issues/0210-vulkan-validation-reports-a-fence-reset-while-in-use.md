@@ -20,3 +20,6 @@ than the fork's in-pass read.
 ## Next
 Trace which fence: SDL's pooled fence for a submitted command buffer, or one psxport waits on (`acquire`,
 `timeSubmits_`).
+
+## Session transcripts (2026-12-05)
+Transcripts show nothing after the 2026-11-27 finding; the fence has not been traced.

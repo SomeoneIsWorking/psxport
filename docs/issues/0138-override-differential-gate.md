@@ -7,7 +7,7 @@ symptom: nothing compared a native override with the guest body it replaces. An 
   also produces, and there was no gate an automated override producer (an LLM swarm) could be held to.
 tags: native-dispatch,overrides,differential,diagnostics,gate
 created: 2026-09-29
-updated: 2026-09-29
+updated: 2026-12-05
 ---
 
 ## What exists now
@@ -77,3 +77,6 @@ list), and the gate fails such a selector rather than passing it. Megamanx4 issu
 second real use and found two register clobbers in a shipped owner; it also reports two framework
 gaps still open here: the final report is not written on that title's fault exit path, and a
 host-invoked override is sampled once rather than per call.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session after 2026-09-29 closing the two gaps in Open (fault-exit report, per-call sampling of host-invoked overrides).

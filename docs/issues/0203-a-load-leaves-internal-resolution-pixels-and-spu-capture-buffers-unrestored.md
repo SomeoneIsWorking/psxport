@@ -45,3 +45,6 @@ output) by comparing the capture rings sample by sample after the load.
 left), `pair1.png`, `pair60.png`, `i1_s/`, `i1_l/` (native pair). Scripts in `psx-tomba/scratch/statefix/`:
 `saveshots.sh` (`REPO`, `BIN`, `EXE`, `WAITRE`, `SAVE_END=1` saves `B.bin` at present 60) and `replload.sh` (saves
 `C.bin` at present 60); the section diff splits both files by the `PSXSTATE` section table.
+
+## Session transcripts (2026-12-05)
+Transcripts: filed 2026-11-13 (`8f09006e`) by the state agent, which then stopped; no later session traced the shadow or capture-buffer difference.

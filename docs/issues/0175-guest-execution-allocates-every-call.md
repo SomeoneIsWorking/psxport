@@ -51,3 +51,6 @@ Still open, in this issue's scope:
 - `SideEffectJournal::append`, `GuestCallCensus::recordCompleted` and `GpuPerf::presentSummary` were not re-examined.
 - Outside our code: radv inside `SDL_SubmitGPUCommandBuffer` and the swapchain acquire (about 60% of Crash 1's count)
   and Lightrec compiling cold blocks, which falls to zero on a compiled screen.
+
+## Session transcripts (2026-12-05)
+Transcripts: filed 2026-10-21 ("filed this as psxport 0175 and did not fix it"); no later session reports the `returnFromException` throw replaced (`bios_interrupt.cpp` still throws at HEAD).

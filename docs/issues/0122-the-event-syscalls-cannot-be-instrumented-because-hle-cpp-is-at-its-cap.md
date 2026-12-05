@@ -5,6 +5,7 @@ status: open
 symptom: adding one lucent::debug line to the TestEvent case takes runtime/psx/hle/hle.cpp from 784 to 789 lines and fails cpp_style; the file's shrink-only legacy cap is correct and the event syscalls have never been extracted into an owner
 tags: architecture,hle,diagnostics,structure
 created: 2026-09-19
+updated: 2026-12-05
 ---
 
 ## What happened
@@ -62,3 +63,6 @@ Reproduce the measurement by applying the five lines above locally, building, an
 ## Update (2026-12-05)
 The line cap is gone (`hle.cpp` is 504 lines and no cap check exists), so the probe could land. The owner part is
 still open: the event syscalls (0x07..0x0D) and `deliverEvent` are still in `hle.cpp`.
+
+## Session transcripts (2026-12-05)
+The main session's 2026-10-10 report says the heap code moved to `hle_heap.cpp` instead and "0122 stays open"; no later session extracted the event syscalls.

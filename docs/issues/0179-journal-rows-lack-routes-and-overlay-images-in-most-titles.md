@@ -21,3 +21,6 @@ and Vagrant Story (`vagrant_battle`, `_title`, `_initbtl`) get no decomp command
 ## Next
 Per title: a screen key from the guest's own mode/stage words and a route through its existing warp; a
 `decompImage` override naming the manifest entry and provisioned file for each catalog overlay name.
+
+## Session transcripts (2026-12-05)
+Transcripts: recorded 2026-10-27 by the owner-journal pass as a gap; no later session reports routes or overlay `decompImage`s added for the other titles.

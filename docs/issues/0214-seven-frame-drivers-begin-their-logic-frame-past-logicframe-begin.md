@@ -14,3 +14,6 @@ and Vagrant Story repeat parts of it inline (`otAttr.beginLogicFrame`, `timing.l
 their own order. Anything added to the entry misses those titles, so steady vertices latched at the presenter's
 commit instead. Each driver should call the entry, with the entry taking the order the titles need (Tomba 2 begins
 its OT spans after its commit).
+
+## Session transcripts (2026-12-05)
+Transcripts: recorded 2026-12-02 in `f5c4ff41` with steady vertices wired at the commit point instead; no session has moved the seven drivers onto `LogicFrame::begin`.

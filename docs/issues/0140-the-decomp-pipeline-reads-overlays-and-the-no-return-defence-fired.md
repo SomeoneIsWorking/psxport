@@ -9,7 +9,7 @@ symptom: the shared decomp pipeline stood up in 0139 read only a resident PS-X E
   been seen to fail.
 tags: re,decomp,ghidra,overlays,diagnostics
 created: 2026-09-29
-updated: 2026-09-29
+updated: 2026-12-05
 ---
 
 ## Overlays, and the wall they were behind
@@ -207,3 +207,6 @@ target `0x80016004` and treat `0x80015FD4`/`0x80015FE0` as **not entry points**.
   could form addresses a third way.
 - **No overlay-to-overlay identity check exists.** BATTLE and TITLE share a base, so an address is
   meaningless without the module name; the tool reports the name but does not stop a caller mixing two.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session adding the missing overlay manifest entries or an overlay-identity check.

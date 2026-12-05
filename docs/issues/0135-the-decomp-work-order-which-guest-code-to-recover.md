@@ -8,7 +8,7 @@ symptom: six titles show a visible defect, and for most of them the responsible 
   readable and debuggable overrides".
 tags: re,decomp,overrides,frontier,widescreen,fps60
 created: 2026-09-28
-updated: 2026-09-28
+updated: 2026-12-05
 ---
 
 ## The criterion, because "as much as needed" is otherwise unbounded
@@ -148,3 +148,6 @@ not make it **correct**. Rows 1–6 are six different frontiers — a data layou
 CD delivery path, an authored-array overflow, a budget exit, and a missing submission primitive — and
 only the first is a strong candidate for "read the layout, fix the read". If step 3 shows the layout
 matches what the producer reads, that is a real result and the next probe is named, not a failure.
+
+## Session transcripts (2026-12-05)
+Transcripts show only a 2026-10-27 skill-pointer edit to this file (`20f3817b`); no session reports the work order carried out.

@@ -22,3 +22,6 @@ A save state taken past two minutes restores `now` and the display boundary modu
 
 ## Fix
 Serialise the two 128-bit values in full (two `u64` each) in `device_bus.cpp`, with the save-state version bumped.
+
+## Session transcripts (2026-12-05)
+Transcripts: filed 2026-10-28 by the dispatch-cost pass; no session reports the 128-bit serialisation (`device_bus.cpp` still writes `u64` at HEAD).

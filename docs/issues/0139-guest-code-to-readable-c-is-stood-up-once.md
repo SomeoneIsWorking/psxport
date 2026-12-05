@@ -7,7 +7,7 @@ symptom: the operator's directive is "convert the game code into readable C++ un
   repository -- none of which could be shown to fail.
 tags: re,decomp,ghidra,tooling,diagnostics
 created: 2026-09-28
-updated: 2026-09-28
+updated: 2026-12-05
 ---
 
 ## What this is
@@ -282,3 +282,6 @@ This is finished when any of these is observed:
   its own selftest; migrating it is a separate change, and until it is done there are two
   implementations in the workspace. The one to retire is spyro's, because this one is the one with
   the body-presence column and the audit.
+
+## Session transcripts (2026-12-05)
+Transcripts show no session retiring spyro's `decomp_ghidra.py` or otherwise closing what this issue leaves open.
