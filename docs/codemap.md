@@ -1,6 +1,6 @@
 # Codemap
 
-Dependency direction: title repo → `runtime/psx/game/` (the title interface) → CPU, device, frame and present owners → `vendor/` libraries; the executor reaches services only through typed exits, `runtime/psx/{boot,host}/` and `runtime/psx/cpu/beetle/` are private to psxport (titles never include them), and `tools/oracle/` never links into the product.
+Dependency direction: title repo → `runtime/psx/game/` (the title interface) → CPU, device, frame and present owners → `vendor/` libraries; the executor reaches services only through typed exits, `runtime/psx/{boot,host}/` are private to psxport (titles never include them), and `tools/oracle/` never links into the product.
 
 - `runtime/psx/host/product_host.*`, `product_main.cpp` — the one `main`, process top level, command line, window and GPU device lifetime across sessions, quit request, title selector then title then selector loop
 - `runtime/psx/host/title_session.*` — one title's session: shared boot steps for every product, one field step, session services, load-state at first boot
@@ -27,7 +27,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/cpu/r3000.h`, `cpu_divide.*` — R3000A register file, GPR names, COP0 numbers, context save scope, DIV/DIVU LO/HI results and divide by zero
 - `runtime/psx/cpu/gte*.h`, `projected_vertex.h` — GTE / COP2 per Core: register file, register and command numbers, execute, rotation, light matrix and translation load/store, raw save and restore, pre-op observer; screen vertices handed out as `ProjectedVertex` (SXY word plus sub-pixel place and view depth), `DepthUnit` scope
 - `runtime/psx/cpu/vertex_places.*` — PGXP-style place shadow over guest memory: the unrounded place, depth and storing SWC2 site of each vertex word, kept while the word stands and carried through LW/SW (fed by `cpu/executor_state`; read inline by translated loads through `LoadGate`)
-- `runtime/psx/cpu/beetle/` — Beetle GTE adapter, GTE register export for diagnostics and snapshots, PGXP hooks off
+- `runtime/psx/cpu/gte/` — psxport's GTE: `GteEngine` (every command, FLAG and saturation, the UNR divider table, the register ports' masks and sign extension, the projection place push) over one register file, and the `gteops` channel's sampled commands (`GteOpLog`) that `tools/oracle/gte_compare` replays; `gte_register_transfer.h` copies the register file out for diagnostics and snapshots
 - `runtime/cpu/guest_executor.*`, `segment_clock.*` — the guest executor per Core (`Core::executor()`): bounded segments on Core's registers, block entries (native dispatch, guest return, pending work, writer latch), segment instruction commit; each block runs on the recompiler or the interpreter
 - `runtime/cpu/executor_state.*` — what both engines share: loads in flight, the segment clock, every memory/COP0/GTE access and store observation
 - `runtime/cpu/guest_interpreter.*`, `r3000_decode.h` — the reference R3000 interpreter, one block at a time; instruction decode and block-shape rules both engines use
@@ -124,7 +124,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `bios/`, `scripts/build_openbios.py`, `patches/openbios/` — fast-boot OpenBIOS image
 - `testprog/`, `tools/testprog/`, `cmake/testprog.cmake` — framework test program: freestanding mipsel guest EXE built with clang, its host title `psxtest_port`, planted owner-journal rows, the `bench-field` load and `bench.py`
 - `tools/port/` — tooling every title runs: consumer build, launcher, launch environment, desktop shortcut, AppImage release (`appimage.py`, `appimage_container.py`, `appimage-build.Containerfile`, pinned tools in `appimage-tools.json`; `docs/appimage.md`), the platforms beside Linux (`release_platform.py` over `vendor/target-platform`), the title icon as ICO, ICNS and Android mipmaps (`app_icon.py`, pinned resvg), Windows release (`windows_package.py`; `docs/windows.md`), the local release publisher (`publish_release.py`: AppImage and Windows here, macOS dispatched), macOS release (`macos_package.py`; `docs/macos.md`), the Android APK (`android_apk.py` over the `android/` Gradle project; `docs/android.md`), the identity and content audit both share (`release_package.py`), remote install, capture checks
-- `tools/oracle/` — CPU oracle / reference emulator: Mednafen snapshot and trace, full-console libretro host, state, SPU voice/register (audio) and picture comparison
+- `tools/oracle/` — CPU oracle / reference emulator: Mednafen snapshot and trace, full-console libretro host, state, SPU voice/register (audio) and picture comparison; `gte_compare` runs psxport's GTE against Beetle's gte.c op by op
 - `tools/decomp_pipeline.py`, `tools/decomp/` — Ghidra headless decompilation, callers, refs
 - `tools/formats/`, `tools/mips/`, `tools/disasm.*`, `tools/discdump.cpp`, `tools/crt0_extract.cpp`, `tools/fmv_export/` — PS-X EXE reader, MIPS decode, disassembly, disc listing and extract, crt0 dump, STR export through the shipping decode
 - `tools/dbgclient.py`, `tools/psx_pad.py`, `tools/prof_hot.py` — control-channel client, pad bit table, host profile symbols

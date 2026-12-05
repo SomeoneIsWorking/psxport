@@ -1,5 +1,5 @@
-// beetle_gte.h — the Beetle GTE's C API (mednafen/psx/gte.c). Product code reaches the GTE through
-// psx::cpu::Gte; only its adapter (gte_beetle.cpp), the oracle and the Beetle seam tests include this.
+// beetle_gte.h — the Beetle GTE's C API (mednafen/psx/gte.c), for the oracle and gte_compare. The product's GTE is
+// psx::cpu::GteEngine.
 #pragma once
 
 #include "gte_state.h"

@@ -48,7 +48,7 @@ psxport_add_shared_dependency(setup-ui include/setup_ui/setup_ui.h)
 include(${PSXPORT_ROOT}/cmake/gpu_shaders.cmake)
 
 # ---- framework source list (PSX-generic; no consumer title sources) ----------------------------
-# All of runtime/psx/** + the vendored Beetle GTE/MDEC/SPU C backends + the RmlUi SDL backend.
+# All of runtime/psx/** + the vendored Beetle MDEC/SPU C backends + the RmlUi SDL backend.
 set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/core/core.cpp
   ${PSXPORT_ROOT}/runtime/psx/game/game.cpp
@@ -132,8 +132,9 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/movie/native_fmv.cpp
   ${PSXPORT_ROOT}/runtime/psx/movie/movie_clock.cpp
   ${PSXPORT_ROOT}/runtime/psx/movie/fmv_decode.cpp
-  ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gte.c
-  ${PSXPORT_ROOT}/runtime/psx/cpu/beetle/gte_beetle.cpp
+  ${PSXPORT_ROOT}/runtime/psx/cpu/gte.cpp # one Core's GTE: register file, engine and projection places
+  ${PSXPORT_ROOT}/runtime/psx/cpu/gte/gte_engine.cpp # the GTE's ports and commands, bit for bit
+  ${PSXPORT_ROOT}/runtime/psx/cpu/gte/gte_op_log.cpp # the gteops channel's sampled commands
   # The PSX GPU device (runtime/psx/gpu/gpu_device.cpp). gpu.c #includes gpu_polygon.c / gpu_sprite.c /
   # gpu_line.c, so those are NOT listed; gpu_polygon_sub.c and rhi/rhi_intf.c are separate units.
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gpu.c
@@ -247,7 +248,6 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/frame/field_turn.cpp # psx::FieldTurn: the per-field services a loop owes
   ${PSXPORT_ROOT}/runtime/psx/frame/logic_frame.cpp # psx::frame::LogicFrame: the host side of a title logic frame
   ${PSXPORT_ROOT}/runtime/psx/game/crt0_boot.cpp # Crt0Boot — the derived crt0 plan's shipping applier
-  ${PSXPORT_ROOT}/runtime/psx/cpu/beetle/gte_vendor_hooks.cpp
   ${PSXPORT_ROOT}/runtime/psx/present/proj_params.cpp
   ${PSXPORT_ROOT}/runtime/psx/debug/ot_attr.cpp
   ${PSXPORT_ROOT}/runtime/psx/game/guest_packet_pool_windows.cpp
@@ -349,7 +349,7 @@ target_include_directories(psxport SYSTEM PUBLIC ${PSXPORT_ROOT}/vendor/rmlui/Ba
 # Framework internals no title includes; framework tools link psxport_internal for them.
 add_library(psxport_internal INTERFACE)
 set(PSXPORT_INTERNAL_INCLUDES
-  ${PSXPORT_ROOT}/${RT}/boot ${PSXPORT_ROOT}/${RT}/host ${PSXPORT_ROOT}/${RT}/cpu/beetle
+  ${PSXPORT_ROOT}/${RT}/boot ${PSXPORT_ROOT}/${RT}/host
   ${PSXPORT_ROOT}/runtime/cpu/recompiler)
 target_include_directories(psxport_internal INTERFACE ${PSXPORT_INTERNAL_INCLUDES})
 target_include_directories(psxport PRIVATE ${PSXPORT_INTERNAL_INCLUDES})

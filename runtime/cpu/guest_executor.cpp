@@ -283,7 +283,6 @@ ExecutionResult GuestExecutor::executeWithBoundary(std::uint32_t guestAddress,
   while (consumedCycles < budget.cycles) {
     boundary.reason = Impl::BoundaryReason::None;
     boundary.pc = 0;
-    impl.core.gte().bind();
     const std::uint64_t before = impl.state.executed;
     impl.state.segmentClock.beginSegment(before);
     // A segment also ends at the host field deadline and the next device deadline, which are only

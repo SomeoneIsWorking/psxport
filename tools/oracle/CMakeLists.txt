@@ -49,7 +49,6 @@ target_include_directories(psxport_oracle PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/boot # boot
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/core # core
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu # cpu
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu/beetle # the Beetle GTE seam
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/frame # frame
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/gpu # gpu
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/present # present
@@ -71,7 +70,7 @@ target_link_libraries(psxport_oracle PUBLIC m)
 # oracle_trace — runs a REAL game executable in the reference and writes a per-instruction trace, which is
 # one side of milestone 2's differential. A trace FILE rather than a pipe or a symbol-prefixed archive: it
 # keeps the reference in its own process (so it shares no state with the port), needs no IPC protocol, and
-# is reproducible and human-readable, so "[quote removed]" stays answerable.
+# is reproducible and human-readable, so "did the oracle change or did we?" stays answerable.
 add_executable(oracle_trace oracle_trace.c)
 # oracle_shim.h fixes its enums' base type, a C23 feature, for the C and C++ units that share its structs.
 set_target_properties(psxport_oracle oracle_trace PROPERTIES C_STANDARD 23 C_STANDARD_REQUIRED ON)
@@ -82,3 +81,20 @@ add_executable(oracle_window oracle_window.cpp)
 target_compile_features(oracle_window PRIVATE cxx_std_20)
 target_compile_options(oracle_window PRIVATE -Wall -Wextra)
 target_link_libraries(oracle_window PRIVATE psxport_oracle)
+
+# gte_compare — psxport's GTE engine against Beetle's gte.c, op by op. It compiles its own gte.c with a projection
+# push that keeps places, so it shares no symbol or state with psxport_oracle's PGXP-enabled copy.
+add_executable(gte_compare
+  gte_compare.cpp
+  gte_beetle_hooks.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu/gte/gte_engine.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen/psx/gte.c)
+target_include_directories(gte_compare PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen/psx
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/libretro-common/include)
+target_compile_features(gte_compare PRIVATE cxx_std_20)
+target_link_libraries(gte_compare PRIVATE m)

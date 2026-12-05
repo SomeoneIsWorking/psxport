@@ -90,7 +90,6 @@ void Game::wireRuntimeMembers() {
 // A process-wide bind point that still names this Game would dangle once it is freed; one that names
 // another live Game is left alone.
 void Game::releaseHardwareBindings() {
-  core.gte().release();
   spu.release();
   mdec.release();
   xa.releaseSamplePull();
@@ -99,7 +98,7 @@ void Game::releaseHardwareBindings() {
 Game::~Game() {
   hostInput.detachOverlay(&rml_overlay);
   releaseHardwareBindings();
-  // Unconditional, because the interesting answer is often "[quote removed]". A run that
+  // Unconditional, because the interesting answer is often "nothing was ever read". A run that
   // stalled three seconds in one chd_read and a run that never touched the disc are different
   // facts, and only the denominators tell them apart (Spyro issue 0115).
   disc.readReport("disc hunk cache at shutdown");
