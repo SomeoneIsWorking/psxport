@@ -135,12 +135,11 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/cpu/gte.cpp # one Core's GTE: register file, engine and projection places
   ${PSXPORT_ROOT}/runtime/psx/cpu/gte/gte_engine.cpp # the GTE's ports and commands, bit for bit
   ${PSXPORT_ROOT}/runtime/psx/cpu/gte/gte_op_log.cpp # the gteops channel's sampled commands
-  # The PSX GPU device (runtime/psx/gpu/gpu_device.cpp). gpu.c #includes gpu_polygon.c / gpu_sprite.c /
-  # gpu_line.c, so those are NOT listed; gpu_polygon_sub.c and rhi/rhi_intf.c are separate units.
-  ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gpu.c
-  ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gpu_polygon_sub.c
-  ${PSXPORT_ROOT}/vendor/beetle-psx/rhi/rhi_intf.c
   ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_device.cpp
+  ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_registers.cpp # GP1 registers and GPUSTAT as gpu.c answers them
+  ${PSXPORT_ROOT}/runtime/psx/gpu/display_registers.cpp # GP1 display registers and the display area
+  ${PSXPORT_ROOT}/runtime/psx/gpu/scanline_clock.cpp # the scanline, vblank and interlaced-field clock
+  ${PSXPORT_ROOT}/runtime/psx/gpu/gpu_read_port.cpp # GPUREAD: VRAM read words and GP1(10) answers
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
   ${PSXPORT_ROOT}/runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
   ${PSXPORT_ROOT}/runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
@@ -149,7 +148,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/resolved_vram.cpp # VRAM read from the mirror, drawn pixels resolved from the image
   ${PSXPORT_ROOT}/runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
   ${PSXPORT_ROOT}/runtime/psx/present/frame_record.cpp # one logic frame's GPU work in execution order
-  ${PSXPORT_ROOT}/runtime/psx/present/art_scene.cpp # a title's still art drawn by gpu.c from its uploads and sprites
+  ${PSXPORT_ROOT}/runtime/psx/present/art_scene.cpp # a title's still art drawn on the CPU from its uploads and sprites
   ${PSXPORT_ROOT}/runtime/psx/present/owner_ledger.cpp # owner of every RAM word: scope instance or unowned writer
   ${PSXPORT_ROOT}/runtime/psx/present/owner_journal.cpp # rows of unowned draws and held intervals
   ${PSXPORT_ROOT}/runtime/psx/present/emit_memory.cpp # guest or host bytes a packet-emitting body runs over
@@ -412,14 +411,6 @@ target_link_libraries(psxport PRIVATE msdfgen::msdfgen-core msdfgen::msdfgen-ext
 # The bug report's motion clip is an animated PNG.
 find_package(ZLIB REQUIRED)
 target_link_libraries(psxport PRIVATE ZLIB::ZLIB)
-
-# The vendored GPU sources use sscanf/fprintf/stderr without including <stdio.h>. Supply it on the
-# compile line rather than editing the fork — psxport's rule is that beetle changes live in the
-# committed fork, and this is a build-flag concern, not a source defect worth forking over.
-set_source_files_properties(
-  ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gpu.c
-  ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/gpu_polygon_sub.c
-  PROPERTIES COMPILE_OPTIONS "-include;stdio.h")
 
 # MEDNAFEN_VERSION_NUMERIC is written into the save-state stream header by the fork's MDFNSS_SaveSM,
 # and Upstream's Makefile generates it into a settings header psxport does not build. It is never
