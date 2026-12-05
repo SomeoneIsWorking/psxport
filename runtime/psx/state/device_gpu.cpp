@@ -1,7 +1,7 @@
-// device_gpu.cpp — the GPU section: the GPU device's own Beetle state stream and scanline clock, the VRAM and registers
-// the guest observes, the host packets of tables built but not yet walked, the record tap's record in progress, the
-// record canvases' windows and the presenter's records, which a load draws again at scale so the first presents show
-// what the saving run's would have. The present counters are run-local and not captured.
+// device_gpu.cpp — the GPU section: the GPU device's own Beetle state stream and scanline clock, native VRAM as the
+// record image holds it after the last sealed record, the host packets of tables built but not yet walked, the record
+// tap's record in progress, the record canvases' windows and the presenter's records, which a load draws again at scale
+// so the first presents show what the saving run's would have. The present counters are run-local and not captured.
 #include "device_sections.h"
 
 #include "core.h"
@@ -11,13 +11,14 @@
 #include "render_state.h"
 #include "vram_rect.h"
 
+#include <cstring>
 #include <optional>
 #include <vector>
 
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kGpuLayoutVersion = 11;
+constexpr std::uint8_t kGpuLayoutVersion = 12;
 
 void writeMargins(psx::platform::BlobWriter &out, const present::HorizontalMargins &margins) {
   out.i32(margins.left);
@@ -55,6 +56,8 @@ bool readCanvas(psx::platform::BlobReader &in, render::CanvasWindows &canvas, st
   return true;
 }
 
+constexpr std::size_t kVramWords = static_cast<std::size_t>(gpu::kVramWidth) * gpu::kVramHeight;
+
 } // namespace
 
 bool writeGpuSection(Game &game, psx::platform::BlobWriter &out, std::string &) {
@@ -64,6 +67,9 @@ bool writeGpuSection(Game &game, psx::platform::BlobWriter &out, std::string &) 
   const std::optional<std::uint64_t> clock = game.core.gpuDevice().clockTicks();
   out.boolean(clock.has_value());
   out.u64(clock.value_or(0));
+  std::vector<std::uint16_t> vram(kVramWords);
+  game.render().resolve({0, 0, gpu::kVramWidth, gpu::kVramHeight}, nullptr, vram);
+  out.blob({reinterpret_cast<const std::uint8_t *>(vram.data()), vram.size() * sizeof(std::uint16_t)});
   game.core.hostPackets.save(out);
   game.core.gpuDevice().saveRecord(out);
   const std::vector<render::CanvasWindows> canvases = game.render().canvasWindows();
@@ -85,9 +91,13 @@ bool readGpuSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   }
   const bool clocked = in.boolean();
   const std::uint64_t clockTicks = in.u64();
-  if (!in.ok()) {
-    return in.decoded("gpu", error);
+  std::vector<std::uint8_t> vramBytes;
+  if (!in.blob(vramBytes) || vramBytes.size() != kVramWords * sizeof(std::uint16_t)) {
+    error = "gpu section: its native VRAM does not decode";
+    return false;
   }
+  std::vector<std::uint16_t> vram(kVramWords);
+  std::memcpy(vram.data(), vramBytes.data(), vramBytes.size());
   if (!game.core.gpuDevice().loadState(device, clocked ? std::optional<std::uint64_t>(clockTicks) : std::nullopt)) {
     error = "the GPU device did not accept its " + std::to_string(device.size()) + "-byte state stream";
     return false;
@@ -99,6 +109,7 @@ bool readGpuSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   if (!gpu::Gp0RecordTap::read(in, tap, error)) {
     return false;
   }
+  game.core.gpuDevice().seedVram(vram);
   game.core.gpuDevice().resumeRecord(std::move(tap));
   std::vector<render::CanvasWindows> canvases(in.u8());
   for (render::CanvasWindows &canvas : canvases) {
@@ -116,7 +127,7 @@ bool readGpuSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   for (const present::FrameRecord *record : game.presentation.heldRecords()) {
     records.push_back(*record);
   }
-  game.render().restoreRecords(std::move(canvases), std::move(records));
+  game.render().restoreRecords(std::move(canvases), std::move(records), std::move(vram));
   return true;
 }
 

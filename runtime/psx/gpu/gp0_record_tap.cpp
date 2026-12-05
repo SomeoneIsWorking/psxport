@@ -289,9 +289,24 @@ void Gp0RecordTap::resume(TapResume &&resume) {
   nextSequence_ = resume.nextSequence;
   if (resume.record && synced_) {
     record_ = std::move(*resume.record);
+    replayWrites();
     return;
   }
   record_.reset(resume.recordSequence, false);
+}
+
+void Gp0RecordTap::replayWrites() {
+  for (const present::RecordEntry &entry : record_.entries()) {
+    if (const auto *primitive = std::get_if<present::DrawPrimitive>(&entry)) {
+      mirror_.drew(drawBounds(*primitive));
+    } else if (const auto *fill = std::get_if<present::VramFill>(&entry)) {
+      mirror_.fill(*fill);
+    } else if (const auto *copy = std::get_if<present::VramCopy>(&entry)) {
+      mirror_.copy(*copy);
+    } else if (const auto *upload = std::get_if<present::VramUpload>(&entry)) {
+      mirror_.upload(*upload, record_.pixels(*upload));
+    }
+  }
 }
 
 void Gp0RecordTap::seal(present::FrameRecord &into) {
@@ -365,12 +380,7 @@ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
 }
 
 void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
-  const RecordRect bounds = drawBounds(primitive);
-  const present::RecordDrawState &state = primitive.state;
-  mirror_.drew({std::max(bounds.x0, state.clipX0),
-                std::max(bounds.y0, state.clipY0),
-                std::min(bounds.x1, state.clipX1 + 1),
-                std::min(bounds.y1, state.clipY1 + 1)});
+  mirror_.drew(drawBounds(primitive));
   primitive.slot = slot_;
   primitive.packet = packetNode_;
   primitive.owner = packetOwner_;

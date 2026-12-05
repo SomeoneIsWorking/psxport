@@ -89,7 +89,8 @@ public:
   void onStateReplaced(const DeviceProbe &probe);
   void save(psx::platform::BlobWriter &out) const;
   static bool read(psx::platform::BlobReader &in, TapResume &resume, std::string &error);
-  // After onStateReplaced: the saved sequences, and the saved record in progress when the device is idle.
+  // After onStateReplaced and the mirror's seed: the saved sequences, and the saved record in progress when the device
+  // is idle, its writes replayed into the mirror.
   void resume(TapResume &&resume);
 
   // The record being built since the last seal.
@@ -127,6 +128,8 @@ private:
   void checkDrawState(const DeviceProbe &probe) const;
   [[noreturn]] void desync(const char *why) const;
   void resetFraming();
+  // The record in progress's uploads, fills, copies and draws into the mirror, as recording them did.
+  void replayWrites();
   // The packet's writer and command onto `primitive`, with its slot.
   void stampPacket(present::DrawPrimitive &primitive);
   // Keeps the place of the word about to join words_.
