@@ -53,29 +53,13 @@ public:
   }
   // True when every open run keeps the store, so it outlives them all.
   bool note(std::uint8_t *at, std::uint32_t width) {
-    for (std::size_t whole = runs_.back().wholes; whole < wholes_.size(); ++whole) {
+    // The newest whole first: a replay restores its packet pools after the scratchpad and stack.
+    for (std::size_t whole = wholes_.size(); whole-- > runs_.back().wholes;) {
       if (at >= wholes_[whole].at && at + width <= wholes_[whole].at + wholes_[whole].bytes) {
         return false;
       }
     }
-    Entry entry{.at = at, .width = width};
-    if (width <= sizeof entry.small) {
-      std::memcpy(&entry.small, at, width);
-    } else {
-      entry.held = held_.size();
-      held_.insert(held_.end(), at, at + width);
-    }
-    entries_.push_back(entry);
-    if (keeps_.empty()) {
-      return false;
-    }
-    const auto begin = reinterpret_cast<std::uintptr_t>(at);
-    for (std::size_t run = runs_.size(); run-- > 0;) {
-      if (!keeps(run, begin, begin + width)) {
-        return false;
-      }
-    }
-    return true;
+    return log(at, width);
   }
   void rollBack() {
     const std::size_t inner = runs_.size() - 1;
@@ -126,6 +110,28 @@ public:
   }
 
 private:
+  // Logs a store no whole range holds; true when every open run keeps it.
+  bool log(std::uint8_t *at, std::uint32_t width) {
+    Entry entry{.at = at, .width = width};
+    if (width <= sizeof entry.small) {
+      std::memcpy(&entry.small, at, width);
+    } else {
+      entry.held = held_.size();
+      held_.insert(held_.end(), at, at + width);
+    }
+    entries_.push_back(entry);
+    if (keeps_.empty()) {
+      return false;
+    }
+    const auto begin = reinterpret_cast<std::uintptr_t>(at);
+    for (std::size_t run = runs_.size(); run-- > 0;) {
+      if (!keeps(run, begin, begin + width)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   struct Entry {
     std::uint8_t *at = nullptr;
     std::uint32_t width = 0;

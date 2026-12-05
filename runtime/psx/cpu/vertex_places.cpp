@@ -105,14 +105,6 @@ void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes) {
   }
 }
 
-std::optional<NotedPlace> VertexPlaces::at(std::uint32_t address, std::uint32_t word) const {
-  if (!placedAt(address)) {
-    return std::nullopt;
-  }
-  const Stored &stored = stored_[slot(address)];
-  return stored.word == word ? std::optional(stored.noted) : std::nullopt;
-}
-
 void VertexPlaces::loadedPlaced(std::uint32_t reg, const std::optional<NotedPlace> &noted, std::uint32_t word) {
   if (!noted) {
     drop(reg);
