@@ -137,6 +137,11 @@ Later the same day the engine was re-expressed from psx-spx and named through `g
 seed table in psx-spx's form, one 44-bit MAC check at the psx-spx bound, DPCS/DPCT/INTPL/DCPL on one far-colour
 step. Pictures and counts unchanged; `gte_compare` reports Beetle's off-by-one 44-bit flag as a separate boundary
 count (`docs/prior-art.md`, `docs/oracle.md`).
+Landing check, 2026-12-06 on the Ally: presents identical to main over two runs each on Tomba! 2 states main saved
+(the town after auto-skip, Coal-Mining Town, Donglin Forest; the older town and bug-report states no longer load at GPU
+layout 13) and the Spyro 3 boot; a town state saved and loaded shows whole; test program checked scenes 0 pixels
+differ; `gte_compare` 0 mismatches over 2M random commands and 1M port steps. Town per logic frame: game-logic 54.0 to
+50.9, replay 49.8 to 46.7, frame 186.6 to 180.4 Minsn; Spyro 3 boot replay 44.6 to 43.5.
 
 Done: the owner ledger books only under the `owners` channel and the ownership verdict is gone (psxport e046f360).
 
