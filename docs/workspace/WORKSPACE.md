@@ -32,6 +32,10 @@ Fresh machine: `git clone https://github.com/SomeoneIsWorking/psxport.git ~/repo
 
 ## Focus
 
+User, 2026-12-05, Fedora, after the per-title fan-out: the priority is Tomba 2 and optimizations. Tomba! 2
+(its user reports and goal rows) and psxport cost (plan 0219, psx-tomba issue 0105) come first; other titles get
+only what is already started.
+
 User, 2026-12-05, Fedora, asked for all remaining work to be fanned out, not just Tomba 2:
 every title in the scope below, one agent per title repo, each taking its user-reported issues (the bug-report records
 `feedback_inbox.py list --all` names) one defect at a time, then its title-scope goal rows. The rest of the issue
