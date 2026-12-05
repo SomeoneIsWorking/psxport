@@ -395,11 +395,22 @@ public:
   void weld(FrameRecord &record);
 
 private:
-  struct Member {
+  // The vertices that share a site, model and word, grouped through an open-addressed table without sorting.
+  struct Group {
     std::uint32_t site = 0;
+    std::uint32_t model = 0;
+    int x = 0;
+    int y = 0;
+    double subX = 0.0;
+    double subY = 0.0;
+    std::uint32_t count = 0; // 0: the slot is empty
+  };
+  struct Member {
     RecordVertex *vertex = nullptr;
+    std::uint32_t group = 0;
   };
   std::vector<Member> members_;
+  std::vector<Group> groups_;
 };
 
 } // namespace psx::present
