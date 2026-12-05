@@ -1,5 +1,7 @@
 #include "vertex_places.h"
 
+#include <bit>
+
 namespace psx::cpu {
 
 void VertexPlaces::track(bool on) {
@@ -22,7 +24,10 @@ void VertexPlaces::note(std::uint32_t address, std::uint32_t word, const NotedPl
     return;
   }
   allocate();
-  keep(stored_[at]);
+  // An unplaced slot's entry is never read; one placed when the run began was kept when it was unplaced.
+  if (placed(at)) {
+    keep(stored_[at]);
+  }
   stored_[at] = {.word = word, .noted = noted};
   keepBits(at / 64u);
   placed_[at / 64u] |= std::uint64_t{1} << (at % 64u);
@@ -66,11 +71,33 @@ void VertexPlaces::keepCarried() {
 }
 
 void VertexPlaces::unplace(std::uint32_t at) {
+  keep(stored_[at]);
   keepBits(at / 64u);
   placed_[at / 64u] &= ~(std::uint64_t{1} << (at % 64u));
 }
 
 void VertexPlaces::forgetSpan(std::uint32_t address, std::uint32_t bytes) {
+  const std::uint32_t first = slot(address);
+  const std::uint32_t last = slot(address + bytes - 1u);
+  if (first != kNoSlot && last != kNoSlot && last >= first &&
+      last - first == ((address + bytes - 1u) >> 2u) - (address >> 2u)) {
+    // Contiguous slots: whole bit words at a time.
+    for (std::uint32_t index = first / 64u; index <= last / 64u; ++index) {
+      const std::uint32_t low = index == first / 64u ? first % 64u : 0u;
+      const std::uint32_t high = index == last / 64u ? last % 64u : 63u;
+      const std::uint64_t mask = (~std::uint64_t{0} >> (63u - high)) & (~std::uint64_t{0} << low);
+      if (const std::uint64_t cleared = placed_[index] & mask; cleared != 0) {
+        if (rollback_.armed()) {
+          for (std::uint64_t bits = cleared; bits != 0; bits &= bits - 1u) {
+            keep(stored_[index * 64u + static_cast<std::uint32_t>(std::countr_zero(bits))]);
+          }
+        }
+        keepBits(index);
+        placed_[index] &= ~cleared;
+      }
+    }
+    return;
+  }
   for (std::uint32_t word = address & ~3u; word < address + bytes; word += 4u) {
     if (const std::uint32_t at = slot(word); at != kNoSlot && placed(at)) {
       unplace(at);
