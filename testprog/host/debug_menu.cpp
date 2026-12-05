@@ -1,68 +1,13 @@
 #include "debug_menu.h"
 
+#include "checked_scenes.h"
 #include "core.h"
 #include "gpu_device.h"
 #include "runtime.h"
 
-#include "vram_pixel.h"
-
-#include <algorithm>
-#include <array>
 #include <lucent/log.h>
-#include <optional>
 
 namespace psx::testprog {
-namespace {
-
-std::uint16_t vram555(std::uint32_t red, std::uint32_t green, std::uint32_t blue) {
-  return psx::gpu::toVram555(
-      static_cast<int>(red & 0xFFu), static_cast<int>(green & 0xFFu), static_cast<int>(blue & 0xFFu));
-}
-
-// testprog.c pattern() at the rect's origin, frame `frame`; nullopt outside its 32x32.
-std::optional<std::uint16_t> patternPixel(std::uint32_t frame, int column, int row) {
-  if (column < 0 || column >= 32 || row < 0 || row >= 32) {
-    return std::nullopt;
-  }
-  const int innerX = 4 + static_cast<int>(frame % 8u);
-  if (column >= innerX && column < innerX + 16 && row >= 8 && row < 20) {
-    return vram555(0xE0u, frame * 13u, 0u);
-  }
-  return vram555(frame * 7u, 0x40u, 0x20u);
-}
-
-// What the checked scene drew at (column, row) of its rect in frame `frame`; nullopt where it drew nothing.
-std::optional<std::uint16_t>
-expectedPixel(const CheckRect &rect, std::uint32_t frame, int column, int row, const psx::gpu::DeviceVram &vram) {
-  if (rect.scene != "clut-drawn") {
-    // The pattern at the rect's origin, and a copy of it 64 to the right (a raw 15-bit sprite of it, or GP0 80).
-    return column < 64 ? patternPixel(frame, column, row) : patternPixel(frame, column - 64, row);
-  }
-  // Sixteen dots, then a 4-bit sprite of the uploaded benchmark texture through them.
-  const auto dot = [frame](int i) {
-    const auto index = static_cast<std::uint32_t>(i);
-    return vram555(255u - (index * 16u), (index * 5u) + frame, index * 16u);
-  };
-  if (row == 0 && column < 16) {
-    return dot(column);
-  }
-  if (column < 64 || column >= 96) {
-    return std::nullopt;
-  }
-  const psx::gpu::TexPage page{kBenchTextureX, 0, 0, psx::gpu::TexDepth::Indexed4};
-  std::array<std::uint16_t, 1> word{};
-  const int index = psx::gpu::fetchIndex(
-      [&](psx::gpu::VramPoint at) {
-        vram.read({at.x, at.y, 1, 1}, word);
-        return word[0];
-      },
-      page,
-      column - 64,
-      row);
-  return dot(index);
-}
-
-} // namespace
 
 using psx::game::DebugCall;
 using psx::game::DebugNames;
@@ -96,40 +41,45 @@ DebugMenu::DebugMenu() {
           [](const DebugCall &call) {
             const Facts &facts = session(call.core).facts;
             const std::uint32_t scene = call.core.mem_r32(facts.scene);
-            const auto found = std::ranges::find_if(kCheckRects, [&](const CheckRect &rect) {
-              return scene < kSceneNames.size() && rect.scene == kSceneNames[scene];
-            });
-            if (found == kCheckRects.end()) {
+            const std::string_view name = scene < kSceneNames.size() ? kSceneNames[scene] : std::string_view();
+            if (!isCheckedScene(name)) {
               call.reply = "error: the scene shown is not a checked scene";
               return;
             }
-            const std::uint32_t frame = call.core.mem_r32(facts.checkFrame);
+            const CheckedFrame at{.frame = call.core.mem_r32(facts.checkFrame),
+                                  .sceneStart = call.core.mem_r32(facts.sceneStart)};
+            const auto rectWord = [&](std::uint32_t i) {
+              return static_cast<int>(call.core.mem_r32(facts.checkRect + (i * 4u)));
+            };
+            const int x = rectWord(0);
+            const int y = rectWord(1);
+            const int width = rectWord(2);
+            const int height = rectWord(3);
             const psx::gpu::DeviceVram vram = call.core.gpuDevice().vram();
             int wrong = 0;
             int checked = 0;
             std::string first;
-            for (int row = 0; row < found->height; ++row) {
-              for (int column = 0; column < found->width; ++column) {
-                const std::optional<std::uint16_t> expected = expectedPixel(*found, frame, column, row, vram);
+            for (int row = 0; row < height; ++row) {
+              for (int column = 0; column < width; ++column) {
+                const std::optional<std::uint16_t> expected = expectedPixel(name, at, {column, row}, vram);
                 if (!expected) {
                   continue;
                 }
-                const auto index = static_cast<std::uint32_t>((row * found->width) + column);
+                const auto index = static_cast<std::uint32_t>((row * width) + column);
                 const std::uint16_t read = call.core.mem_r16(facts.checkPixels + (index * 2u));
                 ++checked;
                 if (read != *expected) {
-                  first = wrong == 0 ? lucent::format(" first at {},{}: read 0x{:04X} drawn 0x{:04X}",
-                                                      found->x + column,
-                                                      found->y + row,
-                                                      read,
-                                                      *expected)
-                                     : first;
+                  first =
+                      wrong == 0
+                          ? lucent::format(
+                                " first at {},{}: read 0x{:04X} drawn 0x{:04X}", x + column, y + row, read, *expected)
+                          : first;
                   ++wrong;
                 }
               }
             }
             call.reply =
-                lucent::format("{} (frame {}): {} of {} pixels differ{}", found->scene, frame, wrong, checked, first);
+                lucent::format("{} (frame {}): {} of {} pixels differ{}", name, at.frame, wrong, checked, first);
           },
   });
   section("CPU");
