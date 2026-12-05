@@ -8,9 +8,10 @@ namespace psx::cpu {
 
 namespace {
 
+inline constexpr std::array<char, 16> kDigits = {
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
+
 void appendHex(std::string &line, std::uint32_t value) {
-  static constexpr std::array<char, 16> kDigits = {
-      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'};
   line.push_back(' ');
   for (int shift = 28; shift >= 0; shift -= 4) {
     line.push_back(kDigits[(value >> shift) & 0xFu]);
