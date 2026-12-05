@@ -1,4 +1,4 @@
-// art_scene.h — a title's still art as its own screen draws it: VRAM uploads and raw sprites, drawn by gpu.c.
+// art_scene.h — a title's still art as its own screen draws it: VRAM uploads and raw sprites, drawn as gpu.c would.
 #pragma once
 
 #include "vram_rect.h"
@@ -35,14 +35,14 @@ struct ArtSprite {
 };
 
 struct ArtScene {
-  // Where gpu.c draws the picture; it overlaps no upload.
+  // Where the picture is drawn; it overlaps no upload.
   gpu::VramRect canvas;
   std::vector<ArtUpload> uploads;
   // Drawn in order; texel 0 draws nothing.
   std::vector<ArtSprite> sprites;
 };
 
-// The scene drawn over a cleared canvas on a scratch device; a pixel no sprite wrote is transparent. nullopt, logged,
+// The scene drawn over a cleared canvas; a pixel no sprite wrote is transparent. nullopt, logged,
 // for a canvas outside VRAM or over an upload, or a scene that writes no pixel.
 std::optional<ArtImage> drawArt(const ArtScene &scene);
 

@@ -1,11 +1,12 @@
 #include "art_scene.h"
 
-#include "gpu_device.h"
 #include "vram_pixel.h"
 
 #include <lucent/log.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <vector>
 
 namespace psx::present {
 namespace {
@@ -19,10 +20,6 @@ bool insideVram(const gpu::VramRect &rect) {
          rect.y + rect.height <= gpu::kVramHeight;
 }
 
-std::uint32_t corner(int x, int y) {
-  return static_cast<std::uint32_t>(x) | (static_cast<std::uint32_t>(y) << 10);
-}
-
 } // namespace
 
 std::optional<ArtImage> drawArt(const ArtScene &scene) {
@@ -31,7 +28,7 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
     lucent::error("art", "canvas {}x{} at {},{} is outside VRAM", canvas.width, canvas.height, canvas.x, canvas.y);
     return std::nullopt;
   }
-  gpu::GpuDevice device;
+  std::vector<std::uint16_t> vram(static_cast<std::size_t>(gpu::kVramWidth) * gpu::kVramHeight, 0);
   for (const ArtUpload &upload : scene.uploads) {
     if (!insideVram(upload.rect) || overlaps(upload.rect, canvas) ||
         upload.words.size() != static_cast<std::size_t>(upload.rect.width) * upload.rect.height) {
@@ -44,43 +41,43 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
                     upload.words.size());
       return std::nullopt;
     }
-    device.loadImage(upload.rect, upload.words, 0);
+    for (int row = 0; row < upload.rect.height; ++row) {
+      std::copy_n(upload.words.begin() + (static_cast<std::ptrdiff_t>(row) * upload.rect.width),
+                  upload.rect.width,
+                  vram.begin() + (static_cast<std::ptrdiff_t>(upload.rect.y + row) * gpu::kVramWidth) + upload.rect.x);
+    }
   }
-  device.loadImage(canvas, std::vector<std::uint16_t>(static_cast<std::size_t>(canvas.width) * canvas.height, 0), 0);
-  // Every pixel a sprite writes carries the mask bit; texel 0 writes nothing and stays clear.
-  device.gp0(0xE6000001u);
-  device.gp0((0xE3u << 24) | corner(canvas.x, canvas.y));
-  device.gp0((0xE4u << 24) | corner(canvas.x + canvas.width - 1, canvas.y + canvas.height - 1));
-  device.gp0((0xE5u << 24) | (static_cast<std::uint32_t>(canvas.x) & 0x7FFu) |
-             ((static_cast<std::uint32_t>(canvas.y) & 0x7FFu) << 11));
-  for (const ArtSprite &sprite : scene.sprites) {
-    device.gp0((0xE1u << 24) | (sprite.texPage & 0x1FFu) | (1u << 10));
-    device.gp0(0x65808080u);
-    device.gp0((static_cast<std::uint32_t>(sprite.x) & 0x7FFu) |
-               ((static_cast<std::uint32_t>(sprite.y) & 0x7FFu) << 16));
-    device.gp0((static_cast<std::uint32_t>(sprite.u) & 0xFFu) | ((static_cast<std::uint32_t>(sprite.v) & 0xFFu) << 8) |
-               (static_cast<std::uint32_t>(sprite.clut) << 16));
-    device.gp0((static_cast<std::uint32_t>(sprite.height) << 16) | static_cast<std::uint32_t>(sprite.width));
-  }
-
-  const std::span<const std::uint16_t> drawn = device.drawnVram().all();
   ArtImage image{canvas.width,
                  canvas.height,
                  std::vector<std::uint8_t>(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0)};
   bool written = false;
-  for (int row = 0; row < canvas.height; ++row) {
-    for (int column = 0; column < canvas.width; ++column) {
-      const gpu::VramPixel pixel =
-          gpu::decodeVramPixel(drawn[(static_cast<std::size_t>(canvas.y + row) * gpu::kVramWidth) + canvas.x + column]);
-      if (!pixel.mask) {
+  // gpu.c's raw textured sprite (GP0 0x65) at the canvas origin, clipped to the canvas: u and v wrap at 256 and
+  // texel 0 writes nothing. The texels come from the uploads, which the canvas overlaps none of.
+  for (const ArtSprite &sprite : scene.sprites) {
+    const gpu::TexPage page = gpu::decodeTexPage(sprite.texPage);
+    const gpu::VramPoint clut = gpu::decodeClut(sprite.clut);
+    for (int dy = 0; dy < sprite.height; ++dy) {
+      const int row = sprite.y + dy;
+      if (row < 0 || row >= canvas.height) {
         continue;
       }
-      written = true;
-      std::uint8_t *out = &image.rgba[((static_cast<std::size_t>(row) * canvas.width) + column) * 4];
-      out[0] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.red));
-      out[1] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.green));
-      out[2] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.blue));
-      out[3] = 255;
+      for (int dx = 0; dx < sprite.width; ++dx) {
+        const int column = sprite.x + dx;
+        if (column < 0 || column >= canvas.width) {
+          continue;
+        }
+        const std::uint16_t texel = gpu::sampleTexel(vram, page, clut, (sprite.u + dx) & 0xFF, (sprite.v + dy) & 0xFF);
+        if (texel == 0) {
+          continue;
+        }
+        const gpu::VramPixel pixel = gpu::decodeVramPixel(texel);
+        written = true;
+        std::uint8_t *out = &image.rgba[((static_cast<std::size_t>(row) * canvas.width) + column) * 4];
+        out[0] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.red));
+        out[1] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.green));
+        out[2] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.blue));
+        out[3] = 255;
+      }
     }
   }
   if (!written) {
