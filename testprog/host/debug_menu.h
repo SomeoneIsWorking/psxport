@@ -9,14 +9,32 @@
 
 namespace psx::testprog {
 
-inline constexpr std::array<std::string_view, 8> kSceneNames{"turning-square",
-                                                             "drifter",
-                                                             "mmio-port",
-                                                             "block-dma-port",
-                                                             "reused-slot",
-                                                             "overwritten-square",
-                                                             "looping-ot",
-                                                             "bench-field"};
+inline constexpr std::array<std::string_view, 11> kSceneNames{"turning-square",
+                                                              "drifter",
+                                                              "mmio-port",
+                                                              "block-dma-port",
+                                                              "reused-slot",
+                                                              "overwritten-square",
+                                                              "looping-ot",
+                                                              "bench-field",
+                                                              "feedback",
+                                                              "copy-drawn",
+                                                              "clut-drawn"};
+
+// What each checked scene draws off screen (testprog.c): x, y, width, height in VRAM.
+struct CheckRect {
+  std::string_view scene;
+  int x;
+  int y;
+  int width;
+  int height;
+};
+
+inline constexpr std::array<CheckRect, 3> kCheckRects{{
+    {"feedback", 512, 256, 96, 32},
+    {"copy-drawn", 512, 320, 96, 32},
+    {"clut-drawn", 512, 400, 96, 32},
+}};
 
 struct DivideCase {
   std::string_view name;
