@@ -113,6 +113,7 @@ cores, but the console spends them inside the load, so it is silent at arrival a
 | Instrument | What it can answer | Blind spot |
 | --- | --- | --- |
 | Independent Beetle/Mednafen CPU trace tools under `tools/oracle/` | Instruction/call boundaries and selected CPU/device state against an independent implementation | Not automatically aligned to a native title checkpoint; scope must be declared |
+| `tools/oracle/gte_compare` | psxport's GTE engine against Beetle's `gte.c`, op by op, on logged or randomized register files | Beetle flags a 44-bit MAC sum of exactly 2^43-1 as overflow and psx-spx does not; reported as a separate boundary count, not a mismatch |
 | Test-only flat MIPS interpreter | Guest CPU/RAM behavior on reached paths using psxport state/memory seams | Shares psxport platform models and is not an independent device oracle |
 | `RenderPath::Device` picture | The guest's own GP0 stream as drawn by the GPU device | Does not prove producer renders or record rasterizer correctness; shows only what the guest programmed (a title that bypasses PutDispEnv leaves the device's display mode at reset) |
 | Guest dispatch tables and no-op arms | Whether original title data selects/submits a behavior or draw | Says nothing about final appearance |

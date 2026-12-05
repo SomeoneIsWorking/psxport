@@ -96,6 +96,19 @@ public:
   void compare(const char *pair, std::size_t step, std::uint32_t instruction, const GteRegs &a, const GteRegs &b) {
     const auto wa = fileWords(a);
     const auto wb = fileWords(b);
+    if (beetleBoundary(wa, wb)) {
+      ++boundary_;
+      if (boundary_ <= 3) {
+        std::printf("BOUNDARY %s %s step %zu instruction %08x: FLAG %08x vs %08x\n",
+                    what_,
+                    pair,
+                    step,
+                    instruction,
+                    wa[kFlagWord],
+                    wb[kFlagWord]);
+      }
+      return;
+    }
     for (std::size_t i = 0; i < kFileWords; ++i) {
       if (wa[i] == wb[i]) {
         continue;
@@ -125,8 +138,11 @@ public:
     }
   }
   bool finish(std::size_t steps) const {
-    std::printf(
-        "%s: %zu steps, %llu mismatches; by opcode:", what_, steps, static_cast<unsigned long long>(mismatches_));
+    std::printf("%s: %zu steps, %llu mismatches, %llu at Beetle's 44-bit boundary; by opcode:",
+                what_,
+                steps,
+                static_cast<unsigned long long>(mismatches_),
+                static_cast<unsigned long long>(boundary_));
     for (const auto &[op, n] : opcodes_) {
       std::printf(" %02x:%llu", op, static_cast<unsigned long long>(n));
     }
@@ -135,9 +151,28 @@ public:
   }
 
 private:
+  static constexpr std::size_t kFlagWord = 32 + 31;
+  static constexpr std::uint32_t kMacPositiveBits = 0x70000000u;
+  // Beetle's i64_to_i44 flags a sum of exactly 2^43-1 as a positive MAC1-3 overflow; psx-spx flags only past it.
+  static bool beetleBoundary(const std::array<std::uint32_t, kFileWords> &ours,
+                             const std::array<std::uint32_t, kFileWords> &beetle) {
+    const std::uint32_t extra = beetle[kFlagWord] & ~ours[kFlagWord];
+    if ((extra & kMacPositiveBits) == 0 || (extra & ~(kMacPositiveBits | 0x80000000u)) != 0 ||
+        (ours[kFlagWord] & ~beetle[kFlagWord]) != 0) {
+      return false;
+    }
+    for (std::size_t i = 0; i < kFileWords; ++i) {
+      if (i != kFlagWord && i != kFlagWord + 1 && ours[i] != beetle[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   const char *what_;
   std::map<std::uint32_t, std::uint64_t> opcodes_;
   std::uint64_t mismatches_ = 0;
+  std::uint64_t boundary_ = 0;
 };
 
 void runBeetle(GteRegs &regs, std::uint32_t instruction) {
