@@ -55,10 +55,6 @@ void VramMirror::upload(const present::VramUpload &upload, std::span<const std::
   }
 }
 
-void VramMirror::interrupted(const present::VramUpload &upload) {
-  markRect({upload.x, upload.y, upload.width, upload.height}, true);
-}
-
 void VramMirror::fill(const present::VramFill &fill) {
   for (int row = 0; row < fill.height; ++row) {
     const int y = wrapY(fill.y + row);

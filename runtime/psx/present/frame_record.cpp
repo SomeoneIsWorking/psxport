@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdlib>
 #include <tuple>
 #include <utility>
 
@@ -49,9 +50,8 @@ void FrameRecord::append(const RecordEntry &entry) {
     return;
   }
   if (entries_.size() >= kMaxEntries) {
-    lucent::warn("record", "record {} reached {} entries; it is marked incomplete", sequence_, kMaxEntries);
-    markIncomplete();
-    return;
+    lucent::error("record", "record {} reached {} entries: past what a frame can hold", sequence_, kMaxEntries);
+    std::abort();
   }
   entries_.push_back(entry);
 }
@@ -86,10 +86,9 @@ std::uint32_t FrameRecord::appendClut(std::span<const std::uint16_t> entries) {
     return kNoClut;
   }
   if (clutPool_.size() + entries.size() > kMaxPoolHalfwords) {
-    lucent::warn(
-        "record", "record {} CLUT pool reached {} halfwords; it is marked incomplete", sequence_, kMaxPoolHalfwords);
-    markIncomplete();
-    return kNoClut;
+    lucent::error(
+        "record", "record {} CLUT pool reached {} halfwords: past what a frame can hold", sequence_, kMaxPoolHalfwords);
+    std::abort();
   }
   const auto offset = static_cast<std::uint32_t>(clutPool_.size());
   clutPool_.insert(clutPool_.end(), entries.begin(), entries.end());
@@ -101,10 +100,11 @@ void FrameRecord::appendUpload(VramUpload upload, std::span<const std::uint16_t>
     return;
   }
   if (uploadPixels_.size() + pixels.size() > kMaxPoolHalfwords) {
-    lucent::warn(
-        "record", "record {} upload pool reached {} halfwords; it is marked incomplete", sequence_, kMaxPoolHalfwords);
-    markIncomplete();
-    return;
+    lucent::error("record",
+                  "record {} upload pool reached {} halfwords: past what a frame can hold",
+                  sequence_,
+                  kMaxPoolHalfwords);
+    std::abort();
   }
   upload.pixelOffset = static_cast<std::uint32_t>(uploadPixels_.size());
   uploadPixels_.insert(uploadPixels_.end(), pixels.begin(), pixels.end());

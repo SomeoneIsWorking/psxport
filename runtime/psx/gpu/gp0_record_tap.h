@@ -96,8 +96,6 @@ public:
 
   // Seals the current record into `into` and starts the next in `into`'s old storage.
   void seal(present::FrameRecord &into);
-  // True when the device executed work since the last seal.
-  bool hasPendingWork() const;
   // VRAM as the commands decoded so far left it, where no draw may have written it.
   [[nodiscard]] const VramMirror &mirror() const {
     return mirror_;
@@ -124,13 +122,15 @@ private:
   void consumeUploadWord(std::uint32_t word);
   void consumePolyLineWord(std::uint32_t word, const DeviceProbe &probe);
   void resyncIfIdle(const DeviceProbe &probe);
+  // The pixels of the upload in progress not yet recorded, as uploads of whole rows and row parts.
+  void flushUpload();
   // The CLUT `clutWord` selects, as the device's cache holds it.
   std::uint32_t captureClut(std::uint16_t clutWord, const DeviceProbe &probe);
   // gpu.c Update_CLUT_Cache: the cache holds `tag`'s entries, read from VRAM when it held another.
   void loadClutCache(std::uint32_t tag, const DeviceProbe &probe);
   void verify(const DeviceProbe &probe);
   void checkDrawState(const DeviceProbe &probe) const;
-  void desync();
+  [[noreturn]] void desync(const char *why) const;
   void resetFraming();
   // The packet's writer and command onto `primitive`, with its slot.
   void stampPacket(present::DrawPrimitive &primitive);
@@ -178,7 +178,8 @@ private:
 
   present::VramUpload upload_{};
   std::uint32_t uploadRemaining_ = 0;
-  std::vector<std::uint16_t> uploadPixels_;
+  std::size_t uploadDone_ = 0;              // pixels of the upload in progress already recorded
+  std::vector<std::uint16_t> uploadPixels_; // pixels received and not yet recorded
   // A settled draw's pixels, reused across draws.
   std::vector<std::uint16_t> settledPixels_;
 
