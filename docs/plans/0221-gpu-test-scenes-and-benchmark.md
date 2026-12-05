@@ -41,6 +41,7 @@ runs.
 
 1. Benchmark mode and `bench.py` over the existing scenes plus one heavy textured scene. Done 2026-12-05:
    `bench-field`, `PSXPORT_TESTPROG_SCENE`, `tools/testprog/bench.py`, GPU counters in `tools/perf_compare.py`.
-2. The checked scenes, one at a time, each landing with its expected result in `docs/testprog.md`.
+2. The checked scenes, one at a time, each landing with its expected result in `docs/testprog.md`. `feedback`,
+   `copy-drawn` and `clut-drawn` done 2026-12-05 with `vramcheck` and `bench.py check`.
 3. Plan 0219 steps 6d, 6e, 7 and 8 are checked here first; Tomba 2 and Spyro are run once per step to show it
    in the games.

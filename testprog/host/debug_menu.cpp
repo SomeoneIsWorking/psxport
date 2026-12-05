@@ -1,8 +1,10 @@
 #include "debug_menu.h"
 
 #include "core.h"
+#include "gpu_device.h"
 #include "runtime.h"
 
+#include <algorithm>
 #include <lucent/log.h>
 
 namespace psx::testprog {
@@ -29,6 +31,40 @@ DebugMenu::DebugMenu() {
             const auto scene = static_cast<std::uint32_t>(call.values.value(0));
             call.core.mem_w32(session(call.core).facts.requestedScene, scene);
             call.reply = lucent::format("ok: scene {} from the next frame", kSceneNames[scene]);
+          },
+  });
+  section("GPU");
+  verb({
+      .name = "vramcheck",
+      .summary = "The checked scene's VRAM as readers see it against gpu.c's",
+      .run =
+          [](const DebugCall &call) {
+            const std::uint32_t scene = call.core.mem_r32(session(call.core).facts.scene);
+            const auto found = std::ranges::find_if(kCheckRects, [&](const CheckRect &rect) {
+              return scene < kSceneNames.size() && rect.scene == kSceneNames[scene];
+            });
+            if (found == kCheckRects.end()) {
+              call.reply = "error: the scene shown is not a checked scene";
+              return;
+            }
+            const psx::gpu::VramRect rect{found->x, found->y, found->width, found->height};
+            const std::span<const std::uint16_t> ours = call.core.gpuDevice().vram().settled(rect);
+            const std::span<const std::uint16_t> device = call.core.gpuDevice().drawnVram().settled(rect);
+            int wrong = 0;
+            std::string first;
+            for (int y = rect.y; y < rect.y + rect.height; ++y) {
+              for (int x = rect.x; x < rect.x + rect.width; ++x) {
+                const std::size_t at = (static_cast<std::size_t>(y) * psx::gpu::kVramWidth) + x;
+                if (ours[at] != device[at]) {
+                  first = wrong == 0
+                              ? lucent::format(" first at {},{}: 0x{:04X} gpu.c 0x{:04X}", x, y, ours[at], device[at])
+                              : first;
+                  ++wrong;
+                }
+              }
+            }
+            call.reply =
+                lucent::format("{}: {} of {} pixels differ{}", found->scene, wrong, rect.width * rect.height, first);
           },
   });
   section("CPU");
