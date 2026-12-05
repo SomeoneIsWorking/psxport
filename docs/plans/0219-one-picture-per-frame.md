@@ -65,6 +65,15 @@ replay repeats it all under the journal. The order follows the cost.
    identical to main over two runs each, no fault. Both checks run beside Beetle until step 7, so ot-submit rises by
    about 4 Minsn per logic frame for now (town 36.2 to 40.4). Steps 4 and 6 land together: both change the GPU
    state layout, and a layout change stops older states loading, so the Tomba! 2 check moves to boot and warp then.
+
+   Step 5, 2026-12-05: every sealed record reaches the image. A record no present drew is applied at the next
+   commit (`RenderState::catchUp`); the device's VRAM seeds the image only when it is made, after a state load and for
+   the record a load interrupted; a scale change blits the image to the new scale; any other gap, a tap desync and a
+   record past its storage are named faults; uploads split at a seal or cut short by GP1 record the pixels written.
+   Before it, the town and the Spyro 3 boot already reseeded only at startup (2 and 1 times). Presents identical to
+   main on the town, three bug-report states and the Spyro 3 boot (two runs each); Tomba! 2 from boot for 90 s and
+   the Spyro 3 boot for 3000 frames: one seed, no catch-up, no fault; `setires 2` in the town carries the 8x image
+   to 2x with no reseed and the picture intact.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.

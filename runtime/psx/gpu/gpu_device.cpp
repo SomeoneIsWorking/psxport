@@ -352,10 +352,6 @@ void GpuDevice::sealRecord(present::FrameRecord &into) {
   mTap.seal(into);
 }
 
-bool GpuDevice::hasUnsealedWork() const {
-  return mTap.hasPendingWork();
-}
-
 void GpuDevice::loadImage(VramRect rect, std::span<const uint16_t> pixels, std::uint32_t owner) {
   const int x = rect.x;
   const int y = rect.y;

@@ -421,11 +421,26 @@ void RecordRasterizer::ensureImage(int scale) {
   if (scale == scale_ && vram_.image != nullptr) {
     return;
   }
+  Plane old = vram_;
+  vram_ = {};
   releaseImage();
   scale_ = scale;
   vram_ = makePlane(RecordCanvas{.buffer = {0, 0, gpu::kVramWidth, gpu::kVramHeight}}, scale_);
-  chained_ = false;
   beforeHeld_ = false;
+  if (old.image != nullptr) {
+    // The image carries over at the new scale: each native pixel's block from one of the old one's samples.
+    SDL_GPUBlitInfo blit = {};
+    blit.source.texture = old.image;
+    blit.source.w = static_cast<Uint32>(gpu::kVramWidth * old.scale);
+    blit.source.h = static_cast<Uint32>(gpu::kVramHeight * old.scale);
+    blit.destination.texture = vram_.image;
+    blit.destination.w = static_cast<Uint32>(gpu::kVramWidth * scale_);
+    blit.destination.h = static_cast<Uint32>(gpu::kVramHeight * scale_);
+    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    blit.filter = SDL_GPU_FILTER_NEAREST;
+    SDL_BlitGPUTexture(cmd_, &blit);
+  }
+  releasePlane(old);
 }
 
 RecordCanvas RecordRasterizer::viewShape(const RecordView &view) const {
@@ -685,27 +700,55 @@ void RecordRasterizer::selectField(const present::FrameRecord &record) {
 }
 
 void RecordRasterizer::update(const present::FrameRecord &record,
-                              bool deviceAhead,
                               const gpu::DeviceVram &vram,
                               int scale,
                               const RecordView &view) {
   ensureImage(std::max(scale, 1));
   showCanvas(view, record.windows());
-  advance(record, deviceAhead, vram);
+  advance(record, vram);
   present(view, false, nullptr);
   selectField(record);
 }
 
-void RecordRasterizer::advance(const present::FrameRecord &record, bool deviceAhead, const gpu::DeviceVram &vram) {
-  if (chained_ && record.sequence() == applied_) {
+bool RecordRasterizer::follow(const present::FrameRecord &record) {
+  if (!chained_) {
+    return false;
+  }
+  if (record.sequence() == applied_) {
+    return true;
+  }
+  if (record.sequence() != applied_ + 1) {
+    lucent::error("record",
+                  "record {} reached the image after record {}: the records between never drew",
+                  record.sequence(),
+                  applied_);
+    std::abort();
+  }
+  if (!record.complete()) {
+    // Only the record a state load interrupted: the device's VRAM seeds the image again.
+    chained_ = false;
+    return false;
+  }
+  applied_ = record.sequence();
+  replayed_++;
+  if (!record.entries().empty()) {
+    apply(record);
+  }
+  return true;
+}
+
+void RecordRasterizer::catchUp(SDL_GPUCommandBuffer *&cmd, const present::FrameRecord &record) {
+  if (!behind(record)) {
     return;
   }
-  if (chained_ && record.complete() && record.sequence() == applied_ + 1) {
-    applied_ = record.sequence();
-    replayed_++;
-    if (!record.entries().empty()) {
-      apply(record);
-    }
+  cmd_ = cmd;
+  follow(record);
+  cmd = cmd_;
+  cmd_ = nullptr;
+}
+
+void RecordRasterizer::advance(const present::FrameRecord &record, const gpu::DeviceVram &vram) {
+  if (follow(record)) {
     return;
   }
   // Every canvas is a crop canvas or none is: a crop canvas takes the upload, a margin canvas the image's columns.
@@ -724,8 +767,7 @@ void RecordRasterizer::advance(const present::FrameRecord &record, bool deviceAh
   }
   applied_ = record.sequence();
   beforeHeld_ = false;
-  // Work after `record` is in the image now, so the next record cannot be applied on top of it.
-  chained_ = !deviceAhead;
+  chained_ = true;
   resynced_++;
 }
 
@@ -839,7 +881,6 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
                             const present::FrameRecord &record,
                             const present::FrameRecord *composed,
                             bool advanceToRecord,
-                            bool deviceAhead,
                             const gpu::DeviceVram &vram,
                             int scale,
                             const RecordView &view,
@@ -854,11 +895,11 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
   bool drewComposed = false;
   if (composed != nullptr && drawInBetween(*composed, scale, view)) {
     if (advanceToRecord) {
-      advance(record, deviceAhead, vram);
+      advance(record, vram);
     }
     drewComposed = true;
   } else {
-    update(record, deviceAhead, vram, scale, view);
+    update(record, vram, scale, view);
   }
   cmd = cmd_;
   cmd_ = nullptr;
