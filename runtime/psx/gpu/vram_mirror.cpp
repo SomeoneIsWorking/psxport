@@ -9,7 +9,8 @@ namespace psx::gpu {
 namespace {
 
 inline constexpr std::uint16_t kMaskBit = 0x8000u;
-// gpu.c Command_FBCopy reads and writes this many pixels at a time.
+// A VRAM copy reads a run of this many pixels, then writes it, as the device does; an overlapping copy sees its own
+// runs.
 inline constexpr int kCopyChunk = 128;
 
 } // namespace

@@ -47,7 +47,7 @@ present plan / sink                           viewport, letterbox, window
 | `frame/frame_presenter.*` | N and the last three records that drew, which record each present shows, cadence, both presents through the backend |
 | `present/display_presenter.*` | `DisplayPresenter` on `Game`: each present and in-between through its `RenderState`, the present counters, `PSXPORT_SHOT_AT`/`PRESENT_SHOT_AT`/`GPU_DUMP` captures |
 | `gpu/record_geometry.*` | the VRAM rect an entry writes; a flat rectangle's extent |
-| `gpu/record_raster_setup.*` | a record's coverage and interpolants by `gpu.c`'s rules, at scale, per plane, in read-safe batches |
+| `gpu/record_raster_setup.*` | a record's coverage and interpolants by the console's rules, at scale, per plane, in read-safe batches |
 | `gpu/record_raster_regions.h` | written-pixel map and VRAM-wrapped rects the batch split reads |
 | `render/record_rasterizer.*` | rasterizes a record in order into the VRAM image and display canvases; `presented()` |
 | `render/record_present.cpp` | `RenderPath::Record`: current record to the present source, `shot` |
@@ -92,8 +92,8 @@ sprites on the CPU.
   interlaced field are taken at GP1 and status steps). The tap keeps gpu.c's CLUT cache itself
   (`(clut & 0x7FFF) | mode << 16`, reloaded through `GpuDevice::vram()` on a tag change, so a drawn CLUT resolves
   from the image; emptied by GP0(01) and GP1(00), kept across seals and in save states).
-  `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
-  test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
+  `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with the GPU's mask
+  test (GP0(E6h)) and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
   area); a CLUT reload from undrawn pixels is checked against it. A state load seeds it from the state's native
   VRAM and resumes the record in progress the save carried (`Gp0RecordTap::resume`, its writes replayed into the
   mirror), or starts an incomplete one when the saving tap was not synced.
@@ -111,8 +111,11 @@ sprites on the CPU.
   shown as the device picture, a dropped present) reaches the image at the next commit (`RenderState::catchUp`).
   A scale change carries the image over by a nearest-sample blit instead of a reseed. Sequence 0 is the presenter's empty record; the device's records start at 1. A polygon draws as real
   triangles through the hardware rasterizer (since 2026-11-17, `docs/plans/hardware-triangles.md`): coverage follows
-  the GPU's fill rule, not `gpu.c`'s edge walk, and the CPU sets each corner's colour and texel interpolants from
-  `gpu.c`'s setup at S so the hardware's value at a pixel centre is `gpu.c`'s at that pixel. A triangle is clipped to
+  the GPU's fill rule, not the console's edge walk, and the CPU sets each corner's colour and texel interpolants from
+  the console's setup at S (start at the leftmost vertex, slopes truncated to 12 fraction bits) so the hardware's value
+  at a pixel centre is the console's at that pixel. The rasterizer's rules (setup, line walk, texture window, CLUT
+  reads, blend, mask) are written from psx-spx's GPU chapter and checked against the device by `bench.py check`;
+  none is taken from Beetle's GPL `gpu.c` (issue 0220). A triangle is clipped to
   the draw area on the CPU, and its texels are held to its vertices' UV range (low to one short of high, as
   DuckStation does), since the hardware covers edge pixels the walk does not. Sprites, lines and transfers draw as rects. `record.frag` evaluates texel, modulation, blend and mask
   per pixel. It does not dither: the host picture keeps full colour precision while the device dithers as the guest asks, so a dithered draw reads back with full-precision colours. The console shows 5 bits per channel (low three bits zero), so the host picture reads on average 3-4 levels per channel brighter than the console's (psx-spyro 0213: 71/143/56 against 68/139/53; dropping the product's low three bits removes 2.4-3.9). Each op reads a
@@ -597,7 +600,7 @@ psx-mega-man-x4 issue 0044). Each record entry is planned once per plane:
 - A primitive whose draw area spans the buffer's columns (x range equal, rows inside the buffer; a title may inset its rows) draws into the
   canvas's margins, its x clip widened to the record's window (`planeClips`, two clips, one a side). Any other
   primitive reaches the canvas only through the image.
-  Inside VRAM's columns a canvas plots as `gpu.c` does; past them (left of 0, right of 1023) it plots the
+  Inside VRAM's columns a canvas plots as the device does; past them (left of 0, right of 1023) it plots the
   unwrapped position, where the device's 11-bit x would wrap, so a buffer at column 704 keeps its right margin
   (`coveredColumns`, `record.frag`, `addSprite`, `addLine`; psx-tomba Tomba 1 field foliage).
 - A fill spanning the buffer's columns also fills the margins on its rows. So does a flat untextured rectangle (a sprite, an axis-aligned quad, or a horizontal or vertical line) reaching both edges of the buffer's columns, such as a screen fade (`addCanvasMargins`, psx-spyro issue 0199); the margin continues from the rectangle's own edge. A producer quad placed between rows (an in-between letterbox edge) keeps its rows' fraction, so the margins end on the same scaled row as the centre.

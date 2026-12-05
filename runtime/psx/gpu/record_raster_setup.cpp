@@ -1,4 +1,4 @@
-// record_raster_setup.cpp — gpu.c's polygon, sprite, line and transfer rules, producing RecordPlan work.
+// record_raster_setup.cpp — the console's polygon, sprite, line and transfer rules, producing RecordPlan work.
 #include "record_raster_setup.h"
 
 #include "record_raster_regions.h"
@@ -92,58 +92,55 @@ struct PlaneClip {
 // The image, then each margin canvas's two margins.
 using PlaneClips = FixedList<PlaneClip, 1 + 2 * kRecordMaxCanvases>;
 
-// gpu_polygon_sub.c Calc_UVOffsets_Adjust_Verts, in exact integer arithmetic.
-void adjustUv(TriVertex vertices[3], int one, bool &offU, bool &offV) {
-  const std::int64_t abx = vertices[1].x - vertices[0].x;
-  const std::int64_t aby = vertices[1].y - vertices[0].y;
-  const std::int64_t bcx = vertices[2].x - vertices[1].x;
-  const std::int64_t bcy = vertices[2].y - vertices[1].y;
-  const std::int64_t cax = vertices[0].x - vertices[2].x;
-  const std::int64_t cay = vertices[0].y - vertices[2].y;
-  const std::int64_t dudx = -aby * vertices[2].u - bcy * vertices[0].u - cay * vertices[1].u;
-  const std::int64_t dvdx = -aby * vertices[2].v - bcy * vertices[0].v - cay * vertices[1].v;
-  const std::int64_t dudy = abx * vertices[2].u + bcx * vertices[0].u + cax * vertices[1].u;
-  const std::int64_t dvdy = abx * vertices[2].v + bcx * vertices[0].v + cax * vertices[1].v;
-  const std::int64_t area = bcx * cay - bcy * cax;
-  const std::int64_t texArea =
-      static_cast<std::int64_t>(vertices[1].u - vertices[0].u) * (vertices[2].v - vertices[0].v) -
-      static_cast<std::int64_t>(vertices[2].u - vertices[0].u) * (vertices[1].v - vertices[0].v);
-  if (area == 0 || texArea == 0) {
+// Twice the signed area `a` x `b` spans over the triangle: for `x`, `y` its screen area, for `u`, `v` its texture's.
+std::int64_t cross(const TriVertex t[3], std::int32_t TriVertex::*a, std::int32_t TriVertex::*b) {
+  return static_cast<std::int64_t>(t[1].*a - t[0].*a) * (t[2].*b - t[0].*b) -
+         static_cast<std::int64_t>(t[2].*a - t[0].*a) * (t[1].*b - t[0].*b);
+}
+
+// A channel's slope across the triangle's screen plane (Cramer's rule), as numerators over cross(t, x, y): exact.
+struct Gradient {
+  std::int64_t x = 0;
+  std::int64_t y = 0;
+};
+
+Gradient gradient(const TriVertex t[3], std::int32_t TriVertex::*channel) {
+  return Gradient{cross(t, channel, &TriVertex::y), cross(t, &TriVertex::x, channel)};
+}
+
+// A triangle drawn at scale samples each target pixel at its centre, and so does not repeat the console's pick of one
+// texel per native pixel where a texture runs backwards: a mirrored blit (u or v falling along one screen axis and
+// level along the other) moves that interpolant to the far side of its texel (`offU`/`offV`; a quad's two triangles
+// share it). This is an upscaling convention from parallel-psx, not console behaviour; at native scale it moves
+// nothing (addTriangle).
+void mirroredTexels(TriVertex t[3], int scale, bool &offU, bool &offV) {
+  const std::int64_t area = cross(t, &TriVertex::x, &TriVertex::y);
+  if (area == 0 || cross(t, &TriVertex::u, &TriVertex::v) == 0) {
     return;
   }
-  const std::int64_t sign = area > 0 ? 1 : -1;
-  const bool negDudx = dudx * sign < 0;
-  const bool negDudy = dudy * sign < 0;
-  const bool negDvdx = dvdx * sign < 0;
-  const bool negDvdy = dvdy * sign < 0;
-  const bool zeroDudx = dudx == 0;
-  const bool zeroDudy = dudy == 0;
-  const bool zeroDvdx = dvdx == 0;
-  const bool zeroDvdy = dvdy == 0;
-  if ((negDudx && zeroDudy) || (negDudy && zeroDudx)) {
-    offU = true;
+  const auto falling = [&](std::int64_t slope) {
+    return area > 0 ? slope < 0 : slope > 0;
+  };
+  const auto mirrored = [&](const Gradient &g) {
+    return (falling(g.x) && g.y == 0) || (falling(g.y) && g.x == 0);
+  };
+  const Gradient u = gradient(t, &TriVertex::u);
+  const Gradient v = gradient(t, &TriVertex::v);
+  offU = offU || mirrored(u);
+  offV = offV || mirrored(v);
+  // A triangle one native row tall, its v level across and falling down it: its lower row takes the upper row's v
+  // less one, so a sprite drawn from such strips (Wild Arms 2's overworld forest) keeps its rows.
+  const int top = std::min({t[0].y, t[1].y, t[2].y});
+  const int bottom = std::max({t[0].y, t[1].y, t[2].y});
+  const bool sharedRow = t[0].y == t[1].y || t[1].y == t[2].y || t[2].y == t[0].y;
+  if (v.x != 0 || !falling(v.y) || !sharedRow || bottom - top != scale) {
+    return;
   }
-  if ((negDvdx && zeroDvdy) || (negDvdy && zeroDvdx)) {
-    offV = true;
-  }
-  // gpu.c's Wild Arms 2 sprite fix.
-  const bool hasOne = aby == one || bcy == one || cay == one;
-  const bool hasZero = aby == 0 || bcy == 0 || cay == 0;
-  const bool hasMinusOne = aby == -one || bcy == -one || cay == -one;
-  if (zeroDvdx && hasOne && hasZero && hasMinusOne && negDvdy) {
-    if (aby == -one) {
-      vertices[0].v = vertices[1].v - 1;
-    } else if (bcy == -one) {
-      vertices[1].v = vertices[2].v - 1;
-    } else if (cay == -one) {
-      vertices[2].v = vertices[0].v - 1;
-    }
-    if (aby == one) {
-      vertices[1].v = vertices[0].v - 1;
-    } else if (bcy == one) {
-      vertices[2].v = vertices[1].v - 1;
-    } else if (cay == one) {
-      vertices[0].v = vertices[2].v - 1;
+  const TriVertex &upper = t[0].y == top ? t[0] : t[1].y == top ? t[1] : t[2];
+  const std::int32_t lowerV = upper.v - 1;
+  for (int i = 0; i < 3; i++) {
+    if (t[i].y != top) {
+      t[i].v = lowerV;
     }
   }
 }
@@ -172,33 +169,15 @@ TriVertex scaledVertex(const present::RecordVertex &vertex, int scale) {
                    vertex.b};
 }
 
-std::int64_t lineDivide(std::int64_t delta, std::int32_t dk) {
-  delta = static_cast<std::int64_t>(static_cast<std::uint64_t>(delta) << 32);
-  if (delta < 0) {
-    delta -= dk - 1;
-  }
-  if (delta > 0) {
-    delta += dk - 1;
-  }
-  return delta / dk;
+// A line's step along one axis in 32.32 fixed point: its delta over the step count, rounded away from zero.
+std::int64_t lineStep(std::int64_t delta, std::int32_t steps) {
+  const auto fixed = static_cast<std::int64_t>(static_cast<std::uint64_t>(delta) << 32);
+  const std::int64_t magnitude = (std::llabs(fixed) + steps - 1) / steps;
+  return fixed < 0 ? -magnitude : magnitude;
 }
 
-std::int64_t calcis(const TriVertex vertices[3], std::int32_t TriVertex::*x, std::int32_t TriVertex::*y) {
-  const TriVertex &A = vertices[0];
-  const TriVertex &B = vertices[1];
-  const TriVertex &C = vertices[2];
-  return static_cast<std::int64_t>(B.*x - A.*x) * (C.*y - B.*y) -
-         static_cast<std::int64_t>(C.*x - B.*x) * (B.*y - A.*y);
-}
-
-// gpu_polygon.c DrawTriangle's vertex order, in VRAM-space pixels at `s`.
-struct TriangleWalk {
-  TriVertex vertices[3]; // sorted by y
-  unsigned core = 0;
-  std::int64_t denom = 0;
-};
-
-// gpu.c skips a polygon with an edge as long as VRAM in either axis.
+// psx-spx GPU "Render Polygon Commands": a polygon with two vertices 1024 or more columns, or 512 or more rows, apart
+// is not drawn. `s` target pixels a native pixel.
 bool withinVramSpan(const TriVertex input[3], int s) {
   const auto spanY = static_cast<std::int64_t>(kVramHeight) * s;
   const auto spanX = static_cast<std::int64_t>(kVramWidth) * s;
@@ -213,47 +192,34 @@ bool withinVramSpan(const TriVertex input[3], int s) {
   return true;
 }
 
-// gpu.c's vertex order, core vertex and area, or nothing when it draws no triangle.
-std::optional<TriangleWalk> sortTriangle(const TriVertex input[3], int s) {
-  if (!withinVramSpan(input, s)) {
+// The vertex a triangle's interpolants start from, and its doubled area (cross(x, y)), when it covers anything.
+struct TriangleFrame {
+  TriVertex anchor;
+  std::int64_t area = 0;
+};
+
+// The console starts every interpolant at the leftmost vertex. A tie between two goes to the next one round the
+// triangle (1 over 0, 2 over 1, 0 over 2), a tie of all three to vertex 2 (bench.py check).
+std::optional<TriangleFrame> frameTriangle(const TriVertex t[3], int s) {
+  if (!withinVramSpan(t, s)) {
     return std::nullopt;
   }
-  TriangleWalk walk;
-  TriVertex *vertices = walk.vertices;
-  std::copy(input, input + 3, vertices);
-  unsigned cvtemp = 0;
-  if (vertices[1].x <= vertices[0].x) {
-    cvtemp = vertices[2].x <= vertices[1].x ? (1u << 2) : (1u << 1);
-  } else if (vertices[2].x < vertices[0].x) {
-    cvtemp = 1u << 2;
-  } else {
-    cvtemp = 1u << 0;
-  }
-  if (vertices[2].y < vertices[1].y) {
-    std::swap(vertices[2], vertices[1]);
-    cvtemp = ((cvtemp >> 1) & 0x2) | ((cvtemp << 1) & 0x4) | (cvtemp & 0x1);
-  }
-  if (vertices[1].y < vertices[0].y) {
-    std::swap(vertices[1], vertices[0]);
-    cvtemp = ((cvtemp >> 1) & 0x1) | ((cvtemp << 1) & 0x2) | (cvtemp & 0x4);
-  }
-  if (vertices[2].y < vertices[1].y) {
-    std::swap(vertices[2], vertices[1]);
-    cvtemp = ((cvtemp >> 1) & 0x2) | ((cvtemp << 1) & 0x4) | (cvtemp & 0x1);
-  }
-  walk.core = cvtemp >> 1;
-  if (vertices[0].y == vertices[2].y) {
+  const std::int64_t area = cross(t, &TriVertex::x, &TriVertex::y);
+  if (area == 0) {
     return std::nullopt;
   }
-  walk.denom = calcis(vertices, &TriVertex::x, &TriVertex::y);
-  if (walk.denom == 0) {
-    return std::nullopt;
+  const int left = std::min({t[0].x, t[1].x, t[2].x});
+  const bool at[3] = {t[0].x == left, t[1].x == left, t[2].x == left};
+  int anchor = at[2] ? 2 : at[1] ? 1 : 0;
+  if (at[0] && at[2] && !at[1]) {
+    anchor = 0;
   }
-  return walk;
+  return TriangleFrame{t[anchor], area};
 }
 
 // A triangle's colour or texel interpolant as a plane over VRAM-space target coordinates, in channel units. At the
-// pixel centre (x + 0.5, y + 0.5) it is gpu.c's value at pixel (x, y), which the hardware's interpolation then gives.
+// pixel centre (x + 0.5, y + 0.5) it is the console's value at pixel (x, y), which the hardware's interpolation then
+// gives.
 struct Interpolant {
   double at = 0.0; // the value at (0, 0)
   double dx = 0.0;
@@ -482,8 +448,10 @@ public:
   }
 
 private:
+  // A triangle's r, g, b, u and v in 8.24 fixed point: each one's value at VRAM-space target (0, 0), wrapped, and its
+  // steps a target pixel right and down.
   struct TriangleSetup {
-    std::uint32_t base[5] = {};
+    std::uint32_t origin[5] = {};
     std::uint32_t dx[5] = {};
     std::uint32_t dy[5] = {};
   };
@@ -734,7 +702,8 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
                             (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u);
     }
   }
-  // gpu.c RecalcTexWindowStuff.
+  // psx-spx GP0(E2h): texcoord = (texcoord AND NOT(mask * 8)) OR ((offset AND mask) * 8). The two parts share no bit,
+  // so the OR is an add, which also carries the texture page's first texel.
   const auto tww = static_cast<std::uint32_t>(state.windowMaskX);
   const auto twh = static_cast<std::uint32_t>(state.windowMaskY);
   const auto twx = static_cast<std::uint32_t>(state.windowOffsetX);
@@ -916,7 +885,7 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
     y0 = std::min(y0, y);
     x1 = std::max(x1, x);
     y1 = std::max(y1, y);
-    // Interpolants lie where gpu.c's walk puts them, before an 11-bit wrap moved the plotted pixels.
+    // Interpolants lie where the console's walk puts them, before an 11-bit wrap moved the plotted pixels.
     const double ix = x - shiftX;
     const double iy = y - shiftY;
     double u = planes[3](ix, iy);
@@ -1242,12 +1211,12 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
     native[i] = scaledVertex(primitive.vertices[i], 1);
   }
   TriVertex first[3] = {scaled[0], scaled[1], scaled[2]};
-  // The second triangle starts from the first's vertices before the UV adjustment.
+  // The second triangle starts from the first's vertices before mirroredTexels moved any.
   TriVertex second[3] = {scaled[1], scaled[2], scaled[3]};
   bool offU = false;
   bool offV = false;
   if (primitive.textured) {
-    adjustUv(first, s, offU, offV);
+    mirroredTexels(first, s, offU, offV);
   }
   const bool sky = skyPolygons_ > 0;
   // The UI layer has its own scale, so it never meets the world's depth.
@@ -1258,7 +1227,7 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   addTriangle(first, native, primitive, setup, 0, offU, offV);
   if (primitive.vertexCount == 4) {
     if (primitive.textured) {
-      adjustUv(second, s, offU, offV);
+      mirroredTexels(second, s, offU, offV);
     }
     addTriangle(second, native + 1, primitive, setup, 1, offU, offV);
   }
@@ -1272,54 +1241,45 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
                                          bool offU,
                                          bool offV) {
   const int s = scale_;
-  const std::optional<TriangleWalk> walk = sortTriangle(scaled, s);
-  if (!walk || !withinVramSpan(native, 1)) {
+  const std::optional<TriangleFrame> frame = frameTriangle(scaled, s);
+  if (!frame || !withinVramSpan(native, 1)) {
     return;
   }
-  const TriVertex *vertices = walk->vertices;
-  TriangleSetup setup;
+  const TriVertex &anchor = frame->anchor;
   std::int32_t TriVertex::*const channels[5] = {
       &TriVertex::r, &TriVertex::g, &TriVertex::b, &TriVertex::u, &TriVertex::v};
   const bool interpolated[5] = {
       primitive.gouraud, primitive.gouraud, primitive.gouraud, primitive.textured, primitive.textured};
-  for (int c = 0; c < 5; c++) {
-    if (interpolated[c]) {
-      setup.dx[c] = static_cast<std::uint32_t>(calcis(vertices, channels[c], &TriVertex::y) * 4096 / walk->denom) << 12;
-      setup.dy[c] = static_cast<std::uint32_t>(calcis(vertices, &TriVertex::x, channels[c]) * 4096 / walk->denom) << 12;
-    }
-  }
-  const TriVertex &coreVertex = vertices[walk->core];
-  const auto uvBias = static_cast<std::uint32_t>(2048 / s);
-  for (int c = 0; c < 5; c++) {
-    const auto value = static_cast<std::uint32_t>(coreVertex.*channels[c]);
-    setup.base[c] = ((value << 12) + (c < 3 ? 2048u : uvBias)) << 12;
-  }
-  if (s > 1) {
-    const auto offset = static_cast<std::uint32_t>(4096 - 4096 / s) << 12;
-    setup.base[3] += offU ? offset : 0u;
-    setup.base[4] += offV ? offset : 0u;
-  }
-  // gpu.c's value at pixel (x, y): its core vertex's, the base's bias (half a step for colour, half a target pixel's
-  // texel for u and v, and a flip's offset), then dx and dy a pixel (8.24). As a plane it lies half a pixel up and
-  // left, where the hardware samples.
+  // Each interpolant starts at the anchor's value plus a bias in 1/4096 steps: half a step for colour; for u and v
+  // half a target pixel's texel, and a mirrored blit's offset to the far side of its texel. Its slopes keep 12
+  // fraction bits, truncated toward zero; all are 8.24 fixed point (bench.py check).
+  const auto halfTexel = static_cast<std::uint32_t>(2048 / s);
+  const auto farSide = static_cast<std::uint32_t>(4096 - 4096 / s);
+  const std::uint32_t bias[5] = {
+      2048u, 2048u, 2048u, halfTexel + (offU ? farSide : 0u), halfTexel + (offV ? farSide : 0u)};
+  TriangleSetup setup;
+  // The value at target pixel (x, y) is the anchor's, its bias, then the slopes a pixel. As a plane it lies half a
+  // pixel up and left, where the hardware samples.
   Interpolant planes[5];
   constexpr double kFraction = 16777216.0;
   for (int c = 0; c < 5; c++) {
+    if (interpolated[c]) {
+      const Gradient g = gradient(scaled, channels[c]);
+      setup.dx[c] = static_cast<std::uint32_t>(g.x * 4096 / frame->area) << 12;
+      setup.dy[c] = static_cast<std::uint32_t>(g.y * 4096 / frame->area) << 12;
+    }
+    const std::int32_t value = anchor.*channels[c];
     const double dx = static_cast<std::int32_t>(setup.dx[c]) / kFraction;
     const double dy = static_cast<std::int32_t>(setup.dy[c]) / kFraction;
-    const double bias =
-        static_cast<double>(setup.base[c] & 0xFFFFFFu) / kFraction +
-        static_cast<double>(((setup.base[c] >> 24) - static_cast<std::uint32_t>(coreVertex.*channels[c])) & 0xFFu);
-    const double value = coreVertex.*channels[c] + bias;
-    planes[c] = {value - dx * (coreVertex.x + 0.5) - dy * (coreVertex.y + 0.5), dx, dy};
-  }
-  for (int c = 0; c < 5; c++) {
-    setup.base[c] += setup.dx[c] * static_cast<std::uint32_t>(-coreVertex.x);
-    setup.base[c] += setup.dy[c] * static_cast<std::uint32_t>(-coreVertex.y);
+    const double start = value + static_cast<double>(bias[c]) / 4096.0;
+    planes[c] = {start - dx * (anchor.x + 0.5) - dy * (anchor.y + 0.5), dx, dy};
+    setup.origin[c] = (static_cast<std::uint32_t>(value) << 24) + (bias[c] << 12) -
+                      setup.dx[c] * static_cast<std::uint32_t>(anchor.x) -
+                      setup.dy[c] * static_cast<std::uint32_t>(anchor.y);
   }
 
-  // gpu.c plots 11-bit positions: the triangle draws moved by the wrap of its top-left corner. A margin canvas
-  // continues the picture past VRAM's columns instead.
+  // psx-spx: vertex positions are signed 11-bit, so the triangle draws moved by the wrap of its top-left corner. A
+  // margin canvas continues the picture past VRAM's columns instead.
   const std::int64_t half = static_cast<std::int64_t>(kVramWidth) * s;
   const std::int32_t minX = std::min({scaled[0].x, scaled[1].x, scaled[2].x});
   const std::int32_t minY = std::min({scaled[0].y, scaled[1].y, scaled[2].y});
@@ -1328,7 +1288,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   const std::int64_t wrapY = wrapSigned(minY, half) - minY;
   const auto shiftY = static_cast<double>(wrapY);
   // The texels the polygon samples: from its vertices' lowest to one short of their highest, as DuckStation limits
-  // them, so an edge pixel the hardware covers past gpu.c's walk repeats the polygon's own texel.
+  // them, so an edge pixel the hardware covers past the console's walk repeats the polygon's own texel.
   const auto texelLimits = [&](std::int32_t TriVertex::*channel) {
     const std::int32_t low = std::min({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
     std::int32_t high = std::max({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
@@ -1392,7 +1352,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
       std::int64_t low = INT64_MAX;
       std::int64_t high = INT64_MIN;
       for (int v = 0; v < 3; v++) {
-        const std::int64_t at = static_cast<std::int64_t>(setup.base[c]) + dx * vertices[v].x + dy * vertices[v].y;
+        const std::int64_t at = static_cast<std::int64_t>(setup.origin[c]) + dx * scaled[v].x + dy * scaled[v].y;
         low = std::min(low, at);
         high = std::max(high, at);
       }
@@ -1412,7 +1372,8 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   commit(op, !sky && (primitive.semiTransparent || primitive.state.maskCheck), plane ? &*plane : nullptr);
 }
 
-// gpu_sprite.c DrawSprite. The op keeps the unclipped origin; u and v wrap at 256 either way.
+// A sprite (psx-spx GP0(60h..7Fh)): one texel a pixel, stepping back along a flipped axis (GP0(E1h) bits 12, 13). The
+// op keeps the unclipped origin; u and v wrap at 256 either way.
 void RecordPlanner::Builder::addSprite(const DrawPrimitive &primitive) {
   const present::RecordVertex &vertex = primitive.vertices[0];
   std::uint8_t u = 0;
@@ -1424,6 +1385,7 @@ void RecordPlanner::Builder::addSprite(const DrawPrimitive &primitive) {
     v = vertex.v;
     if (primitive.flipX) {
       uIncrement = -1;
+      // An X-flipped sprite starts from an odd u (bench.py check).
       u |= 1;
     }
     if (primitive.flipY) {
@@ -1485,7 +1447,10 @@ void RecordPlanner::Builder::addSprite(const DrawPrimitive &primitive) {
   commit(op, primitive.semiTransparent || primitive.state.maskCheck);
 }
 
-// gpu_line.c DrawLine: the pixels are walked here and drawn as single-pixel rects.
+// A line's pixels, each drawn as a single-pixel rect. psx-spx GPU "Render Line Commands": a line whose ends lie 1024 or
+// more columns, or 512 or more rows, apart is not drawn. The console steps one pixel at a time along the longer axis
+// from the left end: x and y in 32.32 fixed point from that end's pixel centre, less 1024 in x and, on a rising line,
+// in y; colour in 12-bit fractions from half a step, its step truncated toward zero (bench.py check).
 void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
   present::RecordVertex p0 = primitive.vertices[0];
   present::RecordVertex p1 = primitive.vertices[1];
@@ -1495,47 +1460,45 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
     return;
   }
   lines_++;
-  const int k = std::max(deltaX, deltaY);
-  if (p0.x > p1.x && k != 0) {
+  const int steps = std::max(deltaX, deltaY);
+  if (p0.x > p1.x && steps != 0) {
     std::swap(p0, p1);
   }
-  std::int64_t dxdk = 0;
-  std::int64_t dydk = 0;
-  std::int32_t drdk = 0;
-  std::int32_t dgdk = 0;
-  std::int32_t dbdk = 0;
-  if (k != 0) {
-    dxdk = lineDivide(p1.x - p0.x, k);
-    dydk = lineDivide(p1.y - p0.y, k);
-    if (primitive.gouraud) {
-      drdk = static_cast<std::int32_t>(static_cast<std::uint32_t>(p1.r - p0.r) << 12) / k;
-      dgdk = static_cast<std::int32_t>(static_cast<std::uint32_t>(p1.g - p0.g) << 12) / k;
-      dbdk = static_cast<std::int32_t>(static_cast<std::uint32_t>(p1.b - p0.b) << 12) / k;
-    }
-  }
-  std::uint64_t x = (static_cast<std::uint64_t>(static_cast<std::int64_t>(p0.x)) << 32) | (1ull << 31);
-  std::uint64_t y = (static_cast<std::uint64_t>(static_cast<std::int64_t>(p0.y)) << 32) | (1ull << 31);
-  x -= 1024;
-  if (dydk < 0) {
-    y -= 1024;
-  }
-  std::uint32_t r = (static_cast<std::uint32_t>(p0.r) << 12) | 2048u;
-  std::uint32_t g = (static_cast<std::uint32_t>(p0.g) << 12) | 2048u;
-  std::uint32_t b = (static_cast<std::uint32_t>(p0.b) << 12) | 2048u;
+  const std::int64_t stepX = steps == 0 ? 0 : lineStep(p1.x - p0.x, steps);
+  const std::int64_t stepY = steps == 0 ? 0 : lineStep(p1.y - p0.y, steps);
+  constexpr std::uint64_t kHalfPixel = 1ull << 31;
+  const std::uint64_t startX = (static_cast<std::uint64_t>(static_cast<std::int64_t>(p0.x)) << 32) + kHalfPixel - 1024;
+  const std::uint64_t startY =
+      (static_cast<std::uint64_t>(static_cast<std::int64_t>(p0.y)) << 32) + kHalfPixel - (stepY < 0 ? 1024u : 0u);
+  // A channel's value at step i, 12-bit fraction.
+  const auto channel = [&](std::int32_t from, std::int32_t to) {
+    const std::int32_t step = steps == 0 || !primitive.gouraud
+                                  ? 0
+                                  : static_cast<std::int32_t>(static_cast<std::uint32_t>(to - from) << 12) / steps;
+    return [start = (static_cast<std::uint32_t>(from) << 12) + 2048u, step](int i) {
+      return static_cast<std::uint8_t>((start + static_cast<std::uint32_t>(step) * static_cast<std::uint32_t>(i)) >>
+                                       12);
+    };
+  };
+  const auto red = channel(p0.r, p1.r);
+  const auto green = channel(p0.g, p1.g);
+  const auto blue = channel(p0.b, p1.b);
   const PlaneClips clips = planeClips(primitive.state);
   const int s = scale_;
-  for (int i = 0; i <= k; i++) {
+  for (int i = 0; i <= steps; i++) {
     // Each native pixel of the walk drawn at the line's place there.
-    const float along = k == 0 ? 0.0f : static_cast<float>(i) / static_cast<float>(k);
+    const float along = steps == 0 ? 0.0f : static_cast<float>(i) / static_cast<float>(steps);
     const std::int32_t shiftX = placeOffset(p0.subX + (p1.subX - p0.subX) * along, s);
     const std::int32_t shiftY = placeOffset(p0.subY + (p1.subY - p0.subY) * along, s);
+    const std::uint64_t x = startX + static_cast<std::uint64_t>(stepX) * static_cast<std::uint64_t>(i);
+    const std::uint64_t y = startY + static_cast<std::uint64_t>(stepY) * static_cast<std::uint64_t>(i);
     const int px = static_cast<int>((x >> 32) & 2047u);
     const auto unwrappedX = static_cast<int>(static_cast<std::int64_t>(x) >> 32);
     const int py = static_cast<int>((y >> 32) & 2047u);
     if (pass_ == Pass::Crop || !skipsRow(primitive.state, py)) {
-      const std::uint32_t cr = primitive.gouraud ? static_cast<std::uint8_t>(r >> 12) : p0.r;
-      const std::uint32_t cg = primitive.gouraud ? static_cast<std::uint8_t>(g >> 12) : p0.g;
-      const std::uint32_t cb = primitive.gouraud ? static_cast<std::uint8_t>(b >> 12) : p0.b;
+      const std::uint32_t cr = primitive.gouraud ? red(i) : p0.r;
+      const std::uint32_t cg = primitive.gouraud ? green(i) : p0.g;
+      const std::uint32_t cb = primitive.gouraud ? blue(i) : p0.b;
       const std::uint32_t colour = cr | (cg << 8) | (cb << 16);
       for (const PlaneClip &planeClip : clips) {
         // A canvas continues the picture past VRAM's columns, where the 11-bit position would wrap.
@@ -1557,11 +1520,6 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
         }
       }
     }
-    x += static_cast<std::uint64_t>(dxdk);
-    y += static_cast<std::uint64_t>(dydk);
-    r += static_cast<std::uint32_t>(drdk);
-    g += static_cast<std::uint32_t>(dgdk);
-    b += static_cast<std::uint32_t>(dbdk);
   }
   target(0);
   commit(primitiveOp(primitive, RecordOpKind::LinePixel), primitive.semiTransparent || primitive.state.maskCheck);
@@ -1700,7 +1658,7 @@ void RecordPlanner::Builder::addCopy(const present::VramCopy &copy) {
     copyPart({copy.srcX, copy.srcY}, {copy.dstX, copy.dstY, copy.width, copy.height});
     return;
   }
-  // gpu.c copies row by row through a 128-pixel buffer; an overlapping copy sees its own writes.
+  // The device copies row by row, 128 pixels at a time (VramMirror::copy); an overlapping copy sees its own writes.
   constexpr int kChunk = 128;
   for (int row = 0; row < copy.height; row++) {
     for (int column = 0; column < copy.width; column += kChunk) {
