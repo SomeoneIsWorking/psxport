@@ -146,7 +146,6 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord
   ${PSXPORT_ROOT}/runtime/psx/gpu/vram_mirror.cpp # the VRAM pixels the CPU side writes, and which a draw may have written
   ${PSXPORT_ROOT}/runtime/psx/gpu/resolved_vram.cpp # VRAM read from the mirror, drawn pixels resolved from the image
-  ${PSXPORT_ROOT}/runtime/psx/gpu/texture_feedback.cpp # draws that sample VRAM gpu.c's texture cache may hold stale
   ${PSXPORT_ROOT}/runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
   ${PSXPORT_ROOT}/runtime/psx/present/frame_record.cpp # one logic frame's GPU work in execution order
   ${PSXPORT_ROOT}/runtime/psx/present/art_scene.cpp # a title's still art drawn by gpu.c from its uploads and sprites

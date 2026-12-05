@@ -6,7 +6,6 @@
 #include "gp0_draw_state.h"
 #include "gp0_primitive_decode.h"
 #include "owner_ledger.h"
-#include "texture_feedback.h"
 #include "vertex_places.h"
 #include "vram_mirror.h"
 
@@ -48,12 +47,11 @@ struct Gp0Origin {
 // record incomplete until the device and the tap are both idle again; a draw environment that differs
 // from the device's is a fault.
 // The tap as a machine state carries it: the next sequences and, when the tap stood between packets with its record
-// complete, the record in progress and the texture writes it tracks.
+// complete, the record in progress.
 struct TapResume {
   std::uint64_t recordSequence = 0;
   std::uint64_t nextSequence = 1;
   std::optional<present::FrameRecord> record;
-  TextureFeedback feedback;
 };
 
 class Gp0RecordTap {
@@ -114,9 +112,6 @@ private:
                          bool semi,
                          const DeviceProbe &probe);
   void recordSprite(const DeviceProbe &probe);
-  // Settles the last primitive: tracks what it wrote and keeps the device's pixels when its texture reads
-  // depended on writes the rasterizer's snapshot cannot order.
-  void settleLast(const DeviceProbe &probe);
   // False when `word` neither starts nor continues a host entry, which a cut-short one drops.
   bool consumeHostWord(std::uint32_t word);
   void consumeUploadWord(std::uint32_t word);
@@ -180,10 +175,7 @@ private:
   std::uint32_t uploadRemaining_ = 0;
   std::size_t uploadDone_ = 0;              // pixels of the upload in progress already recorded
   std::vector<std::uint16_t> uploadPixels_; // pixels received and not yet recorded
-  // A settled draw's pixels, reused across draws.
-  std::vector<std::uint16_t> settledPixels_;
 
-  TextureFeedback feedback_;
   VramMirror &mirror_; // VRAM as the commands decoded so far left it
   Gp0DrawState drawState_;
   std::uint32_t lastCommand_ = 0; // the last command word executed

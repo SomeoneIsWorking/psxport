@@ -129,7 +129,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
                                           record,
                                           composed,
                                           advances,
-                                          core.gpuDevice().vram(),
+                                          core.gpuDevice().drawnVram(),
                                           scale,
                                           view,
                                           gpu::RecordDepth{.test = depth ? &core.depthTest : nullptr,
@@ -181,7 +181,7 @@ void RenderState::checkRecord(const present::FrameRecord &record, bool drewCompo
     return;
   }
   const auto *ours = reinterpret_cast<const std::uint16_t *>(image.bytes());
-  const std::span<const std::uint16_t> vram = game_.core.gpuDevice().vram().all();
+  const std::span<const std::uint16_t> vram = game_.core.gpuDevice().drawnVram().all();
   const int width = rect.x1 - rect.x0;
   long mismatched = 0;
   int firstX = -1;

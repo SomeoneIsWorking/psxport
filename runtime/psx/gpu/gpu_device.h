@@ -84,7 +84,8 @@ public:
   // 1024x512 1555 halfwords, row-major, settled as read.
   // VRAM as guest and host readers see it: the mirror, drawn pixels resolved through `drawn`.
   DeviceVram vram();
-  // gpu.c's own VRAM: what it drew itself, for a device that draws offline and never presents (picker art).
+  // gpu.c's own VRAM, every draw in it: what seeds the record image and checks it, and what a device drawing offline
+  // (picker art) reads, while gpu.c still draws.
   DeviceVram drawnVram() {
     return DeviceVram(mBeetleVram);
   }

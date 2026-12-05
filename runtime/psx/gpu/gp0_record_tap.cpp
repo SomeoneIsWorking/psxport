@@ -225,9 +225,7 @@ void Gp0RecordTap::onDeviceStep(const DeviceProbe &probe) {
 
 void Gp0RecordTap::onSoftReset(const DeviceProbe &probe) {
   clutCacheTag_ = kInvalidClutTag;
-  feedback_.invalidate();
   drawState_.softReset();
-  feedback_.texturePage(drawState_.state(), drawState_.registers().texDisable);
   checkDrawState(probe);
 }
 
@@ -245,9 +243,7 @@ void Gp0RecordTap::onCommandReset(const DeviceProbe &probe) {
 
 void Gp0RecordTap::onStateReplaced(const DeviceProbe &probe) {
   record_.markIncomplete();
-  feedback_.invalidateAll();
   drawState_ = Gp0DrawState(probe.draw);
-  feedback_.texturePage(drawState_.state(), drawState_.registers().texDisable);
   resetFraming();
   clutTag_ = kInvalidClutTag;
   mirror_.seed(probe.vram.all());
@@ -265,7 +261,6 @@ void Gp0RecordTap::save(psx::platform::BlobWriter &out) const {
   out.boolean(resumable);
   if (resumable) {
     record_.save(out);
-    feedback_.save(out);
   }
 }
 
@@ -283,8 +278,8 @@ bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::s
   if (!record.load(in, error)) {
     return false;
   }
-  if (record.sequence() != resume.recordSequence || !resume.feedback.load(in)) {
-    error = "record tap: the record in progress or its texture writes do not decode";
+  if (record.sequence() != resume.recordSequence) {
+    error = "record tap: the record in progress does not decode";
     return false;
   }
   return true;
@@ -294,7 +289,6 @@ void Gp0RecordTap::resume(TapResume &&resume) {
   nextSequence_ = resume.nextSequence;
   if (resume.record && synced_) {
     record_ = std::move(*resume.record);
-    feedback_ = resume.feedback;
     return;
   }
   record_.reset(resume.recordSequence, false);
@@ -467,15 +461,12 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   expectedDispatches_ = 1;
   lastCommand_ = words_[0];
   drawState_.execute(words_);
-  feedback_.texturePage(drawState_.state(), drawState_.registers().texDisable);
   if (command.isPolygon()) {
     recordPolygon(probe);
     if (command.polygonVertexCount() == 4) {
       quadOpcode_ = words_[0];
       mode_ = Mode::QuadTail;
       need_ = vertexWords(command);
-    } else {
-      settleLast(probe);
     }
     words_.clear();
     return;
@@ -510,7 +501,6 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   if (command.opcodeByte() == static_cast<std::uint8_t>(Gp0Opcode::FillRect)) {
     const present::VramFill fill = decodeFill(words_, drawState_.state());
     mirror_.fill(fill);
-    feedback_.written({fill.x, fill.y, fill.x + fill.width, fill.y + fill.height});
     record_.append(fill);
     words_.clear();
     return;
@@ -519,7 +509,6 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     present::VramCopy copy = decodeCopy(placedWords(), drawState_.state());
     copy.slot = slot_;
     mirror_.copy(copy);
-    feedback_.invalidate();
     record_.append(copy);
     words_.clear();
     return;
@@ -537,13 +526,11 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
     uploadRemaining_ = static_cast<std::uint32_t>(target.width) * static_cast<std::uint32_t>(target.height);
     uploadPixels_.clear();
     uploadDone_ = 0;
-    feedback_.invalidate();
     mode_ = Mode::Upload;
     words_.clear();
     return;
   }
   if (command.isVramToCpuRead()) {
-    feedback_.invalidate();
     mode_ = probe.command == DeviceCommandState::Read ? Mode::Read : Mode::Command;
     words_.clear();
     return;
@@ -551,7 +538,6 @@ void Gp0RecordTap::executeCommand(const DeviceProbe &probe) {
   if (command.opcode() == Gp0Opcode::ClearCache) {
     clutTag_ = kInvalidClutTag;
     clutCacheTag_ = kInvalidClutTag;
-    feedback_.invalidate();
   }
   words_.clear();
 }
@@ -593,7 +579,6 @@ void Gp0RecordTap::finishQuad(const DeviceProbe &probe) {
     placeVertex(*primitive, 3, polygonVertex(words_, index, flags, primitive->vertices[0], false), position);
     drawState_.offset(primitive->vertices[3]);
     primitive->vertexCount = 4;
-    settleLast(probe);
   }
   mode_ = Mode::Command;
   words_.clear();
@@ -616,7 +601,6 @@ void Gp0RecordTap::recordLineSegment(const present::RecordVertex &from,
   primitive.site = polyLineSite_;
   stampPacket(primitive);
   record_.append(primitive);
-  settleLast(probe);
 }
 
 void Gp0RecordTap::consumePolyLineWord(std::uint32_t word, const DeviceProbe &probe) {
@@ -660,34 +644,6 @@ void Gp0RecordTap::recordSprite(const DeviceProbe &probe) {
   }
   stampPacket(primitive);
   record_.append(primitive);
-  settleLast(probe);
-}
-
-void Gp0RecordTap::settleLast(const DeviceProbe &probe) {
-  present::RecordEntry *last = record_.last();
-  const auto *primitive = last != nullptr ? std::get_if<present::DrawPrimitive>(last) : nullptr;
-  if (primitive == nullptr || !feedback_.drawn(*primitive)) {
-    return;
-  }
-  const RecordRect rect = drawBounds(*primitive);
-  if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0) {
-    return;
-  }
-  present::VramUpload upload;
-  upload.x = rect.x0;
-  upload.y = rect.y0;
-  upload.width = rect.x1 - rect.x0;
-  upload.height = rect.y1 - rect.y0;
-  upload.sourceAddress = primitive->sourceAddress;
-  settledPixels_.clear();
-  const std::span<const std::uint16_t> vram = probe.vram.settled({rect.x0, rect.y0, upload.width, upload.height});
-  for (int y = rect.y0; y < rect.y1; y++) {
-    const auto row = vram.subspan(static_cast<std::size_t>(y) * kVramWidth + static_cast<std::size_t>(rect.x0),
-                                  static_cast<std::size_t>(upload.width));
-    settledPixels_.insert(settledPixels_.end(), row.begin(), row.end());
-  }
-  record_.dropLast();
-  record_.appendUpload(upload, settledPixels_);
 }
 
 void Gp0RecordTap::consumeUploadWord(std::uint32_t word) {

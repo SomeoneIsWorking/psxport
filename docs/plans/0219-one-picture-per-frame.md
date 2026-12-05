@@ -102,6 +102,7 @@ replay repeats it all under the journal. The order follows the cost.
      where it draws through the record rasterizer offscreen.
    - Step 4: `settleLast` and `TextureFeedback` go; a draw sampling pixels its own record drew reads the planner's
      snapshot sync.
+     Done 2026-12-05, with the GPU state layout at 11.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
