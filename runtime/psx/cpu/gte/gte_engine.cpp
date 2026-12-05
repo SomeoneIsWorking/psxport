@@ -408,7 +408,7 @@ void GteEngine::projectVertex(unsigned v, const Fields &fields, bool cueDepth) {
   preciseY = maxFloat(-0x400, minFloat(preciseY, 0x3ff));
   regs_.places[0] = regs_.places[1];
   regs_.places[1] = regs_.places[2];
-  regs_.places[2] = GtePlace{preciseX, preciseY, preciseZ, 0.0f, 0, 0.0f};
+  regs_.places[2] = GtePlace{preciseX, preciseY, preciseZ, 0.0f, 0, 0.0f, 0};
 
   if (cueDepth) {
     const auto dqa = static_cast<std::int16_t>(control[gte::kDqa]);

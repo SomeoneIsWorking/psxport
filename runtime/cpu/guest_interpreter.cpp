@@ -285,7 +285,7 @@ BlockOutcome interpretBlock(ExecutorState &state, std::uint32_t pc, std::uint32_
         break;
       }
       case kMtc:
-        core.gte().writeData(rdField(instruction), r[rt]);
+        state.moveToGte(instruction, r[rt]);
         break;
       case kCtc:
         core.gte().writeControl(rdField(instruction), r[rt]);
@@ -318,8 +318,7 @@ BlockOutcome interpretBlock(ExecutorState &state, std::uint32_t pc, std::uint32_
                              static_cast<std::uint32_t>(state.executed - limits.start));
       break;
     case kLwc2: {
-      const std::uint32_t address = r[rs] + signedImmediate(instruction);
-      core.gte().writeData(rt, state.load(instruction, address));
+      state.loadToGte(instruction, r[rs] + signedImmediate(instruction));
       break;
     }
     default:

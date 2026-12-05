@@ -116,7 +116,30 @@ std::optional<NotedPlace> ExecutorState::screenPlace(std::uint32_t reg, std::uin
   if (vertex.word() != value) {
     return std::nullopt;
   }
-  return NotedPlace{.place = vertex.place(), .site = core.writerLatch.function()};
+  const GtePlace place = vertex.place();
+  return NotedPlace{.place = place, .site = place.site != 0 ? place.site : core.writerLatch.function()};
+}
+
+void ExecutorState::writeGteData(std::uint32_t reg, std::uint32_t value, const std::optional<NotedPlace> &noted) {
+  if (!noted || noted->site == 0) {
+    core.gte().writeData(reg, value);
+    return;
+  }
+  GtePlace place = noted->place;
+  place.site = noted->site;
+  core.gte().moveData(reg, value, place);
+}
+
+void ExecutorState::moveToGte(std::uint32_t instruction, std::uint32_t value) {
+  const VertexPlaces &places = core.vertexPlaces;
+  writeGteData(
+      rdField(instruction), value, places.tracking() ? places.carried(rtField(instruction), value) : std::nullopt);
+}
+
+void ExecutorState::loadToGte(std::uint32_t instruction, std::uint32_t address) {
+  const std::uint32_t value = load(instruction, address);
+  const VertexPlaces &places = core.vertexPlaces;
+  writeGteData(rtField(instruction), value, places.tracking() ? places.at(address, value) : std::nullopt);
 }
 
 void ExecutorState::cop2Transfer(std::uint32_t instruction, std::uint32_t value) {

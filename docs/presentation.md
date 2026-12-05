@@ -263,7 +263,8 @@ the `motion` debug channel counts each track's paired records.
 - **Sub-pixel place.** A screen vertex is a `gte::ProjectedVertex`: the SXY word the GPU reads and its place,
   where it lay before the word rounded it. The GTE hands SXY FIFO entries out only as that type
   (`Gte::projected`, the place from `GteEngine`'s projection push); `readData` of SXY0..SXYP aborts, and `writeData` to
-  the FIFO places the entry on its word's pixel. `saveRaw`/`restoreRaw` (`GteGuard`, `MachineSnapshot`) carry the
+  the FIFO places the entry on its word's pixel; `moveData` (a guest move of a placed word) gives it that word's
+  place and site as noted, which `projected` hands back unscaled. `saveRaw`/`restoreRaw` (`GteGuard`, `MachineSnapshot`) carry the
   places; a save-state load puts each entry whose word it replaces on that word's
   pixel (`placeReplacedScreenEntries`), so a direct guest write never pairs with an old place. A body stores a vertex with `EmitMemory::storeVertex` and reads
   one back with `loadVertex`; over a `HostMemory` the destination word keeps the place until another
@@ -388,7 +389,10 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   entry notes the GTE's place under the enclosing guest function (`GuestWriterLatch`, which also holds a function
   the host enters without a `jal`: `dispatchGuest`, `callOriginal` and the resumes push it for the call's extent); `MFC2` of an SXY entry and
   `LW` of a placed word carry the place in the GPR, and `SW` of that GPR while it still holds the word notes it at
-  the new address (`GuestExecutor` feeds all four as it executes each instruction). A native
+  the new address; `MTC2` of that GPR or `LWC2` of a placed word into an SXY entry puts the place and its site on
+  the entry, so a drawer that moves its vertices through the GTE (NCLIP, then `SWC2` into the packet: Spider-Man 1's
+  `0x8007C4D8`) keeps every vertex's place (`ExecutorState::moveToGte`/`loadToGte`; `GuestExecutor` feeds all of
+  these as it executes each instruction). A native
   override's `EmitMemory::storeVertex` notes its place under the override's entry (`Core::active_native_address`).
   Every guest store (`Core::bookStore`) forgets the words it touches, so a later writer of the same word, a reused
   packet buffer included, never inherits a stale place; a replay's stores forget too. Every change to the table

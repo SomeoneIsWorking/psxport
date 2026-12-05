@@ -47,8 +47,18 @@ void Gte::writeData(std::uint32_t reg, std::uint32_t value) {
   }
 }
 
+void Gte::moveData(std::uint32_t reg, std::uint32_t value, const GtePlace &place) {
+  writeData(reg, value);
+  if (isScreenFifo(reg)) {
+    regs_.places[std::min(reg, gte::kSxy2) - gte::kSxy0] = place;
+  }
+}
+
 gte::ProjectedVertex Gte::projected(std::uint32_t entry) {
   GtePlace place = regs_.places[entry];
+  if (place.site != 0) {
+    return {engine_.readData(gte::kSxy0 + entry), place};
+  }
   float scale = depthScale_;
   float nearer = depthNearer_;
   if (const GteTranslationDepth &translation = regs_.translationDepth; translation.carried != 0) {

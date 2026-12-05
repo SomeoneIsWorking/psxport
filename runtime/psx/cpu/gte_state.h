@@ -7,7 +7,9 @@
 // divided by (SZ3, at least H/2); depth 0 for a point no projection made. `back`: view units its polygon's
 // draw site sorts it back by, which only the depth that polygon leaves for later draws carries. `model`: the model its
 // translation drew (GteTranslationDepth::model), 0 for none. `nearer`: view units `z` lies nearer than the point, the
-// sort bias its draw site and face took off it; all of its depth when that bias left `z` at 0.
+// sort bias its draw site and face took off it; all of its depth when that bias left `z` at 0. `site`: in an SXY entry
+// a guest MTC2/LWC2 moved in with its placed word, the function that placed it, the depth already as noted; 0 for one
+// a projection pushed.
 typedef struct GtePlace {
   float x;
   float y;
@@ -15,6 +17,7 @@ typedef struct GtePlace {
   float back;
   uint32_t model;
   float nearer;
+  uint32_t site;
 } GtePlace;
 
 // The depth unit of the translation the guest last loaded: a draw site tagged the TRZ word it was loaded from
