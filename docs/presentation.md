@@ -68,12 +68,22 @@ Draw order is OT slot order (below). There are no bands, layers or painter range
 - **`device`**: presents the device's own VRAM display rect, 4:3, with no in-betweens. It is the reference
   picture for comparing a record present against.
 
-The device executes every command on both paths and holds the only guest-visible VRAM. It draws a command's
+Host readers of VRAM (`GpuDevice::vram()`, a `DeviceVram`) read `ResolvedVram` (`gpu/resolved_vram.*`): the
+mirror's words, and for pixels a draw may have written, the record image at native scale, resolved once through
+`gpu::DrawnPixels` (`RenderState::resolve`, `RecordRasterizer::readNative`) and kept in the mirror until a draw
+writes them again. The image is first brought to the last sealed record (`RenderState::catchUp`); pixels the
+record in progress drew come from that record's prefix drawn over the image on the in-between plane, leaving the
+chain alone. Each native pixel reads its S x S block's (0, 0) sample. The image carries the port's own additions
+(replaced button glyphs, a host sky), so a read-back sees them. A drawn read with no image to answer it (render
+device off, a load before its first show) is a named fault.
+
+Until the device stops drawing (plan 0219 step 7), the guest's own reads (GPUREAD), the tap's checks and offline
+drawing (picker art, `GpuDevice::drawnVram`) read gpu.c's VRAM. It draws a command's
 pixels only when something reads them (beetle-psx `gpu_defer.c`): the GPU the guest talks to keeps every
 register and logs each command, and a second instance sharing its VRAM replays the log in order when a reader
-settles a rect (`DeviceVram::settled`/`all`, `GPU_SettlePixels`) or a fill makes the log two frames long. A
+settles a rect (`BeetleVram`, `GPU_SettlePixels`) or a fill makes the log two frames long. A
 small read whose pending writers are only fills and uploads (a cycled palette row, the device's own CLUT cache
-fill) is answered from their data without replaying (`DeviceVram::read`, `GPU_ReadPixels`). A draw
+fill) is answered from their data without replaying (`GPU_ReadPixels`). A draw
 that a later fill covers before anything reads it replays for its state alone, so a double-buffered title's
 frames are never rasterized on the CPU. VRAM, GPUREAD and save states are as the eager device leaves them;
 `PSXPORT_GPU_EAGER=1` draws every command as it runs, for comparison. Any other
