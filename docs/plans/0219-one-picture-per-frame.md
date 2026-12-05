@@ -160,6 +160,19 @@ per logic frame. Running the replay over a `HostMemory` copy instead (every gues
 bytes) was built and measured first: its per-access range lookups cost more than the journal they replaced (replay
 53.5 to 58.2, and a check on every guest access outside replays), so it was dropped.
 
+Step 1, store and load path (psxport fan/emit-path, psx-tomba fan/emit-path, 2026-12-05). A frame-pointer profile of
+the town (instructions, presents 700-1300) put a quarter of game-logic and a third of replay in the guest memory
+path: `host_ptr`/`mem_r*` calls, `bookStore`, an executable-write notice per store that the interpreter had nothing
+to drop for, and in replays `WriteRollback::note` (packet stores scanning the whole ranges, and a 52-byte vertex
+place logged per packet vertex). Now loads and stores are inline in `Core`, notices reach the executor only while it
+translates, a replay logs a place only where one was placed when the run began, and Tomba's pass forgets its pool's
+spent places when it rotates the pool. Median Minsn per logic frame over the last 300 frames of the town boot:
+game-logic 52.61 to 47.37, replay 47.94 to 42.13, frame 179.72 to 168.12 (two runs each, spread under 0.03).
+Spyro 3 boot (mean over 824 frames): present 99.46 to 95.72, replay 42.03 to 39.41. Test program bench-field:
+game-logic 32.73 to 30.60. Pictures identical to main on all three, two runs each; `vramcheck` 0 differing.
+Left: the packet words still pass `bookStore` and the OT walk still reads guest RAM; the GTE (Beetle's, about 15% of
+both phases) is step 3. 5% of game-logic is SPU catch-up that FUN_800998E4's voice-envelope reads trigger, not waste.
+
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
 
