@@ -17,7 +17,6 @@ psx::game::FrameDriver &FrameLoopShell::prepareProduct(Game &game) const {
 }
 
 void FrameLoopShell::bindRunningCore(Core &core) {
-  core.gte().bind();
   core.game->spu.bind(&core);
   core.game->mdec.bind();
   core.game->xa.bindSamplePull();

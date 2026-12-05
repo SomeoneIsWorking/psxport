@@ -1,6 +1,8 @@
-// gte.h — one Core's GTE (COP2): its register file and the Beetle GTE run against it.
+// gte.h — one Core's GTE (COP2): its register file, the engine that runs it and the places of its projections.
 #pragma once
 
+#include "gte/gte_engine.h"
+#include "gte/gte_op_log.h"
 #include "gte_preop_observer.h"
 #include "gte_registers.h"
 #include "gte_state.h"
@@ -15,8 +17,6 @@ class Core;
 
 namespace psx::cpu {
 
-// Every call binds this register file first, so a title's reads and writes land on its own Core's
-// GTE whichever Core ran last.
 class Gte {
 public:
   explicit Gte(Core &core);
@@ -73,10 +73,6 @@ public:
   GteRawState saveRaw() const;
   void restoreRaw(const GteRawState &state);
 
-  // Makes this the Beetle GTE instance and its Core's projection the current one.
-  void bind();
-  // Returns both bind points to their defaults if they still name this Core.
-  void release();
   GteRegs &registers() {
     return regs_;
   }
@@ -106,6 +102,8 @@ private:
 
   Core &core_;
   GteRegs regs_{};
+  GteEngine engine_{regs_};
+  GteOpLog opLog_;
   GtePreOpObserver observer_;
   float depthScale_ = 1.0f;
   float depthNearer_ = 0.0f;

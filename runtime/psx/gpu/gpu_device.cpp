@@ -19,9 +19,13 @@
 #include "pgxp/pgxp_gpu.h"
 #include "pgxp/pgxp_mem.h"
 
-// gpu.c's link-time knobs and machine hooks. gMode, widescreen_hack and its aspect setting are owned
-// by gte_beetle.cpp, EventCycles by mdec_device.cpp, IRQ_Assert by spu_beetle.cpp.
+// gpu.c's link-time knobs and machine hooks. EventCycles is owned by mdec_device.cpp, IRQ_Assert by spu_beetle.cpp.
 extern "C" {
+
+// PGXP modes and the widescreen hack stay off.
+uint32_t gMode = 0;
+uint8_t widescreen_hack = 0;
+uint8_t widescreen_hack_aspect_ratio_setting = 0;
 
 uint8_t psx_gpu_upscale_shift = 0;
 uint8_t psx_gpu_upscale_shift_hw = 0;

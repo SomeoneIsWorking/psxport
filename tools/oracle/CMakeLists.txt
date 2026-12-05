@@ -49,7 +49,6 @@ target_include_directories(psxport_oracle PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/boot # boot
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/core # core
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu # cpu
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu/beetle # the Beetle GTE seam
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/frame # frame
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/gpu # gpu
   ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/present # present
@@ -82,3 +81,20 @@ add_executable(oracle_window oracle_window.cpp)
 target_compile_features(oracle_window PRIVATE cxx_std_20)
 target_compile_options(oracle_window PRIVATE -Wall -Wextra)
 target_link_libraries(oracle_window PRIVATE psxport_oracle)
+
+# gte_compare — psxport's GTE engine against Beetle's gte.c, op by op. It compiles its own gte.c with a projection
+# push that keeps places, so it shares no symbol or state with psxport_oracle's PGXP-enabled copy.
+add_executable(gte_compare
+  gte_compare.cpp
+  gte_beetle_hooks.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu/gte/gte_engine.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen/psx/gte.c)
+target_include_directories(gte_compare PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/psx/cpu
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/mednafen/psx
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/beetle-psx/libretro-common/include)
+target_compile_features(gte_compare PRIVATE cxx_std_20)
+target_link_libraries(gte_compare PRIVATE m)
