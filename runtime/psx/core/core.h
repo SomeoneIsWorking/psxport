@@ -26,6 +26,7 @@
 #include "guest_call_census.h"
 #include "guest_writer_latch.h"
 #include "host_packets.h"
+#include "invalidation.h"
 #include "ordering_table.h"
 #include "owner_ledger.h"
 #include "shadow_scene.h"
@@ -187,16 +188,26 @@ public:
   // The optional source labels the executable-write notification each store issues: the guest
   // executor passes Cpu (a guest store), native and device paths keep the default.
   void
-  mem_w8(uint32_t a, uint8_t v, psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore);
+  mem_w8(uint32_t a, uint8_t v, psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore) {
+    writeGuestMemory(a, v, source);
+  }
   void mem_w16(uint32_t a,
                uint16_t v,
-               psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore);
+               psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore) {
+    writeGuestMemory(a, v, source);
+  }
   void mem_w32(uint32_t a,
                uint32_t v,
-               psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore);
+               psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore) {
+    writeGuestMemory(a, v, source);
+  }
   // Without the executable-write notification: the caller notifies the whole burst afterwards.
-  void mem_w32_unnotified(uint32_t a, uint32_t v);
-  void mem_w8_unnotified(uint32_t a, uint8_t v);
+  void mem_w32_unnotified(uint32_t a, uint32_t v) {
+    writeGuestMemory<uint32_t, false>(a, v, psx::cpu::ExecutableWriteSource::MappedStore);
+  }
+  void mem_w8_unnotified(uint32_t a, uint8_t v) {
+    writeGuestMemory<uint8_t, false>(a, v, psx::cpu::ExecutableWriteSource::MappedStore);
+  }
   // A burst of bytes at `a` (a CD or module load), with one executable-write notification over it.
   void mem_write(uint32_t a, std::span<const uint8_t> bytes, psx::cpu::ExecutableWriteSource source);
   // A NUL-terminated guest string into `out`, at most cap-1 bytes, always terminated.
@@ -247,9 +258,39 @@ private:
   // Every unmapped access, native or translated, passes here so the differential journal sees it.
   uint32_t deviceRead(uint32_t a, uint32_t bytes);
   void deviceWrite(uint32_t a, uint32_t v, uint32_t bytes);
-  bool bookStore(uint8_t *p, GuestSpan store);
+  // The bookkeeping of one store into guest storage at `p` (null for a device); false when the write rollback will put
+  // it back, so it names no writer and changes no code.
+  bool bookStore(uint8_t *p, GuestSpan store) {
+    // Inside a replay the forget goes back with the store.
+    vertexPlaces.forget(store.address, store.bytes);
+    // A store every open run keeps outlives them, so it is booked as any other.
+    if (p && writeRollback.armed() && !writeRollback.note(p, store.bytes)) {
+      return false;
+    }
+    // Packet-pool store attribution for `debug otattr`.
+    rsub.otAttr.trackStore(this, store);
+    owners.noteStore(store);
+    return true;
+  }
   template <class Value, bool NotifyExecutable = true>
-  void writeGuestMemory(uint32_t address, Value value, psx::cpu::ExecutableWriteSource source);
+  void writeGuestMemory(uint32_t a, Value v, psx::cpu::ExecutableWriteSource source) {
+    constexpr auto width = static_cast<uint32_t>(sizeof(Value));
+    uint8_t *p = host_ptr({a, width});
+    if (storeWatch.armed()) {
+      storeWatch.observe(*this, {a, static_cast<uint32_t>(v), width});
+    }
+    const bool booked = bookStore(p, {a, width});
+    if (!p) {
+      deviceWrite(a, v, width);
+      return;
+    }
+    std::memcpy(p, &v, width);
+    if constexpr (NotifyExecutable) {
+      if (booked) {
+        psx::cpu::notifyExecutableWrite(*this, {a, a + width}, source);
+      }
+    }
+  }
 
   // The DMA0/DMA1 ping-pong around the decoder; a start that cannot complete stays pending.
   void mdec_dma_pump();

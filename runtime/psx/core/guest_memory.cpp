@@ -49,15 +49,6 @@ void Core::deviceWrite(uint32_t a, uint32_t v, uint32_t bytes) {
     io_write(a, v, bytes);
   }
 }
-namespace {
-
-// Packet-pool store attribution for `debug otattr`; a no-op unless the channel is on.
-inline void pkt_track(Core *c, uint32_t a, uint32_t bytes) {
-  c->rsub.otAttr.trackStore(c, {a, bytes});
-}
-
-} // namespace
-
 void Core::keepStores(GuestSpan span) {
   uint8_t *p = host_ptr(span);
   if (p == nullptr) {
@@ -77,55 +68,6 @@ void Core::restoreWhole(GuestSpan span) {
   writeRollback.restoreWhole(p, span.bytes);
 }
 
-// The bookkeeping of one store into guest storage at `p` (null for a device); false when the write rollback will put
-// it back, so it names no writer and changes no code.
-bool Core::bookStore(uint8_t *p, GuestSpan store) {
-  // Inside a replay the forget goes back with the store.
-  vertexPlaces.forget(store.address, store.bytes);
-  // A store every open run keeps outlives them, so it is booked as any other.
-  if (p && writeRollback.armed() && !writeRollback.note(p, store.bytes)) {
-    return false;
-  }
-  pkt_track(this, store.address, store.bytes);
-  owners.noteStore(store);
-  return true;
-}
-
-template <class Value, bool NotifyExecutable>
-void Core::writeGuestMemory(uint32_t a, Value v, psx::cpu::ExecutableWriteSource source) {
-  constexpr auto width = static_cast<uint32_t>(sizeof(Value));
-  uint8_t *p = host_ptr({a, width});
-  if (storeWatch.armed()) {
-    storeWatch.observe(*this, {a, static_cast<uint32_t>(v), width});
-  }
-  const bool booked = bookStore(p, {a, width});
-  if (!p) {
-    deviceWrite(a, v, width);
-    return;
-  }
-  memcpy(p, &v, width);
-  if constexpr (NotifyExecutable) {
-    if (booked) {
-      psx::cpu::notifyExecutableWrite(*this, {a, a + width}, source);
-    }
-  }
-}
-
-void Core::mem_w8(uint32_t a, uint8_t v, psx::cpu::ExecutableWriteSource source) {
-  writeGuestMemory(a, v, source);
-}
-void Core::mem_w16(uint32_t a, uint16_t v, psx::cpu::ExecutableWriteSource source) {
-  writeGuestMemory(a, v, source);
-}
-void Core::mem_w32(uint32_t a, uint32_t v, psx::cpu::ExecutableWriteSource source) {
-  writeGuestMemory(a, v, source);
-}
-void Core::mem_w8_unnotified(uint32_t a, uint8_t v) {
-  writeGuestMemory<uint8_t, false>(a, v, psx::cpu::ExecutableWriteSource::MappedStore);
-}
-void Core::mem_w32_unnotified(uint32_t a, uint32_t v) {
-  writeGuestMemory<uint32_t, false>(a, v, psx::cpu::ExecutableWriteSource::MappedStore);
-}
 void Core::mem_write(uint32_t a, std::span<const uint8_t> bytes, psx::cpu::ExecutableWriteSource source) {
   if (bytes.empty()) {
     return;
