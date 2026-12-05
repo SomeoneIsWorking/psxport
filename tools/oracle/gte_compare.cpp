@@ -22,13 +22,17 @@ namespace {
 
 constexpr std::size_t kPlaceWords = 18;
 constexpr std::size_t kFileWords = 64 + 1 + kPlaceWords;
+constexpr std::array<const char *, 6> kPlaceParts = {"x", "y", "z", "back", "model", "nearer"};
+constexpr std::array<std::uint16_t, 10> kHalfEdges = {
+    0x0000, 0x0001, 0x7FFF, 0x8000, 0xFFFF, 0x1000, 0xF000, 0x0FFF, 0x7FF0, 0x8001};
+constexpr std::array<std::uint32_t, 6> kWordEdges = {0, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x00010000, 0x01000000};
 
 void usage(std::FILE *out) {
   std::fputs("usage: gte_compare [--log RUN.log]... [--random N] [--ports N] [--seed S]\n"
              "\n"
              "Compares psxport's GTE engine with Beetle's gte.c, op by op.\n"
              "  --log FILE   replay every 'gteop' line a run logged with PSXPORT_DEBUG=gteops: both GTEs run the\n"
-             "               logged register file, and each result is compared with the other and with the run's\n"
+             "               logged register file, and each result is compared with the other and with the run's own\n"
              "  --random N   N commands over randomized register files, every opcode and field\n"
              "  --ports N    N randomized MTC2/CTC2/MFC2/CFC2/command steps on one register file\n"
              "  --seed S     random seed (default 1)\n"
@@ -72,9 +76,8 @@ std::string fieldName(std::size_t index) {
   if (index == 64) {
     return "FLAGS";
   }
-  static constexpr std::array<const char *, 6> kParts = {"x", "y", "z", "back", "model", "nearer"};
   const std::size_t place = index - 65;
-  return "place" + std::to_string(place / 6) + "." + kParts[place % 6];
+  return "place" + std::to_string(place / 6) + "." + kPlaceParts[place % 6];
 }
 
 std::array<std::uint32_t, kFileWords> fileWords(const GteRegs &regs) {
@@ -250,11 +253,9 @@ public:
   }
   // A halfword drawn to reach the saturation and overflow edges as well as ordinary values.
   std::uint16_t half() {
-    static constexpr std::array<std::uint16_t, 10> kEdges = {
-        0x0000, 0x0001, 0x7FFF, 0x8000, 0xFFFF, 0x1000, 0xF000, 0x0FFF, 0x7FF0, 0x8001};
     switch (below(4)) {
     case 0:
-      return kEdges[below(kEdges.size())];
+      return kHalfEdges[below(kHalfEdges.size())];
     case 1:
       return static_cast<std::uint16_t>(static_cast<std::int16_t>(below(513)) - 256);
     case 2:
@@ -269,11 +270,8 @@ public:
       return next();
     case 1:
       return static_cast<std::uint32_t>(static_cast<std::int32_t>(below(1u << 20)) - (1 << 19));
-    case 2: {
-      static constexpr std::array<std::uint32_t, 6> kEdges = {
-          0, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x00010000, 0x01000000};
-      return kEdges[below(kEdges.size())];
-    }
+    case 2:
+      return kWordEdges[below(kWordEdges.size())];
     default:
       return half() | (static_cast<std::uint32_t>(half()) << 16);
     }
@@ -299,7 +297,7 @@ GteRegs randomFile(Random &random) {
   }
   // H usually a real projection distance, so projections take the divider rather than its overflow.
   if (random.below(4) != 0) {
-    regs.REG[32 + 26] = 100 + random.below(900);
+    regs.REG[32 + psx::gte::kH] = 100 + random.below(900);
   }
   regs.FLAGS = random.next();
   for (GtePlace &place : regs.places) {
