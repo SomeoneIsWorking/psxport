@@ -144,6 +144,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
   ${PSXPORT_ROOT}/runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
   ${PSXPORT_ROOT}/runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord
+  ${PSXPORT_ROOT}/runtime/psx/gpu/vram_mirror.cpp # the VRAM pixels the CPU side writes, and which a draw may have written
   ${PSXPORT_ROOT}/runtime/psx/gpu/texture_feedback.cpp # draws that sample VRAM gpu.c's texture cache may hold stale
   ${PSXPORT_ROOT}/runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
   ${PSXPORT_ROOT}/runtime/psx/present/frame_record.cpp # one logic frame's GPU work in execution order

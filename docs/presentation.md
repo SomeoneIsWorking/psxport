@@ -87,8 +87,12 @@ name is refused with a warning and the Core stays on `record`.
   Draw state and sprite flip come from the tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage
   decoded from the words; GP1(09) and the interlaced field are taken at GP1 and status steps), and every word
   checks it against the device's registers: a difference is a named fault. The CLUT attribute comes from the
-  packet words and is checked against the device's CLUT cache tag; the CLUT entries are still copied from the
-  device's cache. After a desync the tap reseeds from the device; a state load resumes the record in progress the
+  packet words and is checked against the device's CLUT cache tag. The tap keeps gpu.c's CLUT cache itself
+  (`(clut & 0x7FFF) | mode << 16`, reloaded from VRAM on a tag change, emptied by GP0(01) and GP1(00), kept across
+  seals; a state load seeds it from the device) and checks each reload against the device's entries.
+  `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with gpu.c's mask
+  test and wrap, plus a bitmap of the pixels a draw may have written since (draw bounds clipped to the draw
+  area, an interrupted upload's rect); a CLUT reload from undrawn pixels is checked against it. After a desync the tap reseeds from the device; a state load resumes the record in progress the
   save carried (`Gp0RecordTap::resume`), or reseeds when the saving tap was not synced.
 - **Chain decode.** `gpu::decodePackets` decodes captured chain packets (`PacketChainWalker::capture`) with the
   same `Gp0DrawState`, so a chain that never reached the device yields the entries the tap would have recorded,

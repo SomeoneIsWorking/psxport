@@ -59,6 +59,12 @@ replay repeats it all under the journal. The order follows the cost.
    not from a packet) draws on the first frame after a state load; read back once, those rows are about 60 CLUT
    reads on the next frame and none after. Tomba! 2 copies drawn pixels in VRAM once a frame (GP0 80), which stays
    on the GPU. Read-backs are rare enough: the steps go ahead.
+
+   Steps 2 and 3, 2026-12-05: the tap's CLUT cache and `VramMirror`, each reload checked against the device and
+   against the mirror where no draw wrote. Tomba! 2 town, three bug-report states and the Spyro 3 boot: presents
+   identical to main over two runs each, no fault. Both checks run beside Beetle until step 7, so ot-submit rises by
+   about 4 Minsn per logic frame for now (town 36.2 to 40.4). Steps 4 and 6 land together: both change the GPU
+   state layout, and a layout change stops older states loading, so the Tomba! 2 check moves to boot and warp then.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
