@@ -15,12 +15,36 @@ User, 2026-10-23, Fedora (feedback report `20261023-181736-if-you-open-bug-repor
 The report folders (`~/.config/psxport/bug-reports/20261023-181736` and the others named) hold the screenshot the user marked (`screen.png`),
 the machine state at the report (`state.bin`, loaded with `PSXPORT_LOAD_STATE`) and the input up to it.
 
-Status: resolved (2026-10-27, `0d94e4d8`, `6d782a54`).
+Status: resolved. Owner: `runtime/psx/debug/bug_report_session.cpp` (`BugReportSession::report`).
 
-## Resolution
-The main session's stage 1 (`0d94e4d8`, the bug-report session and picker runtime) took this report, and the input
-injection pass (`6d782a54`, one `HostInput` per process) reproduced it in a hidden run on 2026-10-27: from the title
-picker, B opened exactly one form, Escape closed it, and no title started its own report ("[quote removed]"
-). The B, Escape, B case it found is 0182.
-Both commits are on `main`, and since `7f0b2db9` (2026-11-25) the picker holds one host `Game` and still panels, so
-no title session is running to queue a report.
+## Reproduction on HEAD (psxport `d92e3168`)
+
+The original report was resolved on 2026-10-27 (`0d94e4d8`, `6d782a54`): no title session runs during the
+selector to queue a second report. A 2026-12-05 pass found the selector's own report aborting instead.
+
+The report was filed when each selector panel was a running title Game; panels no longer run (issue 0181,
+superseded), so there is no title Game during the selector to take a second report. On HEAD the selector's report
+never reached its form: B in the Spyro selector aborted the process (`vram:error ... read drawn pixels before the
+record image holds record 0`, then SIGABRT) from `psx::state::saveToFile` inside `BugReportSession::attachCaptures`.
+Driver: `psx-spyro/scratch/picker-0218/repro.py` (control-channel `key B tap`, `key Escape tap`, hidden, sink
+3840x2160).
+
+## Cause
+
+`BugReportSession::attachCaptures` took every guest capture (machine state, pad recording, card, owner journal,
+draw list) for the selector's host Game, which runs no guest and has no record image to save.
+
+## Fix
+
+`attachScreen` (screenshot, motion clip, present frame, build) runs for every report; `attachGuest` (the rest) only
+for a Game running a title (`Game::title`, null for the selector).
+
+## Proof
+
+Fixed build, hidden, unpaced, sink 3840x2160, `pshot` after each step
+(`psx-spyro/scratch/picker-0218/pshots/sheet.png`, `psx-tomba/scratch/picker-0218/pshots/sheet.png`):
+- Spyro selector: B shows the report form over the selector with its screenshot and clip; Escape logs
+  `report cancelled; nothing saved` and returns to the selector; Return starts Spyro the Dragon (Insomniac intro)
+  with no report opened; Escape there opens the options menu, not a report. No draft folder remains.
+- Tomba selector: the same B, Escape, Return; the form shows, cancels back to the selector, and Tomba! boots to its
+  Whoopee Camp logo with no report.
