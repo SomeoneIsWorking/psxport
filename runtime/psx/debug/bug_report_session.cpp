@@ -169,7 +169,11 @@ std::optional<lucent::bug_report::Draft> BugReportSession::openDraft(Core &core)
 }
 
 void BugReportSession::report(Core &core, lucent::bug_report::Draft &draft) {
-  attachCaptures(core, draft);
+  attachScreen(core, draft);
+  // The selector runs no guest: it has no frame record, pad recording, card or machine state to capture.
+  if (core.game->title != nullptr) {
+    attachGuest(core, draft);
+  }
 
   psx::platform::Watchdog::suspend(); // the player may write for as long as they like
   const bool saved = holdForm(core, draft);
@@ -179,7 +183,7 @@ void BugReportSession::report(Core &core, lucent::bug_report::Draft &draft) {
   }
 }
 
-void BugReportSession::attachCaptures(Core &core, lucent::bug_report::Draft &draft) {
+void BugReportSession::attachScreen(Core &core, lucent::bug_report::Draft &draft) {
   using lucent::bug_report::AttachmentRole;
   Game &game = *core.game;
   std::string error;
@@ -187,6 +191,19 @@ void BugReportSession::attachCaptures(Core &core, lucent::bug_report::Draft &dra
   if (mScreenShot) {
     attachOrWarn(draft, kScreenshotFile, AttachmentRole::Screenshot, "On screen");
   }
+
+  if (const auto path = draft.path_for(kClipFile, error); path && game.render().writeClip(path->string().c_str())) {
+    attachOrWarn(draft, kClipFile, AttachmentRole::Screenshot, "The last second of presents before the report");
+  }
+
+  draft.add_fact("present frame", std::to_string(game.display.frame()));
+  draft.add_fact("build", PSXPORT_BUILD_ID_COMPOSITE);
+}
+
+void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft) {
+  using lucent::bug_report::AttachmentRole;
+  Game &game = *core.game;
+  std::string error;
 
   if (mReference && !mReference->pixels.empty() && mScreenMatches) {
     if (const auto path = draft.path_for(kReferenceFile, error);
@@ -198,10 +215,6 @@ void BugReportSession::attachCaptures(Core &core, lucent::bug_report::Draft &dra
     draft.add_fact(
         "Device render",
         lucent::format("not captured (no frame was sealed and shown whole in {} fields)", kReferenceWaitFields));
-  }
-
-  if (const auto path = draft.path_for(kClipFile, error); path && game.render().writeClip(path->string().c_str())) {
-    attachOrWarn(draft, kClipFile, AttachmentRole::Screenshot, "The last second of presents before the report");
   }
 
   if (const auto path = draft.path_for(kOwnersFile, error);
@@ -241,9 +254,7 @@ void BugReportSession::attachCaptures(Core &core, lucent::bug_report::Draft &dra
   }
 
   draft.add_fact("pad frame", std::to_string(reportedFrame));
-  draft.add_fact("present frame", std::to_string(game.display.frame()));
   draft.add_fact("render path", psx::present::renderPathName(core.rsub.mode.path()));
-  draft.add_fact("build", PSXPORT_BUILD_ID_COMPOSITE);
 
   if (stated) {
     draft.set_reproduction(lucent::bug_report::Reproduction{

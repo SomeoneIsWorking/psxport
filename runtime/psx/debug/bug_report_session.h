@@ -14,7 +14,8 @@
 //      until the player saves or cancels.
 //
 // A field run that seals or shows no frame within a few fields still gets a report: the newest present as the
-// screenshot, and a fact saying which picture is missing.
+// screenshot, and a fact saying which picture is missing. The title selector runs no guest, so its report
+// carries the screen and the clip only.
 #pragma once
 
 #include "draw_list_report.h"
@@ -58,7 +59,10 @@ private:
   std::optional<lucent::bug_report::Draft> openDraft(Core &core) const;
   // The newest present into the draft's screenshot.
   void shootScreen(Core &core);
-  void attachCaptures(Core &core, lucent::bug_report::Draft &draft);
+  // The screenshot, motion clip and build: every report, the selector's included.
+  void attachScreen(Core &core, lucent::bug_report::Draft &draft);
+  // The reference, draw list, owner journal, pad recording, card and state: a title's report only.
+  void attachGuest(Core &core, lucent::bug_report::Draft &draft);
   bool holdForm(Core &core, lucent::bug_report::Draft &draft);
 
   State mState = State::Idle;

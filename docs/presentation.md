@@ -961,6 +961,9 @@ elsewhere after the first gameplay phase (psx-spyro issue 0225). A title whose f
 state names it through `GameRuntime::nativeState`, and a state carries the active code images
 (`images` section), so a fresh process loading it can dispatch the title's loaded overlays.
 
+The title selector runs no guest, so its report carries `screen.png` (the newest present after 4 fields),
+`motion.png`, the present frame and the build, and none of the guest captures (`BugReportSession::attachGuest`).
+
 ## Status
 
 The native and GTE draw paths, the render queue, painter, keyed blend and every title's
