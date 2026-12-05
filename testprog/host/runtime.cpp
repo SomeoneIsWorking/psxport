@@ -4,6 +4,7 @@
 #include "frame_driver.h"
 #include "game.h"
 #include "ordering_table.h"
+#include "settings.h"
 
 namespace psx::testprog {
 
@@ -16,6 +17,9 @@ void Runtime::registerOverrides(Game &game) {
   Session &state = session(core);
   state.facts = Facts::read(core);
   const Facts &facts = state.facts;
+  if (const std::optional<std::uint32_t> scene = Settings::fromCVars().scene) {
+    core.mem_w32(facts.requestedScene, *scene);
+  }
   vsync_.emplace(psx::hle::StockVSync::Addresses{.entry = facts.vsync});
   vsync_->bind(game);
   for (std::uint32_t buffer = 0; buffer < 2u; ++buffer) {

@@ -17,11 +17,12 @@ typedef short s16;
 #define DPCR (*(volatile u32 *)0x1F8010F0)
 
 #define OT_LENGTH 16
-#define POOL_WORDS 512
+#define POOL_WORDS 32768
 #define SCENE_FRAMES 240
 #define NO_SCENE 0xFFFFFFFFu
 
-// LoopingOt ends the session with a refused draw-list cycle and runs only when requested.
+// LoopingOt ends the session with a refused draw-list cycle; BenchField is the benchmark load. Both run only when
+// requested.
 enum Scene {
   TurningSquare,
   Drifter,
@@ -31,6 +32,7 @@ enum Scene {
   OverwrittenSquare,
   CycledSceneCount,
   LoopingOt = CycledSceneCount,
+  BenchField,
   SceneCount
 };
 
@@ -258,6 +260,95 @@ __attribute__((noinline)) void amend_draw(void) {
   p[1] = 0x28000000u | ((frame_counter * 8u) & 0xFFu) << 16 | 0x40E0u;
 }
 
+// The benchmark's texture: 64x64 4-bit texels at (640, 0), its CLUT at (0, 480).
+#define BENCH_TEXTURE_X 640
+#define BENCH_CLUT_Y 480
+#define BENCH_COLUMNS 20
+#define BENCH_ROWS 15
+#define BENCH_LAYERS 4
+
+static void upload_words(u32 x, u32 y, u32 w, u32 h, const u32 *words, u32 count) {
+  GP0 = 0xA0000000u;
+  GP0 = xy((s32)x, (s32)y);
+  GP0 = (h << 16) | w;
+  for (u32 i = 0; i < count; i++) {
+    GP0 = words[i];
+  }
+}
+
+// Concentric rings of the 16 CLUT entries.
+static void bench_texture(void) {
+  static u32 row[8];
+  for (u32 y = 0; y < 64u; y++) {
+    for (u32 word = 0; word < 8u; word++) {
+      u32 packed = 0;
+      for (u32 n = 0; n < 8u; n++) {
+        const s32 dx = (s32)(word * 8u + n) - 32;
+        const s32 dy = (s32)y - 32;
+        packed |= ((u32)((dx * dx + dy * dy) >> 6) & 15u) << (n * 4u);
+      }
+      row[word] = packed;
+    }
+    upload_words(BENCH_TEXTURE_X, y, 16, 1, row, 8);
+  }
+}
+
+// A CLUT cycled each frame, uploaded from the list ahead of the triangles that use it.
+__attribute__((noinline)) void bench_clut_draw(void) {
+  u32 *p = packet(11);
+  p[1] = 0xA0000000u;
+  p[2] = xy(0, BENCH_CLUT_Y);
+  p[3] = (1u << 16) | 16u;
+  for (u32 i = 0; i < 8u; i++) {
+    const u32 a = (i * 2u + frame_counter) & 15u;
+    const u32 b = (i * 2u + 1u + frame_counter) & 15u;
+    p[4 + i] = (a * 2u) | ((31u - a * 2u) << 5) | ((a + 8u) << 10) | (((b * 2u) | ((31u - b * 2u) << 5) | ((b + 8u) << 10)) << 16);
+  }
+  link(p, 11, OT_LENGTH - 2);
+}
+
+// One POLY_GT3.
+static void bench_triangle(const s32 *v, const u32 *uv, u32 depth, u32 semi, u32 shade) {
+  u32 *p = packet(9);
+  const u32 clut = (u32)(BENCH_CLUT_Y << 6) << 16;
+  const u32 page = (u32)(BENCH_TEXTURE_X / 64) << 16;
+  p[1] = (semi ? 0x36000000u : 0x34000000u) | shade;
+  p[2] = xy(v[0], v[1]);
+  p[3] = clut | uv[0];
+  p[4] = (shade ^ 0x404040u);
+  p[5] = xy(v[2], v[3]);
+  p[6] = page | uv[1];
+  p[7] = (shade ^ 0x204020u);
+  p[8] = xy(v[4], v[5]);
+  p[9] = uv[2];
+  link(p, 9, depth);
+}
+
+// Layers of textured Gouraud quads over the whole screen, all but the back one semi-transparent, their corners
+// wobbling with the frame.
+__attribute__((noinline)) void bench_draw(void) {
+  static const u32 kUv[2][3] = {{0x0000u, 0x003Fu, 0x3F00u}, {0x003Fu, 0x3F3Fu, 0x3F00u}};
+  bench_clut_draw();
+  for (u32 layer = 0; layer < BENCH_LAYERS; layer++) {
+    const u32 depth = 12u - layer * 2u;
+    for (u32 row = 0; row < BENCH_ROWS; row++) {
+      for (u32 column = 0; column < BENCH_COLUMNS; column++) {
+        const u32 phase = frame_counter + row * 3u + column * 5u + layer * 11u;
+        const s32 wobble = sine(phase) >> 10;
+        const s32 x0 = (s32)(column * 16u) + wobble;
+        const s32 y0 = (s32)(row * 16u) - wobble;
+        const s32 x1 = x0 + 18;
+        const s32 y1 = y0 + 18;
+        const s32 a[6] = {x0, y0, x1, y0, x0, y1};
+        const s32 b[6] = {x1, y0, x1, y1, x0, y1};
+        const u32 shade = ((row * 16u) << 16) | ((column * 12u) << 8) | (layer * 60u);
+        bench_triangle(a, kUv[0], depth, layer != 0u, shade & 0x7F7F7Fu);
+        bench_triangle(b, kUv[1], depth, layer != 0u, shade & 0x7F7F7Fu);
+      }
+    }
+  }
+}
+
 static void clear_ot(void) {
   D6_MADR = (u32)&ot[buffer][OT_LENGTH - 1];
   D6_BCR = OT_LENGTH;
@@ -285,7 +376,7 @@ static void update(void) {
     scene = requested_scene % SceneCount;
     requested_scene = NO_SCENE;
     scene_frames = 0;
-  } else if (++scene_frames >= SCENE_FRAMES) {
+  } else if (++scene_frames >= SCENE_FRAMES && scene < CycledSceneCount) {
     scene = (scene + 1u) % CycledSceneCount;
     scene_frames = 0;
   }
@@ -316,6 +407,7 @@ void cstart(void) {
   DPCR = 0x08000800u | DPCR;
   squares[1].color = 0xE0E000u;
   divide_cases();
+  bench_texture();
   for (;;) {
     ++frame_counter;
     buffer ^= 1u;
@@ -339,6 +431,9 @@ void cstart(void) {
       break;
     case LoopingOt:
       looping_ot_draw();
+      break;
+    case BenchField:
+      bench_draw();
       break;
     default:
       break;
