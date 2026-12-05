@@ -1,0 +1,17 @@
+---
+id: 0220
+title: GPL-derived GPU code in MIT files
+status: open
+created: 2026-12-06
+---
+
+# 0220 — GPL-derived GPU code in MIT files
+
+Found 2026-12-06 while reviewing plan 0219 step 8 (branch `fan/gpu-registers`): `gpu_registers`, `gpu_read_port` and
+`scanline_clock` on that branch, and `gp0_record_tap` already on main, follow Beetle's `gpu.c` (GPL) closely;
+`ScanlineClock::endLine` tracks `GPU_Update` almost line for line. psxport is MIT, and copyleft code is never copied
+into our files (it may only be pinned and built). The GTE engine (`13847082`) was written from psx-spx instead.
+
+Fix: re-express each of these from psx-spx's GPU chapter (registers, GPUSTAT bits, GP0/GP1 framing, timing) and our
+own tests, not from `gpu.c`. `fan/gpu-registers` does not land until its files are re-expressed; `gp0_record_tap`
+on main gets the same treatment. `docs/prior-art.md` names the derivation until then.
