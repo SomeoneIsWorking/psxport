@@ -281,24 +281,6 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
       })) {
     return count >= 3 ? count : 0;
   }
-  // Most others lie wholly past one side, which leaves nothing.
-  const auto allPast = [&](auto past) {
-    return std::all_of(polygon.begin(), polygon.begin() + count, past);
-  };
-  if (allPast([&](const ClipPoint &p) {
-        return p.x < x0;
-      }) ||
-      allPast([&](const ClipPoint &p) {
-        return p.x > x1;
-      }) ||
-      allPast([&](const ClipPoint &p) {
-        return p.y < y0;
-      }) ||
-      allPast([&](const ClipPoint &p) {
-        return p.y > y1;
-      })) {
-    return 0;
-  }
   const double bounds[4] = {x0, x1, y0, y1};
   for (int side = 0; side < 4 && count >= 3; side++) {
     const double bound = bounds[side];
@@ -438,7 +420,7 @@ public:
       grouped_.at(plane).setScale(scale);
       unseen_.at(plane).setScale(scale);
     }
-    for (ReadMap &plane : read_) {
+    for (WrittenMap &plane : read_) {
       plane.clear();
     }
     plan_.clutPool = clutPool;
@@ -513,11 +495,18 @@ private:
     RecordRect rect; // native pixels of the plane
   };
 
+  // What a polygon's triangles share: their op before depth, its depth mark and the planes' clips.
+  struct PolygonSetup {
+    RecordOp op;
+    std::optional<present::DepthMark> mark;
+    PlaneClips clips;
+  };
   void addPolygon(const DrawPrimitive &primitive);
   // `scaled` at the plan scale draws; `native`, the same vertices at 1x, decides what the op writes.
   void addTriangle(const TriVertex scaled[3],
                    const TriVertex native[3],
                    const DrawPrimitive &primitive,
+                   const PolygonSetup &polygon,
                    int firstVertex,
                    bool offU,
                    bool offV);
@@ -564,7 +553,7 @@ private:
   void commit(const RecordOp &op, bool readsDestination, const RecordOp *plane = nullptr);
   // Marks what the op reads in read_ and, for an opaque fill, adds what it writes unread to plan_.overwritten.
   void noteReads(const RecordOp &op, bool readsDestination);
-  // The depth group parity of a tested polygon placed as opShapes_: a new group when one of its triangles may share a
+  // The depth group number of a tested polygon placed as opPlaced_: a new group when one of its triangles may share a
   // sample with the open group's.
   std::uint32_t depthGroup();
   void closeDepthGroup();
@@ -604,13 +593,14 @@ private:
   std::array<PlacedTriangles, kRecordPlanes> grouped_; // the open depth group's triangles
   // Triangles drawn since a blending read last saw the plane: since the batch began, or since a sync in-pass.
   std::array<PlacedTriangles, kRecordPlanes> unseen_;
-  std::array<ReadMap, kRecordPlanes> read_;          // pixels the record read so far (RecordRasterPlan::overwritten)
+  std::array<WrittenMap, kRecordPlanes> read_;       // pixels the record read so far (RecordRasterPlan::overwritten)
   std::array<RectRegion, kRecordPlanes> batchReads_; // RecordPlaneBatch::reads of the open batch
   bool groupOpen_ = false;
   int depthGroups_ = 0;
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
   std::array<std::uint32_t, kRecordPlanes> batchStart_{};
   std::vector<PlaneShape> opShapes_;
+  std::vector<PlacedTriangles::Shape> opPlaced_; // opShapes_ placed, while commit runs
   std::vector<PlaneRect> opWrites_;
   std::vector<RecordRect> opReads_;
   std::vector<PlaneRect> opPlaneReads_; // the planned primitive's canvas reads, for each op it commits
@@ -1050,21 +1040,31 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   for (const PlaneRect &read : opPlaneReads_) {
     conflict = conflict || written_[static_cast<std::size_t>(read.plane)].any(read.rect);
   }
-  const bool blendsUnseen = readsDestination && !(destinationInPass && destinationOrdered);
-  if (blendsUnseen && !destinationInPass) {
+  const bool ordered = destinationInPass && destinationOrdered;
+  const bool blendsUnseen = readsDestination && !ordered;
+  const bool grouped =
+      plane != nullptr && (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
+  // Each shape's triangles placed once for every test and set below.
+  opPlaced_.clear();
+  if (!ordered || grouped) {
     for (const PlaneShape &shape : opShapes_) {
-      conflict = conflict || unseen_.at(static_cast<std::size_t>(shape.plane)).meets(shape.quad);
+      opPlaced_.emplace_back(shape.quad);
+    }
+  }
+  if (blendsUnseen && !destinationInPass) {
+    for (std::size_t i = 0; i < opShapes_.size() && !conflict; i++) {
+      conflict = unseen_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opPlaced_[i]);
     }
   }
   if (conflict) {
     closeBatch();
   }
   if (blendsUnseen && destinationInPass) {
-    for (const PlaneShape &shape : opShapes_) {
-      const auto plane = static_cast<std::size_t>(shape.plane);
-      if (unseen_.at(plane).meets(shape.quad)) {
-        plan_.syncs.at(plane).push_back(static_cast<std::uint32_t>(plan_.shapes.at(plane).size()));
-        unseen_.at(plane).clear();
+    for (std::size_t i = 0; i < opShapes_.size(); i++) {
+      const auto shapePlane = static_cast<std::size_t>(opShapes_[i].plane);
+      if (unseen_.at(shapePlane).meets(opPlaced_[i])) {
+        plan_.syncs.at(shapePlane).push_back(static_cast<std::uint32_t>(plan_.shapes.at(shapePlane).size()));
+        unseen_.at(shapePlane).clear();
       }
     }
   }
@@ -1073,11 +1073,12 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   plan_.ops.push_back(op);
   if (plane != nullptr) {
     plan_.ops.push_back(*plane);
-    if ((op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest) {
+    if (grouped) {
       plan_.ops.back()[kDepthRun] = depthGroup();
     }
   }
-  for (PlaneShape &pending : opShapes_) {
+  for (std::size_t i = 0; i < opShapes_.size(); i++) {
+    PlaneShape &pending = opShapes_[i];
     pending.quad.op = opIndex;
     plan_.shapes[static_cast<std::size_t>(pending.plane)].push_back(pending.quad);
     const RecordShape &quad = pending.quad;
@@ -1086,8 +1087,8 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
         cropPlane(pending.plane) ? canvases_[static_cast<std::size_t>(pending.plane - 1)].worldScale : plan_.scale;
     written_[static_cast<std::size_t>(pending.plane)].extend(
         {quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
-    if (!(destinationInPass && destinationOrdered)) {
-      unseen_.at(static_cast<std::size_t>(pending.plane)).add(quad);
+    if (!ordered) {
+      unseen_.at(static_cast<std::size_t>(pending.plane)).add(opPlaced_[i]);
     }
   }
   for (const PlaneRect &write : opWrites_) {
@@ -1130,9 +1131,10 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
 }
 
 std::uint32_t RecordPlanner::Builder::depthGroup() {
-  const bool covered = std::ranges::any_of(opShapes_, [this](const PlaneShape &shape) {
-    return grouped_.at(static_cast<std::size_t>(shape.plane)).meets(shape.quad);
-  });
+  bool covered = false;
+  for (std::size_t i = 0; i < opShapes_.size() && !covered; i++) {
+    covered = grouped_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opPlaced_[i]);
+  }
   if (covered) {
     closeDepthGroup();
   }
@@ -1140,8 +1142,8 @@ std::uint32_t RecordPlanner::Builder::depthGroup() {
     groupOpen_ = true;
     depthGroups_++;
   }
-  for (const PlaneShape &shape : opShapes_) {
-    grouped_.at(static_cast<std::size_t>(shape.plane)).add(shape.quad);
+  for (std::size_t i = 0; i < opShapes_.size(); i++) {
+    grouped_.at(static_cast<std::size_t>(opShapes_[i].plane)).add(opPlaced_[i]);
   }
   return static_cast<std::uint32_t>(depthGroups_);
 }
@@ -1246,18 +1248,25 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   if (primitive.textured) {
     adjustUv(first, s, offU, offV);
   }
-  addTriangle(first, native, primitive, 0, offU, offV);
+  const bool sky = skyPolygons_ > 0;
+  // The UI layer has its own scale, so it never meets the world's depth.
+  const bool tested = depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_);
+  const PolygonSetup setup{.op = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle),
+                           .mark = tested ? depthTest_->tests(primitive) : std::nullopt,
+                           .clips = planeClips(primitive.state)};
+  addTriangle(first, native, primitive, setup, 0, offU, offV);
   if (primitive.vertexCount == 4) {
     if (primitive.textured) {
       adjustUv(second, s, offU, offV);
     }
-    addTriangle(second, native + 1, primitive, 1, offU, offV);
+    addTriangle(second, native + 1, primitive, setup, 1, offU, offV);
   }
 }
 
 void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
                                          const TriVertex native[3],
                                          const DrawPrimitive &primitive,
+                                         const PolygonSetup &polygon,
                                          int firstVertex,
                                          bool offU,
                                          bool offV) {
@@ -1313,7 +1322,10 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   const std::int64_t half = static_cast<std::int64_t>(kVramWidth) * s;
   const std::int32_t minX = std::min({scaled[0].x, scaled[1].x, scaled[2].x});
   const std::int32_t minY = std::min({scaled[0].y, scaled[1].y, scaled[2].y});
-  const auto shiftY = static_cast<double>(wrapSigned(minY, half) - minY);
+  const std::int32_t maxX = std::max({scaled[0].x, scaled[1].x, scaled[2].x});
+  const std::int32_t maxY = std::max({scaled[0].y, scaled[1].y, scaled[2].y});
+  const std::int64_t wrapY = wrapSigned(minY, half) - minY;
+  const auto shiftY = static_cast<double>(wrapY);
   // The texels the polygon samples: from its vertices' lowest to one short of their highest, as DuckStation limits
   // them, so an edge pixel the hardware covers past gpu.c's walk repeats the polygon's own texel.
   const auto texelLimits = [&](std::int32_t TriVertex::*channel) {
@@ -1324,27 +1336,30 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   };
   const std::uint32_t texels = texelLimits(&TriVertex::u) | (texelLimits(&TriVertex::v) << 16);
   const bool sky = skyPolygons_ > 0;
-  RecordOp op = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle);
+  RecordOp op = polygon.op;
   std::optional<RecordOp> plane;
-  // The UI layer has its own scale, so it never meets the world's depth.
-  if (depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_)) {
-    if (const std::optional<present::DepthMark> mark = depthTest_->tests(primitive)) {
-      op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
-                                      : mark->order == present::DepthOrder::Model ? kOpDepthModel
-                                                                                  : 0u);
-      if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
-        op[kOpFlags] |= kOpShadow;
-      }
-      plane = depthPlane(primitive, firstVertex, *mark);
-      if (mark->order == present::DepthOrder::Model) {
-        (*plane)[kDepthRun] = modelId(mark->model);
-      }
+  if (const std::optional<present::DepthMark> &mark = polygon.mark) {
+    op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
+                                    : mark->order == present::DepthOrder::Model ? kOpDepthModel
+                                                                                : 0u);
+    if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
+      op[kOpFlags] |= kOpShadow;
+    }
+    plane = depthPlane(primitive, firstVertex, *mark);
+    if (mark->order == present::DepthOrder::Model) {
+      (*plane)[kDepthRun] = modelId(mark->model);
     }
   }
-  for (const PlaneClip &planeClip : planeClips(primitive.state)) {
-    target(planeClip.plane);
+  for (const PlaneClip &planeClip : polygon.clips) {
     const Clip &clip = planeClip.clip;
-    const double shiftX = unwraps(planeClip.plane) ? 0.0 : static_cast<double>(wrapSigned(minX, half) - minX);
+    const std::int64_t wrapX = unwraps(planeClip.plane) ? 0 : wrapSigned(minX, half) - minX;
+    // Wholly past one side of the clip, it leaves nothing there.
+    if (maxX + wrapX < std::int64_t{clip.x0} * s || minX + wrapX > std::int64_t{clip.x1 + 1} * s ||
+        maxY + wrapY < std::int64_t{clip.y0} * s || minY + wrapY > std::int64_t{clip.y1 + 1} * s) {
+      continue;
+    }
+    target(planeClip.plane);
+    const auto shiftX = static_cast<double>(wrapX);
     ClipPolygon polygon{};
     for (std::size_t v = 0; v < 3; v++) {
       polygon.at(v) = {scaled[v].x + shiftX, scaled[v].y + shiftY};

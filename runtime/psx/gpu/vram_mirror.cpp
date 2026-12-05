@@ -102,10 +102,8 @@ void VramMirror::drew(RecordRect rect) {
   if (x0 >= x1) {
     return;
   }
-  for (int y = y0; y < y1; ++y) {
-    drawn_.mark(y, {x0, x1});
-    pending_.mark(y, {x0, x1});
-  }
+  drawn_.mark(y0, y1, {x0, x1});
+  pending_.mark(y0, y1, {x0, x1});
 }
 
 void VramMirror::sealed() {
