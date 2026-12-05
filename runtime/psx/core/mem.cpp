@@ -45,18 +45,6 @@ std::optional<GuestAddressRange> Core::mappedMainRamRange(uint32_t address, uint
   return GuestAddressRange{begin, begin + bytes};
 }
 
-// RAM is mirrored four times through the low 8 MiB; Spider-Man's stack lives in the top mirror.
-uint8_t *Core::host_ptr(GuestSpan span) {
-  const uint32_t p = psx::physical(span.address);
-  if (const std::optional<uint32_t> offset = psx::mainRamOffset(p)) {
-    return *offset + span.bytes <= psx::kMainRamBytes ? &ram[*offset] : nullptr;
-  }
-  if (p >= psx::kScratchpadPhysicalBase && p + span.bytes <= psx::kScratchpadPhysicalBase + psx::kScratchpadBytes) {
-    return &scratch[p - psx::kScratchpadPhysicalBase];
-  }
-  return nullptr;
-}
-
 namespace {
 
 // True when the guest armed this channel's completion and is now owed its callback.

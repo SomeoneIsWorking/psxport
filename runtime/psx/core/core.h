@@ -31,6 +31,7 @@
 #include "shadow_scene.h"
 #include "vertex_places.h"
 #include <array>
+#include <cstring>
 #include <lucent/log.h>
 #include <memory>
 #include <optional>
@@ -145,7 +146,9 @@ public:
   const psx::cpu::ExecutionControl &executionControl() const;
   psx::cpu::ImageCatalog &imageCatalog();
   const psx::cpu::ImageCatalog &imageCatalog() const;
-  psx::cpu::GuestExecutor &executor();
+  psx::cpu::GuestExecutor &executor() {
+    return *executor_;
+  }
   psx::cpu::NativeDispatcher &nativeDispatcher() {
     return *nativeDispatcher_;
   }
@@ -165,9 +168,15 @@ public:
   }
 
   // Memory access (delegates to host_ptr / the I/O map). PSX is little-endian == host.
-  uint8_t mem_r8(uint32_t a);
-  uint16_t mem_r16(uint32_t a);
-  uint32_t mem_r32(uint32_t a);
+  uint8_t mem_r8(uint32_t a) {
+    return load<uint8_t>(a);
+  }
+  uint16_t mem_r16(uint32_t a) {
+    return load<uint16_t>(a);
+  }
+  uint32_t mem_r32(uint32_t a) {
+    return load<uint32_t>(a);
+  }
   // MIPS `lh` / `lb`.
   int32_t mem_r16s(uint32_t a) {
     return (int32_t)(int16_t)mem_r16(a);
@@ -213,7 +222,26 @@ private:
   std::unique_ptr<psx::cpu::ImageCatalog> imageCatalog_;
   std::unique_ptr<psx::cpu::GuestExecutor> executor_;
   std::unique_ptr<psx::cpu::NativeDispatcher> nativeDispatcher_;
-  uint8_t *host_ptr(GuestSpan span);
+  // RAM is mirrored four times through the low 8 MiB; Spider-Man's stack lives in the top mirror.
+  uint8_t *host_ptr(GuestSpan span) {
+    const uint32_t p = psx::physical(span.address);
+    if (const std::optional<uint32_t> offset = psx::mainRamOffset(p)) {
+      return *offset + span.bytes <= psx::kMainRamBytes ? &ram[*offset] : nullptr;
+    }
+    if (p >= psx::kScratchpadPhysicalBase && p + span.bytes <= psx::kScratchpadPhysicalBase + psx::kScratchpadBytes) {
+      return &scratch[p - psx::kScratchpadPhysicalBase];
+    }
+    return nullptr;
+  }
+  template <class Value> Value load(uint32_t a) {
+    constexpr auto width = static_cast<uint32_t>(sizeof(Value));
+    if (const uint8_t *p = host_ptr({a, width})) {
+      Value value;
+      std::memcpy(&value, p, width);
+      return value;
+    }
+    return static_cast<Value>(deviceRead(a, width));
+  }
   uint32_t io_read(uint32_t a, uint32_t bytes);
   void io_write(uint32_t a, uint32_t v, uint32_t bytes);
   // Every unmapped access, native or translated, passes here so the differential journal sees it.

@@ -57,10 +57,6 @@ const psx::cpu::ImageCatalog &Core::imageCatalog() const {
   return *imageCatalog_;
 }
 
-psx::cpu::GuestExecutor &Core::executor() {
-  return *executor_;
-}
-
 // The CD and SIO edges are folded in on every I_STAT access, so neither waits for a later look.
 uint32_t Core::irqStatLatch() {
   game->sio.service();
