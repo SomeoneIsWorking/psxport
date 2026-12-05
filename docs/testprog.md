@@ -71,19 +71,20 @@ draws and 682 target syncs, one per semi-transparent draw, over 30 Mpx at 8x.
 ## Checked scenes
 
 Requested-only scenes that draw into VRAM off screen (x 512-639, y 256-511) with direct GP0 writes after the list,
-under a draw area of all of VRAM, changing every frame. `vramcheck` on the control channel compares the scene's
-rect (`kCheckRects`) as VRAM readers see it (`GpuDevice::vram()`, resolved from the record image) with gpu.c's own,
-the oracle until plan 0219 step 7, and replies with the count of differing pixels.
+under a draw area of all of VRAM, changing every frame. After drawing, the guest reads the scene's rect
+(`kCheckRects`, 96x32) back through GP0 C0 and GPUREAD into `check_pixels`; `vramcheck` on the control channel
+compares that with what the scene drew in `check_frame` (the pattern's tiles and dots worked out from the frame, the
+4-bit sprite's indices from the uploaded texture) and replies with the count of differing pixels among those drawn.
 
 | scene | draws | expected |
 |---|---|---|
-| `feedback` | a 32x32 pattern of two tiles at (512, 256), then a raw 15-bit sprite at (576, 256) sampling it | 0 of 3072 differ |
-| `copy-drawn` | the pattern at (512, 320), then a GP0 80 copy of it to (576, 320) | 0 of 3072 differ |
-| `clut-drawn` | 16 one-pixel tiles at (512, 400) as a CLUT, then a 4-bit sprite of the bench texture through it | 0 of 3072 differ |
+| `feedback` | a 32x32 pattern of two tiles at (512, 256), then a raw 15-bit sprite at (576, 256) sampling it | 0 of 2048 differ |
+| `copy-drawn` | the pattern at (512, 320), then a GP0 80 copy of it to (576, 320) | 0 of 2048 differ |
+| `clut-drawn` | 16 one-pixel tiles at (512, 400) as a CLUT, GP0 01, then a 4-bit sprite of the bench texture through it | 0 of 1040 differ |
 
 `bench.py check <label>` runs each and prints the replies; with `PSXPORT_DEBUG=vram` each log shows the one
-resolve. On 2026-12-05 all three gave 0 of 3072, and the `vram` dumps showed the sprite repeating the pattern, the
-copy equal to its source and the 4-bit rings in the drawn CLUT's colours.
+resolve. On 2026-12-05, with draws no longer reaching gpu.c, all three read back with 0 pixels differing. Without
+the GP0 01 the CLUT cache keeps the first frame's dots, as the GPU does.
 
 ## Host
 
