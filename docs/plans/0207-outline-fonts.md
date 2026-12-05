@@ -115,7 +115,9 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   and `wdth` axes. A typeset font's symbol and button glyphs keep the outline's
   proportions at their ink box's height, centred on the ink, squeezed to its width where that is narrower but never
   below the face's scale at the cell's line height. Fields take their sign from the outline's nonzero fill, then msdfgen's error correction (its scanline pass):
-  variable faces keep overlapping contours. The fields are packed, one tile a glyph in shelves 2048 pixels wide with a
+  variable faces keep overlapping contours. A contour without corners is coloured white (`colourEdges`): with one
+  two-channel colour, where it overlaps another contour msdfgen's combiner leaves its third channel unset, and the
+  channels flip between neighbouring texels into an X at the crossing (Fredoka's t, f and 1, psx-tomba 0115). The fields are packed, one tile a glyph in shelves 2048 pixels wide with a
   one-pixel gutter repeating the tile's edge, so a font whose glyphs spread over several pages costs only its glyphs.
   The index map holds the fonts' page boxes one under another (`OutlineAtlasFont`), two pixels a texel: the CLUT
   indices and button slot, then the field pixel of the texel's top-left in its glyph's tile. A font not drawn keeps
