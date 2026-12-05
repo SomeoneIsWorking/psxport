@@ -79,7 +79,7 @@ refuseMirrorDivergence(const char *what, VramRect rect, std::size_t index, std::
 
 } // namespace
 
-Gp0RecordTap::Gp0RecordTap() : record_(nextSequence_++, true) {}
+Gp0RecordTap::Gp0RecordTap(VramMirror &mirror) : record_(nextSequence_++, true), mirror_(mirror) {}
 
 void Gp0RecordTap::resetFraming() {
   mode_ = Mode::Command;
@@ -306,6 +306,7 @@ void Gp0RecordTap::seal(present::FrameRecord &into) {
     flushUpload();
   }
   std::swap(into, record_);
+  mirror_.sealed();
   weld_.weld(into);
   record_.reset(nextSequence_++, synced_);
   clutTag_ = kInvalidClutTag;

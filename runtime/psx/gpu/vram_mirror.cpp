@@ -16,17 +16,14 @@ inline constexpr int kCopyChunk = 128;
 
 VramMirror::VramMirror() : pixels_(static_cast<std::size_t>(kVramWidth) * kVramHeight, 0) {}
 
-void VramMirror::markRect(VramRect rect, bool on) {
+void VramMirror::clearRect(VramRect rect) {
   for (int row = 0; row < rect.height; ++row) {
     const int y = wrapY(rect.y + row);
     const int x0 = wrapX(rect.x);
     const int first = std::min(rect.width, kVramWidth - x0);
     const auto apply = [&](ColumnRun run) {
-      if (on) {
-        drawn_.mark(y, run);
-      } else {
-        drawn_.unmark(y, run);
-      }
+      drawn_.unmark(y, run);
+      pending_.unmark(y, run);
     };
     apply({x0, x0 + first});
     if (first < rect.width) {
@@ -50,7 +47,7 @@ void VramMirror::upload(const present::VramUpload &upload, std::span<const std::
       if (!upload.maskCheck || (pixel & kMaskBit) == 0) {
         pixel = static_cast<std::uint16_t>(pixels[next] | set);
       }
-      setDrawn(x, y, false);
+      setDrawn(x, y, false, false);
     }
   }
 }
@@ -64,7 +61,7 @@ void VramMirror::fill(const present::VramFill &fill) {
     for (int column = 0; column < fill.width; ++column) {
       at(fill.x + column, y) = fill.value;
     }
-    markRect({fill.x, y, fill.width, 1}, false);
+    clearRect({fill.x, y, fill.width, 1});
   }
 }
 
@@ -72,12 +69,14 @@ void VramMirror::copy(const present::VramCopy &copy) {
   const std::uint16_t set = copy.maskSet ? kMaskBit : 0u;
   std::array<std::uint16_t, kCopyChunk> chunk{};
   std::array<bool, kCopyChunk> chunkDrawn{};
+  std::array<bool, kCopyChunk> chunkPending{};
   for (int row = 0; row < copy.height; ++row) {
     for (int x = 0; x < copy.width; x += kCopyChunk) {
       const int count = std::min(copy.width - x, kCopyChunk);
       for (int i = 0; i < count; ++i) {
         chunk[static_cast<std::size_t>(i)] = at(copy.srcX + x + i, copy.srcY + row);
         chunkDrawn[static_cast<std::size_t>(i)] = drawnAt(copy.srcX + x + i, copy.srcY + row);
+        chunkPending[static_cast<std::size_t>(i)] = pendingAt(copy.srcX + x + i, copy.srcY + row);
       }
       for (int i = 0; i < count; ++i) {
         const int dx = copy.dstX + x + i;
@@ -88,7 +87,7 @@ void VramMirror::copy(const present::VramCopy &copy) {
         std::uint16_t &pixel = at(dx, dy);
         if (!copy.maskCheck || (pixel & kMaskBit) == 0) {
           pixel = static_cast<std::uint16_t>(chunk[static_cast<std::size_t>(i)] | set);
-          setDrawn(dx, dy, chunkDrawn[static_cast<std::size_t>(i)]);
+          setDrawn(dx, dy, chunkDrawn[static_cast<std::size_t>(i)], chunkPending[static_cast<std::size_t>(i)]);
         }
       }
     }
@@ -105,12 +104,43 @@ void VramMirror::drew(RecordRect rect) {
   }
   for (int y = y0; y < y1; ++y) {
     drawn_.mark(y, {x0, x1});
+    pending_.mark(y, {x0, x1});
+  }
+}
+
+void VramMirror::sealed() {
+  pending_.clear();
+}
+
+void VramMirror::resolved(VramRect rect, std::span<const std::uint16_t> pixels) {
+  std::size_t next = 0;
+  for (int row = 0; row < rect.height; ++row) {
+    for (int column = 0; column < rect.width; ++column, ++next) {
+      const int x = rect.x + column;
+      const int y = rect.y + row;
+      if (drawnAt(x, y)) {
+        at(x, y) = pixels[next];
+        setDrawn(x, y, false, false);
+      }
+    }
   }
 }
 
 void VramMirror::seed(std::span<const std::uint16_t> all) {
   std::copy_n(all.begin(), pixels_.size(), pixels_.begin());
   drawn_.clear();
+  pending_.clear();
+}
+
+bool VramMirror::anyPending(VramRect rect) const {
+  for (int row = 0; row < rect.height; ++row) {
+    for (int column = 0; column < rect.width; ++column) {
+      if (pendingAt(rect.x + column, rect.y + row)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 bool VramMirror::anyDrawn(VramRect rect) const {
