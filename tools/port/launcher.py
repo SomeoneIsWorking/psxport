@@ -336,18 +336,19 @@ def preflight(extra: Iterable[Dependency] = ()) -> None:
 
 def build_product(root: Path, target: str, environment: Mapping[str, str],
                   definitions: Sequence[str] = ()) -> Path:
-    """Configure and build the title's player product in ``build/player``; returns that directory.
+    """Configure and build the title's player product in ``build/player``; returns the program to launch.
 
     With RUN_BUILT set, a player build that already holds ``target`` is returned unbuilt; the agent build is
     never launched, as it holds whatever an agent's working tree last compiled."""
     build = root / PLAYER_BUILD
-    if environment.get(RUN_BUILT) == "1" and os.access(build / "bin" / target, os.X_OK):
+    program = build / "bin" / target
+    if environment.get(RUN_BUILT) == "1" and os.access(program, os.X_OK):
         say(f"launching the built {target} in {PLAYER_BUILD} without building")
-        return build
+        return program
     say(f"building {target}…")
     configure_consumer(root, build, "Release", definitions, environment, quiet=True)
     build_targets(build, [target], environment)
-    return build
+    return program
 
 
 def _discdump_in(build: Path) -> Path | None:
