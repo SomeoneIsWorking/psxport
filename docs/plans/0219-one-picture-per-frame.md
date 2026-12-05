@@ -170,8 +170,11 @@ spent places when it rotates the pool. Median Minsn per logic frame over the las
 game-logic 52.61 to 47.37, replay 47.94 to 42.13, frame 179.72 to 168.12 (two runs each, spread under 0.03).
 Spyro 3 boot (mean over 824 frames): present 99.46 to 95.72, replay 42.03 to 39.41. Test program bench-field:
 game-logic 32.73 to 30.60. Pictures identical to main on all three, two runs each; `vramcheck` 0 differing.
-Left: the packet words still pass `bookStore` and the OT walk still reads guest RAM; the GTE (Beetle's, about 15% of
-both phases) is step 3. 5% of game-logic is SPU catch-up that FUN_800998E4's voice-envelope reads trigger, not waste.
+Left: the packet words still pass `bookStore` and the OT walk still reads guest RAM. 5% of game-logic is SPU
+catch-up that FUN_800998E4's voice-envelope reads trigger, not waste.
+Landing check, 2026-12-06 on the Ally, over the GTE engine: presents identical over two runs each on the town,
+Coal-Mining Town and Donglin Forest states and the Spyro 3 boot. Town per logic frame: game-logic 50.9 to 44.6, replay
+46.7 to 39.3, frame 180.4 to 165.7 Minsn; Spyro 3 boot present 101.7 to 96.5, replay 43.5 to 39.8.
 
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
