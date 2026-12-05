@@ -3,10 +3,10 @@
 // commands, and randomized register-port sequences.
 #include "beetle_gte.h"
 #include "gte/gte_engine.h"
+#include "gte/gte_place_words.h"
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +20,7 @@
 
 namespace {
 
-constexpr std::size_t kPlaceWords = 18;
+constexpr std::size_t kPlaceWords = 3 * psx::cpu::kPlaceWordCount;
 constexpr std::size_t kFileWords = 64 + 1 + kPlaceWords;
 constexpr std::array<const char *, 6> kPlaceParts = {"x", "y", "z", "back", "model", "nearer"};
 constexpr std::array<std::uint16_t, 10> kHalfEdges = {
@@ -43,26 +43,15 @@ void usage(std::FILE *out) {
 std::array<std::uint32_t, kPlaceWords> placeWords(const GteRegs &regs) {
   std::array<std::uint32_t, kPlaceWords> words{};
   for (std::size_t e = 0; e < 3; ++e) {
-    const GtePlace &p = regs.places[e];
-    words[(e * 6) + 0] = std::bit_cast<std::uint32_t>(p.x);
-    words[(e * 6) + 1] = std::bit_cast<std::uint32_t>(p.y);
-    words[(e * 6) + 2] = std::bit_cast<std::uint32_t>(p.z);
-    words[(e * 6) + 3] = std::bit_cast<std::uint32_t>(p.back);
-    words[(e * 6) + 4] = p.model;
-    words[(e * 6) + 5] = std::bit_cast<std::uint32_t>(p.nearer);
+    const auto entry = psx::cpu::placeWords(regs.places[e]);
+    std::copy(entry.begin(), entry.end(), words.begin() + (e * psx::cpu::kPlaceWordCount));
   }
   return words;
 }
 
 void setPlaceWords(GteRegs &regs, const std::uint32_t *words) {
   for (std::size_t e = 0; e < 3; ++e) {
-    GtePlace &p = regs.places[e];
-    p.x = std::bit_cast<float>(words[(e * 6) + 0]);
-    p.y = std::bit_cast<float>(words[(e * 6) + 1]);
-    p.z = std::bit_cast<float>(words[(e * 6) + 2]);
-    p.back = std::bit_cast<float>(words[(e * 6) + 3]);
-    p.model = words[(e * 6) + 4];
-    p.nearer = std::bit_cast<float>(words[(e * 6) + 5]);
+    regs.places[e] = psx::cpu::placeFromWords(words + (e * psx::cpu::kPlaceWordCount));
   }
 }
 
