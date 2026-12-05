@@ -112,6 +112,10 @@ public:
   ExecutionResult executeFunction(std::uint32_t guestAddress, std::uint32_t returnAddress, ExecutionBudget budget);
   // Ends the running segment at its next block entry; safe from another thread.
   void requestStop();
+  // Whether guest blocks run as translated host code, so a write to guest bytes can stale any.
+  [[nodiscard]] bool translates() const {
+    return translates_;
+  }
   // Guest bytes changed: every translated block read from them is dropped, and the write is counted.
   void invalidate(GuestAddressRange range, ExecutableWriteSource source = ExecutableWriteSource::Native);
   void invalidateAll(ExecutableWriteSource source = ExecutableWriteSource::Native);
@@ -137,6 +141,7 @@ private:
                                       ExecutionBudget budget);
   struct Impl;
   std::unique_ptr<Impl> impl_;
+  bool translates_ = false;
 };
 
 } // namespace psx::cpu

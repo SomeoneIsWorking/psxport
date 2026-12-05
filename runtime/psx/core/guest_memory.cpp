@@ -9,10 +9,6 @@
 #include <cstring>
 #include <lucent/log.h>
 
-uint8_t Core::mem_r8(uint32_t a) {
-  uint8_t *p = host_ptr({a, 1});
-  return p ? *p : (uint8_t)deviceRead(a, 1);
-}
 void Core::readCString(uint32_t address, char *out, size_t cap) {
   size_t i = 0;
   for (; i + 1 < cap; i++) {
@@ -32,24 +28,6 @@ void Core::readBytes(uint32_t address, std::span<std::byte> out) {
   for (size_t i = 0; i < out.size(); i++) {
     out[i] = static_cast<std::byte>(mem_r8(address + static_cast<uint32_t>(i)));
   }
-}
-uint16_t Core::mem_r16(uint32_t a) {
-  uint8_t *p = host_ptr({a, 2});
-  if (!p) {
-    return (uint16_t)deviceRead(a, 2);
-  }
-  uint16_t v;
-  memcpy(&v, p, 2);
-  return v;
-}
-uint32_t Core::mem_r32(uint32_t a) {
-  uint8_t *p = host_ptr({a, 4});
-  if (!p) {
-    return deviceRead(a, 4);
-  }
-  uint32_t v;
-  memcpy(&v, p, 4);
-  return v;
 }
 uint32_t Core::deviceRead(uint32_t a, uint32_t bytes) {
   if (sideEffectJournal == nullptr) {
