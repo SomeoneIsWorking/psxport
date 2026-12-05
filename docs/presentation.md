@@ -390,7 +390,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   the host enters without a `jal`: `dispatchGuest`, `callOriginal` and the resumes push it for the call's extent); `MFC2` of an SXY entry and
   `LW` of a placed word carry the place in the GPR, and `SW` of that GPR while it still holds the word notes it at
   the new address; `MTC2` of that GPR or `LWC2` of a placed word into an SXY entry puts the place and its site on
-  the entry, so a drawer that moves its vertices through the GTE (NCLIP, then `SWC2` into the packet: Spider-Man 1's
+  the entry, and a `SWC2` of it notes that site rather than the enclosing function's, as `SW` does; so a drawer that moves its vertices through the GTE (NCLIP, then `SWC2` into the packet: Spider-Man 1's
   `0x8007C4D8`) keeps every vertex's place (`ExecutorState::moveToGte`/`loadToGte`; `GuestExecutor` feeds all of
   these as it executes each instruction). A native
   override's `EmitMemory::storeVertex` notes its place under the override's entry (`Core::active_native_address`).

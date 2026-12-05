@@ -17,8 +17,9 @@
 
 namespace psx::cpu {
 
-// A stored vertex's place and the guest function whose SWC2 stored it, 0 for a native draw site; or a translation
-// word's depth unit, which a guest CTC2 of TRZ hands the GTE (Gte::carryTranslation).
+// A stored vertex's place and the function that placed it (the guest function whose SWC2 stored its projection, or
+// the native override's entry); or a translation word's depth unit, which a guest CTC2 of TRZ hands the GTE
+// (Gte::carryTranslation).
 struct NotedPlace {
   GtePlace place{};
   std::uint32_t site = 0;
