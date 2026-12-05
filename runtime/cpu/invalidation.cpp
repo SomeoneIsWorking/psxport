@@ -24,7 +24,8 @@ void invalidatePhysicalSegment(Core &core, std::uint32_t begin, std::uint32_t le
 } // namespace
 
 void notifyExecutableWrite(Core &core, GuestAddressRange range, ExecutableWriteSource source) {
-  if (range.end <= range.begin) {
+  // Interpreted code is read from guest memory as it runs, so only translated blocks can go stale.
+  if (!core.executor().translates() || range.end <= range.begin) {
     return;
   }
   const std::uint64_t length = static_cast<std::uint64_t>(range.end) - range.begin;

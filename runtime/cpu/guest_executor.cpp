@@ -230,7 +230,8 @@ struct GuestExecutor::Impl {
   std::unique_ptr<ExecutorTrace> trace;
 };
 
-GuestExecutor::GuestExecutor(Core &core) : impl_(std::make_unique<Impl>(core)) {}
+GuestExecutor::GuestExecutor(Core &core)
+    : impl_(std::make_unique<Impl>(core)), translates_(impl_->recompiler != nullptr) {}
 
 GuestExecutor::~GuestExecutor() {
   logLedger(impl_->state.counters, "shutdown", lucent::Level::Info);
@@ -239,6 +240,7 @@ GuestExecutor::~GuestExecutor() {
 
 void GuestExecutor::interpretOnly() {
   impl_->recompiler.reset();
+  translates_ = false;
   lucent::info("executor", "every guest block runs on the interpreter (PSXPORT_EXEC_INTERPRET)");
 }
 
