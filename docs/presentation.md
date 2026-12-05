@@ -143,14 +143,9 @@ name is refused with a warning and the Core stays on `record`.
   `record.frag` finds a scaled pixel's native pixel by integer floor division; a float divide is inexact
   at S = 3 and puts each block's first row and column in the block before.
 - **Texture cache.** `gpu.c` fetches texels through a cache that GP0(01), copy, upload, read, soft reset and
-  `SetTPage` invalidate (SetTPage runs for E1 and for every textured polygon's own texpage word, and invalidates
-  when the page, 4bpp-or-not, or TexDisable changes), and a draw reads pixels it wrote earlier. A textured draw over
-  VRAM written since the last invalidation therefore depends on the device's fetch order, which a snapshot read
-  cannot reproduce. `TextureFeedback` (`gpu/texture_feedback.*`) follows those invalidation points and tracks the
-  VRAM pixels drawn (draw bounds) or filled since; a textured primitive whose sampled texels (its UV box, or the
-  whole page axis through a texture window or an 8-bit wrap) overlap one is recorded by the tap as a `VramUpload`
-  of the device's pixels over its draw bounds (not interpolated or widened, upload resolution at S > 1). A replay
-  whose run bakes an upload gives no in-between.
+  `SetTPage` invalidate, so a draw sampling pixels drawn since the last invalidation may see stale lines. The
+  record rasterizer has no cache: a textured draw reads VRAM as every earlier entry of its record left it (the
+  planner starts a new batch where an op samples what its batch wrote).
 - **Known differences from `gpu.c`.** A draw area below row 511 is clipped at 511 (the device wraps it). Texel
   rows are fetched `& 511`.
 - **Interlace.** With 480-line interlace and E1 bit 10 clear the device rasterizes one field per frame: the rows of the
