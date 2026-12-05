@@ -74,6 +74,28 @@ replay repeats it all under the journal. The order follows the cost.
    main on the town, three bug-report states and the Spyro 3 boot (two runs each); Tomba! 2 from boot for 90 s and
    the Spyro 3 boot for 3000 frames: one seed, no catch-up, no fault; `setires 2` in the town carries the 8x image
    to 2x with no reseed and the picture intact.
+
+   Steps 4 and 6, as designed (Fable consulted, 2026-12-05):
+   - `VramMirror` becomes the native VRAM; `DeviceVram` stays the one reader, holding an object instead of free
+     functions. A read of pixels the mirror marks drawn resolves them through `gpu::DrawnPixels` (declared in
+     `gpu/`, implemented by `RenderState` over `RecordRasterizer::readNative`, handed to `GpuDevice` by `Game`), and
+     the mirror keeps the answer and clears those bits, so a drawn rect is read back once until drawn again.
+   - A rect the record in progress drew is rasterized from that record's prefix onto the `inBetween` plane (the
+     `onImage` in-between case, scissored, no present) after a catch-up; the image, `before` and `applied_` stay as
+     they are, so the record still applies whole. A read from inside a replayed section is a named fault.
+   - The read-back value is sub-pixel (0,0) of each S x S block (`texelFetch(image, native * S)`), the scaled
+     raster's only sample on gpu.c's own point, resolved by one pass into a 1024x512 target and downloaded.
+   - GP0 C0 resolves its rect into the mirror and Beetle's VRAM before the first GPUREAD while Beetle answers it.
+   - The machine state carries native VRAM resolved from the image at `applied_` (not the mirror, which already
+     holds the record in progress's uploads, fills and copies) plus the carried records; a load seeds the mirror
+     and `Gp0RecordTap::resume` replays the carried record's writes into it. `kGpuLayoutVersion` 11; older states
+     stop loading.
+   - Per-present full reads go: the Device path's `uploadDeviceVram` and device-picture shots read the image on the
+     GPU, and `recordcheck` (image against device VRAM) moves to `tools/oracle` or goes.
+   - With no image (render device off, or a load before its first show) a drawn read redraws the restored records
+     on demand or faults by name; stale mirror words are never answered.
+   - Step 4: `settleLast` and `TextureFeedback` go; a draw sampling pixels its own record drew reads the planner's
+     snapshot sync.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
