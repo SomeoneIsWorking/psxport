@@ -85,6 +85,17 @@ public:
   // Brings the image to the end of `record` when it is the record after the last applied one and no present drew
   // it (a frame shown by the device picture, a dropped present), so every sealed record reaches the image.
   void catchUp(SDL_GPUCommandBuffer *&cmd, const present::FrameRecord &record);
+  // Whether the image holds VRAM as `record` left it.
+  [[nodiscard]] bool holds(const present::FrameRecord &record) const {
+    return vram_.image != nullptr && chained_ && !restorePending_ && applied_ == record.sequence();
+  }
+  // `rect` (inside VRAM) of the image at native scale into `out`, submitting `cmd` first: each pixel the sample at
+  // its block's (0, 0), the one point the scaled raster shares with gpu.c's. With `prefix`, the record in progress
+  // so far is drawn over the image on the in-between plane and read from there; the chain is untouched.
+  void readNative(SDL_GPUCommandBuffer *&cmd,
+                  gpu::VramRect rect,
+                  const present::FrameRecord *prefix,
+                  std::span<std::uint16_t> out);
   // Whether the chained image ends before `record`.
   [[nodiscard]] bool behind(const present::FrameRecord &record) const {
     return vram_.image != nullptr && chained_ && record.sequence() > applied_;
@@ -192,6 +203,8 @@ private:
   // Applies `record` on the chained image; false when the image needs seeding. A record that does not follow the
   // last applied one is a fault.
   bool follow(const present::FrameRecord &record);
+  // Seeds the in-between planes from the image (`onImage`) or the kept state before it, then draws `plan` on them.
+  void drawOver(const gpu::RecordRasterPlan &plan, const present::HorizontalMargins &margins, bool onImage);
   Plane makePlane(const gpu::RecordCanvas &shape, int scale);
   void releasePlane(Plane &plane);
   // Keeps a canvas for `view`'s display, created from the image with empty margins and `windows`.

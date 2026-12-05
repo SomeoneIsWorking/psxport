@@ -851,6 +851,17 @@ bool RecordRasterizer::drawInBetween(const present::FrameRecord &record, int sca
       }
     }
   }
+  drawOver(plan, margins, onImage);
+  const Canvas *shown = canvasFor(view);
+  const bool drewShown = shown != nullptr && drewCanvas(plan, static_cast<std::size_t>(shown - canvases_.data()));
+  present(view, true, drewShown ? &windows : nullptr);
+  selectField(record);
+  return true;
+}
+
+void RecordRasterizer::drawOver(const gpu::RecordRasterPlan &plan,
+                                const present::HorizontalMargins &margins,
+                                bool onImage) {
   // Seeded but for what the in-between fills before it reads it.
   if (onImage) {
     copyRegion(vram_.image, vram_.inBetween, vram_.inBetweenDiffers, vram_.scale, plan.overwritten[0]);
@@ -870,11 +881,6 @@ bool RecordRasterizer::drawInBetween(const present::FrameRecord &record, int sca
   }
   stage("record in-between seed");
   execute(plan, true);
-  const Canvas *shown = canvasFor(view);
-  const bool drewShown = shown != nullptr && drewCanvas(plan, static_cast<std::size_t>(shown - canvases_.data()));
-  present(view, true, drewShown ? &windows : nullptr);
-  selectField(record);
-  return true;
 }
 
 bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
@@ -1344,6 +1350,38 @@ MappedTransfer RecordRasterizer::download(const RecordPicture &picture) {
                  SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
                  static_cast<std::uint32_t>(region.w) * static_cast<std::uint32_t>(region.h) * 2);
   return device_.download(picture.texture, region, readback_, "record download");
+}
+
+void RecordRasterizer::readNative(SDL_GPUCommandBuffer *&cmd,
+                                  gpu::VramRect rect,
+                                  const present::FrameRecord *prefix,
+                                  std::span<std::uint16_t> out) {
+  SDL_GPUTexture *from = vram_.image;
+  if (prefix != nullptr && !prefix->entries().empty()) {
+    cmd_ = cmd;
+    const present::HorizontalMargins margins = prefix->windows().drawn;
+    drawOver(planner_.plan(*prefix, scale_, canvasShapes(margins), readBack_, false, depth_), margins, true);
+    cmd = cmd_;
+    cmd_ = nullptr;
+    from = vram_.inBetween;
+  }
+  device_.submit(cmd, "record read-back");
+  cmd = nullptr;
+  const MappedTransfer scaled =
+      download({.texture = from, .rect = {rect.x, rect.y, rect.x + rect.width, rect.y + rect.height}, .scale = scale_});
+  if (!scaled) {
+    lucent::error("vram", "the GPU refused the read-back of {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y);
+    std::abort();
+  }
+  const auto *words = reinterpret_cast<const std::uint16_t *>(scaled.bytes());
+  const auto s = static_cast<std::size_t>(scale_);
+  const std::size_t stride = static_cast<std::size_t>(rect.width) * s;
+  std::size_t next = 0;
+  for (std::size_t row = 0; row < static_cast<std::size_t>(rect.height); ++row) {
+    for (std::size_t column = 0; column < static_cast<std::size_t>(rect.width); ++column, ++next) {
+      out[next] = words[(row * s * stride) + (column * s)];
+    }
+  }
 }
 
 std::vector<CanvasWindows> RecordRasterizer::canvasWindows() const {

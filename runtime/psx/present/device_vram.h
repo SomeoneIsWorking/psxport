@@ -9,17 +9,28 @@
 
 namespace psx::gpu {
 
-// The device draws a command's pixels only once something reads them (gpu.c's deferred pixels), so a reader
-// names what it is about to read and gets those pixels as the commands so far left them. Holding one costs
-// nothing: a present that never reads VRAM never makes the device draw.
+// Where VRAM is answered from: a reader settles what it is about to read before it reads it.
+class VramReader {
+public:
+  // VRAM with `rect` (wrapping at VRAM's edges) settled; pixels outside it may lag.
+  virtual std::span<const std::uint16_t> settled(VramRect rect) = 0;
+  // `rect` (wrapping at VRAM's edges) copied row-major into `out`, which holds width * height words.
+  virtual void read(VramRect rect, std::span<std::uint16_t> out) = 0;
+
+protected:
+  VramReader() = default;
+  ~VramReader() = default;
+  VramReader(const VramReader &) = default;
+  VramReader &operator=(const VramReader &) = default;
+  VramReader(VramReader &&) = default;
+  VramReader &operator=(VramReader &&) = default;
+};
+
+// A handle on the device's VRAM. Holding one costs nothing: a present that never reads VRAM settles nothing.
 class DeviceVram {
 public:
-  using Settle = void (*)(VramRect rect);
-  using Read = void (*)(VramRect rect, std::span<std::uint16_t> out);
-
   DeviceVram() = default;
-  DeviceVram(std::span<const std::uint16_t> words, Settle settle, Read read)
-      : words_(words), settle_(settle), read_(read) {}
+  explicit DeviceVram(VramReader &reader) : reader_(&reader) {}
 
   // All of VRAM, 1024x512.
   [[nodiscard]] std::span<const std::uint16_t> all() const {
@@ -27,21 +38,15 @@ public:
   }
   // VRAM with `rect` (wrapping at VRAM's edges) settled; pixels outside it may lag.
   [[nodiscard]] std::span<const std::uint16_t> settled(VramRect rect) const {
-    if (settle_ != nullptr) {
-      settle_(rect);
-    }
-    return words_;
+    return reader_->settled(rect);
   }
-  // `rect` (wrapping at VRAM's edges) copied row-major into `out`, which holds width * height words. Pixels only
-  // pending uploads and fills write are answered without making the device draw.
+  // `rect` (wrapping at VRAM's edges) copied row-major into `out`, which holds width * height words.
   void read(VramRect rect, std::span<std::uint16_t> out) const {
-    read_(rect, out);
+    reader_->read(rect, out);
   }
 
 private:
-  std::span<const std::uint16_t> words_;
-  Settle settle_ = nullptr;
-  Read read_ = nullptr;
+  VramReader *reader_ = nullptr;
 };
 
 } // namespace psx::gpu

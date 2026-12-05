@@ -63,7 +63,7 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
     device.gp0((static_cast<std::uint32_t>(sprite.height) << 16) | static_cast<std::uint32_t>(sprite.width));
   }
 
-  const std::span<const std::uint16_t> drawn = device.vram().all();
+  const std::span<const std::uint16_t> drawn = device.drawnVram().all();
   ArtImage image{canvas.width,
                  canvas.height,
                  std::vector<std::uint8_t>(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0)};

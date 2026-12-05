@@ -58,7 +58,7 @@ struct TapResume {
 
 class Gp0RecordTap {
 public:
-  Gp0RecordTap();
+  explicit Gp0RecordTap(VramMirror &mirror);
 
   void onGp0(std::uint32_t word, const Gp0Origin &origin, const DeviceProbe &probe);
   void noteDrawEntry(std::uint32_t field) {
@@ -94,12 +94,12 @@ public:
   // After onStateReplaced: the saved sequences, and the saved record in progress when the device is idle.
   void resume(TapResume &&resume);
 
+  // The record being built since the last seal.
+  [[nodiscard]] const present::FrameRecord &inProgress() const {
+    return record_;
+  }
   // Seals the current record into `into` and starts the next in `into`'s old storage.
   void seal(present::FrameRecord &into);
-  // VRAM as the commands decoded so far left it, where no draw may have written it.
-  [[nodiscard]] const VramMirror &mirror() const {
-    return mirror_;
-  }
 
 private:
   // Host: inside a host entry's words (HostEntryWords), which the device runs as NOPs.
@@ -184,7 +184,7 @@ private:
   std::vector<std::uint16_t> settledPixels_;
 
   TextureFeedback feedback_;
-  VramMirror mirror_;
+  VramMirror &mirror_; // VRAM as the commands decoded so far left it
   Gp0DrawState drawState_;
   std::uint32_t lastCommand_ = 0; // the last command word executed
 
