@@ -32,8 +32,10 @@ Fresh machine: `git clone https://github.com/SomeoneIsWorking/psxport.git ~/repo
 
 ## Focus
 
-Work is Tomba 2 and Spyro, one defect at a time, taken from what the user reported, until the user names another
-title. The title scope below is the long-term list, not a work queue; the issue backlog is not one either.
+User, 2026-12-05, Fedora, asked to fan out all remaining work "[quote removed]":
+every title in the scope below, one agent per title repo, each taking its user-reported issues (the bug-report records
+`feedback_inbox.py list --all` names) one defect at a time, then its title-scope goal rows. The rest of the issue
+backlog is not a work queue.
 
 psxport is a general PSX tool, so a framework change is not work on every title. It is built and checked on the
 title that needed it, plus Tomba 2 and Spyro when it touches presentation, audio or timing. A changed API still
