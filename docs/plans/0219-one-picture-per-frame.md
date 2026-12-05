@@ -183,3 +183,11 @@ Each step lands when the picture is unchanged (plans or presents compared across
 
 `PSXPORT_DEBUG=perf` on the Tomba! 2 town (`psx-tomba/scratch/i0092/stops/s2.state`) and the Spyro 3 boot: the
 `[perf] cpu` lines per phase, and one paced real-time walk at the end.
+
+Done 2026-12-05, planner cost: each shape is placed once per commit for every set it meets; a set links members into
+a fixed 64x32 grid only when asked; the written and read maps keep rects until a read lands in their bounds; a
+polygon's op, depth mark and clips are computed once for both triangles. Per logic frame, present: Tomba! 2 town
+64.5 to 53.5 Minsn, Spyro 3 boot 101.7 to 91.2, bench-field 16.1 to 12.3; draws and syncs unchanged (631/28,
+243/1, 685/682), pictures identical to main in two runs each. bench-field's 682 syncs stay: each quad overlaps its
+neighbour's blend and RADV reads the destination unordered. About 5k instructions a primitive remain, in
+`addTriangle`'s clip and setup math.
