@@ -305,6 +305,23 @@ template <class Move> void movePoints(msdfgen::Shape &shape, Move move) {
   }
 }
 
+// msdfgen's edge colours, with each smooth contour white: one colour leaves a channel no edge of the contour sets, and
+// where overlapping contours meet, the combiner's per-contour pick then flips that channel between neighbouring texels.
+void colourEdges(msdfgen::Shape &shape) {
+  msdfgen::edgeColoringSimple(shape, 3.0);
+  for (msdfgen::Contour &contour : shape.contours) {
+    if (contour.edges.empty()) {
+      continue;
+    }
+    const msdfgen::EdgeColor first = contour.edges.front()->color;
+    if (std::ranges::all_of(contour.edges, [first](const msdfgen::EdgeHolder &edge) { return edge->color == first; })) {
+      for (msdfgen::EdgeHolder &edge : contour.edges) {
+        edge->color = msdfgen::WHITE;
+      }
+    }
+  }
+}
+
 // A drawn field; `rgba` empty where the glyph has no outline.
 struct FieldResult {
   std::uint64_t layout = 0;
@@ -364,7 +381,7 @@ public:
       shortenDescender(shape, handle, job);
     }
     shape.normalize();
-    msdfgen::edgeColoringSimple(shape, 3.0);
+    colourEdges(shape);
     const msdfgen::Shape::Bounds bounds = shape.getBounds();
     // Field pixels measured up from the tile's bottom, as msdfgen's bitmaps run.
     const double left = key.x0 * kFieldScale;
