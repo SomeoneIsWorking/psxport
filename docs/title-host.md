@@ -79,8 +79,9 @@ first-run screen in turn and opens when one was provided; with none it exits 0.
 A packaged run (`Config::package`: the AppImage's absolute `APPDIR` with assets under `usr/share/psxport`, a
 macOS `.app`, or a Windows executable with `assets/` beside it) applies `psx::config::applyPackagedDefaults` (a
 fullscreen window and those assets) and enters
-`<user data>/<executable name>`, the settings directory, so the provisioning root and memory card are
-user data for a one-title product and the selector alike.
+`<user data>/<executable name>`, the settings directory, so the provisioning root is user data for a
+one-title product and the selector alike. The memory card is user data in every run, packaged or not:
+`<user data>/<userDataName>/card.mcr` (`Game::userDataDirectory`, `config.md`).
 
 `GameRuntime::startProgram` enters the guest, called by `TitleSession::boot` after the overrides,
 the control channel and the display clear. Its default does nothing: the title's frame driver enters

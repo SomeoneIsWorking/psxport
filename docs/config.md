@@ -13,7 +13,13 @@ setting.
 environment, otherwise the first key set in `./.env` (`KEY=value`, trimmed), otherwise empty. The disc
 owner passes the title key before the shared `PSXPORT_DISC`. The keys a title asked for are reported as
 `identity` by the environment audit, not as unknown. The memory card is title-neutral: `PSXPORT_CARD`
-(`card_path()`) names it for every title, otherwise the title's default card path is used.
+(`card_path()`) names it for every title, otherwise it is `card.mcr` in the title's user-data directory,
+`Game::userDataDirectory` (`<user data>/<HostIdentity::userDataName>/`, `psxport` when the title declares none;
+`$XDG_CONFIG_HOME`, else `~/.config`, on Linux), the folder its bug reports use, never a path in the checkout. Agent
+and tool runs started through `agent_environment` set `PSXPORT_CARD` to `scratch/saves/card.mcr` of the working
+directory when the caller names no card, so they never read or write the player's card. Before 2026-12-05 the card
+was `<title root>/scratch/saves/card.mcr` (Mega Man X4 `megamanx4.mcr`, Toy Story 2 `toystory2.mcr` there); a player
+copies that file to the new place to keep its saves.
 
 ## Precedence
 

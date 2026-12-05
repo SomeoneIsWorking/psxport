@@ -103,7 +103,7 @@ title answers there. A hop with no title entry runs on the framework alone.
 
 | hop | owner | title |
 |---|---|---|
-| 1 | `psx/game/game.cpp:Game::hostIdentity` → `GameRuntime::hostIdentity`; `psx/platform/memcard.h:Memcard` — card path from `PSXPORT_CARD` for every title, else the title's default | `hostIdentity` |
+| 1 | `psx/platform/memcard.cpp:Memcard::resolvePath` — card path from `PSXPORT_CARD` for every title, else `card.mcr` in `psx/game/game.cpp:Game::userDataDirectory` (`<user data>/<userDataName>/`, shared with bug reports); agent runs get `scratch/saves/card.mcr` from `tools/port/launch_environment.py:agent_environment` | `hostIdentity` (`userDataName`) |
 | 2 | `psx/state/machine_state.cpp:MachineState::titlePort` → `GameRuntime::nativeState` | `nativeState` |
 | 3 | `psx/state/state_file.h:StateFile` — the state file and its required sections | |
 
