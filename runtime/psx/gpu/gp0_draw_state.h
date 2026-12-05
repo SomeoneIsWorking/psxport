@@ -1,10 +1,11 @@
-// gp0_draw_state.h — the draw environment gpu.c keeps (E1-E6, a textured polygon's texpage), decoded from command
-// words.
+// gp0_draw_state.h — the GPU's draw environment (E1-E6, a textured polygon's texpage), decoded from command words
+// (psx-spx "GPU Rendering Attributes").
 #pragma once
 
 #include "frame_record.h"
 #include "projected_vertex.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -19,28 +20,33 @@ struct Gp0DrawRegisters {
   bool texDisableAllowed = false; // GP1(09)
   bool spriteFlipX = false;       // E1 bit 12
   bool spriteFlipY = false;       // E1 bit 13
-  bool drawToDisplay = false;     // E1 bit 10, gpu.c dfe
-  // The row parity an interlaced display leaves undrawn this field (gpu.c LineSkipTest), -1 when it draws both.
+  bool drawToDisplay = false;     // E1 bit 10
+  bool dither = false;            // E1 bit 9: GPUSTAT shows it; no record op dithers
+  std::uint16_t texPage = 0;      // the last texpage's bits 0-8 (page, blend, raw colour mode) as GPUSTAT shows them
+  // The row parity a 480-line interlaced display reads this field, left undrawn while E1 bit 10 is clear; -1 when
+  // every row draws.
   int displaySkipParity = -1;
 
   bool operator==(const Gp0DrawRegisters &) const = default;
 };
 
 std::string describe(const Gp0DrawRegisters &registers);
+// The E1-E6 words that set `registers`' environment (GP1(10) answers E2-E5 from them).
+std::array<std::uint32_t, 6> environmentWords(const Gp0DrawRegisters &registers);
 
-// gpu.c's draw environment as command words set it. Dither (E1 bit 9) is not kept: no record op dithers.
+// The draw environment as command words set it.
 class Gp0DrawState {
 public:
-  // gpu.c GPU_Power.
+  // Power-on: every attribute 0.
   Gp0DrawState() = default;
   explicit Gp0DrawState(const Gp0DrawRegisters &seed);
   // The environment a record noted; the E1 bits and GP1 state it does not hold start clear, and the skipped row
   // parity it holds is the display's.
   explicit Gp0DrawState(const present::RecordDrawState &atStart);
 
-  // One command as gpu.c dispatches it: E1-E6 set the environment, a textured polygon its texpage; others no-op.
+  // One command: E1-E6 set the environment, a textured polygon its texpage; others no-op.
   void execute(std::span<const std::uint32_t> command);
-  // GP1(00), gpu.c GPU_SoftReset.
+  // GP1(00): as GP0(E1-E6) 0.
   void softReset();
   // The GP1 side: GP1(09) and the display's interlaced field.
   void setControl(bool texDisableAllowed, int displaySkipParity);
@@ -48,13 +54,19 @@ public:
   [[nodiscard]] const Gp0DrawRegisters &registers() const {
     return registers_;
   }
+  // The E1-E6 words that set this environment again through restore().
+  [[nodiscard]] std::array<std::uint32_t, 6> environmentWords() const {
+    return gpu::environmentWords(registers_);
+  }
+  // The environment environmentWords() gave, under the GP1 side given.
+  void restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed, int displaySkipParity);
   [[nodiscard]] const present::RecordDrawState &state() const {
     return registers_.state;
   }
   // A polygon or line vertex as written to where it draws: past the draw offset.
   void offset(present::RecordVertex &vertex) const;
   // `primitive`, decoded as written, drawn now: the environment's state, its vertices past the draw offset (a
-  // sprite's wrapped to 11 bits as gpu.c does) and a textured sprite's flip.
+  // sprite's wrapped to 11 bits) and a textured sprite's flip.
   void apply(present::DrawPrimitive &primitive) const;
 
 private:

@@ -5,6 +5,7 @@
 #include "frame_record.h"
 #include "gp0_draw_state.h"
 #include "gp0_primitive_decode.h"
+#include "gpu_registers.h"
 #include "owner_ledger.h"
 #include "vertex_places.h"
 #include "vram_mirror.h"
@@ -19,13 +20,6 @@
 
 namespace psx::gpu {
 
-// gpu.c after a step that consumed no draw word: GP1, GPUREAD, GPUSTAT, a state load.
-struct DeviceProbe {
-  bool idle = false;    // no command in progress and an empty FIFO
-  bool reading = false; // a VRAM read (GP0 C0) still has words to send
-  Gp0DrawRegisters draw;
-};
-
 // Where a GP0 word came from: its guest address (0 when it came from no packet) and the writer of the packet it
 // belongs to.
 struct Gp0Origin {
@@ -35,13 +29,14 @@ struct Gp0Origin {
   std::optional<cpu::NotedPlace> place; // where a draw site stored this word's vertex (VertexPlaces)
 };
 
-// Frames the GP0 word stream exactly as gpu.c's ProcessFIFO does and decodes each command with Gp0Command. Draws go
-// to the record alone; gpu.c gets every other word and keeps the registers, GPUSTAT and the CPU side's VRAM.
-// The tap as a machine state carries it: the next sequences and, when the tap stood between packets with its record
-// complete, the record in progress.
+// Frames the GP0 word stream by each command's word count (psx-spx) and decodes it with Gp0Command: draws,
+// fills, copies and uploads go to the record and the mirror, E1-E6 to the draw environment.
+// The tap as a machine state carries it: the next sequences, the draw environment, the CLUT cache and, when its record
+// is complete, the record in progress.
 struct TapResume {
   std::uint64_t recordSequence = 0;
   std::uint64_t nextSequence = 1;
+  std::array<std::uint32_t, 6> environment{};
   std::uint32_t clutCacheTag = 0xFFFFFFFFu;
   std::array<std::uint16_t, 256> clutCache{};
   std::optional<present::FrameRecord> record;
@@ -52,15 +47,27 @@ public:
   // `vram` answers CLUT loads: the mirror with drawn pixels resolved.
   Gp0RecordTap(VramMirror &mirror, VramReader &vram);
 
-  // True when gpu.c takes `word`: everything but draw words, and every word while unsynced.
-  bool onGp0(std::uint32_t word, const Gp0Origin &origin);
-  // The rect a VRAM read (GP0 C0) just started on, once: gpu.c answers it from its VRAM, which holds no draws.
-  std::optional<VramRect> takeReadRect() {
-    return std::exchange(readRect_, std::nullopt);
+  void onGp0(std::uint32_t word, const Gp0Origin &origin);
+  // The rect words of a VRAM read (GP0 C0) just framed, once: the device's read port answers it.
+  std::optional<Gp0RectWords> takeReadRequest() {
+    return std::exchange(readRequest_, std::nullopt);
   }
-  // The texpage a textured polygon just set, once: gpu.c's SetTPage, which GPUSTAT shows.
-  std::optional<std::uint16_t> takePolygonTexPage() {
-    return std::exchange(polygonTexPage_, std::nullopt);
+  // A GP0(1F) just framed, once.
+  bool takeInterruptRequest() {
+    return std::exchange(interruptRequest_, false);
+  }
+  // GPUSTAT bits 26 and 28 after the words so far.
+  [[nodiscard]] Gp0FifoState fifo() const;
+  // No command partly framed: a machine state can carry the tap.
+  [[nodiscard]] bool betweenCommands() const {
+    return mode_ == Mode::Command && words_.empty();
+  }
+  [[nodiscard]] const Gp0DrawRegisters &drawRegisters() const {
+    return drawState_.registers();
+  }
+  // The GP1 side of the draw environment: GP1(09) and the display's undrawn row parity.
+  void setControl(bool texDisableAllowed, int displaySkipParity) {
+    drawState_.setControl(texDisableAllowed, displaySkipParity);
   }
   void noteDrawEntry(std::uint32_t field) {
     record_.markDrawEntry(field);
@@ -82,19 +89,18 @@ public:
   void endChain() {
     record_.endChain();
   }
-  // A device step that consumed no GP0 word: GP1, GPUREAD, GPUSTAT.
-  void onDeviceStep(const DeviceProbe &probe);
-  // GP1(00): gpu.c GPU_SoftReset, which also invalidates the texture cache.
+  // GP1(00): the draw environment cleared (psx-spx: as GP0(E1-E6) 0).
   void onSoftReset();
   // GP1(00) or GP1(01): the device dropped its FIFO and any command in progress.
-  void onCommandReset(const DeviceProbe &probe);
+  void onCommandReset();
   // The device's whole state was replaced; nothing recorded so far describes it.
-  void onStateReplaced(const DeviceProbe &probe);
+  void onStateReplaced();
+  // Between commands only (betweenCommands).
   void save(psx::platform::BlobWriter &out) const;
   static bool read(psx::platform::BlobReader &in, TapResume &resume, std::string &error);
-  // After onStateReplaced and the mirror's seed: the saved sequences, and the saved record in progress when the device
-  // is idle, its writes replayed into the mirror.
-  void resume(TapResume &&resume);
+  // After onStateReplaced and the mirror's seed: the saved sequences and draw environment under the GP1 side given,
+  // and the saved record in progress, its writes replayed into the mirror.
+  void resume(TapResume &&resume, bool texDisableAllowed, int displaySkipParity);
 
   // The record being built since the last seal.
   [[nodiscard]] const present::FrameRecord &inProgress() const {
@@ -105,7 +111,7 @@ public:
 
 private:
   // Host: inside a host entry's words (HostEntryWords), which the device runs as NOPs.
-  enum class Mode : std::uint8_t { Command, QuadTail, PolyLine, Upload, Read, Host };
+  enum class Mode : std::uint8_t { Command, QuadTail, PolyLine, Upload, Host };
 
   void executeCommand();
   void recordPolygon();
@@ -116,12 +122,11 @@ private:
   bool consumeHostWord(std::uint32_t word);
   void consumeUploadWord(std::uint32_t word);
   void consumePolyLineWord(std::uint32_t word);
-  void resyncIfIdle(const DeviceProbe &probe);
   // The pixels of the upload in progress not yet recorded, as uploads of whole rows and row parts.
   void flushUpload();
   // The CLUT `clutWord` selects, as the device's cache holds it.
   std::uint32_t captureClut(std::uint16_t clutWord);
-  // gpu.c Update_CLUT_Cache: the cache holds `tag`'s entries, read from VRAM when it held another.
+  // The cache holds `tag`'s entries, read from VRAM when it held another.
   void loadClutCache(std::uint32_t tag);
   [[noreturn]] void desync(const char *why) const;
   void resetFraming();
@@ -145,7 +150,6 @@ private:
   std::uint64_t nextSequence_ = 1; // 0 is the presenter's empty record
   present::FrameRecord record_;
   present::PlaceWeld weld_;
-  bool synced_ = true;
 
   Mode mode_ = Mode::Command;
   std::vector<std::uint32_t> words_;
@@ -158,9 +162,8 @@ private:
   present::OwnerHandle packetOwner_ = present::kNoOwner;
   std::uint8_t packetCommand_ = 0;
   std::optional<present::OtSlot> slot_;
-  bool forwarding_ = false; // the command being framed goes to gpu.c
-  std::optional<VramRect> readRect_;
-  std::optional<std::uint16_t> polygonTexPage_;
+  std::optional<Gp0RectWords> readRequest_;
+  bool interruptRequest_ = false;
 
   // A quad's first triangle, kept for its second.
   std::uint32_t quadOpcode_ = 0;
@@ -186,8 +189,8 @@ private:
   // The record's last CLUT and its offset in the record.
   std::uint32_t clutTag_ = 0xFFFFFFFFu;
   std::uint32_t clutOffset_ = present::kNoClut;
-  // gpu.c's CLUT cache (CLUT_Cache, CLUT_Cache_VB): reloaded from VRAM when a textured draw's tag differs, emptied only
-  // by GP0(01), GP1(00) and power, so it outlives seals.
+  // The GPU's CLUT cache: reloaded from VRAM when a textured draw's CLUT differs, emptied by GP0(01) and GP1(00/01)
+  // (psx-spx; testprog `clut-drawn` shows a CLUT redrawn in place is not seen without GP0(01)), so it outlives seals.
   std::array<std::uint16_t, 256> clutCache_{};
   std::uint32_t clutCacheTag_ = 0xFFFFFFFFu;
 };

@@ -1,4 +1,4 @@
-// gp0_record_tap.cpp — GP0 framing as gpu.c's ProcessFIFO does it, decoded into FrameRecord entries.
+// gp0_record_tap.cpp — GP0 framing by psx-spx's command word counts, decoded into FrameRecord entries.
 #include "gp0_record_tap.h"
 
 #include "gp0_command.h"
@@ -16,13 +16,15 @@ namespace psx::gpu {
 namespace {
 
 constexpr std::uint32_t kInvalidClutTag = 0xFFFFFFFFu;
+// GP0(1F): sets GPUSTAT bit 24.
+constexpr std::uint8_t kInterruptOpcode = 0x1F;
 
 unsigned vertexWords(const Gp0Command &command) {
   const Gp0PrimitiveFlags flags = command.flags();
   return 1u + (flags.textured ? 1u : 0u) + (flags.gouraud ? 1u : 0u);
 }
 
-// Words gpu.c consumes before it dispatches a command; a quad dispatches its first triangle early.
+// Words before a command runs. psx-spx: a quad is two triangles, vertices 1-3 then 2-4, so it runs after its third.
 unsigned firstDispatchWords(std::uint32_t word) {
   const Gp0Command command(word);
   const auto full = Gp0Command::packetWordCount(word);
@@ -84,42 +86,49 @@ void Gp0RecordTap::flushUpload() {
   uploadPixels_.clear();
 }
 
-void Gp0RecordTap::resyncIfIdle(const DeviceProbe &probe) {
-  if (probe.idle) {
-    synced_ = true;
-    resetFraming();
-    // The words skipped while unsynced may have set the environment.
-    drawState_ = Gp0DrawState(probe.draw);
+Gp0FifoState Gp0RecordTap::fifo() const {
+  switch (mode_) {
+  case Mode::Upload:
+    return {.idle = false, .readyForCommand = true};
+  case Mode::QuadTail:
+  case Mode::PolyLine:
+    return {.idle = false, .readyForCommand = false};
+  case Mode::Host:
+    // The device runs host words as one-word NOPs.
+    return {};
+  case Mode::Command:
+    break;
   }
+  if (words_.empty()) {
+    return {};
+  }
+  // psx-spx GPUSTAT bit 28: a polygon or line clears it right after its command word; other commands only while they
+  // run, which here is never while their words arrive.
+  const Gp0Command command(words_[0]);
+  return {.idle = false, .readyForCommand = !command.isPolygon() && !command.isLineOrPolyLine()};
 }
 
-bool Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
-  if (!synced_) {
-    return true;
-  }
+void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
   if (consumeHostWord(word)) {
-    return false;
+    return;
   }
   switch (mode_) {
   case Mode::Host:
-    return false;
-  case Mode::Read:
-    // gpu.c queues words behind an unfinished VRAM read and runs them later.
-    desync("a GP0 word behind an unfinished VRAM read");
+    return;
   case Mode::Upload:
     consumeUploadWord(word);
-    return true;
+    return;
   case Mode::PolyLine:
     notePlace(origin);
     consumePolyLineWord(word);
-    return false;
+    return;
   case Mode::QuadTail:
     notePlace(origin);
     words_.push_back(word);
     if (words_.size() == need_) {
       finishQuad();
     }
-    return false;
+    return;
   case Mode::Command:
     break;
   }
@@ -129,16 +138,12 @@ bool Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
     packetOwner_ = origin.owner;
     packetCommand_ = static_cast<std::uint8_t>(word >> 24);
     need_ = firstDispatchWords(word);
-    // Draws are the host GPU's alone; every other command keeps gpu.c's registers and CPU-side VRAM.
-    forwarding_ = !Gp0Command(word).isDrawable();
   }
-  const bool forward = forwarding_;
   notePlace(origin);
   words_.push_back(word);
   if (words_.size() == need_) {
     executeCommand();
   }
-  return forward;
 }
 
 bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
@@ -165,53 +170,41 @@ bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
   return true;
 }
 
-void Gp0RecordTap::onDeviceStep(const DeviceProbe &probe) {
-  if (!synced_) {
-    resyncIfIdle(probe);
-    return;
-  }
-  if (mode_ == Mode::Read && !probe.reading) {
-    mode_ = Mode::Command;
-  }
-  drawState_.setControl(probe.draw.texDisableAllowed, probe.draw.displaySkipParity);
-}
-
 void Gp0RecordTap::onSoftReset() {
   clutCacheTag_ = kInvalidClutTag;
   drawState_.softReset();
 }
 
-void Gp0RecordTap::onCommandReset(const DeviceProbe &probe) {
+void Gp0RecordTap::onCommandReset() {
   if (mode_ == Mode::Upload) {
     // The device kept the pixels it already wrote.
     flushUpload();
   }
   resetFraming();
   clutTag_ = kInvalidClutTag;
-  if (!synced_) {
-    resyncIfIdle(probe);
-  }
+  // psx-spx GP1(01): resets the command buffer and the CLUT cache.
+  clutCacheTag_ = kInvalidClutTag;
 }
 
-void Gp0RecordTap::onStateReplaced(const DeviceProbe &probe) {
+void Gp0RecordTap::onStateReplaced() {
   record_.markIncomplete();
-  drawState_ = Gp0DrawState(probe.draw);
   resetFraming();
   clutTag_ = kInvalidClutTag;
-  // The state carries the cache (resume).
+  // The state carries the cache and the environment (resume).
   clutCacheTag_ = kInvalidClutTag;
-  synced_ = false;
-  resyncIfIdle(probe);
 }
 
 void Gp0RecordTap::save(psx::platform::BlobWriter &out) const {
   out.u64(record_.sequence());
   out.u64(nextSequence_);
+  for (const std::uint32_t word : drawState_.environmentWords()) {
+    out.u32(word);
+  }
   out.u32(clutCacheTag_);
   for (const std::uint16_t entry : clutCache_) {
     out.u16(entry);
   }
-  const bool resumable = synced_ && mode_ == Mode::Command && words_.empty() && record_.complete();
+  const bool resumable = record_.complete();
   out.boolean(resumable);
   if (resumable) {
     record_.save(out);
@@ -221,6 +214,9 @@ void Gp0RecordTap::save(psx::platform::BlobWriter &out) const {
 bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::string &error) {
   resume.recordSequence = in.u64();
   resume.nextSequence = in.u64();
+  for (std::uint32_t &word : resume.environment) {
+    word = in.u32();
+  }
   resume.clutCacheTag = in.u32();
   for (std::uint16_t &entry : resume.clutCache) {
     entry = in.u16();
@@ -243,11 +239,12 @@ bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::s
   return true;
 }
 
-void Gp0RecordTap::resume(TapResume &&resume) {
+void Gp0RecordTap::resume(TapResume &&resume, bool texDisableAllowed, int displaySkipParity) {
   nextSequence_ = resume.nextSequence;
+  drawState_.restore(resume.environment, texDisableAllowed, displaySkipParity);
   clutCacheTag_ = resume.clutCacheTag;
   clutCache_ = resume.clutCache;
-  if (resume.record && synced_) {
+  if (resume.record) {
     record_ = std::move(*resume.record);
     replayWrites();
     return;
@@ -277,7 +274,7 @@ void Gp0RecordTap::seal(present::FrameRecord &into) {
   std::swap(into, record_);
   mirror_.sealed();
   weld_.weld(into);
-  record_.reset(nextSequence_++, synced_);
+  record_.reset(nextSequence_++, true);
   clutTag_ = kInvalidClutTag;
   clutOffset_ = present::kNoClut;
 }
@@ -352,7 +349,7 @@ std::uint32_t Gp0RecordTap::captureClut(std::uint16_t clutWord) {
   if (texMode >= 2) {
     return present::kNoClut;
   }
-  // gpu.c Update_CLUT_Cache's tag; the GPU ignores the word's top bit.
+  // psx-spx CLUT attribute: X/16 in bits 0-5, Y in 6-14, bit 15 unused; the cache also keys on the depth.
   const std::uint32_t tag = (clutWord & 0x7FFFu) | (static_cast<std::uint32_t>(texMode) << 16);
   loadClutCache(tag);
   if (tag != clutTag_ || clutOffset_ == present::kNoClut) {
@@ -448,13 +445,12 @@ void Gp0RecordTap::executeCommand() {
     return;
   }
   if (command.isVramToCpuRead()) {
-    // gpu.c answers GPUREAD from its VRAM, which holds no draws: the device resolves the rect into it first, and its
-    // probe ends the read when gpu.c has sent every word (onDeviceStep).
-    const Gp0VramRect source = Gp0Command::transferRegion({words_[1], words_[2]});
-    readRect_ = VramRect{source.x, source.y, source.width, source.height};
-    mode_ = Mode::Read;
+    readRequest_ = Gp0RectWords{words_[1], words_[2]};
     words_.clear();
     return;
+  }
+  if (command.opcodeByte() == kInterruptOpcode) {
+    interruptRequest_ = true;
   }
   if (command.opcode() == Gp0Opcode::ClearCache) {
     clutTag_ = kInvalidClutTag;
@@ -483,7 +479,6 @@ void Gp0RecordTap::recordPolygon() {
   if (flags.textured) {
     primitive.clutWord = polygonTexture(words_).clut;
     primitive.clutOffset = captureClut(primitive.clutWord);
-    polygonTexPage_ = polygonTexture(words_).texPage;
   }
   stampPacket(primitive);
   record_.append(primitive);
