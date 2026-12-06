@@ -37,10 +37,6 @@ constexpr bool isHalfControl(std::uint32_t reg) {
   }
 }
 
-std::uint32_t signExtend16(std::uint32_t word) {
-  return static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(word)));
-}
-
 std::int64_t signExtend44(std::int64_t value) {
   return static_cast<std::int64_t>(static_cast<std::uint64_t>(value) << 20) >> 20;
 }
@@ -48,16 +44,6 @@ std::int64_t signExtend44(std::int64_t value) {
 std::int64_t shiftedControl(std::uint32_t word) {
   return static_cast<std::int64_t>(
       static_cast<std::uint64_t>(static_cast<std::int64_t>(static_cast<std::int32_t>(word))) << 12);
-}
-
-std::uint8_t saturate5(std::int16_t value) {
-  if (value < 0) {
-    return 0;
-  }
-  if (value > 0x1F) {
-    return 0x1F;
-  }
-  return static_cast<std::uint8_t>(value);
 }
 
 // A NaN place (H and SZ3 both 0) clamps to the upper bound.
@@ -89,33 +75,6 @@ std::uint32_t divide(std::uint32_t h, std::uint32_t sz3, std::uint32_t &flags) {
 std::int16_t GteEngine::vector(unsigned v, unsigned element) const {
   const std::uint32_t word = regs_.REG[(v * 2) + (element == 2 ? 1 : 0)];
   return static_cast<std::int16_t>(word >> (element == 1 ? 16 : 0));
-}
-
-std::uint32_t GteEngine::readData(std::uint32_t reg) const {
-  const std::uint32_t *data = regs_.REG;
-  switch (reg & 0x1F) {
-  case gte::kVz0:
-  case gte::kVz1:
-  case gte::kVz2:
-  case gte::kIr0:
-  case gte::kIr1:
-  case gte::kIr2:
-  case gte::kIr3:
-    return signExtend16(data[reg & 0x1F]);
-  case gte::kOtz:
-  case gte::kSz0:
-  case gte::kSz1:
-  case gte::kSz2:
-  case gte::kSz3:
-    return static_cast<std::uint16_t>(data[reg & 0x1F]);
-  case gte::kIrgb:
-  case gte::kOrgb:
-    return saturate5(static_cast<std::int16_t>(ir(1) >> 7)) |
-           (static_cast<std::uint32_t>(saturate5(static_cast<std::int16_t>(ir(2) >> 7))) << 5) |
-           (static_cast<std::uint32_t>(saturate5(static_cast<std::int16_t>(ir(3) >> 7))) << 10);
-  default:
-    return data[reg & 0x1F];
-  }
 }
 
 void GteEngine::writeData(std::uint32_t reg, std::uint32_t value) {
@@ -342,14 +301,31 @@ void GteEngine::projectVertex(unsigned v, const Fields &fields, bool cueDepth) {
   std::uint32_t *data = dr();
   const std::uint32_t *control = regs_.REG + 32;
   std::array<std::int64_t, 3> sum{};
-  for (unsigned i = 0; i < 3; ++i) {
-    const std::array<std::int64_t, 3> products = rowProducts(matrixRow(kRotationMatrix, i), v);
-    std::int64_t s = shiftedControl(control[gte::kTranslationX + i]);
-    s = accumulate(i, s + products[0]);
-    s = accumulate(i, s + products[1]);
-    s = accumulate(i, s + products[2]);
-    sum[i] = s;
-    setMac(1 + i, s >> fields.sf);
+  // A product of two 16-bit values is under 2^30, so with every translation under 2^30 no partial sum reaches the
+  // 44-bit accumulator's bounds: no flag is raised and no sum wraps.
+  const auto inRange = [](std::uint32_t word) {
+    const auto t = static_cast<std::int32_t>(word);
+    return t > -(1 << 30) && t < (1 << 30);
+  };
+  if (inRange(control[gte::kTranslationX]) && inRange(control[gte::kTranslationY]) &&
+      inRange(control[gte::kTranslationZ])) {
+    const std::array<std::int64_t, 3> vertex{vector(v, 0), vector(v, 1), vector(v, 2)};
+    for (unsigned i = 0; i < 3; ++i) {
+      const std::array<std::int32_t, 3> row = matrixRow(kRotationMatrix, i);
+      sum[i] = shiftedControl(control[gte::kTranslationX + i]) + (row[0] * vertex[0]) + (row[1] * vertex[1]) +
+               (row[2] * vertex[2]);
+      setMac(1 + i, sum[i] >> fields.sf);
+    }
+  } else {
+    for (unsigned i = 0; i < 3; ++i) {
+      const std::array<std::int64_t, 3> products = rowProducts(matrixRow(kRotationMatrix, i), v);
+      std::int64_t s = shiftedControl(control[gte::kTranslationX + i]);
+      s = accumulate(i, s + products[0]);
+      s = accumulate(i, s + products[1]);
+      s = accumulate(i, s + products[2]);
+      sum[i] = s;
+      setMac(1 + i, s >> fields.sf);
+    }
   }
   setIr(1, saturateIr(0, mac(1), fields.lm));
   setIr(2, saturateIr(1, mac(2), fields.lm));
