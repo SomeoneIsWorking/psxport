@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace psx::render {
@@ -321,8 +322,9 @@ private:
     return sets_[(reads && fetches_ ? kRecordShaders : 0) + static_cast<std::size_t>(shader)];
   }
   bool fetches_ = false;
-  std::array<Pipelines, 2 * kRecordShaders> sets_; // writing, then reading, each by RecordShader
-  gpu::RecordDepth depth_;                         // this present's
+  std::array<Pipelines, 2 * kRecordShaders> sets_;         // writing, then reading, each by RecordShader
+  std::vector<std::pair<std::size_t, std::size_t>> marks_; // drawShapes' unmarked tested shapes [from, end)
+  gpu::RecordDepth depth_;                                 // this present's
   gpu::RecordPlanner planner_;
   Plane vram_;
   std::vector<Canvas> canvases_;

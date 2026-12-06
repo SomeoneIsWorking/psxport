@@ -1301,22 +1301,37 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
                                   std::uint32_t planeVertexShape,
                                   bool depthTarget) {
   // Each draw is six vertices a shape (record.vert), its fragments the shapes' covered pixels.
-  std::span<const gpu::RecordShape> runShapes;
-  const Pipelines *set = nullptr;
   SDL_GPUGraphicsPipeline *bound = nullptr;
-  const auto draw = [&](SDL_GPUGraphicsPipeline *pipeline, Uint32 first, Uint32 count) {
+  const auto vertexOf = [&](std::size_t shape) {
+    return (planeVertexShape + firstShape + static_cast<std::uint32_t>(shape)) * 6;
+  };
+  // Shapes [from, end) through `pipeline`; `marks` draws depth and stencil alone.
+  const auto draw = [&](SDL_GPUGraphicsPipeline *pipeline, std::size_t from, std::size_t end, bool marks) {
     if (pipeline != bound) {
       SDL_BindGPUGraphicsPipeline(pass, pipeline);
       bound = pipeline;
       ++work_.pipelineBinds;
     }
-    SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+    SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(end - from) * 6, 1, vertexOf(from), 0);
     ++work_.draws;
-    work_.triangles += shapeTriangles(runShapes);
-    const std::uint64_t pixels = countPixels_ ? coveredPixels(runShapes) : 0;
+    const std::span<const gpu::RecordShape> drawn = shapes.subspan(from, end - from);
+    work_.triangles += shapeTriangles(drawn);
+    const std::uint64_t pixels = countPixels_ ? coveredPixels(drawn) : 0;
     work_.pixels += pixels;
-    const bool marks = pipeline == set->groupMark || pipeline == set->modelMark || pipeline == set->modelClear;
     work_.shadedPixels += marks ? 0 : pixels;
+  };
+  // The open depth group's tested stretches whose depth is not yet marked. A group's members share no sample and a
+  // slot run touches neither depth nor stencil, so its marks wait until its last test: before a sync, another group,
+  // an Object or Model run, or the pass end. Every set's groupMark is the same depth-mark pipeline.
+  SDL_GPUGraphicsPipeline *const groupMark = sets_.front().groupMark;
+  std::optional<std::uint32_t> markGroup;
+  marks_.clear();
+  const auto flushMarks = [&] {
+    for (const auto &[from, end] : marks_) {
+      draw(groupMark, from, end, true);
+    }
+    marks_.clear();
+    markGroup.reset();
   };
   // The plane's syncs inside these shapes, as offsets into them.
   auto sync = std::ranges::upper_bound(syncs, firstShape);
@@ -1328,6 +1343,7 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
   std::size_t run = 0;
   while (run < shapes.size()) {
     if (run == nextSync()) {
+      flushMarks();
       SDL_SyncGPUColorTargetRead(pass);
       ++work_.syncs;
       ++sync;
@@ -1338,30 +1354,39 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     while (end < limit && depthRun(plan, shapes[end], depthTarget) == key) {
       end++;
     }
-    const auto count = static_cast<Uint32>(end - run) * 6;
-    runShapes = shapes.subspan(run, end - run);
-    const Uint32 first = (planeVertexShape + firstShape + static_cast<std::uint32_t>(run)) * 6;
-    set = &pipelines(key.reads, key.shader);
+    const Pipelines *set = &pipelines(key.reads, key.shader);
     if (!depthTarget) {
-      draw(set->plain, first, count);
+      draw(set->plain, run, end, false);
     } else if ((key.flags & gpu::kOpDepthModel) != 0u) {
+      flushMarks();
       // Its parts' colour where they pass or cover their own model, then the depth they leave.
       SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | key.run));
-      for (SDL_GPUGraphicsPipeline *pipeline : {set->modelTest, set->modelPaint, set->modelMark, set->modelClear}) {
-        draw(pipeline, first, count);
-      }
+      draw(set->modelTest, run, end, false);
+      draw(set->modelPaint, run, end, false);
+      draw(set->modelMark, run, end, true);
+      draw(set->modelClear, run, end, true);
     } else if ((key.flags & gpu::kOpDepthObject) != 0u) {
-      draw(set->object, first, count);
+      flushMarks();
+      draw(set->object, run, end, false);
     } else if ((key.flags & gpu::kOpDepthTest) != 0u) {
-      // Its polygons cover no pixel twice, so each wrote its colour exactly where it passed; now its depth there.
+      if (markGroup != key.run) {
+        flushMarks();
+        markGroup = key.run;
+      }
+      // Its polygons cover no pixel twice, so each writes its colour exactly where it passed; its depth there follows.
       SDL_SetGPUStencilReference(pass, kPassed);
-      draw(set->groupTest, first, count);
-      draw(set->groupMark, first, count);
+      draw(set->groupTest, run, end, false);
+      if (!marks_.empty() && marks_.back().second == run) {
+        marks_.back().second = end;
+      } else {
+        marks_.emplace_back(run, end);
+      }
     } else {
-      draw(set->slot, first, count);
+      draw(set->slot, run, end, false);
     }
     run = end;
   }
+  flushMarks();
 }
 
 MappedTransfer RecordRasterizer::download(const RecordPicture &picture) {

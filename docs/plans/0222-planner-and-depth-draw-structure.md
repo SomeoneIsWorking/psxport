@@ -28,6 +28,10 @@ savings are estimates until step 1 counts them.
 2. **Deferred group marks** (`record_rasterizer.cpp:drawShapes`, `makePipelines`). Draw a group's test runs, then one
    `groupMark` over each contiguous stretch; flush pending marks before a sync, at pass end and before an `Object`
    or `Model` run. Exact: a group's members share no sample, and untested `slot` runs touch neither depth nor stencil.
+   *Done 2026-12-06.* Every set's `groupMark` is the same pipeline, so one is bound for all marks. Town: binds 623 to
+   527 a present (draws 631, the same: a group is mostly one run), `cpu render-thread` 8,364–8,369 to 8,061 Minsn over
+   200 logic frames (−3.6%), `cpu all-threads` 22,492–22,509 to 22,206. Open water binds 177 to 165, Spyro 3 boot 243
+   to 239, both CPU within spread. Presents byte-identical over two runs each against main; `bench.py check` 0.
 3. **One placed store per plane with lazy grids** (`record_raster_regions.h:PlacedTriangles`, `commit`,
    `depthGroup`, `closeBatch`). `unseen_` and `grouped_` become index ranges over it; a shape is placed on the
    sub-pixel grid only when a query's bounds reach it; cells sized to the triangles. Exact: same predicate
