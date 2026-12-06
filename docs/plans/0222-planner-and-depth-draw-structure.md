@@ -63,6 +63,22 @@ savings are estimates until step 1 counts them.
 6. **Full-width canvas** (drawing once and copying the interior back, removing edge fans and two of three clips) is an
    experiment judged only by two-run identity; hardware interpolation across unclipped triangles may differ in the
    last bits.
+7. **Per-pixel setup on the GPU** (`addTriangle`, `placeTriangle`, `record.vert`, `record.frag`). After steps 2–4,
+   `addTriangle`'s own body was the largest owner in the Tomba! 2 pump area: 12.3% of the process's instructions on
+   the normal-flag build, about 14 Minsn per logic frame, ~1,450 a triangle. It goes to the GPU, which computes each
+   triangle's gradients, perspective weights and clip handling. The CPU keeps every decision that orders or groups:
+   depth groups, `meets` and bounds are the same predicate on the same inputs, so draw order and grouping do not
+   change. Coordinator decision, 2026-12-06: byte identity with the CPU-double planner is not required for this step.
+   It is judged by two-run identity of the same binary, plus crops of the Tomba! 2 town, open water and pump area and
+   the Spyro 3 boot at 3840x2160 against main. Those crops may differ in the last bits only: no cracks, seams,
+   z-fighting or shifted texels. No port run is a trusted reference.
+   *Not built, 2026-12-06.* Fable's design (keep the integer setup, the clip and the positions on the CPU; evaluate the
+   affine planes per pixel in the fragment shader in 20.12 integers; perspective weights in the vertex shader;
+   `RecordShape` stays 128 bytes) leaves the integer `gradient` and `TriangleSetup` on the CPU. `textureReads` needs
+   them, and it closes batches. Only the double planes and `placeTriangle`'s per-corner work could move. An
+   `instructions:u` annotation of `addTriangle` on the pump area puts lines 1408-1414 at about 9% of its samples and
+   `placeTriangle`'s corner math (938-964) at about 6.5%. The slope divides (1405-1406) are another 5% that stays.
+   That makes the ceiling about 2 Minsn per logic frame, under the quarter of the body the design set as its condition.
 
 Rejected: reusing the real frame's plan for the in-between (every `commit` decision depends on vertex placement);
 depth levels in place of greedy groups (queries lose their early exit); a one-pass depth test (needs ordered in-pass
