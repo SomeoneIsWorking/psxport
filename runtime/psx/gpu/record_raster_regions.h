@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,8 +22,11 @@ inline int positiveMod(int value, int modulus) {
   return wrapped < 0 ? wrapped + modulus : wrapped;
 }
 
-// `value / divisor` rounded down, for a positive divisor.
+// `value / divisor` rounded down, for a positive divisor. A power of two shifts: `>>` floors negatives too.
 inline int floorDivide(int value, int divisor) {
+  if ((divisor & (divisor - 1)) == 0) {
+    return value >> std::countr_zero(static_cast<unsigned>(divisor));
+  }
   return value / divisor - (value % divisor < 0 ? 1 : 0);
 }
 
@@ -208,6 +212,7 @@ public:
   void setScale(int scale) {
     clear();
     cell_ = static_cast<std::int64_t>(kCellPixels) * scale * kSubpixel;
+    cellShift_ = (cell_ & (cell_ - 1)) == 0 ? std::countr_zero(static_cast<std::uint64_t>(cell_)) : -1;
   }
 
   bool meets(const Shape &shape) {
@@ -296,11 +301,15 @@ private:
 
   // Clamping keeps overlapping spans overlapping, so a triangle past the grid only costs candidates.
   Cells cellsOf(const Placed &placed) const {
-    const auto column = [this](std::int64_t x) {
-      return static_cast<int>(std::clamp<std::int64_t>(floorDiv(x, cell_), 0, kGridColumns - 1));
+    // A power-of-two cell shifts: `>>` floors negatives too.
+    const auto cellOf = [this](std::int64_t at) {
+      return cellShift_ >= 0 ? at >> cellShift_ : floorDiv(at, cell_);
     };
-    const auto row = [this](std::int64_t y) {
-      return static_cast<int>(std::clamp<std::int64_t>(floorDiv(y, cell_), 0, kGridRows - 1));
+    const auto column = [&](std::int64_t x) {
+      return static_cast<int>(std::clamp<std::int64_t>(cellOf(x), 0, kGridColumns - 1));
+    };
+    const auto row = [&](std::int64_t y) {
+      return static_cast<int>(std::clamp<std::int64_t>(cellOf(y), 0, kGridRows - 1));
     };
     return {column(placed.x0), row(placed.y0), column(placed.x1), row(placed.y1)};
   }
@@ -354,6 +363,8 @@ private:
   }
 
   std::int64_t cell_ = kCellPixels * kSubpixel;
+  int cellShift_ = std::countr_zero(
+      static_cast<std::uint64_t>(kCellPixels * kSubpixel)); // log2 of cell_, -1 when not a power of two
   std::vector<Placed> members_;
   std::size_t indexed_ = 0;         // members in the grid
   Placed bounds_;                   // every member's bounds
