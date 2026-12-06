@@ -21,3 +21,10 @@ on main gets the same treatment. `docs/prior-art.md` names the derivation until 
 `record_raster_setup.*`, `vram_mirror.*`, `record_geometry.cpp` and `art_scene` name `gpu.c` routines as their
 behaviour reference. Each is audited the same way: code that follows `gpu.c`'s structure is re-expressed from psx-spx
 and our own testprog checks; matching the hardware's rasterization rules, written independently, stays.
+
+## Registers, read port, clock and tap: resolved 2026-12-06
+
+`gpu_registers`, `gpu_read_port`, `scanline_clock` and `gp0_record_tap`'s FIFO bits and CLUT cache were rewritten
+from psx-spx's GPU chapter without `gpu.c` open and landed as one commit, so the derived versions never reached
+`main`. Presents identical to main on the Tomba! 2 boot and the Spyro 3 boot, test program checked scenes 0 pixels
+differ (plan 0219 step 8). The record rasterizer part above stays open.

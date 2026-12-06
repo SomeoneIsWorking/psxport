@@ -128,6 +128,11 @@ replay repeats it all under the journal. The order follows the cost.
    Tomba! 2 town boot and Spyro 3 boot presents identical to main (two runs each), cadence lines unchanged; a Tomba!
    2 town state saved and loaded shows whole. Per logic frame: Tomba! 2 town "other" 14.3 to 12.1, Spyro 3 boot
    present 101.7 to 100.7. gpu.c stays only in the console oracle build; its deferral log is still in the fork.
+   Landing check of the psx-spx version, 2026-12-06 on the Ally (Fedora 45 build): the Tomba! 2 auto-skip boot to
+   the town (presents 600, 601, 800, 801) and the Spyro 3 boot identical to main over two runs each; a town state saved
+   and loaded shows whole; test program checked scenes 0 pixels differ (`state` still aborts after a load, as on
+   main). Per logic frame: Tomba! 2 boot "other" 12.6 to 10.6 Minsn, frame 148.9 to 146.8; Spyro 3 boot present 84.9
+   to 83.9. States saved before GPU layout 14 no longer load.
 2. **Depth groups without rows.** A group needs no member to need another's depth, which an exact integer test of
    the placed triangles' interiors decides (candidates from a coarse grid over their bounds); the same test serves
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
