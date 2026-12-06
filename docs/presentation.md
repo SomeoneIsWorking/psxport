@@ -457,7 +457,10 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   that would starts a new group, whose number its `DepthPlane` op carries in `kDepthRun`, so two groups never share a
   run even where one has no shape in a plane between the other's. A group draws twice in its pass: GREATER_OR_EQUAL
   with no depth write, its colour where it passes and stencil 1 there; then ALWAYS with depth write and no
-  colour where stencil is 1, writing the moved-back depth and clearing the stencil. The stencil's high bit is
+  colour where stencil is 1, writing the moved-back depth and clearing the stencil. Its tests draw first and its marks
+  follow, one draw over each contiguous stretch of its shapes, before a sync, the next group, an `Object` or `Model`
+  run or the pass end (`RecordRasterizer::drawShapes`): its members share no sample, and a slot run touches neither
+  depth nor stencil. The stencil's high bit is
   that pass mark; its low seven bits name the `Model` whose depth a pixel holds, 0 for any other. A `Model` op
   (`kOpDepthModel`) carries its model as a stencil id in its plane's `kDepthRun` (1..127 by first appearance in
   the record, `RecordPlanner::Builder::modelId`; the 128th model shares the first's id, which makes their shared
