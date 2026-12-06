@@ -232,6 +232,25 @@ std::span<const std::byte> HostMemory::view(std::uint32_t address, std::uint32_t
   return std::span<const std::byte>(held->bytes).subspan(offset, size);
 }
 
+void EmitMemory::storeWords(std::uint32_t address,
+                            std::span<const std::uint32_t> words,
+                            std::span<const WordVertex> vertices) const {
+  const std::span<const std::uint8_t> bytes(reinterpret_cast<const std::uint8_t *>(words.data()), words.size_bytes());
+  if (host_ != nullptr) {
+    host_->write(address, bytes.data(), static_cast<std::uint32_t>(bytes.size()));
+  } else if (core_->storeWatch.armed()) {
+    // A watch sees the words as a body storing them one by one would.
+    for (std::size_t i = 0; i < words.size(); ++i) {
+      core_->mem_w32(address + static_cast<std::uint32_t>(i * 4u), words[i]);
+    }
+  } else {
+    core_->mem_write(address, bytes, cpu::ExecutableWriteSource::MappedStore);
+  }
+  for (const WordVertex &v : vertices) {
+    keepPlace(address + v.index * 4u, v.vertex);
+  }
+}
+
 void EmitMemory::readWords(std::uint32_t address, std::span<std::uint32_t> out) const {
   if (host_ != nullptr && host_->read(address, out.data(), static_cast<std::uint32_t>(out.size_bytes()))) {
     return;
