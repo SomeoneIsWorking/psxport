@@ -149,6 +149,7 @@ void GpuPerf::frameEnd() {
   for (std::size_t span = 0; span < kSpans; ++span) {
     mSpanWork[span].add(mFrame[span]);
   }
+  mOperations.end_frame();
   const std::uint64_t total = mLast - mFrameStart;
   mFrameWork.add(total);
   mRenderWork.add(mRenderFrame);
@@ -315,6 +316,7 @@ void GpuPerf::reportCost() const {
   line("frame", mFrameWork);
   line("render-thread", mRenderWork);
   line("all-threads", mThreadsWork);
+  mOperations.report();
   if (mGpuTime.count() != 0) {
     lucent::debug("perf",
                   "gpu time: p50 {:.3f} p99 {:.3f} max {:.3f} ms/present over {} presents, total {:.1f} ms; {}",

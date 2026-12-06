@@ -8,6 +8,7 @@
 
 #include <lucent/count_histogram.h>
 #include <lucent/log.h>
+#include <lucent/operation_meter.h>
 #include <lucent/work_clock.h>
 
 #include <array>
@@ -64,6 +65,10 @@ public:
   // Whether this frame is metered (the `perf` channel was on at its frameBegin).
   [[nodiscard]] bool counting() const {
     return mPerf > 0;
+  }
+  // Named work inside the phases, per call and per logic frame: the run-end `op` lines.
+  lucent::perf::OperationMeter &operations() {
+    return mOperations;
   }
   // The clock every product thread hands off on; a Coro takes it.
   lucent::perf::WorkClock &clock() {
@@ -129,6 +134,7 @@ private:
   lucent::Channel mFrameChannel{"perfframe"};
 
   lucent::perf::WorkClock mClock;
+  lucent::perf::OperationMeter mOperations{mClock};
   std::uint64_t mFrameStart = 0;
   std::uint64_t mLast = 0; // the clock at the last boundary
   std::array<std::uint64_t, kSpans> mFrame{};

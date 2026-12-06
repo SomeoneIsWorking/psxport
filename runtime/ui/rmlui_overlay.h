@@ -5,6 +5,7 @@
 
 #include <SDL3/SDL.h>
 #include <cstdint>
+#include <lucent/operation_meter.h>
 #include <memory>
 #include <span>
 #include <string>
@@ -101,6 +102,9 @@ private:
 
   std::unique_ptr<psx::ui::StageBand> mStage;
   bool mStageShown = false;
+
+  lucent::perf::OperationMeter::Operation mUpdateWork = 0;
+  lucent::perf::OperationMeter::Operation mDrawWork = 0;
 
   void *mAutosave = nullptr; // Rml::ElementDocument*, loaded on first use
   int mAutosavePresents = 0; // left to show it for
