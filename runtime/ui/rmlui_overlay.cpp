@@ -82,6 +82,8 @@ void RmlOverlay::init(psx::ui::RmlUiLibrary &library, psx::present::PixelSize si
     return;
   }
   mCtx = c;
+  mUpdateWork = game->perf.operations().operation("overlay-update");
+  mDrawWork = game->perf.operations().operation("overlay-draw");
 
   mInited = true;
 
@@ -244,6 +246,7 @@ void RmlOverlay::newFrame() {
   if (!mInited || !c) {
     return;
   }
+  const lucent::perf::OperationMeter::Scope work(game->perf.operations(), mUpdateWork);
   // Laid out for the sink, which both legs have.
   if (game) {
     const psx::render::VideoStatus video = psx::render::videoStatus(game->core);
@@ -280,6 +283,7 @@ void RmlOverlay::recordGpu(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int
   if (!visible() && !mBugReport && !mStageShown && mAutosavePresents == 0) {
     return;
   }
+  const lucent::perf::OperationMeter::Scope work(game->perf.operations(), mDrawWork);
   RmlRenderInterfaceGpu &r = mLibrary->renderer();
   r.BeginFrame(cmd, rp, win_w, win_h);
   c->Render();

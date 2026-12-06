@@ -36,3 +36,7 @@ the phase within the meter's own cost, and two runs give the same tree within th
 thread's counter per scope end, so scopes stay at owner entries). Tomba! 2 town, two runs agreeing: ot-submit 36.7
 Minsn per logic frame (all of the `other` phase), record-plan 44.0 over two plans, record-show self 12.6,
 record-commit self 11.3, replay-undo 1.5. Still open: `rdpmc` reads, so finer scopes cost less.
+
+2026-12-06: the `WorkScope` code above never reached main (only these docs did). `GpuPerf::operations()` is now
+Lucent's `OperationMeter` on the phases' clock, reported as the run-end `[perf] op` lines; its first owners are the
+overlay menu's `overlay-update` and `overlay-draw` (issue 0222). The owners named above are still to be scoped.
