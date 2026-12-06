@@ -24,12 +24,9 @@ bool isScreenFifo(std::uint32_t reg) {
 
 Gte::Gte(Core &core) : core_(core) {}
 
-std::uint32_t Gte::readData(std::uint32_t reg) {
-  if (isScreenFifo(reg)) {
-    lucent::error("gte", "data register {} read as a word; a projected vertex is read through Gte::projected", reg);
-    std::abort();
-  }
-  return engine_.readData(reg);
+void Gte::screenFifoRead(std::uint32_t reg) {
+  lucent::error("gte", "data register {} read as a word; a projected vertex is read through Gte::projected", reg);
+  std::abort();
 }
 
 void Gte::writeData(std::uint32_t reg, std::uint32_t value) {
