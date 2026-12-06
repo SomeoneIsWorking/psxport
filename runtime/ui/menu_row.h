@@ -71,7 +71,7 @@ std::unique_ptr<RowBinding> make_title_setting_binding(const psx::game::TitleInt
 std::unique_ptr<RowBinding> make_title_setting_row_binding(std::span<const psx::game::TitleIntSetting> parts,
                                                            Mods *mods);
 // `available` (optional) is asked when the row is built: false removes the row, as a declared capability
-// absence (a product with no title selector has no "[quote removed]" row).
+// absence (a product with no title selector has no "return to selection" row).
 std::unique_ptr<RowBinding> make_action_binding(std::function<void()> action, std::function<bool()> available = {});
 
 class MenuRow : public Component {
@@ -105,7 +105,7 @@ public:
 private:
   std::unique_ptr<RowBinding> mBinding;
   std::function<void(MenuRow &)> mOnClick;
-  Rml::Element *mValue = nullptr;
+  LiveText mValue;
   bool mEditing = false;
 };
 

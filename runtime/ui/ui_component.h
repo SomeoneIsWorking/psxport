@@ -13,9 +13,9 @@
 // spell, so runtime state can never collide with an authored class and cannot be clobbered by a
 // component that rewrites `class` for another reason.
 //
-// `:active` is an RmlUi built-in pseudo-class meaning "[quote removed]". A
-// component therefore may not express "[quote removed]"
-as `:active`; ours uses `:shown`. The old `pane.active` class name was one letter
+// `:active` is an RmlUi built-in pseudo-class meaning "mouse is held down on this element". A
+// component therefore may not express "this pane is
+// the shown one" as `:active`; ours uses `:shown`. The old `pane.active` class name was one letter
 // away from being silently overridden by a mouse press.
 #ifndef PSXPORT_UI_COMPONENT_H
 #define PSXPORT_UI_COMPONENT_H
@@ -25,6 +25,7 @@ as `:active`; ours uses `:shown`. The old `pane.active` class name was one lette
 #include <RmlUi/Core.h>
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -40,7 +41,7 @@ namespace psx::ui {
 //   * a value can never be read as markup. The readouts used to be snprintf'd straight into
 //     SetInnerRML with a `&middot;` separator, and RmlUi decodes only `&lt; &gt; &amp; &quot;` plus
 //     numeric references — so the user saw the literal text "&middot;" (see rml_text.h).
-//   * the "[quote removed]" guard actually fires. `GetInnerRML()` returns
+//   * the "don't rewrite unless it changed" guard actually fires. `GetInnerRML()` returns
 //     `EncodeRml(text)`, so comparing it against a RAW string containing `& < > "` never matched
 //     and the element was reparsed and relaid-out every single frame.
 //
@@ -52,6 +53,24 @@ void set_text(Rml::Element *el, std::string_view text);
 // Row structure authored by the UI itself (elements and their classes); any data inside it must already go
 // through `psx::ui::rmlTextMarkup`. `set_text` is this with an encoded text node, so the raw setter stays in one place.
 void set_markup(Rml::Element *el, const std::string &markup);
+
+// An element a component rewrites every frame. It keeps the markup it last wrote, so an unchanged value costs a
+// string compare rather than a serialization of the element's children.
+class LiveText {
+public:
+  LiveText() = default;
+  explicit LiveText(Rml::Element *element) : mElement(element) {}
+  void set_text(std::string_view text);
+  void set_markup(const std::string &markup);
+  Rml::Element *element() const {
+    return mElement;
+  }
+
+private:
+  Rml::Element *mElement = nullptr;
+  std::string mMarkup;
+  bool mWritten = false;
+};
 
 class Component {
 public:

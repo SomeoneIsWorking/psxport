@@ -34,10 +34,10 @@ public:
 
 private:
   Game *mGame = nullptr;
-  Rml::Element *mVideo = nullptr;
-  Rml::Element *mStatus = nullptr;
+  LiveText mVideo;
+  LiveText mStatus;
   // Each title readout's element and its index in the debug menu.
-  std::vector<std::pair<Rml::Element *, std::size_t>> mTitle;
+  std::vector<std::pair<LiveText, std::size_t>> mTitle;
   int mFound = 0;
 };
 

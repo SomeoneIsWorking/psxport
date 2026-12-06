@@ -70,7 +70,7 @@ public:
     for (std::size_t i = 0; i < mParts.size(); ++i) {
       const psx::game::TitleIntSetting &part = mParts[i];
       if (i != 0) {
-        out += " &#183; ";
+        out += RML_TEXT_SEP;
       }
       out += std::string("<span class=\"part ") + (part.on() ? "on" : "off") +
              (editing && i == mSelected ? " selected" : "") + "\">" + psx::ui::rmlTextMarkup(part.label);
@@ -142,7 +142,7 @@ std::unique_ptr<RowBinding> make_action_binding(std::function<void()> action, st
 
 MenuRow::MenuRow(Rml::Element *root, std::unique_ptr<RowBinding> binding, std::function<void(MenuRow &)> on_click)
     : Component(root), mBinding(std::move(binding)), mOnClick(std::move(on_click)) {
-  mValue = mRoot ? mRoot->QuerySelector("value") : nullptr;
+  mValue = LiveText(mRoot ? mRoot->QuerySelector("value") : nullptr);
   listen(mRoot, Rml::EventId::Click, [this](Rml::Event &) {
     if (mOnClick) {
       mOnClick(*this);
@@ -153,9 +153,9 @@ MenuRow::MenuRow(Rml::Element *root, std::unique_ptr<RowBinding> binding, std::f
 void MenuRow::update() {
   std::string txt;
   if (mBinding && mBinding->markup(txt, mEditing)) {
-    set_markup(mValue, txt);
+    mValue.set_markup(txt);
   } else if (mBinding && mBinding->text(txt)) {
-    set_text(mValue, txt);
+    mValue.set_text(txt);
   }
   Component::update();
 }
@@ -199,7 +199,9 @@ std::string MenuRow::describe() const {
   Rml::Element *key = mRoot->QuerySelector("key");
   // Decoded, so an entity reads as the glyph drawn.
   const std::string label = key ? Rml::StringUtilities::DecodeRml(key->GetInnerRML()) : std::string();
-  const std::string value = mValue ? Rml::StringUtilities::DecodeRml(mValue->GetInnerRML()) : std::string();
+  Rml::Element *value_element = mValue.element();
+  const std::string value =
+      value_element ? Rml::StringUtilities::DecodeRml(value_element->GetInnerRML()) : std::string();
   return kind + "=\"" + id + "\" \"" + label + "\" = \"" + value + "\"" + (mBinding ? "" : "   <-- NO BINDING (inert)");
 }
 

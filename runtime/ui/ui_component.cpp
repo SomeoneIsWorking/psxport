@@ -9,17 +9,9 @@
 
 namespace psx::ui {
 
-void set_text(Rml::Element *el, std::string_view text) {
-  set_markup(el, psx::ui::rmlTextMarkup(text));
-}
+namespace {
 
-void set_markup(Rml::Element *el, const std::string &markup) {
-  if (!el) {
-    return;
-  }
-  if (el->GetInnerRML() == markup) {
-    return;
-  }
+void write_markup(Rml::Element *el, const std::string &markup) {
   el->SetInnerRML(markup);
   // Report what the DOM NOW HOLDS, not what we sent — DecodeRml(GetInnerRML()) is literally the
   // character sequence RmlUi will hand to the font. That distinction is the whole point: the
@@ -30,6 +22,32 @@ void set_markup(Rml::Element *el, const std::string &markup) {
                 "text {} = \"{}\"",
                 id.empty() ? el->GetTagName() : "#" + id,
                 Rml::StringUtilities::DecodeRml(el->GetInnerRML()));
+}
+
+} // namespace
+
+void set_text(Rml::Element *el, std::string_view text) {
+  set_markup(el, psx::ui::rmlTextMarkup(text));
+}
+
+void set_markup(Rml::Element *el, const std::string &markup) {
+  if (!el || el->GetInnerRML() == markup) {
+    return;
+  }
+  write_markup(el, markup);
+}
+
+void LiveText::set_text(std::string_view text) {
+  set_markup(psx::ui::rmlTextMarkup(text));
+}
+
+void LiveText::set_markup(const std::string &markup) {
+  if (!mElement || (mWritten && markup == mMarkup)) {
+    return;
+  }
+  write_markup(mElement, markup);
+  mMarkup = markup;
+  mWritten = true;
 }
 
 Component::~Component() = default;
