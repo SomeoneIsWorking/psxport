@@ -128,7 +128,9 @@ is refused by name.
   DuckStation does), since the hardware covers edge pixels the walk does not. Sprites, lines and transfers draw as rects. `record.frag` evaluates texel, modulation, blend and mask
   per pixel. It does not dither: the host picture keeps full colour precision while the device dithers as the guest asks, so a dithered draw reads back with full-precision colours. The console shows 5 bits per channel (low three bits zero), so the host picture reads on average 3-4 levels per channel brighter than the console's (psx-spyro 0213: 71/143/56 against 68/139/53; dropping the product's low three bits removes 2.4-3.9). Each op reads a
   snapshot of the image; an op whose texels overlap the native pixels an earlier op in its batch may write starts a
-  new batch, a triangle's writes being the native pixels its placed bounds reach (`addTriangle`). An op that reads
+  new batch, a triangle's writes being the native pixels its placed bounds reach (`addTriangle`). A polygon's two
+  triangles commit as one op unless their ops differ, the second reads what the first writes, or the two meet where
+  the op blends unseen or joins a depth group (`addPolygon`, `secondFollowsFirst`). An op that reads
   its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
   its placed triangles' interiors meet one drawn since the plane was last seen (`unseen_`, the same `PlacedTriangles`
   test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A shape is
@@ -443,26 +445,26 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   unmarked or `Object` draw over nearer terrain that the slot order then hides with a later, farther polygon
   stays visible, because that polygon loses to the nearer terrain's depth (a Stone Hill tree's trunk base over a
   grass hill, psx-spyro issue 0233).
-- **How it draws.** A tested triangle is followed in the op buffer by a `DepthPlane` op (never drawn)
-  holding its 1/z plane over native coordinates; the op carries `kOpDepthTest`, and an `Object`
-  polygon also `kOpDepthObject`; the plane's `kDepthBin` holds the polygon's bin plus its `back`. The planner
-  evaluates the plane at each drawn triangle's corners (`RecordShape::depths`) and `record.vert` passes that 1/z as
+- **How it draws.** A tested polygon's op carries `kOpDepthTest`, and an `Object` polygon's also
+  `kOpDepthObject`. The planner takes each triangle's 1/z plane over native coordinates (`depthPlane`), evaluates it
+  at each drawn triangle's corners (`RecordShape::depths`) and stores the polygon's bin plus its `back` in the
+  shape's `param`; `record.vert` passes that 1/z as
   clip-space depth, so the hardware interpolates and tests it: nearer is larger, the tests are GREATER_OR_EQUAL,
   depth clamps rather than clips (z under 1 tests as 1), and the target is D32S8 (D24S8 where the GPU lacks it).
-  Only the mark variant of `record.frag` (`RECORD_DEPTH_MARK`) writes depth: `1/(z + kDepthBin)` from its
+  Only the mark variant of `record.frag` (`RECORD_DEPTH_MARK`) writes depth: `1/(z + param)` from its
   interpolated 1/z. Every other depth-tested draw runs the plain shader and keeps early depth testing. A plane's
   depth (cleared to 0) and stencil clear on its first pass of each record. The test and the depth it leaves
   differ, which one fixed-function test cannot do, so the planner splits tested `Polygon` ops into depth
   groups (`RecordPlanner::Builder::depthGroup`): a group's ops cover no sample twice, and the next op
-  that would starts a new group, whose number its `DepthPlane` op carries in `kDepthRun`, so two groups never share a
-  run even where one has no shape in a plane between the other's. A group draws twice in its pass: GREATER_OR_EQUAL
+  that would starts a new group, whose number its op's entry in `RecordRasterPlan::depthRuns` holds, so two groups
+  never share a run even where one has no shape in a plane between the other's. A group draws twice in its pass: GREATER_OR_EQUAL
   with no depth write, its colour where it passes and stencil 1 there; then ALWAYS with depth write and no
   colour where stencil is 1, writing the moved-back depth and clearing the stencil. Its tests draw first and its marks
   follow, one draw over each contiguous stretch of its shapes, before a sync, the next group, an `Object` or `Model`
   run or the pass end (`RecordRasterizer::drawShapes`): its members share no sample, and a slot run touches neither
   depth nor stencil. The stencil's high bit is
   that pass mark; its low seven bits name the `Model` whose depth a pixel holds, 0 for any other. A `Model` op
-  (`kOpDepthModel`) carries its model as a stencil id in its plane's `kDepthRun` (1..127 by first appearance in
+  (`kOpDepthModel`) carries its model as a stencil id in its `depthRuns` entry (1..127 by first appearance in
   the record, `RecordPlanner::Builder::modelId`; the 128th model shares the first's id, which makes their shared
   pixels paint in slot order). A run of one model's ops draws four times: LESS_OR_EQUAL where the id is not its
   own and ALWAYS where it is, both with colour, no depth write and the pass mark; then where marked, no colour,
@@ -553,7 +555,7 @@ second time from that light.
 - **True depth.** A vertex's `depth` is its sort depth: the GTE place's `z` less the sort bias its draw site and face
   took off it. `GtePlace::nearer` carries that bias (`Gte::projected`, `VertexPlaces::inFace`), all of the point's
   depth when the bias left `z` at 0, and follows the place into `RecordVertex::nearer`. Shadows compare true depths:
-  the DepthPlane op carries the triangle's nearer (`kDepthNearer`), and `record.vert` hands `shadowed()` the true 1/z
+  each triangle's `RecordShape::depths[3]` carries its nearer, and `record.vert` hands `shadowed()` the true 1/z
   (`v_trueDepth`).
 - **Receivers.** The planner flags each depth-tested triangle after that entry with `kOpShadow` when its three
   vertices share a nearer, so its true 1/z is a plane on screen.

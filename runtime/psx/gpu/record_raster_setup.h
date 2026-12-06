@@ -27,8 +27,7 @@ namespace psx::gpu {
 inline constexpr int kRecordOpWords = 28;
 using RecordOp = std::array<std::uint32_t, kRecordOpWords>;
 
-// A DepthPlane op follows each depth-tested triangle and is never drawn itself. A Sky op is a triangle of a SkyShade's
-// polygons.
+// A Sky op is a triangle of a SkyShade's polygons.
 enum class RecordOpKind : std::uint8_t {
   Triangle = 0,
   Sprite = 1,
@@ -36,7 +35,6 @@ enum class RecordOpKind : std::uint8_t {
   Fill = 3,
   Copy = 4,
   Upload = 5,
-  DepthPlane = 6,
   Sky = 7
 };
 
@@ -70,22 +68,6 @@ enum RecordOpField : std::uint8_t {
   kOpReplaceAtlas = 8,
   kOpReplaceSize = 9,
   kOpReplaceScale = 14,
-};
-
-// A DepthPlane op's floats: 1/z at its triangle's first vertex, its x and y slopes per native pixel, that
-// vertex's native VRAM position, and the view units its written depth lies back by (its DepthMark::bin and back);
-// then, a word, the depth run it draws in: a Model part's stencil id (kModelIds) or a tested Polygon's depth group
-// number; then how much nearer than its vertices its depth lies, which all three share when it is shaded against a
-// shadow map.
-enum RecordDepthField : std::uint8_t {
-  kDepthInverse = 1,
-  kDepthSlopeX = 2,
-  kDepthSlopeY = 3,
-  kDepthOriginX = 4,
-  kDepthOriginY = 5,
-  kDepthBin = 6,
-  kDepthRun = 7,
-  kDepthNearer = 8,
 };
 
 // A Sky op's words: present::SkyShade's fields in order, floats as bits, its centre in VRAM-space native pixels
@@ -128,7 +110,7 @@ enum RecordOpFlag : std::uint32_t {
   kOpFlipX = 1u << 22,
   kOpFlipY = 1u << 23,
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM
-  kOpDepthTest = 1u << 25,   // tests depth (present::DepthTest); the next op is its DepthPlane
+  kOpDepthTest = 1u << 25,   // tests depth (present::DepthTest) in its RecordRasterPlan::depthRuns run
   kOpDepthObject = 1u << 26, // DepthOrder::Object: draws over what came before it and writes its depth
   kOpDepthModel = 1u << 28,  // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
   kOpOutline = 1u << 29,     // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
@@ -177,7 +159,9 @@ struct RecordShape {
   std::int32_t x1 = 0;
   std::int32_t y1 = 0;
   std::uint32_t op = 0;
-  std::uint32_t param = 0;   // line pixel: its colour r | g << 8 | b << 16
+  // Line pixel: its colour r | g << 8 | b << 16. Depth-tested triangle: the view units its written depth lies back by
+  // (its DepthMark::bin and its vertices' back), float bits.
+  std::uint32_t param = 0;
   std::uint32_t mapping = 0; // RecordMapping: how the plane's pixels map to the op's VRAM space
   std::uint32_t kind = kShapeRect;
   std::array<RecordCorner, 3> corners{};
@@ -187,8 +171,8 @@ struct RecordShape {
   // pixels the console's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
   std::uint32_t perspective = 0; // 1: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z
-  // A depth-tested triangle's 1/z at each corner (its DepthPlane there), which the hardware interpolates and tests;
-  // then how much nearer than its vertices that depth lies (kDepthNearer).
+  // A depth-tested triangle's 1/z at each corner, which the hardware interpolates and tests; then how much nearer than
+  // its vertices that depth lies, which all three share when it is shaded against a shadow map.
   std::array<float, 4> depths{};
 };
 static_assert(sizeof(RecordShape) == 128, "record.vert's Shape layout");
@@ -294,6 +278,9 @@ struct RecordCapture {
 struct RecordRasterPlan {
   int scale = 1;
   std::vector<RecordOp> ops;
+  // Per op, the depth run a kOpDepthTest op draws in: a Model part's stencil id (kModelIds) or a tested Polygon's depth
+  // group number; 0 for the rest.
+  std::vector<std::uint32_t> depthRuns;
   std::array<std::vector<RecordShape>, kRecordPlanes> shapes;
   std::vector<RecordBatch> batches;
   std::span<const std::uint16_t> clutPool;

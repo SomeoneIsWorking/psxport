@@ -224,7 +224,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
 
 struct DepthRun {
   std::uint32_t flags = 0;
-  std::uint32_t run = 0; // a Model's stencil id or a depth group's number (gpu::kDepthRun)
+  std::uint32_t run = 0; // a Model's stencil id or a depth group's number (gpu::RecordRasterPlan::depthRuns)
   bool reads = false;
   RecordShader shader = RecordShader::Lean;
   bool operator==(const DepthRun &) const = default;
@@ -234,7 +234,7 @@ struct DepthRun {
 DepthRun depthRun(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape, bool depthTarget) {
   const std::uint32_t flags = depthTarget ? plan.ops[shape.op][gpu::kOpFlags] & kDepthRunFlags : 0u;
   return {flags,
-          (flags & gpu::kOpDepthTest) != 0u ? plan.ops[shape.op + 1][gpu::kDepthRun] : 0u,
+          (flags & gpu::kOpDepthTest) != 0u ? plan.depthRuns[shape.op] : 0u,
           readsTarget(plan, shape),
           recordShader(plan, shape)};
 }

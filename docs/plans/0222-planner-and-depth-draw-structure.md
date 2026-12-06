@@ -36,10 +36,28 @@ savings are estimates until step 1 counts them.
    `depthGroup`, `closeBatch`). `unseen_` and `grouped_` become index ranges over it; a shape is placed on the
    sub-pixel grid only when a query's bounds reach it; cells sized to the triangles. Exact: same predicate
    (`interiorsMeet`), same member set.
+   *Tried 2026-12-06, not landed.* Built twice: one store of placements with index ranges for the unseen and group
+   sets, placing lazily, presents byte-identical both times. Each cost more than the step 2 sets it replaced, over
+   200 logic frames: the town `cpu render-thread` 8,095–8,100 Minsn rose to 8,262–8,268, the open water 4,102 to
+   4,281, the Spyro 3 boot within spread. Lazy placement halved `place` (1,086 to 462 samples of 200,000
+   instructions on the town), but the set walking the whole store for bounds and grid entries, the per-shape
+   tested flag and the store's indirection cost more than that. The step 2 sets stay. The cell size stays: twelve
+   candidates a query.
 4. **One commit per polygon; `DepthPlane` ops out of the buffer** (`addPolygon`, `addTriangle`, `commit`,
    `record.vert`, `record.frag`, `tools/gen_gpu_shaders.py`, `record_rasterizer.cpp:depthRun`). The bin moves to
    `RecordShape::param`, the run number to a CPU array. The two triangles are tested against each other and the
    quad's reads against its writes, falling back to two commits when either hits.
+   *Done 2026-12-06,* over the step 2 sets. The CPU keeps each triangle's plane (`depthPlane`) and writes its bin
+   into `param` and its nearer into `depths[3]`; group and model run numbers live in `RecordRasterPlan::depthRuns`
+   by op. A town plan falls from ~3,500 ops to ~2,100 (group queries ~820 to ~630, candidates ~4,000 to ~3,400), the
+   open water from ~1,830 to ~1,340; draws 631 to 623 and binds 527 to 519 a present on the town, draws 179 to 177
+   on the water. `cpu render-thread` 8,095–8,100 to 8,080 Minsn on the town, 4,102 to 4,099 on the water (the two
+   step 4 runs agree within 0.1, step 2's within 6), the Spyro 3 boot within spread; `cpu all-threads` 21,579–21,584
+   to 21,564. No divide changed, so the meter shows the whole CPU gain; the GPU no longer reads a `DepthPlane` op
+   per mark pixel, which the instruction meter cannot see. Presents byte-identical over two runs each against main;
+   `bench.py check` 0. After 2–4 `addTriangle`'s body is still the largest owner (about 5% of the process's
+   instructions on the town in the step 2 profile, six times `commit`), so step 5's condition holds. Step 6 is not
+   counted here.
 5. **Batched setup kernel**, only if 2–4 leave `addTriangle`'s body the largest owner: same IEEE operations in the
    same order, no FMA contraction.
 6. **Full-width canvas** (drawing once and copying the interior back, removing edge fans and two of three clips) is an

@@ -224,8 +224,8 @@ uint blend(uint f, uint bg, uint mode) {
 }
 
 #ifdef RECORD_DEPTH_MARK
-// The op's DepthPlane, the op after it.
-float depthWord(uint field) { return uintBitsToFloat(ops[(op + 1u) * kRecordOpWords + field]); }
+// The view units the triangle's written depth lies back by (RecordShape::param).
+float depthBack() { return uintBitsToFloat(v_info.y); }
 #endif
 
 // The native pixel of VRAM-space target pixel `p`: integer floor division (a float divide is inexact at S = 3),
@@ -423,7 +423,7 @@ void main() {
     uint kind = flags & kOpKindMask;
 #ifdef RECORD_DEPTH_MARK
     // The polygon's 1/z here, left moved back by its bin, within SZ's 16-bit range as the test clamps it.
-    gl_FragDepth = 1.0 / clamp(1.0 / max(gl_FragCoord.z, 1.0e-6) + depthWord(kDepthBin), 1.0, 65536.0);
+    gl_FragDepth = 1.0 / clamp(1.0 / max(gl_FragCoord.z, 1.0e-6) + depthBack(), 1.0, 65536.0);
     // The group's test draw marked in stencil exactly the pixels it drew, and a group's polygons cover no pixel twice,
     // so a marked pixel this shape covers is its own: the texel, blend and mask work that decided it is not repeated.
     return;
