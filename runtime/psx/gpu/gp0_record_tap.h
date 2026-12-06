@@ -29,6 +29,27 @@ struct Gp0Origin {
   std::optional<cpu::NotedPlace> place; // where a draw site stored this word's vertex (VertexPlaces)
 };
 
+// A guest packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer,
+// and where the places of its words are noted (none for words that carry no place).
+struct Gp0Packet {
+  std::span<const std::uint32_t> words;
+  std::uint32_t firstAddress = 0;
+  std::uint32_t node = 0;
+  present::OwnerHandle owner = present::kNoOwner;
+  const cpu::VertexPlaces *places = nullptr;
+
+  [[nodiscard]] std::uint32_t address(std::size_t i) const {
+    return firstAddress + (4u * static_cast<std::uint32_t>(i));
+  }
+  // Word `i` as onGp0 takes it. A moved vertex is no longer the word its draw site stored, so it keeps no place.
+  [[nodiscard]] Gp0Origin origin(std::size_t i) const {
+    return {.sourceAddress = address(i),
+            .packet = node,
+            .owner = owner,
+            .place = places != nullptr ? places->at(address(i), words[i]) : std::nullopt};
+  }
+};
+
 // Frames the GP0 word stream by each command's word count (psx-spx) and decodes it with Gp0Command: draws,
 // fills, copies and uploads go to the record and the mirror, E1-E6 to the draw environment.
 // The tap as a machine state carries it: the next sequences, the draw environment, the CLUT cache and, when its record
@@ -48,6 +69,10 @@ public:
   Gp0RecordTap(VramMirror &mirror, VramReader &vram);
 
   void onGp0(std::uint32_t word, const Gp0Origin &origin);
+  // `packet`'s words from the first, as onGp0 of each in turn would take them, each whole drawing, fill, copy or
+  // environment command decoded once from the packet with places looked up only for its vertex (and copy) words. The
+  // index of the first word not taken: the device sends it and the rest through onGp0.
+  std::size_t onPacket(const Gp0Packet &packet);
   // The rect words of a VRAM read (GP0 C0) just framed, once: the device's read port answers it.
   std::optional<Gp0RectWords> takeReadRequest() {
     return std::exchange(readRequest_, std::nullopt);
@@ -136,6 +161,9 @@ private:
   void stampPacket(present::DrawPrimitive &primitive);
   // Keeps the place of the word about to join words_.
   void notePlace(const Gp0Origin &origin);
+  // words_ and their places become `count` words of `packet` from `from`, placed only at `placedWords` of them.
+  template <class PlacedWords>
+  void takeCommand(const Gp0Packet &packet, std::size_t from, std::size_t count, PlacedWords &&placedWords);
   // Vertex `v` of `primitive` decoded from words_[position], as written, placed where it was stored.
   void placeVertex(present::DrawPrimitive &primitive, int v, present::RecordVertex vertex, std::size_t position) const;
   // words_ with the place of each.

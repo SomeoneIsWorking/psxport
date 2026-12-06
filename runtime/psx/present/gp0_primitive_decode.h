@@ -18,6 +18,51 @@ namespace psx::gpu {
 present::RecordVertex colourVertex(std::uint32_t colourWord);
 // The word holding the position of the polygon vertex polygonVertex reads at `index`.
 std::size_t polygonPositionWord(std::size_t index, const Gp0PrimitiveFlags &flags, bool isFirst);
+// `visit(index)` for each word of the whole command at `words[0]` that holds a vertex position: a polygon's, a
+// line's two ends, a sprite's corner; none for a poly-line or any other command.
+template <class Visit> void forEachVertexWord(const Gp0Command &command, Visit &&visit) {
+  if (command.isRectangleOrSprite()) {
+    visit(std::size_t{1});
+    return;
+  }
+  if (command.isPolyLine() || !(command.isPolygon() || command.isLineOrPolyLine())) {
+    return;
+  }
+  const Gp0PrimitiveFlags flags = command.flags();
+  const int vertices = command.isPolygon() ? command.polygonVertexCount() : 2;
+  // A line carries no texture word; its shaded ends are laid out as a polygon's.
+  const bool textured = command.isPolygon() && flags.textured;
+  std::size_t index = 0;
+  for (int v = 0; v < vertices; ++v) {
+    const std::size_t position = polygonPositionWord(index, flags, v == 0);
+    visit(position);
+    index = position + 1 + (textured ? 1u : 0u);
+  }
+}
+// `visit(index)` for each word of `words`, GP0 commands from the first, that may keep a place: vertex words, a VRAM
+// copy's rect words (decodeCopy), every word of a poly-line and every word past the last whole command.
+template <class Visit> void forEachPlacedWord(std::span<const std::uint32_t> words, Visit &&visit) {
+  std::size_t at = 0;
+  while (at < words.size()) {
+    const Gp0Command command(words[at]);
+    const std::size_t count = Gp0Command::packetWordCount(words[at]);
+    if (command.isPolyLine() || at + count > words.size()) {
+      break;
+    }
+    if (command.isVramCopy()) {
+      for (std::size_t word = 1; word < count; ++word) {
+        visit(at + word);
+      }
+    }
+    forEachVertexWord(command, [&](std::size_t word) {
+      visit(at + word);
+    });
+    at += count;
+  }
+  for (; at < words.size(); ++at) {
+    visit(at);
+  }
+}
 // Every vertex position of the GP0 commands in `words` moved `dx` columns, as the halfword add a guest store makes;
 // false, with `words` untouched, when they end inside a command or a poly-line without its terminator.
 bool moveVerticesX(std::span<std::uint32_t> words, int dx);

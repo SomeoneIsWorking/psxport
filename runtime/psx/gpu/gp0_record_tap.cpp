@@ -146,6 +146,69 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
   }
 }
 
+template <class PlacedWords>
+void Gp0RecordTap::takeCommand(const Gp0Packet &packet, std::size_t from, std::size_t count, PlacedWords &&placedWords) {
+  const std::span<const std::uint32_t> command = packet.words.subspan(from, count);
+  words_.assign(command.begin(), command.end());
+  const std::size_t held = std::min(count, places_.size());
+  std::fill_n(places_.begin(), held, std::nullopt);
+  std::fill_n(placingSites_.begin(), held, 0u);
+  if (packet.places == nullptr) {
+    return;
+  }
+  placedWords([&](std::size_t i) {
+    if (i >= held) {
+      return;
+    }
+    if (const std::optional<cpu::NotedPlace> noted = packet.places->at(packet.address(from + i), command[i])) {
+      places_[i] = noted->place;
+      placingSites_[i] = noted->site;
+    }
+  });
+}
+
+std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
+  const std::span<const std::uint32_t> words = packet.words;
+  std::size_t at = 0;
+  while (at < words.size() && mode_ == Mode::Command && words_.empty() && HostEntryWords::length(words[at]) == 0) {
+    const Gp0Command command(words[at]);
+    // Uploads, reads, interrupts and poly-lines keep the word path, which the device answers between words.
+    const bool framed = (command.isDrawable() && !command.isPolyLine()) || command.isVramCopy() ||
+                       command.opcode() == Gp0Opcode::FillRect || command.isDrawEnvironmentCommand() ||
+                       command.isDiscardedNoOp();
+    const std::size_t count = Gp0Command::packetWordCount(words[at]);
+    if (!framed || at + count > words.size()) {
+      break;
+    }
+    packetSource_ = packet.address(at);
+    packetNode_ = packet.node;
+    packetOwner_ = packet.owner;
+    packetCommand_ = static_cast<std::uint8_t>(words[at] >> 24);
+    const std::size_t first = firstDispatchWords(words[at]);
+    const std::span<const std::uint32_t> commandWords = words.subspan(at, count);
+    takeCommand(packet, at, first, [&](auto place) {
+      forEachPlacedWord(commandWords, [&](std::size_t word) {
+        if (word < first) {
+          place(word);
+        }
+      });
+    });
+    executeCommand();
+    if (mode_ == Mode::QuadTail) {
+      takeCommand(packet, at + first, count - first, [&](auto place) {
+        forEachPlacedWord(commandWords, [&](std::size_t word) {
+          if (word >= first) {
+            place(word - first);
+          }
+        });
+      });
+      finishQuad();
+    }
+    at += count;
+  }
+  return at;
+}
+
 bool Gp0RecordTap::consumeHostWord(std::uint32_t word) {
   if (mode_ == Mode::Host && HostEntryWords::continues(word)) {
     host_.push_back(word);

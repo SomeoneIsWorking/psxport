@@ -49,6 +49,13 @@ void GpuDevice::gp0(uint32_t word, const Gp0Origin &origin) {
   }
 }
 
+void GpuDevice::gp0Packet(const Gp0Packet &packet) {
+  std::size_t at = mReadPort.reading() ? 0 : mTap.onPacket(packet);
+  for (; at < packet.words.size(); ++at) {
+    gp0(packet.words[at], packet.origin(at));
+  }
+}
+
 void GpuDevice::gp1(uint32_t word, frame::CpuTicks now) {
   advanceTo(now);
   const std::uint32_t command = mRegisters.gp1(word);

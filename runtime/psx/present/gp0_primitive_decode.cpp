@@ -96,20 +96,9 @@ bool moveVerticesX(std::span<std::uint32_t> words, int dx) {
     if (at + length > words.size()) {
       return false;
     }
-    if (command.isRectangleOrSprite()) {
-      positions[count++] = at + 1;
-    } else if (command.isPolygon() || command.isLineOrPolyLine()) {
-      const Gp0PrimitiveFlags flags = command.flags();
-      const int vertices = command.isPolygon() ? command.polygonVertexCount() : 2;
-      // A line carries no texture word; its shaded ends are laid out as a polygon's.
-      const bool textured = command.isPolygon() && flags.textured;
-      std::size_t index = at;
-      for (int v = 0; v < vertices; ++v) {
-        const std::size_t position = polygonPositionWord(index, flags, v == 0);
-        positions[count++] = position;
-        index = position + 1 + (textured ? 1u : 0u);
-      }
-    }
+    forEachVertexWord(command, [&](std::size_t word) {
+      positions[count++] = at + word;
+    });
     at += length;
   }
   for (std::size_t i = 0; i < count; ++i) {
