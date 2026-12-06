@@ -60,7 +60,11 @@ void RecordCluts::collect(const FrameRecord &record, std::vector<Indexed> &out) 
   for (const RecordEntry &entry : record.entries()) {
     if (const auto *primitive = std::get_if<DrawPrimitive>(&entry);
         primitive != nullptr && samplesClut(*primitive) && primitive->clutOffset != kNoClut) {
-      out.push_back({clutKey(*primitive), primitive->clutOffset, false});
+      const Indexed indexed{clutKey(*primitive), primitive->clutOffset, false};
+      // Neighbours mostly share a CLUT; a repeat changes nothing the sort and unique keep.
+      if (out.empty() || out.back().key != indexed.key || out.back().offset != indexed.offset) {
+        out.push_back(indexed);
+      }
     }
   }
   std::sort(out.begin(), out.end(), [](const Indexed &a, const Indexed &b) {

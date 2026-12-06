@@ -14,7 +14,7 @@
 
 namespace psx::gpu {
 
-HostPackets::HostPackets() {
+HostPackets::HostPackets() : nodes_((kMainRamOffsetMask + 4u) / 4u / 64u) {
   packets_.reserve(kPacketCapacity);
   replacements_.reserve(kPacketCapacity);
   orderReplaced_.reserve(kPacketCapacity);
@@ -288,10 +288,15 @@ void HostPackets::select(std::uint32_t rootGuestAddress) {
   }
   selectedRoot_ = root;
   selected_ = true;
+  for (const std::uint32_t word : markedWords_) {
+    nodes_[word] = 0;
+  }
+  markedWords_.clear();
   order_.clear();
   for (auto i = static_cast<std::uint32_t>(floor_.packets); i < packets_.size(); i++) {
     if (packets_[i].root == root) {
       order_.push_back(i);
+      mark(packets_[i].node);
     }
   }
   std::stable_sort(order_.begin(), order_.end(), [this](std::uint32_t a, std::uint32_t b) {
@@ -303,6 +308,9 @@ void HostPackets::select(std::uint32_t rootGuestAddress) {
   std::copy_if(movesAbove, moves_.end(), std::back_inserter(orderMoves_), [root](const Move &move) {
     return move.root == root;
   });
+  for (const Move &move : orderMoves_) {
+    mark(move.node);
+  }
   std::stable_sort(orderMoves_.begin(), orderMoves_.end(), [](const Move &a, const Move &b) {
     return a.node < b.node;
   });
@@ -310,11 +318,21 @@ void HostPackets::select(std::uint32_t rootGuestAddress) {
   for (auto i = static_cast<std::uint32_t>(floor_.replacements); i < replacements_.size(); i++) {
     if (replacements_[i].root == root) {
       orderReplaced_.push_back(i);
+      mark(replacements_[i].node);
     }
   }
   std::sort(orderReplaced_.begin(), orderReplaced_.end(), [this](std::uint32_t a, std::uint32_t b) {
     return replacements_[a].node != replacements_[b].node ? replacements_[a].node < replacements_[b].node : a > b;
   });
+}
+
+void HostPackets::mark(std::uint32_t node) {
+  const std::uint32_t word = node >> 2;
+  std::uint64_t &bits = nodes_[word >> 6];
+  if (bits == 0) {
+    markedWords_.push_back(word >> 6);
+  }
+  bits |= std::uint64_t{1} << (word & 63u);
 }
 
 std::vector<std::uint32_t>::const_iterator HostPackets::first(std::uint32_t node, bool after) const {
@@ -326,6 +344,9 @@ std::vector<std::uint32_t>::const_iterator HostPackets::first(std::uint32_t node
 
 int HostPackets::movedX(std::uint32_t nodeGuestAddress) const {
   const std::uint32_t node = ramOffset(nodeGuestAddress);
+  if (!holds(node)) {
+    return 0;
+  }
   auto at = std::lower_bound(orderMoves_.begin(), orderMoves_.end(), node, [](const Move &move, std::uint32_t key) {
     return move.node < key;
   });
@@ -338,6 +359,9 @@ int HostPackets::movedX(std::uint32_t nodeGuestAddress) const {
 
 std::span<const std::uint32_t> HostPackets::replaced(std::uint32_t nodeGuestAddress) const {
   const std::uint32_t node = ramOffset(nodeGuestAddress);
+  if (!holds(node)) {
+    return {};
+  }
   const auto at = std::lower_bound(
       orderReplaced_.begin(), orderReplaced_.end(), node, [this](std::uint32_t index, std::uint32_t key) {
         return replacements_[index].node < key;
@@ -360,6 +384,9 @@ void HostPackets::beginWalk(std::uint32_t rootGuestAddress) {
 
 void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool after) {
   const std::uint32_t node = ramOffset(nodeGuestAddress);
+  if (!holds(node)) {
+    return;
+  }
   for (auto at = first(node, after); at != order_.end() && packets_[*at].node == node && packets_[*at].after == after;
        ++at) {
     Packet &packet = packets_[*at];

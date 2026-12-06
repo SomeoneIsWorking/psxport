@@ -102,6 +102,9 @@ public:
   // selected table, in order.
   template <typename Visit> void forEach(std::uint32_t nodeGuestAddress, bool after, Visit visit) const {
     const std::uint32_t node = ramOffset(nodeGuestAddress);
+    if (!holds(node)) {
+      return;
+    }
     for (auto at = first(node, after); at != order_.end() && packets_[*at].node == node && packets_[*at].after == after;
          ++at) {
       const Packet &packet = packets_[*at];
@@ -146,6 +149,12 @@ private:
   static void writePackets(platform::BlobWriter &out, std::span<const Packet> packets);
   // False when the stream holds more than kPacketCapacity.
   static bool readPackets(platform::BlobReader &in, std::vector<Packet> &packets);
+  // Whether the selected table has a packet, move or replacement at `node` (a main-RAM offset).
+  [[nodiscard]] bool holds(std::uint32_t node) const {
+    const std::uint32_t word = node >> 2;
+    return ((nodes_[word >> 6] >> (word & 63u)) & 1u) != 0;
+  }
+  void mark(std::uint32_t node);
   // The first of the selected table's packets at `node` (a main-RAM offset) on its `after` side.
   std::vector<std::uint32_t>::const_iterator first(std::uint32_t node, bool after) const;
   void insert(Core &core, std::uint32_t root, std::uint32_t node, PacketView packet, std::uint32_t site, bool after);
@@ -163,6 +172,9 @@ private:
   std::vector<std::uint32_t> order_;
   std::vector<Move> orderMoves_;
   std::vector<std::uint32_t> orderReplaced_;
+  // One bit per main-RAM word: the selected table's nodes that hold anything, so the walk skips the rest at once.
+  std::vector<std::uint64_t> nodes_;
+  std::vector<std::uint32_t> markedWords_;
   std::uint32_t selectedRoot_ = 0;
   // Packets, replacements and moves below these indices belong to an enclosing scope and are not looked up.
   Floor floor_{};
