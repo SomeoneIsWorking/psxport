@@ -65,8 +65,38 @@ void RenderState::catchUp(const present::FrameRecord &record) {
   device_.submit(cmd, "record catch-up");
 }
 
+void RenderState::redrawRestored() {
+  if (!device_.enabled() || !recordPresents()) {
+    return;
+  }
+  if (restored_) {
+    if (!record_) {
+      record_ = std::make_unique<RecordRasterizer>(device_);
+    }
+    record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
+    restored_.reset();
+  }
+  if (!record_) {
+    return;
+  }
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  record_->redrawRestored(
+      cmd,
+      videoStatus(game_.core).ires,
+      recordView(gpu::clampedVramRect(present::DisplayPresenter::presentedRect(game_.core))));
+  device_.submit(cmd, "record restore");
+}
+
+RecordView RenderState::recordView(const gpu::RecordRect &display) const {
+  const present::GuestProjectionPlan &plan = game_.core.game->guestDisplay.plan();
+  // Either side may take the whole widening, so a canvas reaches twice the symmetric margin.
+  return {display, plan.widescreen() ? 2 * plan.presentationHorizontalMargin : 0, plan.crop};
+}
+
 void RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) {
   const present::FrameRecord &sealed = game_.presentation.currentRecord();
+  // A read between a state load and the next present: the loaded records reach the image first.
+  redrawRestored();
   catchUp(sealed);
   if (!record_ || !record_->holds(sealed)) {
     lucent::error("vram",
@@ -106,9 +136,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
     restored_.reset();
   }
   const gpu::RecordRect display = gpu::clampedVramRect({inputs.sx, inputs.sy, inputs.native_w, inputs.disp_h});
-  const present::GuestProjectionPlan &plan = core.game->guestDisplay.plan();
-  // Either side may take the whole widening, so a canvas reaches twice the symmetric margin.
-  const RecordView view{display, plan.widescreen() ? 2 * plan.presentationHorizontalMargin : 0, plan.crop};
+  const RecordView view = recordView(display);
   const present::FrameRecord &record = game_.presentation.currentRecord();
   const present::FrameRecord *composed = game_.presentation.composedRecord();
   const bool advances = game_.presentation.composedAdvances();
