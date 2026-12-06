@@ -101,6 +101,8 @@ On 2026-12-05 (Fedora, Vulkan, ires 0 at a 3840x2160 sink), on main 91808036's f
 differing. `state` aborts at its first GP0 C0 after any `state load`, even one straight after the save:
 `RenderState::resolve` logs `96x16 at 512,384 read drawn pixels before the record image holds record 30` (the
 record sequence the load restored) and stops the run, so the presents after the load are never reached.
+On 2026-12-06 (Ally, offscreen), with the GPU registers written from psx-spx (plan 0219 step 8): the seven read back
+with 0 pixels differing over two runs; `state` aborts the same way.
 
 ## Host
 
