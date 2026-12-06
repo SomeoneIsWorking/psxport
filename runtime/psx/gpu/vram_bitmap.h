@@ -32,8 +32,14 @@ public:
     if (run.x1 <= run.x0) {
       return;
     }
-    for (int row = y0; row < y1; row++) {
-      markedRows_[static_cast<std::size_t>(row) / 64u] |= std::uint64_t{1} << (static_cast<unsigned>(row) % 64u);
+    if (y1 > y0) {
+      const int first = y0 / 64;
+      const int last = (y1 - 1) / 64;
+      for (int group = first; group <= last; group++) {
+        const int low = group == first ? y0 % 64 : 0;
+        const int high = group == last ? y1 - (last * 64) : 64;
+        markedRows_[static_cast<std::size_t>(group)] |= wordMask({low, high});
+      }
     }
     forEachWord(y0, y1, run, [this](std::size_t index, std::uint64_t mask) {
       words_[index] |= mask;

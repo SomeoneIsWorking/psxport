@@ -248,6 +248,7 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
     return count >= 3 ? count : 0;
   }
   const double bounds[4] = {x0, x1, y0, y1};
+  ClipPolygon cut;
   for (int side = 0; side < 4 && count >= 3; side++) {
     const double bound = bounds[side];
     const bool vertical = side < 2;
@@ -256,11 +257,14 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
       const double at = vertical ? p.x : p.y;
       return low ? at >= bound : at <= bound;
     };
-    ClipPolygon cut{};
+    // A side every corner lies inside would keep them all, in order.
+    if (std::all_of(polygon.begin(), polygon.begin() + count, inside)) {
+      continue;
+    }
     int kept = 0;
     for (int i = 0; i < count; i++) {
       const ClipPoint &a = polygon[static_cast<std::size_t>(i)];
-      const ClipPoint &b = polygon[static_cast<std::size_t>((i + 1) % count)];
+      const ClipPoint &b = polygon[static_cast<std::size_t>(i + 1 == count ? 0 : i + 1)];
       const bool aInside = inside(a);
       if (aInside) {
         cut[static_cast<std::size_t>(kept++)] = a;
@@ -271,7 +275,7 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
             vertical ? ClipPoint{bound, a.y + (b.y - a.y) * t} : ClipPoint{a.x + (b.x - a.x) * t, bound};
       }
     }
-    polygon = cut;
+    std::copy_n(cut.begin(), kept, polygon.begin());
     count = kept;
   }
   return count >= 3 ? count : 0;
@@ -279,9 +283,9 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
 
 // A colour interpolant as a RecordShape stores it.
 std::uint32_t colourBits(double value) {
-  // Held to one step past the range first, so rounding sees no value a cast cannot hold.
-  const double steps = std::clamp((value - kColourFloor) * kColourStep, -1.0, 65536.0);
-  return static_cast<std::uint32_t>(std::clamp<std::int64_t>(roundHalfAway(steps), 0, 65535));
+  // Held to the range first: a value rounds to a step outside it only from outside it.
+  const double steps = std::clamp((value - kColourFloor) * kColourStep, 0.0, 65535.0);
+  return static_cast<std::uint32_t>(roundHalfAway(steps));
 }
 
 bool containsRect(const RecordRect &outer, const RecordRect &inner) {
