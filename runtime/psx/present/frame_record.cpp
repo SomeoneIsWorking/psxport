@@ -701,7 +701,10 @@ void PlaceWeld::weld(FrameRecord &record) {
   while (slots < members_.size() * 2) {
     slots *= 2;
   }
-  groups_.assign(slots, Group{});
+  // Every slot is empty between welds: each weld empties the slots its members took.
+  if (groups_.size() < slots) {
+    groups_.resize(slots);
+  }
   const std::size_t mask = slots - 1;
   for (Member &member : members_) {
     const std::uint32_t site = member.group;
@@ -733,6 +736,9 @@ void PlaceWeld::weld(FrameRecord &record) {
       member.vertex->subX = static_cast<float>(group.subX / count);
       member.vertex->subY = static_cast<float>(group.subY / count);
     }
+  }
+  for (const Member &member : members_) {
+    groups_[member.group] = Group{};
   }
 }
 
