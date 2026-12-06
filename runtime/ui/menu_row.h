@@ -105,7 +105,7 @@ public:
 private:
   std::unique_ptr<RowBinding> mBinding;
   std::function<void(MenuRow &)> mOnClick;
-  Rml::Element *mValue = nullptr;
+  LiveText mValue;
   bool mEditing = false;
 };
 

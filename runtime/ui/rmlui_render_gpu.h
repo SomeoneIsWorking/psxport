@@ -1,5 +1,7 @@
 // rmlui_render_gpu.h — RmlUi's render interface on the RenderDevice: indexed textured draws recorded
 // into the sink pass the present hands BeginFrame. No depth, premultiplied-alpha blend.
+// RmlUi compiles geometry while it renders, inside the open pass, so a frame's new geometry is staged and
+// uploaded by one copy submit at EndFrame, ahead of the frame's own submit that draws it.
 #pragma once
 #include <RmlUi/Core/RenderInterface.h>
 #include <SDL3/SDL.h>
@@ -7,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <unordered_map>
+#include <vector>
 
 namespace psx::render {
 class RenderDevice;
@@ -21,9 +24,7 @@ public:
 
   // This frame's command buffer, open pass and full target size; RenderGeometry records into the pass.
   void BeginFrame(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int win_w, int win_h);
-  void EndFrame() {
-    mActive = false;
-  }
+  void EndFrame();
 
   Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
                                               Rml::Span<const int> indices) override;
@@ -37,13 +38,21 @@ public:
   void SetScissorRegion(Rml::Rectanglei region) override;
 
 private:
+  // Vertices, then indices from `indexOffset`, in one buffer.
   struct Geometry {
-    SDL_GPUBuffer *vbo = nullptr;
-    SDL_GPUBuffer *ibo = nullptr;
+    SDL_GPUBuffer *buffer = nullptr;
+    uint32_t indexOffset = 0;
     uint32_t indexCount = 0;
   };
+  // A compiled buffer's bytes at `offset` in mStaged, not yet uploaded.
+  struct PendingUpload {
+    SDL_GPUBuffer *buffer = nullptr;
+    uint32_t offset = 0;
+    uint32_t size = 0;
+  };
 
-  SDL_GPUBuffer *UploadBuffer(std::span<const std::byte> bytes, SDL_GPUBufferUsageFlags usage);
+  void Stage(SDL_GPUBuffer *buffer, std::span<const std::byte> vertices, std::span<const std::byte> indices);
+  void FlushUploads();
 
   psx::render::RenderDevice &mDevice;
   SDL_GPUGraphicsPipeline *mPipe = nullptr;
@@ -58,6 +67,10 @@ private:
 
   std::unordered_map<Rml::CompiledGeometryHandle, Geometry> mGeometries;
   std::unordered_map<Rml::TextureHandle, SDL_GPUTexture *> mTextures;
+  std::vector<std::byte> mStaged;
+  std::vector<PendingUpload> mPending;
+  SDL_GPUTransferBuffer *mUpload = nullptr;
+  uint32_t mUploadSize = 0;
   Rml::CompiledGeometryHandle mNextGeometry = 1;
   Rml::TextureHandle mNextTexture = 1;
   SDL_GPUTexture *mWhiteTex = nullptr;

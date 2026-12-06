@@ -4,6 +4,7 @@
 
 #include <RmlUi/Core/Vertex.h>
 #include <SDL3_image/SDL_image.h>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -22,35 +23,46 @@ constexpr psx::render::ShaderCode kRmlFragment{spv_g_rml_frag, spv_g_rml_frag_le
 
 } // namespace
 
-// Uploads are submitted, not waited on: a later submit that draws them is ordered after the copy.
-SDL_GPUBuffer *RmlRenderInterfaceGpu::UploadBuffer(std::span<const std::byte> bytes, SDL_GPUBufferUsageFlags usage) {
-  const auto size = static_cast<uint32_t>(bytes.size());
-  if (!size) {
-    return nullptr;
+void RmlRenderInterfaceGpu::Stage(SDL_GPUBuffer *buffer,
+                                  std::span<const std::byte> vertices,
+                                  std::span<const std::byte> indices) {
+  const auto offset = static_cast<uint32_t>(mStaged.size());
+  mStaged.insert(mStaged.end(), vertices.begin(), vertices.end());
+  mStaged.insert(mStaged.end(), indices.begin(), indices.end());
+  mPending.push_back({buffer, offset, static_cast<uint32_t>(vertices.size() + indices.size())});
+}
+
+// One copy submit for everything staged; submitted, not waited on, so the later submit that draws it is ordered after.
+void RmlRenderInterfaceGpu::FlushUploads() {
+  if (mPending.empty()) {
+    mStaged.clear();
+    return;
   }
-  SDL_GPUBufferCreateInfo bi = {};
-  bi.usage = usage;
-  bi.size = size;
-  SDL_GPUBuffer *buf = SDL_CreateGPUBuffer(mDevice.handle(), &bi);
-  if (!buf) {
-    return nullptr;
+  const auto size = static_cast<uint32_t>(mStaged.size());
+  if (size > mUploadSize) {
+    mDevice.release(mUpload);
+    mUploadSize = std::max<uint32_t>(size, mUploadSize * 2);
+    mUpload = mDevice.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, mUploadSize);
   }
-  SDL_GPUTransferBuffer *xfer = mDevice.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size);
-  void *p = SDL_MapGPUTransferBuffer(mDevice.handle(), xfer, false);
-  std::memcpy(p, bytes.data(), size);
-  SDL_UnmapGPUTransferBuffer(mDevice.handle(), xfer);
+  // Cycled: the last flush's copy may still be reading it.
+  void *p = SDL_MapGPUTransferBuffer(mDevice.handle(), mUpload, true);
+  std::memcpy(p, mStaged.data(), size);
+  SDL_UnmapGPUTransferBuffer(mDevice.handle(), mUpload);
   SDL_GPUCommandBuffer *cmd = mDevice.acquire();
   SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-  SDL_GPUTransferBufferLocation src = {};
-  src.transfer_buffer = xfer;
-  SDL_GPUBufferRegion dst = {};
-  dst.buffer = buf;
-  dst.size = size;
-  SDL_UploadToGPUBuffer(cp, &src, &dst, false);
+  for (const PendingUpload &upload : mPending) {
+    SDL_GPUTransferBufferLocation src = {};
+    src.transfer_buffer = mUpload;
+    src.offset = upload.offset;
+    SDL_GPUBufferRegion dst = {};
+    dst.buffer = upload.buffer;
+    dst.size = upload.size;
+    SDL_UploadToGPUBuffer(cp, &src, &dst, false);
+  }
   SDL_EndGPUCopyPass(cp);
-  mDevice.submit(cmd, "rmlui buffer upload");
-  mDevice.release(xfer);
-  return buf;
+  mDevice.submit(cmd, "rmlui upload");
+  mPending.clear();
+  mStaged.clear();
 }
 
 RmlRenderInterfaceGpu::RmlRenderInterfaceGpu(psx::render::RenderDevice &device) : mDevice(device) {
@@ -88,6 +100,11 @@ RmlRenderInterfaceGpu::RmlRenderInterfaceGpu(psx::render::RenderDevice &device) 
   mWhiteTex = mDevice.makeFilledTexture({1, 1}, white);
 }
 
+void RmlRenderInterfaceGpu::EndFrame() {
+  FlushUploads();
+  mActive = false;
+}
+
 void RmlRenderInterfaceGpu::BeginFrame(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int win_w, int win_h) {
   mCmd = cmd;
   mRp = rp;
@@ -103,14 +120,23 @@ Rml::CompiledGeometryHandle RmlRenderInterfaceGpu::CompileGeometry(Rml::Span<con
   if (vertices.empty() || indices.empty()) {
     return 0;
   }
+  const std::span<const std::byte> vertexBytes = std::as_bytes(std::span(vertices.data(), vertices.size()));
+  const std::span<const std::byte> indexBytes = std::as_bytes(std::span(indices.data(), indices.size()));
+  static_assert(sizeof(Rml::Vertex) % sizeof(int) == 0, "the indices follow the vertices 4-byte aligned");
+  SDL_GPUBufferCreateInfo bi = {};
+  bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_INDEX;
+  bi.size = static_cast<uint32_t>(vertexBytes.size() + indexBytes.size());
   Geometry g;
-  g.vbo = UploadBuffer(std::as_bytes(std::span(vertices.data(), vertices.size())), SDL_GPU_BUFFERUSAGE_VERTEX);
-  g.ibo = UploadBuffer(std::as_bytes(std::span(indices.data(), indices.size())), SDL_GPU_BUFFERUSAGE_INDEX);
-  g.indexCount = (uint32_t)indices.size();
-  if (!g.vbo || !g.ibo) {
-    mDevice.release(g.vbo);
-    mDevice.release(g.ibo);
+  g.buffer = SDL_CreateGPUBuffer(mDevice.handle(), &bi);
+  if (!g.buffer) {
     return 0;
+  }
+  g.indexOffset = static_cast<uint32_t>(vertexBytes.size());
+  g.indexCount = static_cast<uint32_t>(indices.size());
+  Stage(g.buffer, vertexBytes, indexBytes);
+  // Compiled outside a frame: no submit follows to carry it, so it goes now.
+  if (!mActive) {
+    FlushUploads();
   }
   Rml::CompiledGeometryHandle h = mNextGeometry++;
   mGeometries[h] = g;
@@ -160,12 +186,12 @@ void RmlRenderInterfaceGpu::RenderGeometry(Rml::CompiledGeometryHandle geometry,
   SDL_SetGPUViewport(mRp, &vp);
   SDL_SetGPUScissor(mRp, &sc);
   SDL_GPUBufferBinding vb = {};
-  vb.buffer = g.vbo;
+  vb.buffer = g.buffer;
   vb.offset = 0;
   SDL_BindGPUVertexBuffers(mRp, 0, &vb, 1);
   SDL_GPUBufferBinding ib = {};
-  ib.buffer = g.ibo;
-  ib.offset = 0;
+  ib.buffer = g.buffer;
+  ib.offset = g.indexOffset;
   SDL_BindGPUIndexBuffer(mRp, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
   SDL_GPUTextureSamplerBinding tsb = {};
   tsb.texture = view;
@@ -179,8 +205,11 @@ void RmlRenderInterfaceGpu::ReleaseGeometry(Rml::CompiledGeometryHandle geometry
   if (it == mGeometries.end()) {
     return;
   }
-  mDevice.release(it->second.vbo);
-  mDevice.release(it->second.ibo);
+  SDL_GPUBuffer *buffer = it->second.buffer;
+  std::erase_if(mPending, [buffer](const PendingUpload &upload) {
+    return upload.buffer == buffer;
+  });
+  mDevice.release(it->second.buffer);
   mGeometries.erase(it);
 }
 
@@ -251,9 +280,9 @@ void RmlRenderInterfaceGpu::SetScissorRegion(Rml::Rectanglei region) {
 
 RmlRenderInterfaceGpu::~RmlRenderInterfaceGpu() {
   for (auto &[h, g] : mGeometries) {
-    mDevice.release(g.vbo);
-    mDevice.release(g.ibo);
+    mDevice.release(g.buffer);
   }
+  mDevice.release(mUpload);
   for (auto &[h, t] : mTextures) {
     mDevice.release(t);
   }

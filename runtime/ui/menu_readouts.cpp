@@ -20,21 +20,21 @@ MenuReadouts::MenuReadouts(Rml::Element *root, Game *game) : Component(root), mG
   if (!doc) {
     return;
   }
-  mVideo = doc->GetElementById("video_readout");
-  mStatus = doc->GetElementById("debug_status");
-  mFound = (mVideo ? 1 : 0) + (mStatus ? 1 : 0);
+  mVideo = LiveText(doc->GetElementById("video_readout"));
+  mStatus = LiveText(doc->GetElementById("debug_status"));
+  mFound = (mVideo.element() ? 1 : 0) + (mStatus.element() ? 1 : 0);
   if (mGame) {
     const std::size_t declared = mGame->runtime.debugMenu().readouts().size();
     for (std::size_t i = 0; i < declared; ++i) {
       if (Rml::Element *element = doc->GetElementById(TitleDebugRows::readoutId(i))) {
-        mTitle.emplace_back(element, i);
+        mTitle.emplace_back(LiveText(element), i);
       }
     }
     mFound += static_cast<int>(mTitle.size());
     lucent::debug("rmlui",
                   "readouts: video={} status={} title {} of {}",
-                  mVideo ? "y" : "n",
-                  mStatus ? "y" : "n",
+                  mVideo.element() ? "y" : "n",
+                  mStatus.element() ? "y" : "n",
                   mTitle.size(),
                   declared);
   }
@@ -55,13 +55,13 @@ void MenuReadouts::update() {
            video.sinkWidth,
            video.sinkHeight,
            video.ires);
-  set_text(mVideo, buf);
+  mVideo.set_text(buf);
 
   if (mGame) {
     const std::span<const psx::game::DebugReadout> readouts = mGame->runtime.debugMenu().readouts();
-    for (const auto &[element, index] : mTitle) {
+    for (auto &[element, index] : mTitle) {
       const psx::game::DebugReadout &readout = readouts[index];
-      set_text(element, std::string(readout.label) + ": " + readout.text(mGame->core));
+      element.set_text(std::string(readout.label) + ": " + readout.text(mGame->core));
     }
   }
 
@@ -69,7 +69,7 @@ void MenuReadouts::update() {
 }
 
 void MenuReadouts::set_status(const std::string &text) {
-  set_text(mStatus, text);
+  mStatus.set_text(text);
 }
 
 } // namespace psx::ui
