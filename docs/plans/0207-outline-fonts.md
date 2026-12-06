@@ -164,7 +164,10 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   before reading any glyph. Save screen present phase 5.40/5.27 to 4.80/4.78 Minsn per logic frame, frame 17.7/17.6
   to 17.1/17.0; the Save screen and the sign prompt's text byte-identical across the four runs. Still per frame:
   `markGlyphs`' glyph tagging (each glyph primitive tested against every glyph rectangle of its font), about 1% of
-  the Save screen.
+  the Save screen. Checked at psxport 8b3b0908 (Ally, Fedora 45 box, judgement settings, unpaced, two runs each): Spyro 2
+  Summer Forest pause (`warp 0/0/0`, Start) with its menu text byte-identical across the runs in both presents
+  shot (the guidebook's spinning gem and orb icons differ, as they do between any two runs); Tomba 2's sign prompt and
+  Save screen byte-identical across the runs and to the build before the rebase.
 - Check: Spyro 2 Summer Forest pause and Spyro 3 Sunrise Spring pause and Help at `ires=0`, 3840x2160
   (`warp 0/0/0`, start, down, cross): letters and button glyphs sharp, shaded and shadowed as the bitmap; Help
   under `gamepad make xbox` and `gamepad make playstation` for the face colours. Tomba 2's Options screen (New Game,
