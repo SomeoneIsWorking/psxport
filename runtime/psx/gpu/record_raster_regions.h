@@ -174,6 +174,18 @@ public:
       place({x0, y0, x1, y1, x0, y1});
     }
 
+    // Whether some sample may lie inside one of this shape's triangles and one of `other`'s.
+    bool meets(const Shape &other) const {
+      for (const Placed &a : triangles_) {
+        for (const Placed &b : other.triangles_) {
+          if (interiorsMeet(a, b)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
   private:
     friend class PlacedTriangles;
 

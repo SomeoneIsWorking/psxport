@@ -10,7 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
+#include <iterator>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -312,9 +312,22 @@ bool sharesNearer(const DrawPrimitive &primitive, int firstVertex) {
   return primitive.vertices[first + 1].nearer == nearer && primitive.vertices[first + 2].nearer == nearer;
 }
 
+// A depth-tested triangle's 1/z as a plane over native VRAM coordinates: its value at the first vertex, its x and y
+// slopes per native pixel and that vertex's position; then the view units its written depth lies back by, and how much
+// nearer than its vertices its depth lies, which all three share when it is shaded against a shadow map.
+struct DepthPlane {
+  float inverse = 0.0f;
+  float slopeX = 0.0f;
+  float slopeY = 0.0f;
+  float originX = 0.0f;
+  float originY = 0.0f;
+  float back = 0.0f;
+  float nearer = 0.0f;
+};
+
 // The triangle's 1/depth as a plane over native VRAM coordinates, from its first vertex: 1/z is linear on screen. The
 // depth it leaves lies back by the mark's bin and by what its draw site sorts it back.
-RecordOp depthPlane(const DrawPrimitive &primitive, int firstVertex, const present::DepthMark &mark) {
+DepthPlane depthPlane(const DrawPrimitive &primitive, int firstVertex, const present::DepthMark &mark) {
   double x[3];
   double y[3];
   double w[3];
@@ -335,17 +348,13 @@ RecordOp depthPlane(const DrawPrimitive &primitive, int firstVertex, const prese
     a = ((w[1] - w[0]) * (y[2] - y[0]) - (w[2] - w[0]) * (y[1] - y[0])) / det;
     b = ((x[1] - x[0]) * (w[2] - w[0]) - (x[2] - x[0]) * (w[1] - w[0])) / det;
   }
-  const float plane[] = {static_cast<float>(w[0]),
-                         static_cast<float>(a),
-                         static_cast<float>(b),
-                         static_cast<float>(x[0]),
-                         static_cast<float>(y[0]),
-                         mark.bin + back};
-  RecordOp op{};
-  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::DepthPlane);
-  std::memcpy(&op[kDepthInverse], plane, sizeof plane);
-  op[kDepthNearer] = std::bit_cast<std::uint32_t>(primitive.vertices[static_cast<std::size_t>(firstVertex)].nearer);
-  return op;
+  return {.inverse = static_cast<float>(w[0]),
+          .slopeX = static_cast<float>(a),
+          .slopeY = static_cast<float>(b),
+          .originX = static_cast<float>(x[0]),
+          .originY = static_cast<float>(y[0]),
+          .back = mark.bin + back,
+          .nearer = primitive.vertices[static_cast<std::size_t>(firstVertex)].nearer};
 }
 
 } // namespace
@@ -377,6 +386,7 @@ public:
     declares_ = declares;
     sampling_.reset();
     plan_.ops.clear();
+    plan_.depthRuns.clear();
     for (std::vector<RecordShape> &shapes : plan_.shapes) {
       shapes.clear();
     }
@@ -483,6 +493,12 @@ private:
     RecordRect rect; // native pixels of the plane
   };
 
+  // Where a triangle's parts start in opShapes_ (and opPlaced_), opWrites_ and opReads_.
+  struct OpParts {
+    std::size_t shapes = 0;
+    std::size_t writes = 0;
+    std::size_t reads = 0;
+  };
   // What a polygon's triangles share: their op before depth, its depth mark and the planes' clips.
   struct PolygonSetup {
     RecordOp op;
@@ -490,14 +506,26 @@ private:
     PlaneClips clips;
   };
   void addPolygon(const DrawPrimitive &primitive);
-  // `scaled` at the plan scale draws; `native`, the same vertices at 1x, decides what the op writes.
-  void addTriangle(const TriVertex scaled[3],
-                   const TriVertex native[3],
-                   const DrawPrimitive &primitive,
-                   const PolygonSetup &polygon,
-                   int firstVertex,
-                   bool offU,
-                   bool offV);
+  // A triangle of `polygon` planned into opShapes_, opWrites_ and opReads_, uncommitted: its op, or nothing when it
+  // reaches no plane. `scaled` at the plan scale draws; `native`, the same vertices at 1x, decides what the op writes.
+  std::optional<RecordOp> addTriangle(const TriVertex scaled[3],
+                                      const TriVertex native[3],
+                                      const DrawPrimitive &primitive,
+                                      const PolygonSetup &polygon,
+                                      int firstVertex,
+                                      bool offU,
+                                      bool offV);
+  // Whether a quad's second triangle, planned from op part `second` on, must commit after its first: it reads what the
+  // first writes, or their shapes may share a sample where a depth group or an unordered blend tells them apart.
+  bool secondFollowsFirst(const RecordOp &op, bool readsDestination, const OpParts &second);
+  // Places the shapes in opShapes_ that opPlaced_ does not yet hold.
+  void placeOps();
+  // Commits the op parts from `second` on as their own op `secondOp`, after the parts before them as `firstOp`.
+  void commitApart(const RecordOp &firstOp,
+                   const RecordOp &secondOp,
+                   bool readsDestination,
+                   std::uint32_t modelRun,
+                   const OpParts &second);
   void addSprite(const DrawPrimitive &primitive);
   void addLine(const DrawPrimitive &primitive);
   // A flat rectangle spanning the buffer's columns fills the margins; a read-back one continues past either edge.
@@ -515,15 +543,15 @@ private:
   void place(RecordShape quad);
   // A triangle through `corners` (VRAM-space scaled pixels, moved by `shiftX`/`shiftY` from where its interpolants
   // lie) placed on the current target plane; returns its bounds there.
-  // A depth-tested one carries its DepthPlane `depth`'s 1/z at each corner, and under perspective_ texels
-  // perspective-correct across `triangle`, the unclipped triangle `corners` cut from.
+  // A depth-tested one carries its plane `depth`'s 1/z at each corner and its moved-back depth, and under perspective_
+  // texels perspective-correct across `triangle`, the unclipped triangle `corners` cut from.
   RecordRect placeTriangle(const ClipPoint *corners,
                            const ClipPoint *triangle,
                            const Interpolant *planes,
                            double shiftX,
                            double shiftY,
                            std::uint32_t texels,
-                           const RecordOp *depth);
+                           const DepthPlane *depth);
   // `rect`, VRAM-space native pixels, in the current target plane's written-map pixels.
   PlaneRect planeRect(const RecordRect &rect) const;
   // VRAM-space native pixels the op writes on the current target plane.
@@ -536,9 +564,9 @@ private:
   void emitTransferRects(const WrappedRects &rects);
   // A copy placed past its whole pixels, as emitTransferRects for one rect: `quad` scaled, `written` its footprint.
   void emitPlacedTransfer(const RecordRect &written, const RecordShape &quad);
-  // Keeps the op when its native footprint reached a plane, whatever its shapes at this scale.
-  // `plane`, when given, is pushed right after `op`: its DepthPlane.
-  void commit(const RecordOp &op, bool readsDestination, const RecordOp *plane = nullptr);
+  // Keeps the op when its native footprint reached a plane, whatever its shapes at this scale. A depth-tested op draws
+  // in `modelRun`, a Model part's stencil id, unless it is a Polygon, which draws in its depth group.
+  void commit(const RecordOp &op, bool readsDestination, std::uint32_t modelRun = 0);
   // Marks what the op reads in read_ and, for an opaque fill, adds what it writes unread to plan_.overwritten.
   void noteReads(const RecordOp &op, bool readsDestination);
   // The depth group number of a tested polygon placed as opPlaced_: a new group when one of its triangles may share a
@@ -588,7 +616,13 @@ private:
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
   std::array<std::uint32_t, kRecordPlanes> batchStart_{};
   std::vector<PlaneShape> opShapes_;
-  std::vector<PlacedTriangles::Shape> opPlaced_; // opShapes_ placed, while commit runs
+  std::vector<PlacedTriangles::Shape> opPlaced_; // opShapes_ placed, once commit or secondFollowsFirst needs them
+  std::uint32_t modelRun_ = 0; // the polygon being planned's Model stencil id, once a triangle of it is framed
+  // A quad's second triangle's parts, held while its first commits alone.
+  std::vector<PlaneShape> heldShapes_;
+  std::vector<PlacedTriangles::Shape> heldPlaced_;
+  std::vector<PlaneRect> heldWrites_;
+  std::vector<RecordRect> heldReads_;
   std::vector<PlaneRect> opWrites_;
   std::vector<RecordRect> opReads_;
   std::vector<PlaneRect> opPlaneReads_; // the planned primitive's canvas reads, for each op it commits
@@ -868,17 +902,13 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                                                  double shiftX,
                                                  double shiftY,
                                                  std::uint32_t texels,
-                                                 const RecordOp *depth) {
+                                                 const DepthPlane *depth) {
   RecordShape shape{.mapping = mapping_, .kind = kShapeTriangle, .texels = texels};
-  float field[kDepthRun] = {};
-  if (depth != nullptr) {
-    std::memcpy(&field[kDepthInverse], &(*depth)[kDepthInverse], sizeof(float) * (kDepthRun - kDepthInverse));
-  }
+  const DepthPlane field = depth != nullptr ? *depth : DepthPlane{};
   const double s = scale_;
   // The plane lies over the plotted native pixels, as the depth the guest's draw left there.
   const auto inverseDepth = [&](double x, double y) {
-    return field[kDepthInverse] + field[kDepthSlopeX] * (x / s - field[kDepthOriginX]) +
-           field[kDepthSlopeY] * (y / s - field[kDepthOriginY]);
+    return field.inverse + field.slopeX * (x / s - field.originX) + field.slopeY * (y / s - field.originY);
   };
   // Under perspective_, each corner's texel is the triangle's vertices' texels weighted by their 1/z.
   std::array<double, 3> vertexDepth{};
@@ -934,7 +964,8 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
     shape.depths.at(k) = static_cast<float>(inverseDepth(x, y));
   }
   if (depth != nullptr) {
-    shape.depths.at(3) = std::bit_cast<float>((*depth)[kDepthNearer]);
+    shape.depths.at(3) = depth->nearer;
+    shape.param = std::bit_cast<std::uint32_t>(depth->back);
   }
   const RecordRect bounds{static_cast<int>(std::floor(x0)),
                           static_cast<int>(std::floor(y0)),
@@ -1014,9 +1045,10 @@ void RecordPlanner::Builder::emitPlacedTransfer(const RecordRect &written, const
   emit(written, quad);
 }
 
-void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, const RecordOp *plane) {
+void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, std::uint32_t modelRun) {
   if (!reaches_) {
     opShapes_.clear();
+    opPlaced_.clear();
     opWrites_.clear();
     opReads_.clear();
     return;
@@ -1031,14 +1063,10 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   }
   const bool ordered = destinationInPass && destinationOrdered;
   const bool blendsUnseen = readsDestination && !ordered;
-  const bool grouped =
-      plane != nullptr && (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
+  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
   // Each shape's triangles placed once for every test and set below.
-  opPlaced_.clear();
   if (!ordered || grouped) {
-    for (const PlaneShape &shape : opShapes_) {
-      opPlaced_.emplace_back(shape.quad);
-    }
+    placeOps();
   }
   if (blendsUnseen && !destinationInPass) {
     for (std::size_t i = 0; i < opShapes_.size() && !conflict; i++) {
@@ -1060,12 +1088,7 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
   noteReads(op, readsDestination);
   const auto opIndex = static_cast<std::uint32_t>(plan_.ops.size());
   plan_.ops.push_back(op);
-  if (plane != nullptr) {
-    plan_.ops.push_back(*plane);
-    if (grouped) {
-      plan_.ops.back()[kDepthRun] = depthGroup();
-    }
-  }
+  plan_.depthRuns.push_back(grouped ? depthGroup() : modelRun);
   for (std::size_t i = 0; i < opShapes_.size(); i++) {
     PlaneShape &pending = opShapes_[i];
     pending.quad.op = opIndex;
@@ -1087,6 +1110,7 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, c
     }
   }
   opShapes_.clear();
+  opPlaced_.clear();
   opWrites_.clear();
   opReads_.clear();
 }
@@ -1243,27 +1267,121 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   const PolygonSetup setup{.op = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle),
                            .mark = tested ? depthTest_->tests(primitive) : std::nullopt,
                            .clips = planeClips(primitive.state)};
-  addTriangle(first, native, primitive, setup, 0, offU, offV);
+  const bool readsDestination = !sky && (primitive.semiTransparent || primitive.state.maskCheck);
+  modelRun_ = 0;
+  const std::optional<RecordOp> firstOp = addTriangle(first, native, primitive, setup, 0, offU, offV);
   if (primitive.vertexCount == 4) {
     if (primitive.textured) {
       mirroredTexels(second, s, offU, offV);
     }
-    addTriangle(second, native + 1, primitive, setup, 1, offU, offV);
+    const OpParts parts{opShapes_.size(), opWrites_.size(), opReads_.size()};
+    const std::optional<RecordOp> secondOp = addTriangle(second, native + 1, primitive, setup, 1, offU, offV);
+    if (firstOp && secondOp) {
+      // One op for the quad, unless its triangles differ or must be told apart.
+      if (*firstOp != *secondOp || secondFollowsFirst(*firstOp, readsDestination, parts)) {
+        commitApart(*firstOp, *secondOp, readsDestination, modelRun_, parts);
+      } else {
+        reaches_ = true;
+        commit(*firstOp, readsDestination, modelRun_);
+      }
+      return;
+    }
+    if (secondOp) {
+      reaches_ = true;
+      commit(*secondOp, readsDestination, modelRun_);
+      return;
+    }
+  }
+  if (firstOp) {
+    reaches_ = true;
+    commit(*firstOp, readsDestination, modelRun_);
   }
 }
 
-void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
-                                         const TriVertex native[3],
-                                         const DrawPrimitive &primitive,
-                                         const PolygonSetup &polygon,
-                                         int firstVertex,
-                                         bool offU,
-                                         bool offV) {
+bool RecordPlanner::Builder::secondFollowsFirst(const RecordOp &op, bool readsDestination, const OpParts &second) {
+  for (std::size_t w = 0; w < second.writes; w++) {
+    const PlaneRect &write = opWrites_[w];
+    if (write.plane == 0) {
+      for (std::size_t r = second.reads; r < opReads_.size(); r++) {
+        if (rectsOverlap(write.rect, opReads_[r])) {
+          return true;
+        }
+      }
+    }
+    for (const PlaneRect &read : opPlaneReads_) {
+      if (read.plane == write.plane && rectsOverlap(write.rect, read.rect)) {
+        return true;
+      }
+    }
+  }
+  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
+  const bool blendsUnseen = readsDestination && !(destinationInPass && destinationOrdered);
+  if (!grouped && !blendsUnseen) {
+    return false;
+  }
+  placeOps();
+  for (std::size_t a = 0; a < second.shapes; a++) {
+    for (std::size_t b = second.shapes; b < opShapes_.size(); b++) {
+      if (opShapes_[a].plane != opShapes_[b].plane) {
+        continue;
+      }
+      if (opPlaced_[a].meets(opPlaced_[b])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void RecordPlanner::Builder::placeOps() {
+  for (std::size_t i = opPlaced_.size(); i < opShapes_.size(); i++) {
+    opPlaced_.emplace_back(opShapes_[i].quad);
+  }
+}
+
+void RecordPlanner::Builder::commitApart(const RecordOp &firstOp,
+                                         const RecordOp &secondOp,
+                                         bool readsDestination,
+                                         std::uint32_t modelRun,
+                                         const OpParts &second) {
+  const auto hold = [](auto &from, auto &held, std::size_t at) {
+    held.assign(std::make_move_iterator(from.begin() + static_cast<std::ptrdiff_t>(at)),
+                std::make_move_iterator(from.end()));
+    from.erase(from.begin() + static_cast<std::ptrdiff_t>(at), from.end());
+  };
+  // Placements made for secondFollowsFirst follow their shapes; otherwise commit places each part.
+  if (opPlaced_.size() == opShapes_.size()) {
+    hold(opPlaced_, heldPlaced_, second.shapes);
+  } else {
+    opPlaced_.clear();
+    heldPlaced_.clear();
+  }
+  hold(opShapes_, heldShapes_, second.shapes);
+  hold(opWrites_, heldWrites_, second.writes);
+  hold(opReads_, heldReads_, second.reads);
+  reaches_ = true;
+  commit(firstOp, readsDestination, modelRun);
+  std::swap(opShapes_, heldShapes_);
+  std::swap(opPlaced_, heldPlaced_);
+  std::swap(opWrites_, heldWrites_);
+  std::swap(opReads_, heldReads_);
+  reaches_ = true;
+  commit(secondOp, readsDestination, modelRun);
+}
+
+std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
+                                                            const TriVertex native[3],
+                                                            const DrawPrimitive &primitive,
+                                                            const PolygonSetup &polygon,
+                                                            int firstVertex,
+                                                            bool offU,
+                                                            bool offV) {
   const int s = scale_;
   const std::optional<TriangleFrame> frame = frameTriangle(scaled, s);
   if (!frame || !withinVramSpan(native, 1)) {
-    return;
+    return std::nullopt;
   }
+  const std::size_t readsFrom = opReads_.size();
   const TriVertex &anchor = frame->anchor;
   std::int32_t TriVertex::*const channels[5] = {
       &TriVertex::r, &TriVertex::g, &TriVertex::b, &TriVertex::u, &TriVertex::v};
@@ -1317,7 +1435,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
   const std::uint32_t texels = texelLimits(&TriVertex::u) | (texelLimits(&TriVertex::v) << 16);
   const bool sky = skyPolygons_ > 0;
   RecordOp op = polygon.op;
-  std::optional<RecordOp> plane;
+  std::optional<DepthPlane> plane;
   if (const std::optional<present::DepthMark> &mark = polygon.mark) {
     op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                                     : mark->order == present::DepthOrder::Model ? kOpDepthModel
@@ -1327,7 +1445,7 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     }
     plane = depthPlane(primitive, firstVertex, *mark);
     if (mark->order == present::DepthOrder::Model) {
-      (*plane)[kDepthRun] = modelId(mark->model);
+      modelRun_ = modelId(mark->model);
     }
   }
   for (const PlaneClip &planeClip : polygon.clips) {
@@ -1388,7 +1506,11 @@ void RecordPlanner::Builder::addTriangle(const TriVertex scaled[3],
     }
     textureReads(primitive.state, ranges[0], ranges[1]);
   }
-  commit(op, !sky && (primitive.semiTransparent || primitive.state.maskCheck), plane ? &*plane : nullptr);
+  if (!std::exchange(reaches_, false)) {
+    opReads_.resize(readsFrom);
+    return std::nullopt;
+  }
+  return op;
 }
 
 // A sprite (psx-spx GP0(60h..7Fh)): one texel a pixel, stepping back along a flipped axis (GP0(E1h) bits 12, 13). The
