@@ -256,6 +256,10 @@ ReplayFrame::at(const FrameRecord &shown, const FrameRecord &from, int k, const 
   assembledFor_[index] = shown.sequence();
   assembledHeld_[index] = assembled == nullptr;
   ++(assembled == nullptr ? held_ : shownInBetweens_);
+  if (assembled != nullptr && assembled->windows() == shown.windows() &&
+      std::ranges::equal(assembled->entries(), shown.entries())) {
+    ++sameAsShown_;
+  }
   return assembled;
 }
 
@@ -357,11 +361,12 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
 void ReplayFrame::report() const {
   lucent::info("replay",
                "run-end: {} interval(s) replayed ({} in-between(s)), {} refused by the section; {} in-between(s) "
-               "shown, {} held at assembly",
+               "shown ({} drawing as their record), {} held at assembly",
                replayed_,
                replayedInBetweens_,
                refused_,
                shownInBetweens_,
+               sameAsShown_,
                held_);
   motion_.report();
 }

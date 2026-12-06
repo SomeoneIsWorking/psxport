@@ -439,15 +439,30 @@ public:
     for (const std::vector<RecordShape> &plane : plan_.shapes) {
       shapes += plane.size();
     }
+    PlacedTriangles::Counts grouped;
+    PlacedTriangles::Counts unseen;
+    for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
+      const PlacedTriangles::Counts g = grouped_.at(plane).takeCounts();
+      const PlacedTriangles::Counts u = unseen_.at(plane).takeCounts();
+      grouped.queries += g.queries;
+      grouped.candidates += g.candidates;
+      unseen.queries += u.queries;
+      unseen.candidates += u.candidates;
+    }
     lucent::debug("record_plan",
-                  "record {} scale {}: {} ops, {} shapes, {} batches, {} depth groups, {} lines",
+                  "record {} scale {}: {} ops, {} shapes, {} batches, {} depth groups, {} lines; group grid {} queries "
+                  "{} candidates, unseen grid {} queries {} candidates",
                   sequence,
                   plan_.scale,
                   plan_.ops.size(),
                   shapes,
                   plan_.batches.size(),
                   depthGroups_,
-                  lines_);
+                  lines_,
+                  grouped.queries,
+                  grouped.candidates,
+                  unseen.queries,
+                  unseen.candidates);
     return plan_;
   }
 
