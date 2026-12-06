@@ -1,7 +1,7 @@
 ---
 id: 0221
 title: A VRAM read after a state load aborts
-status: open
+status: resolved
 created: 2026-12-06
 ---
 
@@ -19,3 +19,7 @@ sealed record. The testprog-scenes landing added the first scene that reads VRAM
 Fix: `RenderState::resolve` has the rasterizer draw the pending records first
 (`RecordRasterizer::redrawRestored(cmd, scale, view)`, the step `show()` takes), under the view the next present
 would use (`RenderState::recordView`).
+
+Resolved 2026-12-06 on the Ally: `bench.py check` passes all eight scenes, `state` included (0 of 816 pixels differ,
+presents after the load equal the unbroken run). The Tomba town and open-water states and the Spyro 3 boot stay
+byte-identical to main over two runs each.
