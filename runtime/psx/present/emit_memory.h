@@ -126,6 +126,13 @@ public:
       core_->vertexPlaces.note(address, vertex.word(), {.place = vertex.place(), .site = core_->active_native_address});
     }
   }
+  // The places of `stored`, a packet's words from `address` as its draw site left them, into `out`, looked up only for
+  // words that may keep one (forEachPlacedWord); a word the walk draws otherwise (`drawn`) is no longer where its draw
+  // site stored it and keeps none. The function that placed them all, as placingSite.
+  std::uint32_t placeWords(std::uint32_t address,
+                           std::span<const std::uint32_t> stored,
+                           std::span<const std::uint32_t> drawn,
+                           std::span<gte::WordPlace> out) const;
   // The function that placed every placed one of `words`, read from `address` on (VertexPlaces); 0 over host memory,
   // where none is placed or where two functions placed them.
   [[nodiscard]] std::uint32_t placingSite(std::uint32_t address, std::span<const std::uint32_t> words) const;

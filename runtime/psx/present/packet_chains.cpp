@@ -52,15 +52,10 @@ template <class Visit> void PacketChainWalker::follow(std::uint32_t link, OtSlot
       const std::span<std::uint32_t> command(words_.data(), count);
       const std::span<gte::WordPlace> commandPlaces(places_.data(), count);
       memory_.readWords(packet + 4u, command);
-      memory_.readPlaces(packet + 4u, commandPlaces);
-      const std::uint32_t site = memory_.placingSite(packet + 4u, command);
+      std::array<std::uint32_t, kMaxPacketWords> stored; // as its draw site left them, before the walk draws them
+      std::copy(command.begin(), command.end(), stored.begin());
       gpu::drawnPacket(memory_.core(), hostPackets, tag, command);
-      // A word the walk draws otherwise is no longer where its draw site stored it, so it keeps no place.
-      for (std::uint32_t i = 0; i < count; i++) {
-        if (command[i] != memory_.mem_r32(packet + 4u + i * 4u)) {
-          commandPlaces[i] = std::nullopt;
-        }
-      }
+      const std::uint32_t site = memory_.placeWords(packet + 4u, std::span(stored).first(count), command, commandPlaces);
       visit(packet, gpu::PacketView{command, commandPlaces}, site);
     }
     hostPackets.forEach(packet, true, [&](gpu::PacketView view, std::uint32_t site) {

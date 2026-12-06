@@ -217,17 +217,11 @@ void submitOrderingTable(Core &core, GpuDevice &device, std::uint32_t rootGuestA
     }
     if (node.carriesPrimitive()) {
       // The packet is its command word's writer's.
-      const present::OwnerHandle owner = core.owners.ownerOf(node.guestAddress() + 4u);
-      const std::span<const std::uint32_t> words = walk.words();
-      for (unsigned i = 0; i < words.size(); i++) {
-        // A moved vertex is no longer where its draw site stored it, so it keeps no place.
-        const std::uint32_t address = guestAddressOf(node.gp0WordRamOffset(i));
-        device.gp0(words[i],
-                   {.sourceAddress = address,
-                    .packet = node.guestAddress(),
-                    .owner = owner,
-                    .place = core.vertexPlaces.at(address, words[i])});
-      }
+      device.gp0Packet({.words = walk.words(),
+                        .firstAddress = guestAddressOf(node.gp0WordRamOffset(0)),
+                        .node = node.guestAddress(),
+                        .owner = core.owners.ownerOf(node.guestAddress() + 4u),
+                        .places = &core.vertexPlaces});
     }
     core.hostPackets.draw(device, node.guestAddress(), true);
     if (const std::optional<present::OtSlot> empty = tables.emptyAfter(node.guestAddress())) {

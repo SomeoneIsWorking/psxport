@@ -30,6 +30,8 @@ public:
   GpuDevice &operator=(const GpuDevice &) = delete;
 
   void gp0(uint32_t word, const Gp0Origin &origin = {});
+  // A guest packet's words in order, as gp0 of each with its origin: whole commands go to the tap at once.
+  void gp0Packet(const Gp0Packet &packet);
   // Draw work enters the GPU in display field `field` (an OT walk, a block DMA, a GP0 port write).
   void noteDrawEntry(std::uint32_t field);
   // A replayed draw section samples its moment in display field `field`: the record's draw entry.

@@ -1,5 +1,6 @@
 #include "emit_memory.h"
 
+#include "gp0_primitive_decode.h"
 #include "guest_memory_map.h"
 
 #include <lucent/log.h>
@@ -257,6 +258,37 @@ std::uint32_t EmitMemory::placingSite(std::uint32_t address, std::span<const std
     site = noted->site;
   }
   return site.value_or(0u);
+}
+
+std::uint32_t EmitMemory::placeWords(std::uint32_t address,
+                                     std::span<const std::uint32_t> stored,
+                                     std::span<const std::uint32_t> drawn,
+                                     std::span<gte::WordPlace> out) const {
+  if (host_ != nullptr) {
+    host_->readPlaces(address, out);
+    for (std::size_t i = 0; i < out.size(); i++) {
+      if (drawn[i] != stored[i]) {
+        out[i] = std::nullopt;
+      }
+    }
+    return 0;
+  }
+  std::fill(out.begin(), out.end(), std::nullopt);
+  std::optional<std::uint32_t> site;
+  bool mixed = false;
+  gpu::forEachPlacedWord(stored, [&](std::size_t i) {
+    const std::optional<cpu::NotedPlace> noted =
+        core_->vertexPlaces.at(address + static_cast<std::uint32_t>(i * 4u), stored[i]);
+    if (!noted) {
+      return;
+    }
+    mixed = mixed || (site && *site != noted->site);
+    site = noted->site;
+    if (drawn[i] == stored[i]) {
+      out[i] = noted->place;
+    }
+  });
+  return mixed ? 0u : site.value_or(0u);
 }
 
 void EmitMemory::readPlaces(std::uint32_t address, std::span<gte::WordPlace> out) const {
