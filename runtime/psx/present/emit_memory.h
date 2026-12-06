@@ -119,13 +119,21 @@ public:
 
   // A vertex into the word at `address`, its place kept by host memory or `VertexPlaces` under the running override.
   void storeVertex(std::uint32_t address, const gte::ProjectedVertex &vertex) const {
-    if (host_ != nullptr) {
-      host_->writeVertex(address, vertex);
-    } else {
+    if (host_ == nullptr) {
       mem_w32(address, vertex.word());
-      core_->vertexPlaces.note(address, vertex.word(), {.place = vertex.place(), .site = core_->active_native_address});
     }
+    keepPlace(address, vertex);
   }
+  // A vertex among a packet's words.
+  struct WordVertex {
+    std::uint32_t index;
+    gte::ProjectedVertex vertex;
+  };
+  // `words` from `address` as one store, each of `vertices` at its word keeping its place; the same memory and
+  // bookkeeping as a store per word.
+  void storeWords(std::uint32_t address,
+                  std::span<const std::uint32_t> words,
+                  std::span<const WordVertex> vertices) const;
   // The places of `stored`, a packet's words from `address` as its draw site left them, into `out`, looked up only for
   // words that may keep one (forEachPlacedWord); a word the walk draws otherwise (`drawn`) is no longer where its draw
   // site stored it and keeps none. The function that placed them all, as placingSite.
@@ -149,6 +157,14 @@ public:
   }
 
 private:
+  // The place of `vertex`, whose word was just stored at `address`.
+  void keepPlace(std::uint32_t address, const gte::ProjectedVertex &vertex) const {
+    if (host_ != nullptr) {
+      host_->writeVertex(address, vertex);
+    } else {
+      core_->vertexPlaces.note(address, vertex.word(), {.place = vertex.place(), .site = core_->active_native_address});
+    }
+  }
   template <class Value> Value read(std::uint32_t address) const {
     Value value;
     if (host_ != nullptr) {
