@@ -96,6 +96,10 @@ private:
   // This present's guest display plan, latched before anything sizes, announces or draws it.
   void latchDisplay(gpu::VramRect display);
   void presentRecord(present::PresentInputs &inputs);
+  // A state load's records drawn into the record image now (RecordRasterizer::redrawRestored).
+  void redrawRestored();
+  // The record view of `display` under this frame's guest display plan.
+  RecordView recordView(const gpu::RecordRect &display) const;
   bool recordShot(const char *path);
   void drawPresentImage(SDL_GPUCommandBuffer *cmd, const present::PresentPlan &plan, SDL_GPUTexture *source);
   // The pending direct picture into the present image, in its own submit; nothing when none is pending.

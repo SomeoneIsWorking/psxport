@@ -885,6 +885,17 @@ void RecordRasterizer::drawOver(const gpu::RecordRasterPlan &plan,
   execute(plan, true);
 }
 
+void RecordRasterizer::redrawRestored(SDL_GPUCommandBuffer *&cmd, int scale, const RecordView &view) {
+  if (!restorePending_) {
+    return;
+  }
+  cmd_ = cmd;
+  ensureImage(std::max(scale, 1));
+  redrawRestored(view);
+  cmd = cmd_;
+  cmd_ = nullptr;
+}
+
 bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
                             const present::FrameRecord &record,
                             const present::FrameRecord *composed,
@@ -895,11 +906,8 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
                             const gpu::RecordDepth &depth) {
   work_ = {};
   depth_ = depth;
+  redrawRestored(cmd, scale, view);
   cmd_ = cmd;
-  if (restorePending_) {
-    ensureImage(std::max(scale, 1));
-    redrawRestored(view);
-  }
   bool drewComposed = false;
   if (composed != nullptr && drawInBetween(*composed, scale, view)) {
     if (advanceToRecord) {

@@ -85,6 +85,9 @@ public:
   // Brings the image to the end of `record` when it is the record after the last applied one and no present drew
   // it (a frame shown by the device picture, a dropped present), so every sealed record reaches the image.
   void catchUp(SDL_GPUCommandBuffer *&cmd, const present::FrameRecord &record);
+  // A state load's records drawn again at `scale` under `view` now, submitting through `cmd`, for a read that comes
+  // before the next show() would draw them; nothing when no load is pending.
+  void redrawRestored(SDL_GPUCommandBuffer *&cmd, int scale, const RecordView &view);
   // Whether the image holds VRAM as `record` left it.
   [[nodiscard]] bool holds(const present::FrameRecord &record) const {
     return vram_.image != nullptr && chained_ && !restorePending_ && applied_ == record.sequence();
