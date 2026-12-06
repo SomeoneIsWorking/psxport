@@ -16,6 +16,10 @@ public:
   // Around present `serial` (1-based, RenderState::presentSerial after it).
   void begin(std::uint64_t serial);
   void end();
+  // Whether any present is to be captured.
+  [[nodiscard]] bool armed() const {
+    return api_ != nullptr && !presents_.empty();
+  }
 
 private:
   struct Api;

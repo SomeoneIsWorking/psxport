@@ -700,7 +700,7 @@ void RecordRasterizer::selectField(const present::FrameRecord &record) {
 }
 
 void RecordRasterizer::update(const present::FrameRecord &record,
-                              const gpu::DeviceVram &vram,
+                              std::span<const std::uint16_t> vram,
                               int scale,
                               const RecordView &view) {
   ensureImage(std::max(scale, 1));
@@ -710,24 +710,37 @@ void RecordRasterizer::update(const present::FrameRecord &record,
   selectField(record);
 }
 
-bool RecordRasterizer::follow(const present::FrameRecord &record) {
+RecordRasterizer::ChainStep RecordRasterizer::stepTo(const present::FrameRecord &record) const {
   if (!chained_) {
-    return false;
+    return ChainStep::Unchained;
   }
   if (record.sequence() == applied_) {
-    return true;
+    return ChainStep::Held;
   }
   if (record.sequence() != applied_ + 1) {
+    return ChainStep::Gap;
+  }
+  return record.complete() ? ChainStep::Next : ChainStep::Interrupted;
+}
+
+bool RecordRasterizer::follow(const present::FrameRecord &record) {
+  switch (stepTo(record)) {
+  case ChainStep::Unchained:
+    return false;
+  case ChainStep::Held:
+    return true;
+  case ChainStep::Gap:
     lucent::error("record",
                   "record {} reached the image after record {}: the records between never drew",
                   record.sequence(),
                   applied_);
     std::abort();
-  }
-  if (!record.complete()) {
+  case ChainStep::Interrupted:
     // Only the record a state load interrupted: the device's VRAM seeds the image again.
     chained_ = false;
     return false;
+  case ChainStep::Next:
+    break;
   }
   applied_ = record.sequence();
   replayed_++;
@@ -747,14 +760,17 @@ void RecordRasterizer::catchUp(SDL_GPUCommandBuffer *&cmd, const present::FrameR
   cmd_ = nullptr;
 }
 
-void RecordRasterizer::advance(const present::FrameRecord &record, const gpu::DeviceVram &vram) {
+void RecordRasterizer::advance(const present::FrameRecord &record, std::span<const std::uint16_t> vram) {
   if (follow(record)) {
     return;
   }
+  if (vram.empty()) {
+    lucent::error("record", "record {} seeds the image, and its build was handed no device VRAM", record.sequence());
+    std::abort();
+  }
   // Every canvas is a crop canvas or none is: a crop canvas takes the upload, a margin canvas the image's columns.
   const bool crops = !canvases_.empty() && canvases_.front().shape.crop();
-  execute(planner_.planVramUpload(vram.all(), scale_, crops ? canvasShapes({}) : std::span<const RecordCanvas>{}),
-          false);
+  execute(planner_.planVramUpload(vram, scale_, crops ? canvasShapes({}) : std::span<const RecordCanvas>{}), false);
   readBack_.reset();
   for (Canvas &canvas : canvases_) {
     if (crops) {
@@ -900,7 +916,7 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
                             const present::FrameRecord &record,
                             const present::FrameRecord *composed,
                             bool advanceToRecord,
-                            const gpu::DeviceVram &vram,
+                            std::span<const std::uint16_t> vram,
                             int scale,
                             const RecordView &view,
                             const gpu::RecordDepth &depth) {

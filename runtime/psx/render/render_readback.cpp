@@ -40,6 +40,7 @@ void writePresentShot(
 }
 
 void RenderState::presentShot(const char *path) {
+  settle();
   if (!device_.enabled() || !device_.up() || (presentImage_ == nullptr && !direct_)) {
     lucent::warn("present_shot", "no present image yet, nothing captured for {}", path);
     return;
@@ -67,6 +68,7 @@ void RenderState::presentShot(const char *path) {
 }
 
 void RenderState::shot(const char *path) {
+  settle();
   if (presentsRecord_) {
     recordShot(path);
     return;

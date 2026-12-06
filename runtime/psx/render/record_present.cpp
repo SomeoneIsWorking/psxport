@@ -14,6 +14,8 @@
 
 #include <lucent/log.h>
 
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace psx::render {
@@ -33,6 +35,7 @@ void RenderState::latchDisplay(gpu::VramRect display) {
 }
 
 std::vector<CanvasWindows> RenderState::canvasWindows() const {
+  settle();
   if (restored_) {
     return restored_->canvases;
   }
@@ -40,12 +43,14 @@ std::vector<CanvasWindows> RenderState::canvasWindows() const {
 }
 
 void RenderState::latchRestoredDisplay() {
+  settle();
   latchDisplay(present::DisplayPresenter::presentedRect(game_.core));
 }
 
 void RenderState::restoreRecords(std::vector<CanvasWindows> canvases,
                                  std::vector<present::FrameRecord> records,
                                  std::vector<std::uint16_t> vram) {
+  settle();
   if (record_) {
     // A picture still drawn from a canvas is kept as an image before the canvas is replaced.
     buildDirectImage();
@@ -56,10 +61,12 @@ void RenderState::restoreRecords(std::vector<CanvasWindows> canvases,
 }
 
 void RenderState::catchUp(const present::FrameRecord &record) {
+  settle();
   if (!record_ || !device_.enabled() || !record_->behind(record)) {
     return;
   }
   lucent::debug("recordcheck", "record {} reached the image without a present", record.sequence());
+  snapshotDepth();
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   record_->catchUp(cmd, record);
   device_.submit(cmd, "record catch-up");
@@ -79,11 +86,11 @@ void RenderState::redrawRestored() {
   if (!record_) {
     return;
   }
+  snapshotDepth();
   SDL_GPUCommandBuffer *cmd = device_.acquire();
-  record_->redrawRestored(
-      cmd,
-      videoStatus(game_.core).ires,
-      recordView(gpu::clampedVramRect(present::DisplayPresenter::presentedRect(game_.core))));
+  record_->redrawRestored(cmd,
+                          videoStatus(game_.core).ires,
+                          recordView(gpu::clampedVramRect(present::DisplayPresenter::presentedRect(game_.core))));
   device_.submit(cmd, "record restore");
 }
 
@@ -94,6 +101,7 @@ RecordView RenderState::recordView(const gpu::RecordRect &display) const {
 }
 
 void RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) {
+  settle();
   const present::FrameRecord &sealed = game_.presentation.currentRecord();
   // A read between a state load and the next present: the loaded records reach the image first.
   redrawRestored();
@@ -117,17 +125,16 @@ void RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProg
                   rect.y);
     std::abort();
   }
+  snapshotDepth();
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   record_->readNative(cmd, rect, inProgress, out);
 }
 
-void RenderState::presentRecord(present::PresentInputs &inputs) {
-  presentsRecord_ = false;
+std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::PresentInputs &inputs) {
   Core &core = game_.core;
   if (!recordPresents()) {
-    return;
+    return std::nullopt;
   }
-  const int scale = videoStatus(core).ires;
   if (!record_) {
     record_ = std::make_unique<RecordRasterizer>(device_);
   }
@@ -135,37 +142,60 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
     record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
     restored_.reset();
   }
-  const gpu::RecordRect display = gpu::clampedVramRect({inputs.sx, inputs.sy, inputs.native_w, inputs.disp_h});
-  const RecordView view = recordView(display);
-  const present::FrameRecord &record = game_.presentation.currentRecord();
-  const present::FrameRecord *composed = game_.presentation.composedRecord();
-  const bool advances = game_.presentation.composedAdvances();
-  const bool depth = game_.mods.depth != 0;
+  RecordBuild build;
+  build.scale = videoStatus(core).ires;
+  build.view = recordView(gpu::clampedVramRect({inputs.sx, inputs.sy, inputs.native_w, inputs.disp_h}));
+  build.record = &game_.presentation.currentRecord();
+  build.composed = game_.presentation.composedRecord();
+  build.advances = game_.presentation.composedAdvances();
+  build.depth = game_.mods.depth != 0;
+  build.perspective = game_.mods.perspective != 0;
   // Vertex places are kept only while presents draw them: above native scale or testing depth.
-  core.vertexPlaces.track(depth || scale > 1);
-  const present::OutlineAtlas *outline = game_.outlineText.atlas();
-  record_->useOutline(outline,
-                      outline != nullptr ? present::buttonFaceColours(*outline, game_.hostInput.glyphs())
-                                         : std::array<std::uint32_t, 4>{});
-  record_->useReplacements(&game_.textureReplacements);
-  SDL_GPUCommandBuffer *cmd = device_.acquire();
-  presentsRecord_ = true;
+  core.vertexPlaces.track(build.depth || build.scale > 1);
+  build.outline = game_.outlineText.atlas();
+  if (build.outline != nullptr) {
+    build.faces = present::buttonFaceColours(*build.outline, game_.hostInput.glyphs());
+  }
+  build.countPixels = game_.perf.counting();
   recordFade_[0] = inputs.fade_mode;
   recordFade_[1] = inputs.fade_r;
   recordFade_[2] = inputs.fade_g;
   recordFade_[3] = inputs.fade_b;
-  record_->countPixels(game_.perf.counting());
+  // The device's VRAM only for a build that seeds the image: the next logic frame writes it while the build runs.
+  buildVram_.clear();
+  if (!record_->reaches(*build.record)) {
+    const std::span<const std::uint16_t> vram = core.gpuDevice().writtenVram().all();
+    buildVram_.assign(vram.begin(), vram.end());
+  }
+  snapshotDepth();
+  return build;
+}
+
+void RenderState::snapshotDepth() {
+  buildDepth_ = game_.core.depthTest;
+  buildShadows_ = game_.core.shadowScenes;
+}
+
+void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs &inputs) {
+  record_->useOutline(build.outline, build.faces);
+  record_->useReplacements(&game_.textureReplacements);
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  presentsRecord_ = true;
+  record_->countPixels(build.countPixels);
+  const RecordView &view = build.view;
+  const gpu::RecordRect &display = view.display;
   const bool drewComposed = record_->show(cmd,
-                                          record,
-                                          composed,
-                                          advances,
-                                          core.gpuDevice().writtenVram(),
-                                          scale,
+                                          *build.record,
+                                          build.composed,
+                                          build.advances,
+                                          buildVram_,
+                                          build.scale,
                                           view,
-                                          gpu::RecordDepth{.test = depth ? &core.depthTest : nullptr,
-                                                           .perspective = game_.mods.perspective != 0,
-                                                           .shadows = &core.shadowScenes});
-  game_.perf.presentWork(record_->work());
+                                          gpu::RecordDepth{.test = build.depth ? &buildDepth_ : nullptr,
+                                                           .perspective = build.perspective,
+                                                           .shadows = &buildShadows_});
+  builtWork_ = record_->work();
+  built_ = true;
   // The display, or its wide canvas's view, at the 4:3 display's aspect per column.
   const RecordPicture presented = record_->presented();
   sourceOrigin_ = presented.origin;
@@ -179,7 +209,7 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   inputs.content_w = 0;
   inputs.present_ires = presented.scale > 1 ? presented.scale : 0;
   // A crop canvas has its own scale, never the image's.
-  if (view.crop.active() && presented.scale != scale) {
+  if (view.crop.active() && presented.scale != build.scale) {
     // The band of the 4:3 display: its full width over its share of the rows, the scanout window being the band.
     inputs.picture_w = 4 * (display.y1 - display.y0);
     inputs.picture_h = 3 * inputs.disp_h;
@@ -188,14 +218,15 @@ void RenderState::presentRecord(present::PresentInputs &inputs) {
   }
   lucent::debug("recordcheck",
                 "composed seq={} over current seq={} final={} drawn={}",
-                composed != nullptr ? composed->sequence() : 0,
-                record.sequence(),
-                advances ? 1 : 0,
+                build.composed != nullptr ? build.composed->sequence() : 0,
+                build.record->sequence(),
+                build.advances ? 1 : 0,
                 drewComposed ? 1 : 0);
   device_.submit(cmd, drewComposed ? "record composed" : "record");
 }
 
 bool RenderState::recordShot(const char *path) {
+  settle();
   const RecordPicture picture = record_ ? record_->presented() : RecordPicture{};
   if (picture.texture == nullptr) {
     lucent::error("shot", "no record picture has been presented, nothing written to {}", path);

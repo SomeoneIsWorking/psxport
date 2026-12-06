@@ -5,6 +5,7 @@
 #include "gpu_device.h"
 #include "image_writer.h"
 #include "number_text.h"
+#include "render_state.h"
 #include "texture_replacements.h"
 #include "vram_pixel.h"
 
@@ -151,6 +152,8 @@ void importArt(const DebugCommands::Call &call, const TextureReplacements::Uploa
   if (const std::optional<gpu::VramPoint> at = clutAt(call.args, 6); at && texMode < 2) {
     clut = TextureReplacements::clutHash(clutEntries(call.core.gpuDevice().vram().all(), *at, texMode));
   }
+  // The planner reads the replacements on the render thread.
+  call.core.game->render().settle();
   call.core.game->textureReplacements.add({.upload = upload.hash,
                                            .texMode = texMode,
                                            .clut = clut,

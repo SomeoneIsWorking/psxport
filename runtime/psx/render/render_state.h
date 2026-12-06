@@ -1,17 +1,21 @@
 // render_state.h — RenderState: one Game's present targets on the RenderDevice it presents through.
 #pragma once
+#include "depth_test.h"
 #include "drawn_pixels.h"
 #include "pixel_size.h"
 #include "present_clip.h"
 #include "present_plan.h"
 #include "present_sink.h"
+#include "present_worker.h"
 #include "record_rasterizer.h"
 #include "render_pane.h"
 #include "renderdoc_capture.h"
+#include "shadow_scene.h"
 #include "viewport_layout.h"
 
 #include <lucent/log.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -42,8 +46,11 @@ public:
   // show, in one pass from its source (the record image or device VRAM); the present image is built from it only
   // when something reads that image (a present shot, a window resized since the build). Panes and host pictures are
   // built into the present image, which show() letterboxes into the window. `display` is the guest display rect in VRAM
-  // at its native width.
+  // at its native width. A record present's rasterization and submit run on the render thread; every other entry
+  // here waits for it first (settle()).
   void buildDisplay(gpu::VramRect display, present::ScanoutWindow window);
+  // Waits for the build on the render thread and hands its work to the meter.
+  void settle() const;
   // The record image takes `record` when no present drew it: called with the last sealed record before the next seal.
   void catchUp(const present::FrameRecord &record);
   // Drawn VRAM pixels from the record image at native scale, after the last sealed record reached it.
@@ -60,6 +67,7 @@ public:
   void presentShot(const char *path);
   // The last second of window presents as an animated PNG; false when none is held.
   bool writeClip(const char *path) {
+    settle();
     return clip_.write(path);
   }
   // The record picture, or the device's displayed VRAM.
@@ -82,6 +90,7 @@ public:
   PixelSize presentImageSize() const;
   // Where the last display present put guest VRAM on the sink; none for a host picture or a crop band.
   std::optional<present::SinkPlacement> placement() const {
+    settle();
     return placement_;
   }
 
@@ -95,7 +104,26 @@ private:
   bool recordPresents() const;
   // This present's guest display plan, latched before anything sizes, announces or draws it.
   void latchDisplay(gpu::VramRect display);
-  void presentRecord(present::PresentInputs &inputs);
+  // What a record present's build takes from the guest thread, so the guest goes on while it runs.
+  struct RecordBuild {
+    const present::FrameRecord *record = nullptr;
+    const present::FrameRecord *composed = nullptr;
+    bool advances = false;
+    int scale = 1;
+    RecordView view;
+    const present::OutlineAtlas *outline = nullptr;
+    std::array<std::uint32_t, 4> faces{};
+    bool countPixels = false;
+    bool depth = false;
+    bool perspective = false;
+  };
+  // Nothing when the display is not presented from the record picture.
+  std::optional<RecordBuild> recordBuild(const present::PresentInputs &inputs);
+  // The guest's depth marks and shadow scenes as they stand, for the rasterizer to read.
+  void snapshotDepth();
+  // The rest of buildDisplay: the record picture when `record`, then the present's own draw and submit.
+  void buildPresent(present::PresentInputs inputs, const std::optional<RecordBuild> &record);
+  void presentRecord(const RecordBuild &build, present::PresentInputs &inputs);
   // A state load's records drawn into the record image now (RecordRasterizer::redrawRestored).
   void redrawRestored();
   // The record view of `display` under this frame's guest display plan.
@@ -171,6 +199,15 @@ private:
 
   // The window presents a bug report's motion clip is cut from.
   PresentClip clip_;
+
+  // The render thread and what its last build left for the guest thread. The build reads the snapshots, never the
+  // guest's own state, which the next logic frame changes while it runs.
+  mutable PresentWorker worker_;
+  mutable GpuWork builtWork_;
+  mutable bool built_ = false;
+  std::vector<std::uint16_t> buildVram_;
+  present::DepthTest buildDepth_;
+  present::ShadowScenes buildShadows_;
 
   int preseqLeft_ = 0;
   int preseqIndex_ = 0;

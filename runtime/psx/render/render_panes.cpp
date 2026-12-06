@@ -27,6 +27,7 @@ struct PanePc {
 } // namespace
 
 void RenderState::buildPanes(std::span<const Pane> panes) {
+  settle();
   if (!device_.enabled()) {
     return;
   }

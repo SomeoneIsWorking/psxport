@@ -138,6 +138,22 @@ replay repeats it all under the journal. The order follows the cost.
    `synced_`, and `written_` takes bounds. The native walk, its second `sortTriangle` and the sliver case go.
 3. **Our own GTE** on `Core`'s registers, checked op by op against Beetle's.
 4. **The record rasterizer on its own thread**, once the work it carries is the plan and encode alone.
+   Done 2026-12-06: a record present's plan, encode and submit run on the render thread (`render/present_worker.*`).
+   `RenderState::buildDisplay` takes what the build reads from the guest thread (record pointers, view, outline
+   atlas, flags) and snapshots of the depth marks and shadow scenes, plus the device VRAM only when the build seeds
+   the image (`RecordRasterizer::reaches`). `ShadowScenes::place` copies a scene a build still holds. Every other
+   RenderState entry, a machine state save or load and a texture import wait for the build first (`settle()`).
+   The device picture, timed submits and RenderDoc captures build on the guest thread. Shows stay on the window
+   thread at their own deadlines, so no frame of latency is added: present 1 builds while the next logic frame runs,
+   and the show at the next commit waits for it. `PSXPORT_DEBUG=perf` prints `cpu render-thread` and `cpu all-threads`.
+   Ally, unpaced, ires 0, fps60, 3840x2160, two runs a build against main 7ff06b8c, mean Minsn per logic frame on the
+   guest thread (frame) and the render thread:
+   - Tomba! 2 town: frame 112.9 to 70.7, render thread 42.2, all threads 112.9 (+0.01);
+   - Tomba! 2 open water: frame 54.3 to 33.6, render thread 20.7, all threads 54.3 (+0.01);
+   - Spyro 3 boot: frame 116.1 to 87.0, render thread 29.0, all threads 116.1 (within spread).
+
+   Presents (Tomba 150-153, Spyro 3 1200-1203) are byte-identical in all four runs of each scene. The cadence and
+   record lines are unchanged.
 
 Done, item 3 (2026-12-05): `psx::cpu::GteEngine` (`runtime/psx/cpu/gte/`) runs every command, FLAG bit, saturation,
 the UNR divider and the register ports on `Core`'s register file with no binding; Beetle's gte.c left the product and

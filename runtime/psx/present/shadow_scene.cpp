@@ -2,6 +2,7 @@
 #include "shadow_scene.h"
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 #include <variant>
 
@@ -20,8 +21,12 @@ void ShadowScenes::place(ShadowPlacement placement) {
   if (!current_) {
     return;
   }
-  const Stored &stored = stored_.at(*current_ % kKept);
+  Stored &stored = stored_.at(*current_ % kKept);
   if (stored.id == *current_) {
+    // A present build on the render thread may still read the scene as it was.
+    if (stored.scene.use_count() > 1) {
+      stored.scene = std::make_shared<ShadowScene>(*stored.scene);
+    }
     stored.scene->placed.push_back(std::move(placement));
   }
 }

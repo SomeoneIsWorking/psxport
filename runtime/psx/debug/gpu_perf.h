@@ -71,6 +71,10 @@ public:
   }
   // The record rasterization of one present.
   void presentWork(const psx::render::GpuWork &work);
+  // A present build's work on the render thread, handed over when the guest thread waits for it.
+  void renderThreadWork(std::uint64_t work) {
+    mRenderFrame += work;
+  }
   // Diagnostic `gputime`: one present's GPU time by submit label, from GPU timestamps when `stamped`, else waited for
   // submit by submit.
   void presentGpuTime(std::span<const psx::render::SubmitTime> labels, bool stamped);
@@ -134,6 +138,9 @@ private:
   Span mOutside = Span::Pre; // charged while no phase is open
   std::array<lucent::perf::CountHistogram, kSpans> mSpanWork;
   lucent::perf::CountHistogram mFrameWork;
+  std::uint64_t mRenderFrame = 0; // the render thread's, since the last logic frame ended
+  lucent::perf::CountHistogram mRenderWork;
+  lucent::perf::CountHistogram mThreadsWork; // the guest thread's frame and the render thread's
   std::uint64_t mMeteredFrames = 0;
 
   static constexpr std::size_t kGpuCounts = 11;
