@@ -1,0 +1,40 @@
+---
+id: 0222
+title: Planner and depth-draw structure
+status: planned
+created: 2026-12-06
+---
+
+# 0222 — Planner and depth-draw structure
+
+After psx-tomba plan 0074 units 7 and 8 the Tomba! 2 town spends about 42 Minsn per logic frame on the render
+thread, most of it in `RecordPlanner::plan`. It runs twice per logic frame (real present and in-between) over about
+3,500 shapes. The cost is spread thin (`addTriangle` body ~10%, `commit` bookkeeping ~9%, encode ~5% from ~630
+draws/620 binds per present), so per-instruction trimming is done. Every step keeps presents byte-identical over two
+runs on the Tomba town and open water and the Spyro 3 boot. The design comes from a Fable review (2026-12-06); its
+savings are estimates until step 1 counts them.
+
+1. **Count first.** On the town, read depth groups, ops and shapes (`record_plan` in `Builder::finish`), draws and
+   binds (perf meter), and add one candidates-per-`meets` counter. Also check whether an in-between whose replay
+   captured the same words as its real frame is still planned and drawn (`FramePresenter`, `replay_frame.cpp`); if
+   so, a standing camera pays a whole plan for nothing, and skipping it comes first.
+2. **Deferred group marks** (`record_rasterizer.cpp:drawShapes`, `makePipelines`). Draw a group's test runs, then one
+   `groupMark` over each contiguous stretch; flush pending marks before a sync, at pass end and before an `Object`
+   or `Model` run. Exact: a group's members share no sample, and untested `slot` runs touch neither depth nor stencil.
+3. **One placed store per plane with lazy grids** (`record_raster_regions.h:PlacedTriangles`, `commit`,
+   `depthGroup`, `closeBatch`). `unseen_` and `grouped_` become index ranges over it; a shape is placed on the
+   sub-pixel grid only when a query's bounds reach it; cells sized to the triangles. Exact: same predicate
+   (`interiorsMeet`), same member set.
+4. **One commit per polygon; `DepthPlane` ops out of the buffer** (`addPolygon`, `addTriangle`, `commit`,
+   `record.vert`, `record.frag`, `tools/gen_gpu_shaders.py`, `record_rasterizer.cpp:depthRun`). The bin moves to
+   `RecordShape::param`, the run number to a CPU array. The two triangles are tested against each other and the
+   quad's reads against its writes, falling back to two commits when either hits.
+5. **Batched setup kernel**, only if 2–4 leave `addTriangle`'s body the largest owner: same IEEE operations in the
+   same order, no FMA contraction.
+6. **Full-width canvas** (drawing once and copying the interior back, removing edge fans and two of three clips) is an
+   experiment judged only by two-run identity; hardware interpolation across unclipped triangles may differ in the
+   last bits.
+
+Rejected: reusing the real frame's plan for the in-between (every `commit` decision depends on vertex placement);
+depth levels in place of greedy groups (queries lose their early exit); a one-pass depth test (needs ordered in-pass
+reads RADV and NVIDIA lack). Divides are judged in cycles, since the instruction meter cannot see them.
