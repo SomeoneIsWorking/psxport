@@ -1,7 +1,6 @@
 // record_rasterizer.h — FrameRecords rasterized in record order into one VRAM image.
 #pragma once
 
-#include "device_vram.h"
 #include "frame_record.h"
 #include "gpu_work.h"
 #include "guest_widescreen_projection.h"
@@ -78,7 +77,7 @@ public:
             const present::FrameRecord &record,
             const present::FrameRecord *composed,
             bool advanceToRecord,
-            const gpu::DeviceVram &vram,
+            std::span<const std::uint16_t> vram,
             int scale,
             const RecordView &view,
             const gpu::RecordDepth &depth);
@@ -88,6 +87,11 @@ public:
   // A state load's records drawn again at `scale` under `view` now, submitting through `cmd`, for a read that comes
   // before the next show() would draw them; nothing when no load is pending.
   void redrawRestored(SDL_GPUCommandBuffer *&cmd, int scale, const RecordView &view);
+  // Whether show() brings the image to `record` without the device's VRAM: the chain holds it or `record` follows it.
+  [[nodiscard]] bool reaches(const present::FrameRecord &record) const {
+    const ChainStep step = stepTo(record);
+    return vram_.image != nullptr && !restorePending_ && (step == ChainStep::Held || step == ChainStep::Next);
+  }
   // Whether the image holds VRAM as `record` left it.
   [[nodiscard]] bool holds(const present::FrameRecord &record) const {
     return vram_.image != nullptr && chained_ && !restorePending_ && applied_ == record.sequence();
@@ -156,7 +160,8 @@ public:
 private:
   // Brings the image to the end of `record` and shows `view`. `vram` is the device's VRAM, which seeds the image
   // when it has none yet or a state load interrupted `record`.
-  void update(const present::FrameRecord &record, const gpu::DeviceVram &vram, int scale, const RecordView &view);
+  void
+  update(const present::FrameRecord &record, std::span<const std::uint16_t> vram, int scale, const RecordView &view);
 
   // Rasterizes `record` onto copies of the VRAM state before it and shows `view` of them, leaving the
   // chain untouched. That state is the image when `record` follows the last applied record, or the
@@ -204,7 +209,11 @@ private:
 
   void ensureImage(int scale);
   // Applies `record` on top of the image, or uploads the device VRAM when it does not follow.
-  void advance(const present::FrameRecord &record, const gpu::DeviceVram &vram);
+  void advance(const present::FrameRecord &record, std::span<const std::uint16_t> vram);
+  // How `record` stands to the chain: unchained, the last applied record, the next one, the next one a state load
+  // interrupted, or past a gap.
+  enum class ChainStep : std::uint8_t { Unchained, Held, Next, Interrupted, Gap };
+  [[nodiscard]] ChainStep stepTo(const present::FrameRecord &record) const;
   // Applies `record` on the chained image; false when the image needs seeding. A record that does not follow the
   // last applied one is a fault.
   bool follow(const present::FrameRecord &record);

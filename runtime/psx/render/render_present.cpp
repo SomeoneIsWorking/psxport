@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <optional>
 
 namespace psx::render {
 namespace {
@@ -64,6 +65,7 @@ RenderState::RenderState(Game &game, RenderDevice &device)
     : game_(game), device_(device), clip_(device, psx::config::bug_report_clip()) {}
 
 RenderState::~RenderState() {
+  worker_.settle();
   if (!device_.up()) {
     return;
   }
@@ -157,6 +159,7 @@ RenderState::presentInputs(gpu::VramRect display, int nativeWidth, present::Scan
 }
 
 void RenderState::buildDisplay(gpu::VramRect display, present::ScanoutWindow window) {
+  settle();
   if (!device_.enabled()) {
     return;
   }
@@ -170,11 +173,29 @@ void RenderState::buildDisplay(gpu::VramRect display, present::ScanoutWindow win
   if (dropsInBetween()) {
     return;
   }
+  const present::PresentInputs inputs = presentInputs(lastDisplay_, display.width, window);
+  const std::optional<RecordBuild> record = recordBuild(inputs);
+  // The device picture uploads the guest's VRAM, and timed submits and captures bracket the build on this thread.
+  if (!record || device_.timingSubmits() || renderDoc_.armed()) {
+    buildPresent(inputs, record);
+    settle();
+    return;
+  }
+  worker_.run(
+      [this, inputs, record] {
+        buildPresent(inputs, record);
+      },
+      game_.perf.counting() ? std::optional(game_.perf.clock().unit()) : std::nullopt);
+}
+
+void RenderState::buildPresent(present::PresentInputs inputs, const std::optional<RecordBuild> &record) {
   renderDoc_.begin(presentSerial_ + 1);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
-  present::PresentInputs inputs = presentInputs(lastDisplay_, display.width, window);
   sourceOrigin_ = gpu::VramPoint{0, 0};
-  presentRecord(inputs);
+  presentsRecord_ = false;
+  if (record) {
+    presentRecord(*record, inputs);
+  }
   if (!presentsRecord_) {
     uploadDeviceVram(cmd, game_.core.gpuDevice().vram().all());
   }
@@ -235,7 +256,16 @@ void RenderState::finishBuild(bool built) {
   showPending_ = built;
 }
 
+void RenderState::settle() const {
+  game_.perf.renderThreadWork(worker_.settle());
+  if (built_) {
+    game_.perf.presentWork(builtWork_);
+    built_ = false;
+  }
+}
+
 void RenderState::show() {
+  settle();
   if (!showPending_) {
     return;
   }
@@ -347,6 +377,7 @@ void RenderState::recordScreen(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target
 }
 
 void RenderState::repaint() {
+  settle();
   if (!device_.enabled() || !device_.up()) {
     return;
   }
@@ -377,6 +408,7 @@ void RenderState::buildHostImage(SDL_GPUCommandBuffer *cmd, float fade) {
 }
 
 void RenderState::buildImage(const std::uint8_t *rgba, PixelSize size, float fade) {
+  settle();
   if (!device_.enabled() || size.width <= 0 || size.height <= 0) {
     return;
   }

@@ -208,6 +208,7 @@ NativeStatePort *MachineState::titlePort(Game &game) {
 }
 
 std::optional<std::vector<std::uint8_t>> MachineState::capture(std::string &error) {
+  mGame.render().settle();
   error.clear();
   StateImage image;
   for (const SectionCodec &codec : kSections) {
@@ -237,6 +238,7 @@ std::optional<std::vector<std::uint8_t>> MachineState::capture(std::string &erro
 }
 
 std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> image, std::string &error) {
+  mGame.render().settle();
   error.clear();
   StateOutcome outcome;
   StateFile::OpenError openError;

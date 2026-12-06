@@ -151,6 +151,9 @@ void GpuPerf::frameEnd() {
   }
   const std::uint64_t total = mLast - mFrameStart;
   mFrameWork.add(total);
+  mRenderWork.add(mRenderFrame);
+  mThreadsWork.add(total + mRenderFrame);
+  mRenderFrame = 0;
   ++mMeteredFrames;
   lucent::debug(mFrameChannel,
                 "frame {} {}: pre={} padfence={} audio={} game-logic={} present={} replay={} other={} total={}",
@@ -310,16 +313,18 @@ void GpuPerf::reportCost() const {
     line(kSpanNames[span], mSpanWork[span]);
   }
   line("frame", mFrameWork);
+  line("render-thread", mRenderWork);
+  line("all-threads", mThreadsWork);
   if (mGpuTime.count() != 0) {
-    lucent::debug(
-        "perf",
-        "gpu time: p50 {:.3f} p99 {:.3f} max {:.3f} ms/present over {} presents, total {:.1f} ms; {}",
-        static_cast<double>(mGpuTime.percentile(0.50)) * 1e-6,
-        static_cast<double>(mGpuTime.percentile(0.99)) * 1e-6,
-        static_cast<double>(mGpuTime.max()) * 1e-6,
-        mGpuTime.count(),
-        static_cast<double>(mGpuTime.total()) * 1e-6,
-        mGpuTimeStamped ? "from GPU timestamps" : "each submit waited for, so the CPU and GPU ran serialized");
+    lucent::debug("perf",
+                  "gpu time: p50 {:.3f} p99 {:.3f} max {:.3f} ms/present over {} presents, total {:.1f} ms; {}",
+                  static_cast<double>(mGpuTime.percentile(0.50)) * 1e-6,
+                  static_cast<double>(mGpuTime.percentile(0.99)) * 1e-6,
+                  static_cast<double>(mGpuTime.max()) * 1e-6,
+                  mGpuTime.count(),
+                  static_cast<double>(mGpuTime.total()) * 1e-6,
+                  mGpuTimeStamped ? "from GPU timestamps"
+                                  : "each submit waited for, so the CPU and GPU ran serialized");
     for (const psx::render::SubmitTime &label : mGpuLabelTime) {
       if (label.where != nullptr) {
         lucent::debug("perf",
