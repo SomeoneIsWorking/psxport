@@ -118,6 +118,8 @@ void RmlOverlay::shutdown() {
   mMenu.reset();
   mStage.reset();
   mStageShown = false;
+  mAutosave = nullptr;
+  mAutosavePresents = 0;
   if (Rml::Context *base = ctx_(mCtx)) {
     base->UnloadAllDocuments();
     Rml::RemoveContext(base->GetName());
@@ -263,6 +265,9 @@ void RmlOverlay::newFrame() {
   if (mStage && mStageShown) {
     mStage->update();
   }
+  if (mAutosavePresents > 0 && --mAutosavePresents == 0) {
+    static_cast<Rml::ElementDocument *>(mAutosave)->Hide();
+  }
   c->Update();
 }
 
@@ -272,7 +277,7 @@ void RmlOverlay::recordGpu(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int
   if (!mInited || !c) {
     return;
   }
-  if (!visible() && !mBugReport && !mStageShown) {
+  if (!visible() && !mBugReport && !mStageShown && mAutosavePresents == 0) {
     return;
   }
   RmlRenderInterfaceGpu &r = mLibrary->renderer();
@@ -304,6 +309,25 @@ bool RmlOverlay::showStageBand(std::span<const std::string> titles) {
   mStage->show();
   mStageShown = true;
   return true;
+}
+
+void RmlOverlay::showAutosaveIcon() {
+  Rml::Context *c = ctx_(mCtx);
+  if (!mInited || !c) {
+    return;
+  }
+  if (mAutosave == nullptr) {
+    psx::ui::AssetSet assets;
+    assets.open();
+    std::string path;
+    mAutosave = assets.require("autosave.rml", path) ? c->LoadDocument(path.c_str()) : nullptr;
+    if (mAutosave == nullptr) {
+      lucent::error("rmlui", "the autosave icon did not load from {}", path);
+      return;
+    }
+  }
+  static_cast<Rml::ElementDocument *>(mAutosave)->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+  mAutosavePresents = kAutosaveIconPresents;
 }
 
 void RmlOverlay::selectStageTitle(int title) {

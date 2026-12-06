@@ -227,6 +227,10 @@ public:
   virtual const HostIdentity *hostIdentity() const {
     return nullptr;
   }
+  // Whether the title autosaves through Game::cardAutosave, which gives the menu its backup rows.
+  virtual bool autosaves() const {
+    return false;
+  }
   // Stepped settings-menu rows; the span outlives every Game.
   virtual std::span<const TitleIntSetting> titleIntSettings() const {
     return {};

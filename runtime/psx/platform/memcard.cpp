@@ -402,6 +402,22 @@ bool Memcard::readFile(int block, uint32_t offset, std::span<uint8_t> out) {
   return ok;
 }
 
+bool Memcard::writeFile(int block, uint32_t offset, std::span<const uint8_t> in) {
+  uint8_t fr[kFrameSize];
+  bool ok = true;
+  std::size_t i = 0;
+  while (i < in.size()) {
+    const uint32_t off = offset + static_cast<uint32_t>(i);
+    const uint32_t frame = mc_data_frame(block, off);
+    ok = readFrame(frame, fr) && ok;
+    for (uint32_t at = off % kFrameSize; at < kFrameSize && i < in.size(); ++at, ++i) {
+      fr[at] = in[i];
+    }
+    ok = writeFrame(frame, fr) && ok;
+  }
+  return ok;
+}
+
 // Deliver the libcard I/O-complete event so callers waiting on TestEvent (SwCARD-0x8000 SUCCESS +
 // EvSpIOE for save/load and card-detect flows) fall through immediately.
 void Memcard::deliverComplete(Core *c) {

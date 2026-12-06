@@ -1,0 +1,10 @@
+<rml>
+<head>
+	<title>autosave</title>
+	<link type="text/rcss" href="autosave.rcss"/>
+</head>
+<body>
+	<!-- The autosave icon: RmlOverlay::showAutosaveIcon shows it while a title's autosave is written. -->
+	<div id="autosave"><div id="card"><div id="label"></div></div>Saving</div>
+</body>
+</rml>
