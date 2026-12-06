@@ -27,7 +27,12 @@ public:
   ~Gte() = default;
 
   // Aborts on SXY0..SXYP: a projected vertex is read whole, place and all, through `projected`.
-  std::uint32_t readData(std::uint32_t reg);
+  std::uint32_t readData(std::uint32_t reg) {
+    if (reg >= gte::kSxy0 && reg <= gte::kSxyP) [[unlikely]] {
+      screenFifoRead(reg);
+    }
+    return engine_.readData(reg);
+  }
   // A write to the SXY FIFO puts that entry on the pixel its word names.
   void writeData(std::uint32_t reg, std::uint32_t value);
   std::uint32_t readControl(std::uint32_t reg);
@@ -85,6 +90,7 @@ public:
   }
 
 private:
+  [[noreturn]] [[gnu::cold]] static void screenFifoRead(std::uint32_t reg);
   void loadControl(std::uint32_t first, std::span<const std::uint32_t> words) {
     for (std::uint32_t i = 0; i < words.size(); ++i) {
       writeControl(first + i, words[i]);
