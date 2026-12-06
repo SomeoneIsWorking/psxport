@@ -53,6 +53,20 @@ bool firstTime(std::vector<std::string> &seen, const char *key) {
 } // namespace
 
 bool enh_gate(const char *key, bool asked) {
+  // Keys this thread has seen granted in a product run: the run mode is fixed for the run, so the answer is too.
+  struct Granted {
+    const char *at;
+    std::string key;
+  };
+  thread_local std::vector<Granted> granted;
+  if (asked && std::ranges::any_of(granted, [key](const Granted &seen) {
+        return seen.at == key && seen.key == key;
+      })) {
+    return true;
+  }
+  if (!asked && key != nullptr && *key != '\0') {
+    return false;
+  }
   EnhState &s = enhState();
   if (key == nullptr || *key == '\0') {
     std::lock_guard<std::mutex> lock(s.mutex);
@@ -85,6 +99,9 @@ bool enh_gate(const char *key, bool asked) {
   // A run with an enhancement on names it, so a byte-compare against it is not read as a port bug.
   if (asked && firstTime(s.warnedActive, key)) {
     lucent::info("cfg", "{} enhancement active in product run", key);
+  }
+  if (asked) {
+    granted.push_back({.at = key, .key = key});
   }
   return asked;
 }
