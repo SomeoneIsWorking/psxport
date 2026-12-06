@@ -814,22 +814,34 @@ public:
         continue;
       }
       state.wanted.resize(font.glyphs.size());
+      bool wantedMore = false;
       for (std::size_t i = 0; i < font.glyphs.size(); i++) {
+        wantedMore = wantedMore || (drawn.at(f)[i] && !state.wanted[i]);
         state.wanted[i] = state.wanted[i] || drawn.at(f)[i];
       }
-      const std::span<const std::uint16_t> page = vram.settled(gpu::pageRect(font.page));
-      std::vector<BitmapGlyph> bitmaps(font.glyphs.size());
       std::vector<char32_t> codepoints(font.glyphs.size(), psx::input::kNoGlyph);
       for (std::size_t i = 0; i < font.glyphs.size(); i++) {
-        if (!state.wanted[i]) {
-          continue;
-        }
         const OutlineGlyph &glyph = font.glyphs[i];
-        bitmaps[i] = readGlyph(font, page, glyph);
-        codepoints[i] =
-            (glyph.button == 0                                                     ? glyph.codepoint
-             : glyph.padArt && pads.family() == psx::input::PadFamily::PlayStation ? psx::input::kNoGlyph
-                                                                                   : pads.glyph(glyph.button));
+        if (state.wanted[i]) {
+          codepoints[i] =
+              (glyph.button == 0                                                     ? glyph.codepoint
+               : glyph.padArt && pads.family() == psx::input::PadFamily::PlayStation ? psx::input::kNoGlyph
+                                                                                     : pads.glyph(glyph.button));
+        }
+      }
+      const gpu::VramRect pageBox = gpu::pageRect(font.page);
+      const std::span<const std::uint16_t> page = vram.settled(pageBox);
+      pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
+      vram.read(pageBox, pageWords_);
+      if (state.built && !wantedMore && codepoints == state.codepoints && pageWords_ == state.pageWords) {
+        continue;
+      }
+      std::swap(state.pageWords, pageWords_);
+      std::vector<BitmapGlyph> bitmaps(font.glyphs.size());
+      for (std::size_t i = 0; i < font.glyphs.size(); i++) {
+        if (state.wanted[i]) {
+          bitmaps[i] = readGlyph(font, page, font.glyphs[i]);
+        }
       }
       const auto sameIndices = [](const BitmapGlyph &a, const BitmapGlyph &b) {
         return a.indices == b.indices;
@@ -879,6 +891,7 @@ private:
     bool built = false;
     std::vector<BitmapGlyph> bitmaps;
     std::vector<char32_t> codepoints;
+    std::vector<std::uint16_t> pageWords; // the font's page as its bitmaps were last read
     FontLine line;
     std::map<std::size_t, GlyphField> fields; // by glyph: drawn by the worker
     std::map<std::size_t, FieldKey> asked;    // by glyph: asked of the worker and not yet landed
@@ -1167,6 +1180,7 @@ private:
   std::vector<FontPlaces> places_; // the fonts the atlas is laid out for
   std::uint64_t layout_ = 0;       // bumped each time the atlas is laid out again
   std::array<FontState, kMaxOutlineFonts> states_;
+  std::vector<std::uint16_t> pageWords_; // a sealed frame's read of a font's page, kept to spare the allocation
   int landed_ = 0;
   int asked_ = 0;
   OutlineAtlas atlas_;

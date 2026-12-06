@@ -3,7 +3,7 @@ id: 0207
 title: Outline ("SVG") fonts for game text
 status: in-progress
 created: 2026-11-13
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # 0207 — Outline ("SVG") fonts for game text
@@ -157,6 +157,14 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   frame after they are asked; on both routes that is before the text is visible. Baking the fields
   from the committed fonts at build time would remove the cost but needs fields independent of the VRAM ink box,
   fitted per glyph at sample time.
+- Per-frame cost (2026-12-06, psx-tomba issue 0105, Ally, judgement settings, unpaced, two runs a build): each sealed
+  frame that drew text re-read every glyph drawn so far from VRAM (`readGlyph`, and `lineOf` for a typeset font) to
+  learn whether anything changed: 5.6% of the process's instructions on Tomba 2's Save screen, 0.5% at the village
+  sign's prompt. `Builder::drew` now keeps each font's page as last read and compares it whole (a `memcmp`, 0.2%)
+  before reading any glyph. Save screen present phase 5.40/5.27 to 4.80/4.78 Minsn per logic frame, frame 17.7/17.6
+  to 17.1/17.0; the Save screen and the sign prompt's text byte-identical across the four runs. Still per frame:
+  `markGlyphs`' glyph tagging (each glyph primitive tested against every glyph rectangle of its font), about 1% of
+  the Save screen.
 - Check: Spyro 2 Summer Forest pause and Spyro 3 Sunrise Spring pause and Help at `ires=0`, 3840x2160
   (`warp 0/0/0`, start, down, cross): letters and button glyphs sharp, shaded and shadowed as the bitmap; Help
   under `gamepad make xbox` and `gamepad make playstation` for the face colours. Tomba 2's Options screen (New Game,
