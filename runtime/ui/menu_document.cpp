@@ -27,6 +27,8 @@ namespace {
 constexpr const char *kAttrAction = "action";
 constexpr const char *kAttrToggle = "toggle";
 constexpr const char *kAttrAdjust = "adjust";
+// An action row restoring autosave backup N (1-3) ends in its digit.
+constexpr std::string_view kRestoreAutosave = "restore_autosave_";
 
 // A title's declared settings: adjust rows with this id prefix, added under `#title_settings` on the Mods tab, which a
 // title with none does not have.
@@ -196,6 +198,9 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
           run_action(id);
         },
         [this, id] {
+          if (id.starts_with(kRestoreAutosave)) {
+            return mGame != nullptr && mGame->runtime.autosaves();
+          }
           return id != "return_to_selector" || (mGame && mGame->session.returnAvailable());
         });
   }
@@ -255,6 +260,13 @@ void MenuDocument::run_action(const std::string &id) {
     hide();
     if (mGame) {
       mGame->session.requestReturn();
+    }
+    return;
+  }
+  if (id.starts_with(kRestoreAutosave) && mGame != nullptr) {
+    const int age = id.back() - '0';
+    if (mGame->cardAutosave.restore(age)) {
+      hide();
     }
     return;
   }

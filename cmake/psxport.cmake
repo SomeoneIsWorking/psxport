@@ -284,6 +284,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/ui/menu_prompts.cpp       # the button prompts in the active pad's glyphs
   ${PSXPORT_ROOT}/runtime/ui/menu_readouts.cpp      # the live video, debug status and title readout lines
   ${PSXPORT_ROOT}/runtime/ui/menu_document.cpp      # the tree over assets/rml/menu.rml
+  ${PSXPORT_ROOT}/runtime/psx/platform/card_autosave.cpp # a title's autosave copies and backups beside the card
   ${PSXPORT_ROOT}/runtime/ui/stage_band.cpp         # the selector band over assets/rml/stage.rml
   ${PSXPORT_ROOT}/vendor/rmlui/Backends/RmlUi_Platform_SDL.cpp)
 

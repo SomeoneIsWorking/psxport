@@ -1,0 +1,49 @@
+// card_autosave.h — CardAutosave: a title's autosave file on the memory card, kept as the newest copy plus three
+// backups in host files beside the card image.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+class Memcard;
+class RmlOverlay;
+
+namespace psx::platform {
+
+class CardAutosave {
+public:
+  static constexpr int kBackups = 3;
+
+  CardAutosave(Memcard &card, RmlOverlay &overlay) : card_(card), overlay_(overlay) {}
+
+  // The card file the newest copy came from; empty before the first autosave.
+  [[nodiscard]] std::optional<std::string> fileName() const;
+  // Whether the card's `fileName` still holds the newest copy's bytes: a save the player made over it does not.
+  [[nodiscard]] bool owns(const char *fileName) const;
+  // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
+  // copies before it move back one (the oldest goes) and the autosave icon shows. False when the card has no such file.
+  bool kept(const char *fileName, std::uint32_t bytes);
+  // Whether backup `age` (1 to kBackups) is held.
+  [[nodiscard]] bool holds(int age) const;
+  // Backup `age` written to the card under its file name, stamped as the card's newest write, and kept as the newest
+  // copy, so the title's Continue loads it. Refused while that file holds a save the player made over the autosave.
+  bool restore(int age);
+
+private:
+  struct Copy {
+    std::string fileName;
+    std::vector<std::uint8_t> bytes;
+  };
+  // Age 0 is the newest copy.
+  [[nodiscard]] std::filesystem::path copyPath(int age) const;
+  [[nodiscard]] std::optional<Copy> read(int age) const;
+  bool keep(const Copy &copy);
+
+  Memcard &card_;
+  RmlOverlay &overlay_;
+};
+
+} // namespace psx::platform

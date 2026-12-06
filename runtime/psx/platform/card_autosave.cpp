@@ -1,0 +1,169 @@
+// card_autosave.cpp — see card_autosave.h.
+#include "card_autosave.h"
+
+#include "memcard.h"
+#include "rmlui_overlay.h"
+
+#include <lucent/log.h>
+
+#include <array>
+#include <fstream>
+#include <system_error>
+
+namespace psx::platform {
+
+namespace {
+
+// A copy file: the magic, the file name's length and bytes, the save's length and bytes, each length a u32 LE.
+constexpr std::array<char, 4> kMagic{'P', 'S', 'X', 'A'};
+constexpr std::uint32_t kMaxBytes = Memcard::kBlockFrames * Memcard::kFrameSize;
+
+void putU32(std::ofstream &out, std::uint32_t value) {
+  const std::array<char, 4> bytes{static_cast<char>(value),
+                                  static_cast<char>(value >> 8),
+                                  static_cast<char>(value >> 16),
+                                  static_cast<char>(value >> 24)};
+  out.write(bytes.data(), bytes.size());
+}
+
+std::optional<std::uint32_t> getU32(std::ifstream &in) {
+  std::array<unsigned char, 4> bytes{};
+  if (!in.read(reinterpret_cast<char *>(bytes.data()), bytes.size())) {
+    return std::nullopt;
+  }
+  return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (static_cast<std::uint32_t>(bytes[3]) << 24);
+}
+
+} // namespace
+
+std::filesystem::path CardAutosave::copyPath(int age) const {
+  const std::filesystem::path card(card_.path());
+  std::string name = card.stem().string() + ".autosave";
+  if (age > 0) {
+    name += "." + std::to_string(age);
+  }
+  return card.parent_path() / (name + ".sav");
+}
+
+std::optional<CardAutosave::Copy> CardAutosave::read(int age) const {
+  std::ifstream in(copyPath(age), std::ios::binary);
+  std::array<char, 4> magic{};
+  if (!in || !in.read(magic.data(), magic.size()) || magic != kMagic) {
+    return std::nullopt;
+  }
+  Copy copy;
+  const std::optional<std::uint32_t> nameLength = getU32(in);
+  if (!nameLength || *nameLength > Memcard::kFrameSize) {
+    return std::nullopt;
+  }
+  copy.fileName.resize(*nameLength);
+  if (!in.read(copy.fileName.data(), static_cast<std::streamsize>(copy.fileName.size()))) {
+    return std::nullopt;
+  }
+  const std::optional<std::uint32_t> bytes = getU32(in);
+  if (!bytes || *bytes > kMaxBytes) {
+    return std::nullopt;
+  }
+  copy.bytes.resize(*bytes);
+  if (!in.read(reinterpret_cast<char *>(copy.bytes.data()), static_cast<std::streamsize>(copy.bytes.size()))) {
+    return std::nullopt;
+  }
+  return copy;
+}
+
+std::optional<std::string> CardAutosave::fileName() const {
+  const std::optional<Copy> newest = read(0);
+  return newest ? std::optional(newest->fileName) : std::nullopt;
+}
+
+bool CardAutosave::owns(const char *fileName) const {
+  const std::optional<Copy> newest = read(0);
+  const int block = card_.dirFind(fileName);
+  if (!newest || newest->fileName != fileName || block < 0) {
+    return false;
+  }
+  std::vector<std::uint8_t> onCard(newest->bytes.size());
+  return card_.readFile(block, 0, onCard) && onCard == newest->bytes;
+}
+
+bool CardAutosave::holds(int age) const {
+  return age >= 1 && age <= kBackups && read(age).has_value();
+}
+
+bool CardAutosave::keep(const Copy &copy) {
+  std::error_code error;
+  for (int age = kBackups; age > 0; --age) {
+    if (std::filesystem::exists(copyPath(age - 1), error)) {
+      std::filesystem::rename(copyPath(age - 1), copyPath(age), error);
+      if (error) {
+        lucent::error(
+            "autosave", "{} not moved to {}: {}", copyPath(age - 1).string(), copyPath(age).string(), error.message());
+        return false;
+      }
+    }
+  }
+  const std::filesystem::path path = copyPath(0);
+  std::filesystem::path partial = path;
+  partial += ".part";
+  {
+    std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+    out.write(kMagic.data(), kMagic.size());
+    putU32(out, static_cast<std::uint32_t>(copy.fileName.size()));
+    out.write(copy.fileName.data(), static_cast<std::streamsize>(copy.fileName.size()));
+    putU32(out, static_cast<std::uint32_t>(copy.bytes.size()));
+    out.write(reinterpret_cast<const char *>(copy.bytes.data()), static_cast<std::streamsize>(copy.bytes.size()));
+    if (!out) {
+      lucent::error("autosave", "the newest copy was not written to {}", partial.string());
+      return false;
+    }
+  }
+  std::filesystem::rename(partial, path, error);
+  if (error) {
+    lucent::error("autosave", "{} not moved to {}: {}", partial.string(), path.string(), error.message());
+    return false;
+  }
+  return true;
+}
+
+bool CardAutosave::kept(const char *fileName, std::uint32_t bytes) {
+  const int block = card_.dirFind(fileName);
+  if (block < 0 || bytes > kMaxBytes) {
+    lucent::error("autosave", "the card holds no {} of {} bytes to keep", fileName, bytes);
+    return false;
+  }
+  Copy copy{fileName, std::vector<std::uint8_t>(bytes)};
+  if (!card_.readFile(block, 0, copy.bytes) || !keep(copy)) {
+    return false;
+  }
+  overlay_.showAutosaveIcon();
+  lucent::info("autosave", "{} kept as {}", fileName, copyPath(0).string());
+  return true;
+}
+
+bool CardAutosave::restore(int age) {
+  const std::optional<Copy> backup = holds(age) ? read(age) : std::nullopt;
+  if (!backup) {
+    lucent::warn("autosave", "no backup {} to restore", age);
+    return false;
+  }
+  int block = card_.dirFind(backup->fileName.c_str());
+  if (block >= 0 && !owns(backup->fileName.c_str())) {
+    lucent::warn("autosave", "{} holds a save made over the autosave; backup {} not restored", backup->fileName, age);
+    return false;
+  }
+  if (block < 0) {
+    block = card_.dirCreate(backup->fileName.c_str(), kMaxBytes);
+  }
+  if (block < 0 || !card_.writeFile(block, 0, backup->bytes)) {
+    lucent::error("autosave", "backup {} was not written to the card as {}", age, backup->fileName);
+    return false;
+  }
+  card_.stampWritten(block);
+  if (!keep(*backup)) {
+    return false;
+  }
+  lucent::info("autosave", "backup {} restored to the card as {}", age, backup->fileName);
+  return true;
+}
+
+} // namespace psx::platform

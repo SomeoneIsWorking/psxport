@@ -1,6 +1,7 @@
 // Game: one complete machine instance; Core carries a back-pointer to it.
 #pragma once
 #include "bug_report_session.h"
+#include "card_autosave.h"
 #include "cd.h"
 #include "cdc_state.h"
 #include "core.h"
@@ -101,6 +102,7 @@ public:
   RmlOverlay rml_overlay;   // in-app mod/debug HTML UI + live world-position HUD
   PlatformHle platform_hle; // HW-sync HLE dispatch table (VSync/CdSync/MDEC)
   Memcard memcard;          // host-backed 128 KB memory card device (BIOS libcard/libmcrd)
+  psx::platform::CardAutosave cardAutosave{memcard, rml_overlay}; // a title's autosave and its backups
   Mods mods;
   psx::host::SessionRun run;          // whether the title asked to end its run
   psx::frame::SessionControl session; // host-level request to end this Game and show the selector (session_control.h)

@@ -80,6 +80,10 @@ public:
   void selectStageTitle(int title);
   void hideStageBand();
 
+  // The autosave icon, shown for the next kAutosaveIconPresents presents.
+  void showAutosaveIcon();
+  static constexpr int kAutosaveIconPresents = 120;
+
   // Every tab, pane and row with its live value, to the log (control channel `menu`).
   void dumpMenu() const;
 
@@ -97,4 +101,7 @@ private:
 
   std::unique_ptr<psx::ui::StageBand> mStage;
   bool mStageShown = false;
+
+  void *mAutosave = nullptr; // Rml::ElementDocument*, loaded on first use
+  int mAutosavePresents = 0; // left to show it for
 };
