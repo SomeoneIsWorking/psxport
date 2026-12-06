@@ -29,11 +29,7 @@ void Gte::screenFifoRead(std::uint32_t reg) {
   std::abort();
 }
 
-void Gte::writeData(std::uint32_t reg, std::uint32_t value) {
-  engine_.writeData(reg, value);
-  if (!isScreenFifo(reg)) {
-    return;
-  }
+void Gte::placeScreenWord(std::uint32_t reg, std::uint32_t value) {
   const GtePlace place = gte::ProjectedVertex::whole(value).place();
   if (reg == gte::kSxyP) {
     regs_.places[0] = regs_.places[1];
@@ -49,29 +45,6 @@ void Gte::moveData(std::uint32_t reg, std::uint32_t value, const GtePlace &place
   if (isScreenFifo(reg)) {
     regs_.places[std::min(reg, gte::kSxy2) - gte::kSxy0] = place;
   }
-}
-
-gte::ProjectedVertex Gte::projected(std::uint32_t entry) {
-  GtePlace place = regs_.places[entry];
-  if (place.site != 0) {
-    return {engine_.readData(gte::kSxy0 + entry), place};
-  }
-  float scale = depthScale_;
-  float nearer = depthNearer_;
-  if (const GteTranslationDepth &translation = regs_.translationDepth; translation.carried != 0) {
-    scale *= translation.scale;
-    nearer += translation.nearer;
-    place.back += translation.slot;
-    place.model = translation.model;
-  }
-  const float depth = place.z * scale;
-  place.z = std::max(depth - nearer, 0.0f);
-  place.nearer = std::max(depth, 0.0f) - place.z;
-  return {engine_.readData(gte::kSxy0 + entry), place};
-}
-
-std::uint32_t Gte::readControl(std::uint32_t reg) {
-  return engine_.readControl(reg);
 }
 
 void Gte::writeControl(std::uint32_t reg, std::uint32_t value) {

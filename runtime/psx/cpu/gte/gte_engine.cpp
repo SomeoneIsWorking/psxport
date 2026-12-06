@@ -21,22 +21,6 @@ inline constexpr std::uint32_t kFlagDivide = 1u << 17;
 inline constexpr std::uint32_t kFlagSz = 1u << 18;
 inline constexpr std::uint32_t kFlagIr0 = 1u << 12;
 
-// The 16-bit control registers: they read back sign-extended, and CTC2 keeps the upper half they drop.
-constexpr bool isHalfControl(std::uint32_t reg) {
-  switch (reg) {
-  case gte::kRotation + 4:
-  case gte::kLight4:
-  case gte::kLightColour + 4:
-  case gte::kH:
-  case gte::kDqa:
-  case gte::kZsf3:
-  case gte::kZsf4:
-    return true;
-  default:
-    return false;
-  }
-}
-
 std::int64_t signExtend44(std::int64_t value) {
   return static_cast<std::int64_t>(static_cast<std::uint64_t>(value) << 20) >> 20;
 }
@@ -75,56 +59,6 @@ std::uint32_t divide(std::uint32_t h, std::uint32_t sz3, std::uint32_t &flags) {
 std::int16_t GteEngine::vector(unsigned v, unsigned element) const {
   const std::uint32_t word = regs_.REG[(v * 2) + (element == 2 ? 1 : 0)];
   return static_cast<std::int16_t>(word >> (element == 1 ? 16 : 0));
-}
-
-void GteEngine::writeData(std::uint32_t reg, std::uint32_t value) {
-  std::uint32_t *data = dr();
-  switch (reg & 0x1F) {
-  case gte::kVz0:
-  case gte::kVz1:
-  case gte::kVz2:
-  case gte::kIr0:
-  case gte::kIr1:
-  case gte::kIr2:
-  case gte::kIr3:
-    data[reg & 0x1F] = signExtend16(value);
-    break;
-  case gte::kOtz:
-  case gte::kSz0:
-  case gte::kSz1:
-  case gte::kSz2:
-  case gte::kSz3:
-    data[reg & 0x1F] = static_cast<std::uint16_t>(value);
-    break;
-  case gte::kSxy2:
-    data[gte::kSxy2] = value;
-    data[gte::kSxyP] = value;
-    break;
-  case gte::kSxyP:
-    data[gte::kSxyP] = value;
-    pushScreenFifo();
-    break;
-  case gte::kIrgb:
-    setIr(1, static_cast<std::int32_t>((value & 0x1F) << 7));
-    setIr(2, static_cast<std::int32_t>(((value >> 5) & 0x1F) << 7));
-    setIr(3, static_cast<std::int32_t>(((value >> 10) & 0x1F) << 7));
-    break;
-  case gte::kOrgb:
-  case gte::kLzcr:
-    break;
-  case gte::kLzcs:
-    data[gte::kLzcs] = value;
-    data[gte::kLzcr] = static_cast<std::uint32_t>(std::countl_zero(value ^ (0u - (value >> 31))));
-    break;
-  default:
-    data[reg & 0x1F] = value;
-    break;
-  }
-}
-
-std::uint32_t GteEngine::readControl(std::uint32_t reg) const {
-  const std::uint32_t value = regs_.REG[32 + (reg & 0x1F)];
-  return isHalfControl(reg & 0x1F) ? signExtend16(value) : value;
 }
 
 void GteEngine::writeControl(std::uint32_t reg, std::uint32_t value) {
@@ -242,13 +176,6 @@ void GteEngine::macToColourFifo() {
 }
 
 // SXYP's word enters the screen FIFO, pushing SXY0 out.
-void GteEngine::pushScreenFifo() {
-  std::uint32_t *data = dr();
-  data[gte::kSxy0] = data[gte::kSxy1];
-  data[gte::kSxy1] = data[gte::kSxy2];
-  data[gte::kSxy2] = data[gte::kSxyP];
-}
-
 // Row `i` of matrix `mx`; the fourth selector reads a garbage matrix of RGB, IR0 and two rotation elements.
 std::array<std::int32_t, 3> GteEngine::matrixRow(std::uint32_t mx, unsigned i) const {
   const std::uint32_t *control = regs_.REG + 32;
@@ -363,10 +290,11 @@ void GteEngine::projectVertex(unsigned v, const Fields &fields, bool cueDepth) {
   float viewX = static_cast<float>(ir(1));
   float viewY = static_cast<float>(ir(2));
   if (regs_.exactPlaces != 0) {
-    const double scale = fields.sf != 0 ? 4096.0 : 1.0;
+    // A power-of-two step, so the product is the quotient exactly, without a divide.
+    const double unit = fields.sf != 0 ? 1.0 / 4096.0 : 1.0;
     const double lowView = fields.lm ? 0.0 : -32768.0;
     const auto exactView = [&](std::int64_t value) {
-      const double view = static_cast<double>(value) / scale;
+      const double view = static_cast<double>(value) * unit;
       return view < lowView ? lowView : (view > 32767.0 ? 32767.0 : view);
     };
     double exactZ = static_cast<double>(sum[2]) / 4096.0;

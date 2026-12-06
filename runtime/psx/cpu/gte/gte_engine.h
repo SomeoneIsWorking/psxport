@@ -5,6 +5,7 @@
 #include "gte_state.h"
 
 #include <array>
+#include <bit>
 #include <cstdint>
 
 namespace psx::cpu {
@@ -40,8 +41,54 @@ public:
       return data[reg & 0x1F];
     }
   }
-  void writeData(std::uint32_t reg, std::uint32_t value);
-  [[nodiscard]] std::uint32_t readControl(std::uint32_t reg) const;
+  void writeData(std::uint32_t reg, std::uint32_t value) {
+    std::uint32_t *data = dr();
+    switch (reg & 0x1F) {
+    case gte::kVz0:
+    case gte::kVz1:
+    case gte::kVz2:
+    case gte::kIr0:
+    case gte::kIr1:
+    case gte::kIr2:
+    case gte::kIr3:
+      data[reg & 0x1F] = signExtend16(value);
+      break;
+    case gte::kOtz:
+    case gte::kSz0:
+    case gte::kSz1:
+    case gte::kSz2:
+    case gte::kSz3:
+      data[reg & 0x1F] = static_cast<std::uint16_t>(value);
+      break;
+    case gte::kSxy2:
+      data[gte::kSxy2] = value;
+      data[gte::kSxyP] = value;
+      break;
+    case gte::kSxyP:
+      data[gte::kSxyP] = value;
+      pushScreenFifo();
+      break;
+    case gte::kIrgb:
+      setIr(1, static_cast<std::int32_t>((value & 0x1F) << 7));
+      setIr(2, static_cast<std::int32_t>(((value >> 5) & 0x1F) << 7));
+      setIr(3, static_cast<std::int32_t>(((value >> 10) & 0x1F) << 7));
+      break;
+    case gte::kOrgb:
+    case gte::kLzcr:
+      break;
+    case gte::kLzcs:
+      data[gte::kLzcs] = value;
+      data[gte::kLzcr] = static_cast<std::uint32_t>(std::countl_zero(value ^ (0u - (value >> 31))));
+      break;
+    default:
+      data[reg & 0x1F] = value;
+      break;
+    }
+  }
+  [[nodiscard]] std::uint32_t readControl(std::uint32_t reg) const {
+    const std::uint32_t value = regs_.REG[32 + (reg & 0x1F)];
+    return isHalfControl(reg & 0x1F) ? signExtend16(value) : value;
+  }
   void writeControl(std::uint32_t reg, std::uint32_t value);
 
   // One COP2 command; FLAG starts clear and ends with its summary bit. Each projection also pushes its
@@ -57,6 +104,21 @@ private:
     bool lm;
   };
 
+  // The 16-bit control registers: they read back sign-extended, and CTC2 keeps the upper half they drop.
+  static constexpr bool isHalfControl(std::uint32_t reg) {
+    switch (reg) {
+    case gte::kRotation + 4:
+    case gte::kLight4:
+    case gte::kLightColour + 4:
+    case gte::kH:
+    case gte::kDqa:
+    case gte::kZsf3:
+    case gte::kZsf4:
+      return true;
+    default:
+      return false;
+    }
+  }
   static std::uint32_t signExtend16(std::uint32_t word) {
     return static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(word)));
   }
@@ -101,7 +163,12 @@ private:
   std::int32_t saturateIr0(std::int32_t value);
   void macToIr(bool lm);
   void macToColourFifo();
-  void pushScreenFifo();
+  void pushScreenFifo() {
+    std::uint32_t *data = dr();
+    data[gte::kSxy0] = data[gte::kSxy1];
+    data[gte::kSxy1] = data[gte::kSxy2];
+    data[gte::kSxy2] = data[gte::kSxyP];
+  }
   void multiplyMatrixByVector(std::uint32_t mx, std::uint32_t v, std::uint32_t cv, std::uint32_t sf, bool lm);
   void projectVertex(unsigned v, const Fields &fields, bool cueDepth);
   void colourMatrixLight(const Fields &fields, unsigned v);

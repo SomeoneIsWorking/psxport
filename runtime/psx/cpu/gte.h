@@ -8,6 +8,7 @@
 #include "gte_state.h"
 #include "projected_vertex.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -34,10 +35,17 @@ public:
     return engine_.readData(reg);
   }
   // A write to the SXY FIFO puts that entry on the pixel its word names.
-  void writeData(std::uint32_t reg, std::uint32_t value);
+  void writeData(std::uint32_t reg, std::uint32_t value) {
+    engine_.writeData(reg, value);
+    if (reg >= gte::kSxy0 && reg <= gte::kSxyP) [[unlikely]] {
+      placeScreenWord(reg, value);
+    }
+  }
   // A guest move (MTC2, LWC2) of a placed word: an SXY entry takes `place` as noted, its depth unscaled by `projected`.
   void moveData(std::uint32_t reg, std::uint32_t value, const GtePlace &place);
-  std::uint32_t readControl(std::uint32_t reg);
+  std::uint32_t readControl(std::uint32_t reg) {
+    return engine_.readControl(reg);
+  }
   void writeControl(std::uint32_t reg, std::uint32_t value);
   // One COP2 command at the Core's current PC, with the Core's GTE observer.
   void execute(std::uint32_t instruction);
@@ -66,7 +74,24 @@ public:
   // Its depth is in the title's common view units: SZ times the open DepthUnit's scale less its nearer, and times the
   // carried translation's scale less its nearer, 0 when that is not in front of the eye; its `back` gains the carried
   // translation's slot and it takes that translation's model.
-  gte::ProjectedVertex projected(std::uint32_t entry);
+  gte::ProjectedVertex projected(std::uint32_t entry) {
+    GtePlace place = regs_.places[entry];
+    if (place.site != 0) {
+      return {engine_.readData(gte::kSxy0 + entry), place};
+    }
+    float scale = depthScale_;
+    float nearer = depthNearer_;
+    if (const GteTranslationDepth &translation = regs_.translationDepth; translation.carried != 0) {
+      scale *= translation.scale;
+      nearer += translation.nearer;
+      place.back += translation.slot;
+      place.model = translation.model;
+    }
+    const float depth = place.z * scale;
+    place.z = std::max(depth - nearer, 0.0f);
+    place.nearer = std::max(depth, 0.0f) - place.z;
+    return {engine_.readData(gte::kSxy0 + entry), place};
+  }
   // The guest loaded TRZ from a word carrying `depth` (carried 0: from an untagged one). A host write of TRZ drops it.
   void carryTranslation(const GteTranslationDepth &depth) {
     regs_.translationDepth = depth;
@@ -94,6 +119,8 @@ public:
 
 private:
   [[noreturn]] [[gnu::cold]] static void screenFifoRead(std::uint32_t reg);
+  // The place of an SXY entry a word was written to: that word's pixel.
+  void placeScreenWord(std::uint32_t reg, std::uint32_t value);
   void loadControl(std::uint32_t first, std::span<const std::uint32_t> words) {
     for (std::uint32_t i = 0; i < words.size(); ++i) {
       writeControl(first + i, words[i]);
