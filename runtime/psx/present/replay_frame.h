@@ -183,6 +183,7 @@ private:
   // In-betweens.
   std::uint64_t replayedInBetweens_ = 0;
   std::uint64_t shownInBetweens_ = 0;
+  std::uint64_t sameAsShown_ = 0; // assembled with their record's entries and windows
   std::uint64_t held_ = 0;
 };
 

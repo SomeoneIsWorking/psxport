@@ -18,6 +18,13 @@ savings are estimates until step 1 counts them.
    binds (perf meter), and add one candidates-per-`meets` counter. Also check whether an in-between whose replay
    captured the same words as its real frame is still planned and drawn (`FramePresenter`, `replay_frame.cpp`); if
    so, a standing camera pays a whole plan for nothing, and skipping it comes first.
+   *Counted 2026-12-06 (Ally, ires 8, `PSXPORT_DEBUG=record_plan`; the line now carries each grid's queries and
+   candidates).* A town plan: ~3,500 ops, ~3,430 shapes, 2–3 batches, 69 depth groups; the group grid ~810 queries
+   with ~4,000 candidates (5 a query), the unseen grid ~810 with ~9,800 (12 a query); 631 draws and 623 binds a
+   present. Open water: ~1,830 ops, ~2,000 shapes, 1–2 batches, 36 groups, 280 queries/970 candidates and 730/10,300.
+   No in-between drew as its record: `[replay] run-end` counts those assembled with their record's entries and
+   windows, and found 0 of 196 on the town, 0 of 196 on the water and 0 of 821 on the Spyro 3 boot, so nothing is
+   skipped. Twelve candidates a query leave the grid's cell size as it is.
 2. **Deferred group marks** (`record_rasterizer.cpp:drawShapes`, `makePipelines`). Draw a group's test runs, then one
    `groupMark` over each contiguous stretch; flush pending marks before a sync, at pass end and before an `Object`
    or `Model` run. Exact: a group's members share no sample, and untested `slot` runs touch neither depth nor stencil.

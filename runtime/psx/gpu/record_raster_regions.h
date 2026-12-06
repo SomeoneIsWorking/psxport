@@ -224,6 +224,7 @@ public:
       for (; indexed_ < members_.size(); indexed_++) {
         index(static_cast<std::uint32_t>(indexed_));
       }
+      ++counts_.queries;
       if (++query_ == 0) {
         std::ranges::fill(seen_, 0);
         query_ = 1;
@@ -235,6 +236,7 @@ public:
             const Link &entry = links_[static_cast<std::size_t>(link)];
             if (seen_[entry.member] != query_) {
               seen_[entry.member] = query_;
+              ++counts_.candidates;
               if (interiorsMeet(members_[entry.member], placed)) {
                 return true;
               }
@@ -260,6 +262,15 @@ public:
       members_.push_back(placed);
       seen_.push_back(0);
     }
+  }
+
+  // Grid queries made and members tested by them, since the last take.
+  struct Counts {
+    std::uint64_t queries = 0;
+    std::uint64_t candidates = 0;
+  };
+  Counts takeCounts() {
+    return std::exchange(counts_, {});
   }
 
   void clear() {
@@ -373,6 +384,7 @@ private:
   std::array<std::int32_t, static_cast<std::size_t>(kGridColumns) * kGridRows> heads_{}; // each cell's last link
   std::vector<Link> links_;
   std::vector<std::size_t> touched_; // cells holding links
+  Counts counts_;
 };
 
 // `length` units from `start` on a ring of `modulus` units.
