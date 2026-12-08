@@ -100,8 +100,18 @@ struct DrawPrimitive {
   std::uint8_t command = 0;        // the packet's GP0 command byte
   bool ui = false;                 // crop widescreen: shown at its 4:3 size and place (cropShowsUi)
   std::optional<std::uint8_t> outlineFont; // the title's outline font whose glyph it draws (OutlineGlyphs)
+  // The moment its replacement art's phase is picked by in place of the record's (ArtMoment), when the title names one;
+  // not saved, as the record's own moment is not.
+  std::optional<float> artMoment;
 
   bool operator==(const DrawPrimitive &) const = default;
+};
+
+// A title's moment for the art of the packet at `packet`: an animation that holds a frame across logic frames picks
+// its art's phase by its own progress, which the record's moment cannot tell (TextureReplacements::find).
+struct ArtMoment {
+  std::uint32_t packet = 0;
+  float moment = 1.0f;
 };
 
 // GP0(02): x and width already 16-aligned; fills ignore the draw area and mask bits.
@@ -298,6 +308,10 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  ShadowSceneRef,
                                  SurfaceScene,
                                  SurfacePolygon>;
+// The moment `moments` (ascending by packet) names for `packet`, if any.
+std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
+// Each primitive of `entries` takes the moment `moments` names for its packet.
+void markArtMoments(std::span<const ArtMoment> moments, std::span<RecordEntry> entries);
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

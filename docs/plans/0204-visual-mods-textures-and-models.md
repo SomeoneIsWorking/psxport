@@ -73,7 +73,10 @@ images side by side in the atlas, image i drawn by a record whose moment (`Frame
 in-between's t when `ReplayFrame` assembles it) is in (i / phases, (i + 1) / phases], so art can change across the
 logic frame with no upload per present; and may be `semiTransparent` (`kOpReplaceSemiTransparent`), its covered
 texels' STP set whatever the guest texel under them, so smoothed art can spread past a cut-out edge. `remove` drops art
-when its owner's setting goes off.
+when its owner's setting goes off. A primitive may carry its own moment (`DrawPrimitive::artMoment`), picked in place of the record's: a title
+names it by packet address as its draw runs (`GameRuntime::artMoments`), the sealed record and each replayed
+in-between copy it to their primitives, so an animation that holds a frame across logic frames, each node on its own
+count, shows its own progress (psx-tomba's A06 flames hold each frame two ticks).
 
 ## Design (2026-12-02, with Fable)
 

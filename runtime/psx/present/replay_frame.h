@@ -112,6 +112,7 @@ private:
     std::vector<std::uint32_t> uiPackets; // the packets the replay drew as crop UI (cropShowsUi), ascending
     // The packets the replay drew outline-font glyphs with and each one's font (OutlineGlyphs), by packet.
     std::vector<std::pair<std::uint32_t, std::uint8_t>> glyphPackets;
+    std::vector<ArtMoment> artMoments; // the title's art moments as the replay drew (GameRuntime::artMoments)
     std::size_t sectionPackets = 0;
     std::vector<Relinked> relinked;
   };

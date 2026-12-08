@@ -7,7 +7,7 @@
 // upload with a replacement and clear of those parts samples the replacement's atlas instead of VRAM
 // (gpu::kOpReplace), RecordPlanner asking at plan time, so replayed in-betweens sample it too. Art may cover part of
 // its upload, and may change across the logic frame: one image per phase, drawn by the records whose moment
-// (FrameRecord::moment) falls in it.
+// (FrameRecord::moment) falls in it, or by the primitives whose own moment the title named (DrawPrimitive::artMoment).
 #pragma once
 
 #include "blob_codec.h"
