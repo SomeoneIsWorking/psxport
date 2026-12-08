@@ -50,6 +50,10 @@ layout(set = 3, binding = 0) uniform Params {
     ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[kRecordOutlineFonts];
     ivec4 fontSizes[kRecordOutlineFonts];
     vec4 shadowView; vec4 shadowRows[3]; vec4 shadowMap;
+    // A kOpSurface op's pixel (present::SurfaceScene): surfaceRows[i].xyz . ray is its view ray's world direction and
+    // surfaceRows[i].w the eye; surfaceView focal, centre in VRAM, full shade; surfaceWaves amplitude, kx, kz, shift;
+    // surfaceLight heading x and z, slope light, caustic fade pixels; surfaceOrigin the caustic's x and z and its tile.
+    vec4 surfaceRows[3]; vec4 surfaceView; vec4 surfaceWaves[3]; vec4 surfaceLight; vec4 surfaceOrigin;
 } params;
 
 uint op;
@@ -224,6 +228,84 @@ uint blend(uint f, uint bg, uint mode) {
     ivec3 c = mode == 0u ? (B + F) >> 1 : mode == 1u ? B + F : mode == 2u ? B - F : B + (F >> 2);
     return (f & 0x8000u) | packChannels(uvec3(clamp(c, ivec3(0), ivec3(31))));
 }
+
+#ifndef RECORD_LEAN
+// The surface's swell at world (x, z): its rise (toward -Y) in x and its slope along the light heading in y.
+vec2 swell(vec2 xz) {
+    vec2 out_ = vec2(0.0);
+    for (int n = 0; n < 3; ++n) {
+        vec4 wave = params.surfaceWaves[n];
+        float phase = wave.y * xz.x + wave.z * xz.y - wave.w;
+        out_.x += wave.x * sin(phase);
+        out_.y += wave.x * cos(phase) * (wave.y * params.surfaceLight.x + wave.z * params.surfaceLight.y);
+    }
+    return out_;
+}
+
+// `t` modulated by `rgb` over `under` as the op draws it: blended where semi-transparent and the texel's bit 15 is set.
+uint over(uint t, vec3 rgb, uint under, uint flags) {
+    uint f = modulate(t, min(rgb, vec3(255.0)));
+    return (flags & kOpSemi) != 0u && (f & 0x8000u) != 0u ? blend(f, under, (flags >> kOpBlendShift) & 3u) : f;
+}
+
+// A kOpSurface triangle's pixel at VRAM-space target pixel `p` over `dst`, its own texel at (u, v) + (fu, fv) / 256
+// and its shade `rgb`: where its view ray meets its swelled plane, the shade lit by the swell's slope, its own texel
+// at its own share and the caustic tile, repeating on the world's x and z, at its caustic share as far as the tile
+// spans enough pixels. 0xFFFFFFFF where neither texel draws.
+uint surface(ivec2 p, uint u, uint v, uint fu, uint fv, uint flags, vec3 rgb, uint dst) {
+    vec4 view = params.surfaceView;
+    vec2 screen = (vec2(p) + 0.5) / float(S) - view.yz;
+    vec3 ray = vec3(screen / view.x, 1.0);
+    vec3 d = vec3(dot(params.surfaceRows[0].xyz, ray), dot(params.surfaceRows[1].xyz, ray),
+                  dot(params.surfaceRows[2].xyz, ray));
+    vec3 eye = vec3(params.surfaceRows[0].w, params.surfaceRows[1].w, params.surfaceRows[2].w);
+    // The plane: world Y = height + slope . (x, z).
+    float height = uintBitsToFloat(word(kOpSurfaceHeight));
+    vec2 slope = vec2(uintBitsToFloat(word(kOpSurfaceSlopeX)), uintBitsToFloat(word(kOpSurfaceSlopeZ)));
+    float ownShare = uintBitsToFloat(word(kOpSurfaceOwn));
+    float causticShare = uintBitsToFloat(word(kOpSurfaceCaustic));
+    float pin = clamp((rgb.r + rgb.g + rgb.b) / (3.0 * view.w), 0.0, 1.0);
+    float light = 1.0;
+    float fade = 0.0;
+    vec2 xz = vec2(0.0);
+    // Along the ray, t is the view depth; a ray near level with the plane takes no swell or caustic.
+    float across = d.y - dot(slope, d.xz);
+    float level = height + dot(slope, eye.xz) - eye.y;
+    float t = abs(across) > 1.0e-4 ? level / across : -1.0;
+    if (t > 0.0) {
+        xz = eye.xz + d.xz * t;
+        // One step toward the swelled surface along the ray.
+        t = (level - swell(xz).x * pin) / across;
+        if (t > 0.0) {
+            xz = eye.xz + d.xz * t;
+            light = 1.0 + params.surfaceLight.z * swell(xz).y;
+            float pixels = params.surfaceOrigin.z * view.x / t;
+            fade = causticShare > 0.0 ? clamp((pixels - params.surfaceLight.w) / params.surfaceLight.w, 0.0, 1.0) : 0.0;
+        }
+    }
+    vec3 lit = rgb * light;
+    uint result = dst;
+    bool drawn = false;
+    uint own = texel(u, v, fu, fv, flags);
+    if (own != 0u) {
+        result = over(own, lit * (ownShare + causticShare * (1.0 - fade)), result, flags);
+        drawn = true;
+    }
+    if (fade > 0.0) {
+        vec4 tile = vec4((uvec4(word(kOpSurfaceTile)) >> uvec4(0u, 8u, 16u, 24u)) & 0xFFu);
+        vec2 f = fract((xz - params.surfaceOrigin.xy) / params.surfaceOrigin.z);
+        vec2 at = tile.xy + f * (tile.zw - tile.xy);
+        vec2 whole = floor(at);
+        uint caustic = texel(uint(whole.x) & 0xFFu, uint(whole.y) & 0xFFu, min(uint((at.x - whole.x) * 256.0), 255u),
+                             min(uint((at.y - whole.y) * 256.0), 255u), flags);
+        if (caustic != 0u) {
+            result = over(caustic, lit * (causticShare * fade), result, flags);
+            drawn = true;
+        }
+    }
+    return drawn ? result : 0xFFFFFFFFu;
+}
+#endif
 
 #ifdef RECORD_DEPTH_MARK
 // The view units the triangle's written depth lies back by (RecordShape::param).
@@ -527,6 +609,19 @@ void main() {
             inside = ivec2(du < 0 ? S - 1 - inside.x : inside.x, dv < 0 ? S - 1 - inside.y : inside.y);
             fu = uint((inside.x * 256 + 128) / S);
             fv = uint((inside.y * 256 + 128) / S);
+        }
+#endif
+#ifndef RECORD_LEAN
+        if ((flags & kOpSurface) != 0u) {
+            if (maskCheck && (dst & 0x8000u) != 0u) {
+                discard;
+            }
+            uint shaded = surface(p, u, v, fu, fv, flags, rgb, dst);
+            if (shaded == 0xFFFFFFFFu) {
+                discard;
+            }
+            write(shaded | maskSet);
+            return;
         }
 #endif
         if (textured) {

@@ -83,6 +83,11 @@ public:
                std::span<const std::uint32_t> words);
   // The table at `rootGuestAddress` is being rebuilt; what was inserted into or moved in it is gone.
   void discard(std::uint32_t rootGuestAddress);
+  // Changes whenever inserts made before stop being seen: a redraw opens or closes, a table is rebuilt or a state is
+  // loaded. A title that inserts once per walk inserts again when it moved.
+  [[nodiscard]] std::uint64_t revision() const {
+    return revision_;
+  }
 
   // What tables built but not yet walked hold, for the machine state: the guest draw that made it has run and no
   // guest byte records it.
@@ -178,6 +183,7 @@ private:
   std::uint32_t selectedRoot_ = 0;
   // Packets, replacements and moves below these indices belong to an enclosing scope and are not looked up.
   Floor floor_{};
+  std::uint64_t revision_ = 0;
   bool selected_ = false;
   std::size_t walkPending_ = 0;
   bool walking_ = false;

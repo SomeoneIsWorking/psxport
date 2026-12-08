@@ -483,6 +483,18 @@ void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
   }
 }
 
+void writeEntry(BlobWriter &out, const SurfaceScene &scene) {
+  for (const float value : scene.floats()) {
+    writeFloat(out, value);
+  }
+}
+
+void writeEntry(BlobWriter &out, const SurfacePolygon &polygon) {
+  for (const float value : polygon.floats()) {
+    writeFloat(out, value);
+  }
+}
+
 std::optional<RecordEntry> readEntry(BlobReader &in) {
   switch (in.u8()) {
   case 0:
@@ -505,6 +517,20 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     }
     scene.view = SceneCamera::fromFloats(floats);
     return scene;
+  }
+  case 7: {
+    std::array<float, SurfaceScene::kFloats> floats{};
+    for (float &value : floats) {
+      value = readFloat(in);
+    }
+    return SurfaceScene::fromFloats(floats);
+  }
+  case 8: {
+    std::array<float, SurfacePolygon::kFloats> floats{};
+    for (float &value : floats) {
+      value = readFloat(in);
+    }
+    return SurfacePolygon::fromFloats(floats);
   }
   default:
     return std::nullopt;
@@ -761,6 +787,43 @@ SceneCamera SceneCamera::fromFloats(const std::array<float, kFloats> &floats) {
   camera.centreX = floats[13];
   camera.centreY = floats[14];
   return camera;
+}
+
+std::array<float, SurfaceScene::kFloats> SurfaceScene::floats() const {
+  std::array<float, kFloats> out{};
+  auto at = std::ranges::copy(view.floats(), out.begin()).out;
+  for (const std::array<float, 4> &wave : waves) {
+    at = std::ranges::copy(wave, at).out;
+  }
+  at = std::ranges::copy(lightHeading, at).out;
+  for (const float value : {slopeLight, fullShade, causticTile}) {
+    *at++ = value;
+  }
+  at = std::ranges::copy(causticOrigin, at).out;
+  *at = causticFadePixels;
+  return out;
+}
+
+SurfaceScene SurfaceScene::fromFloats(const std::array<float, kFloats> &floats) {
+  SurfaceScene scene;
+  auto at = floats.begin();
+  std::array<float, SceneCamera::kFloats> camera{};
+  std::copy_n(at, camera.size(), camera.begin());
+  at += camera.size();
+  scene.view = SceneCamera::fromFloats(camera);
+  for (std::array<float, 4> &wave : scene.waves) {
+    std::copy_n(at, wave.size(), wave.begin());
+    at += wave.size();
+  }
+  std::copy_n(at, 2, scene.lightHeading.begin());
+  at += 2;
+  for (float *value : {&scene.slopeLight, &scene.fullShade, &scene.causticTile}) {
+    *value = *at++;
+  }
+  std::copy_n(at, 2, scene.causticOrigin.begin());
+  at += 2;
+  scene.causticFadePixels = *at;
+  return scene;
 }
 
 } // namespace psx::present

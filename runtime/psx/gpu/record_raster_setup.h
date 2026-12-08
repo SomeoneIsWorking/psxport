@@ -68,6 +68,14 @@ enum RecordOpField : std::uint8_t {
   kOpReplaceAtlas = 8,
   kOpReplaceSize = 9,
   kOpReplaceScale = 14,
+  // kOpSurface (present::SurfacePolygon), float bits: its triangle's plane's world Y at x = z = 0 and its slopes, its
+  // own and the caustic's shares; and the caustic's tile texels (u0 | v0 << 8 | u1 << 16 | v1 << 24).
+  kOpSurfaceHeight = 27,
+  kOpSurfaceSlopeX = 22,
+  kOpSurfaceSlopeZ = 23,
+  kOpSurfaceOwn = 24,
+  kOpSurfaceCaustic = 25,
+  kOpSurfaceTile = 7,
 };
 
 // A Sky op's words: present::SkyShade's fields in order, floats as bits, its centre in VRAM-space native pixels
@@ -112,10 +120,13 @@ enum RecordOpFlag : std::uint32_t {
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM
   kOpDepthTest = 1u << 25,   // tests depth (present::DepthTest) in its RecordRasterPlan::depthRuns run
   kOpDepthObject = 1u << 26, // DepthOrder::Object: draws over what came before it and writes its depth
-  kOpDepthModel = 1u << 28,  // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
-  kOpOutline = 1u << 29,     // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
-  kOpShadow = 1u << 30,      // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
-  kOpReplace = 1u << 31u,    // texels from the replacement atlas (present::TextureReplacements), not VRAM
+  // A textured triangle shaded per pixel as a horizontal surface under the plan's present::SurfaceScene: its swell
+  // lights it and the scene's caustic tile adds over its own texel (RecordRasterPlan::surface, kOpSurfaceHeight).
+  kOpSurface = 1u << 27,
+  kOpDepthModel = 1u << 28, // DepthOrder::Model: tests against all but its own model's parts, then writes its depth
+  kOpOutline = 1u << 29,    // texels from the outline font atlas (present::OutlineAtlas), not VRAM; above native scale
+  kOpShadow = 1u << 30,     // a depth-tested triangle shaded against the plan's shadow map (RecordRasterPlan::shadow)
+  kOpReplace = 1u << 31u,   // texels from the replacement atlas (present::TextureReplacements), not VRAM
 };
 
 // A kOpOutline op's font (present::OutlineAtlas::fonts) in kOpColour's top byte.
@@ -304,6 +315,8 @@ struct RecordRasterPlan {
   // they are drawn through.
   std::shared_ptr<const present::ShadowScene> shadow;
   present::SceneCamera shadowView;
+  // The scene its kOpSurface triangles shade under.
+  std::optional<present::SurfaceScene> surface;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.

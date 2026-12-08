@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <lucent/rotation.h>
 
 namespace psx::render {
 namespace {
@@ -103,6 +104,43 @@ struct TargetUniform {
 };
 
 // record.frag Params.
+// record.frag's Params surface fields (present::SurfaceScene): the view ray's world direction, rows . ray, with the
+// eye in w; focal, centre (VRAM), full shade; each wave; light heading, slope light, caustic fade pixels; the caustic's
+// origin and tile.
+struct SurfaceUniform {
+  std::array<std::array<float, 4>, 3> rows{};
+  std::array<float, 4> view{};
+  std::array<std::array<float, 4>, 3> waves{};
+  std::array<float, 4> light{};
+  std::array<float, 4> origin{};
+};
+
+SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
+  // world = R^-1 (view - T): a title's matrix may scale a row, so R is inverted, not transposed.
+  const present::SceneCamera &v = scene.view;
+  lucent::rotation::Matrix3 rotation{};
+  for (std::size_t r = 0; r < 3; ++r) {
+    for (std::size_t c = 0; c < 3; ++c) {
+      rotation.at(r).at(c) = v.rotation.at(r * 3 + c);
+    }
+  }
+  const lucent::rotation::Matrix3 inverse = lucent::rotation::inverse(rotation).value_or(lucent::rotation::Matrix3{});
+  SurfaceUniform u;
+  for (std::size_t r = 0; r < 3; ++r) {
+    double eye = 0.0;
+    for (std::size_t c = 0; c < 3; ++c) {
+      u.rows.at(r).at(c) = static_cast<float>(inverse.at(r).at(c));
+      eye -= inverse.at(r).at(c) * v.translation.at(c);
+    }
+    u.rows.at(r).at(3) = static_cast<float>(eye);
+  }
+  u.view = {v.focal, v.centreX, v.centreY, scene.fullShade};
+  u.waves = scene.waves;
+  u.light = {scene.lightHeading[0], scene.lightHeading[1], scene.slopeLight, scene.causticFadePixels};
+  u.origin = {scene.causticOrigin[0], scene.causticOrigin[1], scene.causticTile, 0.0F};
+  return u;
+}
+
 struct ParamsUniform {
   std::int32_t scale = 1;
   std::int32_t originX = 0;
@@ -120,6 +158,7 @@ struct ParamsUniform {
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontPlaces{};
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontSizes{};
   ShadowUniform shadow;
+  SurfaceUniform surface;
 };
 static_assert(present::kMaxOutlineFonts == gpu::kRecordOutlineFonts, "record.frag's Params font arrays");
 
@@ -200,10 +239,10 @@ bool readsTarget(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shap
   return (plan.ops[shape.op][gpu::kOpFlags] & (gpu::kOpSemi | gpu::kOpMaskCheck)) != 0u;
 }
 
-// The record.frag variant the op needs: the sky one for a Sky op; the full one for a copy, an upload, or texels from
-// the read-back (a capture or, with kOpCanvasTexels, a canvas) or the outline atlas; the opaque one for an op that can
-// never discard (no texel that may be transparent, no mask test, no skipped rows); the triangle or sprite one for the
-// other triangles and sprites; the lean one for the rest.
+// The record.frag variant the op needs: the sky one for a Sky op; the full one for a copy, an upload, a surface, or
+// texels from the read-back (a capture or, with kOpCanvasTexels, a canvas) or the outline atlas; the opaque one for an
+// op that can never discard (no texel that may be transparent, no mask test, no skipped rows); the triangle or sprite
+// one for the other triangles and sprites; the lean one for the rest.
 RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
   const std::uint32_t flags = plan.ops[shape.op][gpu::kOpFlags];
   const auto kind = static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask);
@@ -211,7 +250,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
     return RecordShader::Sky;
   }
   if (kind == gpu::RecordOpKind::Copy || kind == gpu::RecordOpKind::Upload ||
-      (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace)) != 0u) {
+      (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {
     return RecordShader::Full;
   }
   if ((flags & (gpu::kOpTextured | gpu::kOpMaskCheck | gpu::kOpSkipRows)) == 0u) {
@@ -1194,6 +1233,9 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       }
       if (plan.shadow != nullptr) {
         params.shadow = RecordShadowMap::uniform(plan.shadowView, plan.shadow->light);
+      }
+      if (plan.surface) {
+        params.surface = surfaceUniform(*plan.surface);
       }
       if (p > 0 && canvases_[static_cast<std::size_t>(p - 1)].shape.crop()) {
         const RecordCanvas &shape = canvases_[static_cast<std::size_t>(p - 1)].shape;

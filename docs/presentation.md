@@ -506,6 +506,16 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   hazing into the horizon, then an ordered dither into 15 bits. Below the horizon it is the gradient alone. Cost: no
   CPU per pixel; on the GPU about 72 noise lookups per cloud-layer pixel at the target scale. Check: Tomba 2 A00 under
   `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry and the windmill (psx-tomba plan 0061).
+- **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
+  `present::SurfaceScene` a walk (the GTE camera, three waves' amplitude, wave numbers and phase, the slope light,
+  the caustic tile, its drift origin and fade), then a `present::SurfacePolygon` (one plane per triangle as the GPU
+  splits a quad, the own and caustic shares, and the caustic tile in its texture page) before each surface packet, as host GP0 NOP words
+  (`gpu::HostEntryWords`, tags 0x5D and 0x5E). The planner marks the polygon's triangle ops `kOpSurface` with the plane
+  in their words (Full variant); record.frag casts the pixel's view ray onto the plane, steps once toward the swelled
+  surface (pinned to the rim by the polygon's shade), lights the shade by the swell's slope, and sums the polygon's own
+  texel and the caustic tile repeated on world x and z (faded where the tile spans few pixels) through the op's own
+  blend, so each record stays one packet. Phase and drift come from the title's replay clock and the camera from the
+  redraw, so in-betweens move smoothly. Check: Tomba 2 better water (psx-tomba plan 0075).
 - **Cost.** On: one multiply per projected vertex read, one table write per stored vertex, one table
   check per guest store, one extra op per tested triangle, and per tested `Polygon` op a separating-edge test of
   its triangles against the open group's whose bounds they meet (`grouped_`); per depth group two draws and two

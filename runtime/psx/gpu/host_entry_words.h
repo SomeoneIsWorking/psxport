@@ -25,6 +25,14 @@ public:
   // A header with the id's low half, then the id's high half and each camera float's two halves.
   static constexpr std::size_t kShadowSceneWords = 2 + 2 * present::SceneCamera::kFloats;
   [[nodiscard]] static std::array<std::uint32_t, kShadowSceneWords> shadowScene(const present::ShadowSceneRef &scene);
+
+  // A header, then each float's two halves.
+  static constexpr std::size_t kSurfaceSceneWords = 1 + 2 * present::SurfaceScene::kFloats;
+  [[nodiscard]] static std::array<std::uint32_t, kSurfaceSceneWords> surfaceScene(const present::SurfaceScene &scene);
+  // A header, then each float's two halves.
+  static constexpr std::size_t kSurfacePolygonWords = 1 + 2 * present::SurfacePolygon::kFloats;
+  [[nodiscard]] static std::array<std::uint32_t, kSurfacePolygonWords>
+  surfacePolygon(const present::SurfacePolygon &polygon);
 };
 
 } // namespace psx::gpu
