@@ -135,7 +135,8 @@ when the title declares none) shows one arrow-stepped row per setting. A setting
 shows the label of the value's step instead of the number. Neighbouring settings that name the same `row` share one
 row (`TitleSettingRow`, `forEachTitleSettingRow`): each is a part named by its `label`, lit while on; Left/Right choose
 a part and pass to the tab bar at either end, Cross cycles it. `enh_int(var)` reads it, and reads 0 in a comparison
-run.
+run. A setting marked `gameMenu` is shown by the title's own menus instead: the Mods tab leaves it out, and it is
+still declared, clamped and saved like the rest.
 
 ## Render path
 
@@ -177,8 +178,8 @@ register file. It observes exactly the armed store PCs.
 
 **THESE ARE STORE PCs, NOT DATA ADDRESSES — and that is the whole usability question.**
 `GuestExecutor` matches each armed target against the pc of the executed STORE. So the instrument answers
-"[quote removed]", NOT
-"[quote removed]". Arming a data address matches nothing and the resulting zero is not
+"what does this store instruction write, and with what registers", NOT
+"which instruction wrote this word". Arming a data address matches nothing and the resulting zero is not
 evidence. Measured 2026-09-27 on Spyro 1: arming the two store PCs `0x8007DB3C` and `0x8007DB54` produced
 **24,332 correctly attributed callback lines** with both positive controls firing, while arming the data
 address `0x80078AE0` matched none of 9,366,306 executed instructions on a word that
@@ -200,7 +201,7 @@ Two honest limits, both stated in `runtime/cpu/store_observe.cpp` rather than pa
   store counts and the guest PC of its last one. The callback line therefore does not invent a target.
 - An unarmed observer reports **nothing**, so its silence is not evidence. `store_observe_report` prints
   the executor's own executed instruction count (`instructions=`) beside the per-target counts, and
-  the arming lines print how many addresses were accepted — so "[quote removed]" is
+  the arming lines print how many addresses were accepted — so "ran and matched nothing" is
   distinguishable from "never ran". An unparsable or over-long list is REFUSED with the offending token
   named, rather than silently watching a prefix, which is the failure this area has already produced
   once.

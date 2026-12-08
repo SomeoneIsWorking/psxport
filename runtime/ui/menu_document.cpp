@@ -136,6 +136,9 @@ void MenuDocument::add_title_setting_rows() {
   }
   std::string rml;
   psx::game::forEachTitleSettingRow(settings, [&rml](const psx::game::TitleSettingRow &row) {
+    if (row.parts.front().gameMenu) {
+      return;
+    }
     rml += std::string("<select-button") + (row.shared() ? " class=\"parts\"" : "") + " adjust=\"" +
            std::string(kTitleSettingPrefix) + row.parts.front().id + "\"><key>" + psx::ui::rmlTextMarkup(row.label()) +
            "</key><value></value></select-button>";
