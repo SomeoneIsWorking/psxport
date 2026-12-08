@@ -1127,9 +1127,10 @@ private:
     const auto inked = [&](int index) {
       return glyphInk(font, bitmap, index) && std::ranges::find(font.edgeIndices, index) == font.edgeIndices.end();
     };
-    // Pad art's rings are no gradient: another family's glyph drawn over them takes one colour.
-    const std::vector<int> glyphRows = glyph.padArt ? std::vector<int>(static_cast<std::size_t>(bitmap.height),
-                                                                       mostInked(bitmap, 0, bitmap.height, inked))
+    // Pad art's rings are no gradient: another family's glyph drawn over them takes one colour, the font's button ink
+    // where it names one (each ring's own colour would tint one keycap beside its neighbours).
+    const int padInk = font.buttonInk != 0 ? font.buttonInk : mostInked(bitmap, 0, bitmap.height, inked);
+    const std::vector<int> glyphRows = glyph.padArt ? std::vector<int>(static_cast<std::size_t>(bitmap.height), padInk)
                                                     : rowIndices(bitmap, inked);
     const std::vector<int> shadowRows = rowIndices(bitmap, [&](int index) {
       return bitmap.shadowed && shadowTexel(font, index);
