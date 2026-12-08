@@ -107,8 +107,8 @@ Method (2026-12-08): Blender is the modelling tool. The model editor as built is
 (steps 4-5; its panels and edit verbs are step 7). `psx-tomba/tools/better_tomba_pack.py export` reads each part from
 the running port; `build` runs the committed `psx-tomba/tools/better_tomba_detail.py` in Blender headless (`blender -b
 --python`), which builds each detailed part in its own frame and pivot (parts recognised by render command,
-tomba2-decomp `tomba-model.md`), carries each new triangle's UVs and source record (CLUT) over from the nearest retail
-face and bakes its corner colours, and writes the part glTF the pack loads. His page is upscaled by Real-ESRGAN (ncnn,
+tomba2-decomp `tomba-model.md`), takes each new triangle's UVs and source record (CLUT) from the retail face it
+projects onto and bakes its corner colours, and writes the part glTF the pack loads. His page is upscaled by Real-ESRGAN (ncnn,
 Vulkan) and turned back into palette indices in his CLUTs.
 
 Host pass (2026-12-08): a replaced part is drawn as one host pass instead of its records run through the emitter's guest
@@ -121,17 +121,23 @@ presents. With the subdivided pack, replay went from +95% to +8% of off and the 
 left is the framework's per-triangle record path (`RecordPlanner::Builder::addTriangle`, plane setup and welds), the
 same per triangle as the game's own.
 
-Detailed pack (2026-12-08): limbs, torso and pelvis lofted along their axis from rings cast onto the retail surface,
-rounded, capped past both ends so a joint stays closed through its swing, the thighs with a turned-back shorts hem;
-hands a palm, four curled fingers and a thumb; feet a heel and five toes; the head a round skull fitted to the retail
-hull, two-layer curved hair spikes along each retail spike, ears over the painted ones, brows, nose and chin. Corner
-colours are baked from a key light on smoothed normals and an occlusion term, scaled to the retail part's mean, so the
-new shapes read in an unlit emitter. 298 triangles to 4,156. Crops in psx-tomba `scratch/model/` (off left, on right,
-the recorded walk-and-jump replay): `rj_pairs2.png`, `rj_head.png` (head, 2x), `rj_hand.png` (feet, 2x). Cost on (same
-replay): CPU frame p50 41.9 to 50.3 Minsn per logic frame, replay 14.2 to 16.1, render thread 18.4 to 27.0, GPU
-triangles 2.21 to 3.17 k per present. Open: that cost is the framework's per-triangle record cost times about a thousand
-visible triangles; textures stretch where a new surface leaves its nearest retail face; a hand block the pack did not
-see when exported (his open hand) draws retail.
+Detailed pack (2026-12-08, second pass): torso, head, pelvis, upper arms and legs keep their retail faces, each cut in
+four with its edges bowed along PN normal curves, so the painted face, shorts and toes stay on the face they were drawn
+for and nothing stretches; the shin carries a knee ball about its pivot, so the knee stays closed mid-stride; the feet
+get five toes out of their front edge; the head gets ears raised over the painted ones and a small nose; the hands are
+a palm, four fingers curled into a fist and a thumb, held to the retail hand's extent on each axis. Forearms and the hair
+tail stay retail (the game draws the wristband around the forearm, so any growth there swallows it). New shapes take
+their texels by projection back onto the retail face they land on, flat palette colour where no face fits; the 4x art
+picks each pixel's index among those its texel and neighbours use, so the upscale brings in no new colour. The first
+detailed pass (lofted limbs, a fitted skull with two-layer hair spikes, brows, chin) read worse than retail in several
+frames (face and chest overlapping, smeared textures) and was replaced. 242 triangles in the replaced parts to 1,448.
+Crops in psx-tomba `scratch/model/` (main checkout; off left, on right): `q_body.png`, `q_head.png`, `q_feet.png` (the
+walk-and-jump replay, presents 420 to 560) and `q_face.png` (a walk toward the camera, presents 115 to 145). Cost on
+(same replay): CPU frame p50 41.4 to 45.1 Minsn per logic frame, replay 14.2 to 14.5, render thread 18.4 to 22.5, GPU
+triangles 2.21 to 2.62 k per present. Open: his open hand is not one of the model's 17 blocks (every node
+`cmdListDispatch` drew over 578 presents of the replay was one of the same 17, and shrinking the hand blocks left the
+open hand drawn), so it is a separate draw the part seam does not reach and stays retail; the fist block is drawn
+tucked inside the arm meanwhile.
 
 ## Better Tomba design (2026-12-08, with Fable)
 
@@ -150,13 +156,13 @@ see when exported (his open hand) draws retail.
   adds it to the byte UV; with no fraction the setup is the console's.
 - **Depth.** Every sub-triangle takes the bucket its emitter computes from its own corners; no per-pixel depth inside
   the model (eyes and mouth are layered decals that rely on slot order).
-- **Mesh.** New geometry per part, built in Blender (detailed pack above). Joints close by overlap: each piece is
-  capped past its part's ends. Sizes and counts are art parameters, not RE.
+- **Mesh.** Each part's retail faces rounded, plus new pieces where they read (detailed pack above), built in
+  Blender. A knee closes with a ball about the shin's pivot. Sizes and counts are art parameters, not RE.
 - **Shading.** His records are unlit, so there is no game light to shade from: the pack bakes corner colours (key
   light and occlusion in the part's frame) and the emitter's cue applies over them as over retail's.
 - **Art.** His page at 4x, indexed: the model's faces rasterised into the page give each texel its UV island and CLUT;
   the page through its CLUTs is upscaled by Real-ESRGAN and each art pixel takes the index of its island's CLUT whose
-  colour is nearest; index 0 stays transparent where the texel under it is, so every CLUT and palette effect keeps
+  colour is nearest among those its texel and neighbours use; index 0 stays transparent where the texel under it is, so every CLUT and palette effect keeps
   working.
 - **Tool.** `psx-tomba/tools/better_tomba_pack.py`: `export` talks to a running port's debug channel while Tomba is
   drawn (`model export`, `tex export ... indexed`, `vramraw`) into the player's user data; `build` runs the Blender
