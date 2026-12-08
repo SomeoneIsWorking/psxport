@@ -251,8 +251,15 @@ struct SurfaceScene {
   float causticTile = 1.0F;             // world units one caustic tile spans along x and z
   std::array<float, 2> causticOrigin{}; // world x and z of a tile's corner
   float causticFadePixels = 1.0F;       // the caustic fades out from twice this many native pixels a tile to this many
+  // Ripples: rings spreading from where something met the surface, added to the waves. Each one's world x and z, its
+  // age in the title's ticks and its amplitude; an amplitude of 0 is none. A ripple at age a lies
+  // amplitude * exp(-decay a) * exp(-trail s) * sin(k s) above the plane at s = speed a - r behind its front, r from
+  // its centre, and nothing ahead of the front.
+  static constexpr std::size_t kRipples = 8;
+  std::array<std::array<float, 4>, kRipples> ripples{};
+  std::array<float, 4> rippleShape{}; // k (radians per world unit), speed (units a tick), decay (a tick), trail (a unit)
 
-  static constexpr std::size_t kFloats = SceneCamera::kFloats + 12 + 2 + 3 + 2 + 1;
+  static constexpr std::size_t kFloats = SceneCamera::kFloats + 12 + 2 + 3 + 2 + 1 + (4 * kRipples) + 4;
   [[nodiscard]] std::array<float, kFloats> floats() const;
   [[nodiscard]] static SurfaceScene fromFloats(const std::array<float, kFloats> &floats);
   bool operator==(const SurfaceScene &) const = default;

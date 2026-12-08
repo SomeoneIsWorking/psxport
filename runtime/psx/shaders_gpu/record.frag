@@ -52,8 +52,10 @@ layout(set = 3, binding = 0) uniform Params {
     vec4 shadowView; vec4 shadowRows[3]; vec4 shadowMap;
     // A kOpSurface op's pixel (present::SurfaceScene): surfaceRows[i].xyz . ray is its view ray's world direction and
     // surfaceRows[i].w the eye; surfaceView focal, centre in VRAM, full shade; surfaceWaves amplitude, kx, kz, shift;
-    // surfaceLight heading x and z, slope light, caustic fade pixels; surfaceOrigin the caustic's x and z and its tile.
+    // surfaceLight heading x and z, slope light, caustic fade pixels; surfaceOrigin the caustic's x and z and its tile;
+    // surfaceRippleShape k, speed, decay and trail; surfaceRipples each one's x, z, age and amplitude.
     vec4 surfaceRows[3]; vec4 surfaceView; vec4 surfaceWaves[3]; vec4 surfaceLight; vec4 surfaceOrigin;
+    vec4 surfaceRippleShape; vec4 surfaceRipples[kRecordSurfaceRipples];
 } params;
 
 uint op;
@@ -238,6 +240,21 @@ vec2 swell(vec2 xz) {
         float phase = wave.y * xz.x + wave.z * xz.y - wave.w;
         out_.x += wave.x * sin(phase);
         out_.y += wave.x * cos(phase) * (wave.y * params.surfaceLight.x + wave.z * params.surfaceLight.y);
+    }
+    // Each ripple's rings behind its front, damped with its age and with the distance behind the front.
+    vec4 shape = params.surfaceRippleShape;
+    for (int n = 0; n < kRecordSurfaceRipples; ++n) {
+        vec4 ripple = params.surfaceRipples[n];
+        vec2 off = xz - ripple.xy;
+        float r = length(off);
+        float s = shape.y * ripple.z - r;
+        if (ripple.w == 0.0 || s <= 0.0 || r <= 0.0) {
+            continue;
+        }
+        float a = ripple.w * exp(-shape.z * ripple.z - shape.w * s);
+        out_.x += a * sin(shape.x * s);
+        // d/dx of s is -x / r.
+        out_.y -= a * shape.x * cos(shape.x * s) * dot(off / r, params.surfaceLight.xy);
     }
     return out_;
 }

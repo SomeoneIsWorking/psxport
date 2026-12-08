@@ -816,7 +816,11 @@ std::array<float, SurfaceScene::kFloats> SurfaceScene::floats() const {
     *at++ = value;
   }
   at = std::ranges::copy(causticOrigin, at).out;
-  *at = causticFadePixels;
+  *at++ = causticFadePixels;
+  for (const std::array<float, 4> &ripple : ripples) {
+    at = std::ranges::copy(ripple, at).out;
+  }
+  std::ranges::copy(rippleShape, at);
   return out;
 }
 
@@ -838,7 +842,12 @@ SurfaceScene SurfaceScene::fromFloats(const std::array<float, kFloats> &floats) 
   }
   std::copy_n(at, 2, scene.causticOrigin.begin());
   at += 2;
-  scene.causticFadePixels = *at;
+  scene.causticFadePixels = *at++;
+  for (std::array<float, 4> &ripple : scene.ripples) {
+    std::copy_n(at, ripple.size(), ripple.begin());
+    at += ripple.size();
+  }
+  std::copy_n(at, scene.rippleShape.size(), scene.rippleShape.begin());
   return scene;
 }
 
