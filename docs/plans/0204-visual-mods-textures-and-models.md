@@ -103,6 +103,13 @@ part (hands with fingers and thumb, feet with toes and heel, tapered layered hai
 nose, brow, eyes and mouth, rounded limbs with elbow, knee and shoulder, a torso and the shorts' cloth edge), each
 inside its part's frame and pivot, textured from his own art in his CLUTs.
 
+User, 2026-12-08, with three reference images of official Tomba art (an FMV still, a waving render and a full-body
+render; copyrighted, kept out of every repo and pack): "[quote removed]"
+. The next pass rebuilds those three to
+match: thick, chunky hair locks sweeping back and up, layered, with a tall crest and long locks down the back; large
+round ears standing out sideways with an inner bowl; hands with four fingers, knuckles, an opposed thumb and a palm,
+curled into a real fist; the painted eyes and mouth unchanged.
+
 Method (2026-12-08): Blender is the modelling tool. The model editor as built is the `model export`/`model import` verbs
 (steps 4-5; its panels and edit verbs are step 7). `psx-tomba/tools/better_tomba_pack.py export` reads each part from
 the running port; `build` runs the committed `psx-tomba/tools/better_tomba_detail.py` in Blender headless (`blender -b
@@ -134,10 +141,24 @@ frames (face and chest overlapping, smeared textures) and was replaced. 242 tria
 Crops in psx-tomba `scratch/model/` (main checkout; off left, on right): `q_body.png`, `q_head.png`, `q_feet.png` (the
 walk-and-jump replay, presents 420 to 560) and `q_face.png` (a walk toward the camera, presents 115 to 145). Cost on
 (same replay): CPU frame p50 41.4 to 45.1 Minsn per logic frame, replay 14.2 to 14.5, render thread 18.4 to 22.5, GPU
-triangles 2.21 to 2.62 k per present. Open: his open hand is not one of the model's 17 blocks (every node
-`cmdListDispatch` drew over 578 presents of the replay was one of the same 17, and shrinking the hand blocks left the
-open hand drawn), so it is a separate draw the part seam does not reach and stays retail; the fist block is drawn
-tucked inside the arm meanwhile.
+triangles 2.21 to 2.62 k per present.
+
+Third pass (2026-12-08, after the user's reference images): the hair is 16 locks over the rounded head, its spikes
+drawn in to a round cap: three off the forehead, a crest, two over the temples, four over the crown, one at the back,
+two flaring behind the ears and three hanging down the back. Each lock is a tube three quarters as thick as it is wide
+along a spine that sweeps back and curls at its tip, full most of its length and closing round, in his hair CLUT's mid
+entry; its corner colours brighten from root to tip with light and dark strands round it. The hair tail cards are
+locks the same way. The ears are turned cups over the painted ones, skin outside and a darker bowl in, from his lower
+face's palette. The hands are a palm, four fingers with knuckles and a thumb, curled into a fist or, on the game's
+open-hand block, spread flat. The second pass was wrong that the open hand is a separate draw: it is a block swap.
+While it is open, parts 4 and 7 switch to an 11-triangle card with painted fingers (`1E5D2DC0DC44C3EC`,
+`7D1277EAE107016A`, the walk-and-jump replay's frames 476 to 698), and at frame 550 the head switches to a mouth-open
+block (`B9B109A60ACA8026`). `export` run at those moments merges them in; the earlier search sampled one moment. The
+set is 2,432 triangles (2,480 with the mouth-open head). Crops in psx-tomba `scratch/model/` (main checkout, off left
+and on right): `p3_c_head.png`, `p3_c_body.png`, `p3_c_feet.png` (walk-and-jump, presents 420 to 560), `p3_w_head.png`,
+`p3_w_body.png` (walk toward the camera, 100 to 250) and `p3_views.png` (front, side and back at 2x beside the FMV
+still, which stays out of every repo and pack). Cost on, same replay: CPU frame p50 43.5 to 50.9 Minsn per logic frame,
+replay 14.7 to 16.0, render thread 18.6 to 26.5, GPU triangles 2.24 to 3.10 k per present.
 
 ## Better Tomba design (2026-12-08, with Fable)
 
@@ -156,8 +177,8 @@ tucked inside the arm meanwhile.
   adds it to the byte UV; with no fraction the setup is the console's.
 - **Depth.** Every sub-triangle takes the bucket its emitter computes from its own corners; no per-pixel depth inside
   the model (eyes and mouth are layered decals that rely on slot order).
-- **Mesh.** Each part's retail faces rounded, plus new pieces where they read (detailed pack above), built in
-  Blender. A knee closes with a ball about the shin's pivot. Sizes and counts are art parameters, not RE.
+- **Mesh.** Each part's retail faces rounded, plus new pieces where they read (detailed pack above): hair locks, ears
+  and hands after the user's references (third pass), built in Blender. A knee closes with a ball about the shin's pivot. Sizes and counts are art parameters, not RE.
 - **Shading.** His records are unlit, so there is no game light to shade from: the pack bakes corner colours (key
   light and occlusion in the part's frame) and the emitter's cue applies over them as over retail's.
 - **Art.** His page at 4x, indexed: the model's faces rasterised into the page give each texel its UV island and CLUT;
