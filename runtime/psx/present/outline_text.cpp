@@ -1083,7 +1083,7 @@ private:
   }
 
   // Font `f`'s place in the atlas from its glyphs as last read: each glyph with its field drawn takes it, the rest
-  // draw their bitmaps until the worker lands theirs.
+  // draw their bitmaps (a pad glyph nothing) until the worker lands theirs.
   void draw(const OutlineFont &font, std::size_t f) {
     FontState &state = states_.at(f);
     const OutlineAtlasFont &where = atlas_.fonts.at(f);
@@ -1099,10 +1099,22 @@ private:
       const auto field = state.fields.find(i);
       if (field == state.fields.end() || !(field->second.key == *key)) {
         ask(font, f, i, *key);
+        if (font.glyphs[i].button != 0) {
+          blank(font, f, i);
+        }
         continue;
       }
       place(font, f, i, field->second);
     }
+  }
+
+  // A pad glyph holds an empty field until its own lands, so the retail bitmap button
+  // never shows for the presents between (a PlayStation pad keeps the bitmap: it names no outline).
+  void blank(const OutlineFont &font, std::size_t f, std::size_t i) {
+    const OutlineGlyph &glyph = font.glyphs[i];
+    const GlyphField empty{.rgba = std::vector<std::uint8_t>(
+                               static_cast<std::size_t>(glyph.width) * kFieldScale * glyph.height * kFieldScale * 4)};
+    place(font, f, i, empty);
   }
 
   // Glyph `i` of font `f` into the atlas from `field`: its tile and its index texels; a glyph without an outline keeps
