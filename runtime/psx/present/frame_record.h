@@ -264,34 +264,64 @@ struct SurfaceScene {
   bool operator==(const SurfaceScene &) const = default;
 };
 
-// Host-only (gpu::HostEntryWords): the clouds the record's Sky ops shade over their sky. Each is a puff of overlapping
-// spheres on a flat underside, lit toward the SkyShade's sun. The record's last one holds for all its Sky ops.
+// Host-only (gpu::HostEntryWords): the clouds and the sea the record's Sky ops shade with their sky. Each puff is
+// overlapping spheres on a flat underside, lit toward the SkyShade's sun; below the horizon the sea is a plane at sky
+// height 0 under a swell of three waves, its colour by distance, the sky and the sun reflected in it. The record's last
+// one holds for all its Sky ops.
 struct SkyScene {
   static constexpr std::size_t kPuffs = 32;
+  static constexpr std::size_t kWaves = 3;
   // Each puff's flat underside's centre in sky space and its half-width (world units); a half-width of 0 is none.
   std::array<std::array<float, 4>, kPuffs> puffs{};
   // Each puff's long axis (sky-space x and z, unit), its seed, which picks the spheres' sizes and places, and its
   // height over its half-width.
   std::array<std::array<float, 4>, kPuffs> shapes{};
+  // The sea's colour (channel units) near and deep, with the distances (world units) the deep colour starts and is
+  // whole at; then the distance it is all the horizon's colour at (0: no sea, the gradient alone below the horizon),
+  // the sun's glint strength and its sharpness (the reflection's power).
+  std::array<float, 4> seaNear{};
+  std::array<float, 4> seaDeep{};
+  std::array<float, 4> seaLight{};
+  // Each wave's numbers per world unit along sky x and z, its slope and its phase: the surface tilts by
+  // slope * cos(kx x + kz z - phase) along its heading.
+  std::array<std::array<float, 4>, kWaves> waves{};
 
-  static constexpr std::size_t kFloats = 8 * kPuffs;
+  static constexpr std::size_t kFloats = 4 * (2 * kPuffs + 3 + kWaves);
   [[nodiscard]] std::array<float, kFloats> floats() const {
     std::array<float, kFloats> out{};
-    for (std::size_t i = 0; i < kPuffs; ++i) {
-      std::ranges::copy(puffs.at(i), out.begin() + static_cast<std::ptrdiff_t>(4 * i));
-      std::ranges::copy(shapes.at(i), out.begin() + static_cast<std::ptrdiff_t>(4 * (kPuffs + i)));
-    }
+    auto at = out.begin();
+    eachRow(*this, [&at](const std::array<float, 4> &row) {
+      at = std::ranges::copy(row, at).out;
+    });
     return out;
   }
   [[nodiscard]] static SkyScene fromFloats(const std::array<float, kFloats> &f) {
     SkyScene scene;
-    for (std::size_t i = 0; i < kPuffs; ++i) {
-      std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(4 * i), 4, scene.puffs.at(i).begin());
-      std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(4 * (kPuffs + i)), 4, scene.shapes.at(i).begin());
-    }
+    auto at = f.begin();
+    eachRow(scene, [&at](std::array<float, 4> &row) {
+      std::copy_n(at, row.size(), row.begin());
+      at += static_cast<std::ptrdiff_t>(row.size());
+    });
     return scene;
   }
   bool operator==(const SkyScene &) const = default;
+
+private:
+  // `visit` on each row in the floats' order.
+  template <typename Scene, typename Visit> static void eachRow(Scene &scene, Visit visit) {
+    for (auto &row : scene.puffs) {
+      visit(row);
+    }
+    for (auto &row : scene.shapes) {
+      visit(row);
+    }
+    visit(scene.seaNear);
+    visit(scene.seaDeep);
+    visit(scene.seaLight);
+    for (auto &row : scene.waves) {
+      visit(row);
+    }
+  }
 };
 
 // A surface's plane: world Y = height + slopeX x + slopeZ z.

@@ -10,7 +10,7 @@
 // text); the smaller shader keeps more pixels in flight, and RecordRasterizer runs every other op through the full one.
 // RECORD_TRIANGLE, RECORD_SPRITE (with RECORD_LEAN): a lean shader for that kind of op alone.
 // RECORD_SKY: Sky ops alone (present::SkyShade): a gradient and the sun along each pixel's view ray, under the record's
-// cloud puffs (present::SkyScene), dithered to 15 bits.
+// cloud puffs, and below the horizon its sea (present::SkyScene), dithered to 15 bits.
 // RECORD_DEPTH_MARK: a depth group's or Model's mark, only the polygon's coverage and its moved-back depth (see main).
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
@@ -57,8 +57,10 @@ layout(set = 3, binding = 0) uniform Params {
     vec4 surfaceRows[3]; vec4 surfaceView; vec4 surfaceWaves[3]; vec4 surfaceLight; vec4 surfaceOrigin;
     vec4 surfaceRippleShape; vec4 surfaceRipples[kRecordSurfaceRipples];
     // Sky ops' clouds (present::SkyScene): each puff's underside centre in sky space and its half-width (0 for none),
-    // then its long axis's x and z, its seed and its height over its half-width.
-    vec4 skyPuffs[kRecordSkyPuffs]; vec4 skyShapes[kRecordSkyPuffs];
+    // then its long axis's x and z, its seed and its height over its half-width; skySea the sea's near and deep colours
+    // with where the deep one starts and is whole, then where it is all horizon (0: no sea), the glint's strength and
+    // sharpness; skyWaves each wave's numbers along x and z, slope and phase.
+    vec4 skyPuffs[kRecordSkyPuffs]; vec4 skyShapes[kRecordSkyPuffs]; vec4 skySea[3]; vec4 skyWaves[kRecordSkyWaves];
 } params;
 
 uint op;
@@ -504,6 +506,48 @@ PuffHit puffHit(vec3 eye, vec3 d, vec4 puff, vec4 shape, float pixel) {
     return hit;
 }
 
+// The sky along unit ray d: the horizon-to-zenith gradient and the sun's glow and disc.
+vec3 skyAlong(vec3 d, vec3 horizon, vec3 zenith, vec3 sunColour, vec3 sun) {
+    float elevation = asin(clamp(d.y, -1.0, 1.0));
+    vec3 sky = mix(horizon, zenith, smoothstep(0.0, skyWord(kSkyZenithElevation), elevation));
+    float facing = max(dot(d, sun), 0.0);
+    sky = mix(sky, sunColour, clamp(pow(facing, 48.0) * 0.45 + pow(facing, 6.0) * 0.12, 0.0, 1.0));
+    return mix(sky, vec3(255.0), smoothstep(0.99975, 0.9999, facing));
+}
+
+// Schlick's share of light a water surface of `normal` reflects along unit ray d.
+float fresnelOf(vec3 normal, vec3 d) { return 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, -d), 0.0, 1.0), 5.0); }
+
+// The sea where unit ray d from eye meets it below the horizon: its colour by distance, the swell (each wave fading
+// out where it spans under a few pixels) changing the sky's Fresnel reflection in it, and the sun's glint. `pixel` is the view tangent one pixel spans.
+vec3 seaAlong(vec3 eye, vec3 d, float pixel, vec3 horizon, vec3 zenith, vec3 sunColour, vec3 sun) {
+    vec4 near = params.skySea[0];
+    vec4 deep = params.skySea[1];
+    vec4 light = params.skySea[2];
+    float t = eye.y / -d.y;
+    vec2 at = eye.xz + d.xz * t;
+    float distance = length(at - eye.xz);
+    vec3 colour = mix(near.rgb, deep.rgb, smoothstep(near.w, deep.w, distance));
+    colour = mix(colour, horizon, sqrt(clamp(distance / light.x, 0.0, 1.0)));
+    // A pixel's footprint along the ray, stretched as the ray grazes the plane.
+    float footprint = t * pixel / max(-d.y, 0.002);
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < kRecordSkyWaves; i++) {
+        vec4 wave = params.skyWaves[i];
+        float k = length(wave.xy);
+        float keep = exp(-0.5 * (k * footprint) * (k * footprint));
+        slope += wave.xy / max(k, 1e-6) * wave.z * keep * cos(dot(wave.xy, at) - wave.w);
+    }
+    vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    vec3 r = reflect(d, normal);
+    r.y = abs(r.y);
+    // The swell's reflection less the flat sea's, so the mean stays the colour by distance the title draws near the eye.
+    vec3 mirror = vec3(d.x, -d.y, d.z);
+    colour += 0.6 * (fresnelOf(normal, d) * skyAlong(r, horizon, zenith, sunColour, sun) -
+                     fresnelOf(vec3(0.0, 1.0, 0.0), d) * skyAlong(mirror, horizon, zenith, sunColour, sun));
+    return colour + sunColour * light.y * pow(max(dot(r, sun), 0.0), light.z);
+}
+
 void main() {
     op = v_info.x;
     S = params.plane.x;
@@ -517,16 +561,15 @@ void main() {
     vec3 zenith = skyColour(kSkyZenith);
     vec3 sunColour = skyColour(kSkySunColour);
     vec3 sun = skyVector(kSkySun);
-    float elevation = asin(clamp(d.y, -1.0, 1.0));
-    vec3 sky = mix(horizon, zenith, smoothstep(0.0, skyWord(kSkyZenithElevation), elevation));
-    float facing = max(dot(d, sun), 0.0);
-    sky = mix(sky, sunColour, clamp(pow(facing, 48.0) * 0.45 + pow(facing, 6.0) * 0.12, 0.0, 1.0));
-    sky = mix(sky, vec3(255.0), smoothstep(0.99975, 0.9999, facing));
+    vec3 sky = skyAlong(d, horizon, zenith, sunColour, sun);
 
     vec3 eye = skyVector(kSkyEye);
-    vec3 colour = sky;
-    // The nearest two puffs a ray meets, the farther composited first.
     float pixel = 1.0 / (skyWord(kSkyFocal) * float(S));
+    vec3 colour = sky;
+    if (d.y < 0.0 && eye.y > 0.0 && params.skySea[2].x > 0.0) {
+        colour = seaAlong(eye, d, pixel, horizon, zenith, sunColour, sun);
+    }
+    // The nearest two puffs a ray meets, the farther composited first.
     // Matte white toward the sun, a lavender grey from the sky's own colours away from it.
     vec3 lit = mix(vec3(255.0), sunColour, 0.15);
     vec3 shade = mix(vec3(255.0), mix(horizon, zenith, 0.5), 0.4) * 0.9;
