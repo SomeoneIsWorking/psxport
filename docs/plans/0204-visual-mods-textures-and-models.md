@@ -182,6 +182,20 @@ entries (6 to 8, the least blue of the ramp) instead of 7 to 9, and the silhouet
 Triangles and cost are unchanged from the fourth pass (2,070 in the set; render thread p50 25.4 Minsn on). Crops
 `p5_*.png`, `p5_views.png` beside `1.png`.
 
+User, 2026-12-08, after the fifth pass: "[quote removed]", then: "[quote removed]"
+. Sixth pass, from the game's model: every part keeps its own triangles,
+silhouette, proportions, art and corner colours, and the pass 3 to 5 hair locks, ear cups and rebuilt hands are gone.
+What stays on top: each hair spike's tip drawn out 6% along itself so it ends sharper, the shins rounded and the knee
+balls, his page at 4x. Tried and left out, each looking worse somewhere: rounding the hair (a crack along the crest
+where it turns edge-on), rounding the torso, arms, pelvis and thighs (their pieces sort apart in the ordering table and
+open cracks), knuckle bumps (the fist reads as torn), rounding the open hand (thins its thumb to a sliver), and toes
+(lumps and frayed tips off the feet). Finger separations are not added: the game paints his fingers on the hand's few
+faces and the 4x art carries them. The crack check (every present of both replays, off against on, thin lines the
+new model leaves that off does not) finds none; its top scores are the 4x art's own differences. The set is 286
+triangles (head 72, mouth-open head 84, shins 65 each); cost on against off (walk-and-jump replay): CPU frame p50
+43.5 Minsn both, replay 14.5 against 14.7, render thread 19.4 against 18.6, GPU triangles p50 2.27 against 2.24 k
+per present. Crops and views `p6_*.png`, each retail | new.
+
 ## Better Tomba design (2026-12-08, with Fable)
 
 - **Seam.** `Render::cmdListDispatch` arms the part it is about to draw when the title's `ModelSlots` names it and the
