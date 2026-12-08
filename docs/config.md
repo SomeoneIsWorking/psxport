@@ -135,7 +135,8 @@ when the title declares none) shows one arrow-stepped row per setting. A setting
 shows the label of the value's step instead of the number. Neighbouring settings that name the same `row` share one
 row (`TitleSettingRow`, `forEachTitleSettingRow`): each is a part named by its `label`, lit while on; Left/Right choose
 a part and pass to the tab bar at either end, Cross cycles it. `enh_int(var)` reads it, and reads 0 in a comparison
-run.
+run. A setting marked `gameMenu` is shown by the title's own menus instead: the Mods tab leaves it out, and it is
+still declared, clamped and saved like the rest.
 
 ## Render path
 

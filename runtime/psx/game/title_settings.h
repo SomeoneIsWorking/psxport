@@ -21,6 +21,8 @@ struct TitleIntSetting {
   std::span<const char *const> labels{};
   // A row shared with the neighbouring settings that name the same row: one row per item, each setting a part of it.
   const char *row = nullptr;
+  // The title's own menus show it; the overlay leaves it out.
+  bool gameMenu = false;
 
   std::string text() const {
     const long value = range.clamp(var->get());
