@@ -61,6 +61,13 @@ public:
   const std::vector<std::uint8_t> &recordingStartCard() const {
     return mSession.startCardImage();
   }
+  const psx::input::CardIdentity &recordingCard() const {
+    return mSession.recording().card();
+  }
+  // The recording's file on disk, written as it plays; empty when this run streams none.
+  const std::string &recordingFile() const {
+    return mSession.sinkPath();
+  }
   // A pad replay is feeding the guest; it replaces live input, the virtual gamepad included.
   bool replaying() const {
     return mSession.replayPending();

@@ -33,8 +33,26 @@ struct {
   const uint32_t *volatile registers;
 } s_guest;
 
+// Set while a crash report is armed; called last, after the stderr report.
+void (*volatile s_crashWriter)(const char *report, std::size_t length) = nullptr;
+
+// One emergency report in a fixed buffer, the same text for stderr and the crash report.
+struct ReportText {
+  char text[512];
+  std::size_t length = 0;
+
+  void add(const char *bytes, std::size_t count) {
+    for (std::size_t i = 0; i < count && length < sizeof(text); i++) {
+      text[length++] = bytes[i];
+    }
+  }
+  template <std::size_t N> void add(const char (&literal)[N]) {
+    add(literal, N - 1);
+  }
+};
+
 // Guest code runs in the interpreter, which the C backtrace cannot place in the guest, so the report adds the guest's own position.
-void writeGuestPosition() {
+void addGuestPosition(ReportText &report) {
   const volatile uint32_t *pc = s_guest.pc;
   const uint32_t *registers = s_guest.registers;
   if (pc == nullptr || registers == nullptr) {
@@ -48,32 +66,42 @@ void writeGuestPosition() {
       line[kFirstDigit[field] + digit] = "0123456789ABCDEF"[(values[field] >> (28 - 4 * digit)) & 0xFu];
     }
   }
-  watchdog_host::writeError(line, sizeof(line) - 1);
+  report.add(line);
+}
+
+// The report to stderr with the host backtrace, then to the armed crash report.
+void emit(const ReportText &report, bool crashed) {
+  watchdog_host::writeError(report.text, report.length);
+  watchdog_host::writeBacktrace();
+  if (auto *writer = s_crashWriter; crashed && writer != nullptr) {
+    s_crashWriter = nullptr;
+    writer(report.text, report.length);
+  }
 }
 
 void onExpired() {
   // SANCTIONED SIGNAL-HANDLER OUTPUT: Lucent, formatting, allocation, and stdio are not
   // async-signal-safe. Keep this emergency report restricted to fixed buffers, the host stderr path,
-  // its allocation-free backtrace, and std::_Exit.
-  constexpr char msg[] = "\n[watchdog] STUCK: no frame presented within the timeout — backtrace:\n";
-  watchdog_host::writeError(msg, sizeof(msg) - 1);
+  // its allocation-free backtrace, the host's handler-safe file calls, and std::_Exit.
+  ReportText report;
+  report.add("\n[watchdog] STUCK: no frame presented within the timeout — backtrace:\n");
   if (!s_wd.main_present_ready) {
-    constexpr char hint[] = "[watchdog] (tripped before the main presenter became ready — likely "
-                            "cold GPU initialization, not a hang; re-run, or raise "
-                            "PSXPORT_WATCHDOG_BOOT)\n";
-    watchdog_host::writeError(hint, sizeof(hint) - 1);
+    report.add("[watchdog] (tripped before the main presenter became ready — likely "
+               "cold GPU initialization, not a hang; re-run, or raise "
+               "PSXPORT_WATCHDOG_BOOT)\n");
   }
-  writeGuestPosition();
-  watchdog_host::writeBacktrace();
+  addGuestPosition(report);
+  emit(report, true);
   std::_Exit(134);
 }
 
 void onFault(const char *line, std::size_t length) {
-  // See onExpired: this handler can use only the emergency stderr path.
-  constexpr char msg[] = "\n[watchdog] FAULT: backtrace:\n";
-  watchdog_host::writeError(msg, sizeof(msg) - 1);
-  watchdog_host::writeError(line, length);
-  watchdog_host::writeBacktrace();
+  // See onExpired: this handler is restricted the same way.
+  ReportText report;
+  report.add("\n[watchdog] FAULT: backtrace:\n");
+  report.add(line, length);
+  addGuestPosition(report);
+  emit(report, true);
   std::_Exit(139);
 }
 
@@ -97,6 +125,13 @@ void spinFault(unsigned anchor_pc, unsigned last_pc, unsigned long long instruct
   const int count = psxport::host::captureBacktrace(frames, 64);
   psxport::host::emitBacktrace(
       lucent::Level::Error, "spin", std::span<void *const>(frames, static_cast<std::size_t>(count)));
+  if (auto *writer = s_crashWriter; writer != nullptr) {
+    ReportText report;
+    report.add("[watchdog] SPIN: the guest burned instruction time without yielding to the host\n");
+    addGuestPosition(report);
+    s_crashWriter = nullptr;
+    writer(report.text, report.length);
+  }
   std::_Exit(137);
 }
 
@@ -114,11 +149,11 @@ void onInterrupt() {
     std::_Exit(130); // second Ctrl+C: bail without touching anything
   }
   s_wd.int_seen = 1;
-  // See onExpired: this handler can use only the emergency stderr path.
-  constexpr char msg[] = "\n[watchdog] INTERRUPT (SIGINT/SIGTERM) — where it was stuck:\n";
-  watchdog_host::writeError(msg, sizeof(msg) - 1);
-  writeGuestPosition();
-  watchdog_host::writeBacktrace();
+  // See onExpired: this handler is restricted the same way. An interrupt is the player's, not a crash.
+  ReportText report;
+  report.add("\n[watchdog] INTERRUPT (SIGINT/SIGTERM) — where it was stuck:\n");
+  addGuestPosition(report);
+  emit(report, false);
   std::_Exit(130);
 }
 
@@ -212,6 +247,10 @@ bool Watchdog::armed() {
 void Watchdog::watchGuest(const volatile std::uint32_t *pc, const std::uint32_t *registers) {
   s_guest.registers = registers;
   s_guest.pc = pc;
+}
+
+void Watchdog::recordCrashes(void (*writer)(const char *report, std::size_t length)) {
+  s_crashWriter = writer;
 }
 
 void Watchdog::forgetGuest(const volatile std::uint32_t *pc) {

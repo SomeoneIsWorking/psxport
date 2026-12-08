@@ -91,9 +91,10 @@ void PadRecordReplay::openSink(const PadSessionConfig &config, const CardIdentit
     lucent::error("padrec", "recording sink NOT opened: {}", error);
     return;
   }
+  sinkPath_ = std::move(path);
   lucent::info("padrec",
                "recording -> {} (phase-keyed v{}, card {}){}",
-               path,
+               sinkPath_,
                PadRecording::kVersion,
                card.describe(),
                defaultSink ? " (prev rotated to pad_session.1..5.pad; use replays/<cat>/<name>.pad to keep a repro)"

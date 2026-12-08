@@ -21,8 +21,10 @@ std::optional<std::vector<std::uint32_t>> store_observe_pcs();
 std::string ramdump_path();
 // PSXPORT_LOAD_STATE: a machine state to resume before the first field; one that cannot load refuses the run.
 std::string load_state_path();
-// PSXPORT_BUG_REPORT_DIR: B-key bug reports; unset saves under the title's user-data directory.
+// PSXPORT_BUG_REPORT_DIR: B-key and crash bug reports; unset saves under the title's user-data directory.
 std::string bug_report_dir();
+// PSXPORT_LOG_FILE: the file Lucent copies the log to; empty when it writes none.
+std::string log_file();
 // PSXPORT_BUG_REPORT_CLIP: keep the last second of presents on the GPU for a report's motion clip.
 bool bug_report_clip();
 

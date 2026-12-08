@@ -3,6 +3,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 
 namespace psx::platform::watchdog_host {
 
@@ -21,5 +23,14 @@ void arm(unsigned seconds);
 void writeError(const char *text, std::size_t length);
 // Handler-safe host stack of the thread that hit the fault or deadline; nothing where the host cannot name it.
 void writeBacktrace();
+
+// Handler-safe file work for the crash report; paths are the host's own encoding (std::filesystem::path::c_str()).
+using PathChar = std::filesystem::path::value_type;
+// `text`, then the backtrace writeBacktrace() gives, into a new file at `path`.
+bool writeReport(const PathChar *path, const char *text, std::size_t length);
+// The last `limit` bytes of `from` (all of a shorter file) into a new file at `to`.
+bool copyTail(const PathChar *from, const PathChar *to, std::uint64_t limit);
+bool moveFile(const PathChar *from, const PathChar *to);
+void removeFile(const PathChar *path);
 
 } // namespace psx::platform::watchdog_host
