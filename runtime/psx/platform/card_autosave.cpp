@@ -38,6 +38,7 @@ std::optional<std::uint32_t> getU32(std::ifstream &in) {
 } // namespace
 
 std::filesystem::path CardAutosave::copyPath(int age) const {
+  card_.init(); // the path is known once the card is opened, which a title may not have done yet
   const std::filesystem::path card(card_.path());
   std::string name = card.stem().string() + ".autosave";
   if (age > 0) {
@@ -146,11 +147,33 @@ bool CardAutosave::kept(const char *fileName, std::uint32_t bytes) {
   return true;
 }
 
+bool CardAutosave::keptBytes(const char *fileName, std::span<const std::uint8_t> bytes, bool showIcon) {
+  if (bytes.size() > kMaxBytes) {
+    lucent::error("autosave", "{} of {} bytes is larger than a card file", fileName, bytes.size());
+    return false;
+  }
+  if (!keep(Copy{fileName, std::vector<std::uint8_t>(bytes.begin(), bytes.end())})) {
+    return false;
+  }
+  if (showIcon) {
+    overlay_.showAutosaveIcon();
+  }
+  lucent::info("autosave", "{} kept as {}", fileName, copyPath(0).string());
+  return true;
+}
+
 bool CardAutosave::restore(int age) {
   const std::optional<Copy> backup = holds(age) ? read(age) : std::nullopt;
   if (!backup) {
     lucent::warn("autosave", "no backup {} to restore", age);
     return false;
+  }
+  if (hostOnly_) {
+    if (!keep(*backup)) {
+      return false;
+    }
+    lucent::info("autosave", "backup {} is the newest copy of {}", age, backup->fileName);
+    return true;
   }
   int block = card_.dirFind(backup->fileName.c_str());
   if (block >= 0 && !owns(backup->fileName.c_str())) {

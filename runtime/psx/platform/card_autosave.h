@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,13 @@ public:
   // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
   // copies before it move back one (the oldest goes) and the autosave icon shows. False when the card has no such file.
   bool kept(const char *fileName, std::uint32_t bytes);
+  // A title that keeps its saves only as these host files, never as a card file of its own: `restore` then only makes
+  // the backup the newest copy, and the title writes copies with `keptBytes`.
+  void setHostOnly(bool hostOnly) {
+    hostOnly_ = hostOnly;
+  }
+  // `bytes` of the save `fileName` become the newest copy without touching the card; the icon shows unless `showIcon` is false.
+  bool keptBytes(const char *fileName, std::span<const std::uint8_t> bytes, bool showIcon = true);
   // Whether backup `age` (1 to kBackups) is held.
   [[nodiscard]] bool holds(int age) const;
   // Backup `age` written to the card under its file name, stamped as the card's newest write, and kept as the newest
@@ -46,6 +54,7 @@ private:
 
   Memcard &card_;
   RmlOverlay &overlay_;
+  bool hostOnly_ = false;
 };
 
 } // namespace psx::platform
