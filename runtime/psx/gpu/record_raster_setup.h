@@ -122,6 +122,8 @@ enum RecordOpFlag : std::uint32_t {
 inline constexpr int kOpColourFontShift = 24;
 // kOpReplaceScale's flag for indexed art (present::TextureReplacements::Art::indexed), above the scale.
 inline constexpr int kOpReplaceIndexed = 256;
+// kOpReplaceScale's flag for art whose covered texels are semi-transparent (Art::semiTransparent).
+inline constexpr int kOpReplaceSemiTransparent = 512;
 // The outline fonts record.frag's Params hold (present::kMaxOutlineFonts).
 inline constexpr int kRecordOutlineFonts = 8;
 

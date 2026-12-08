@@ -116,8 +116,9 @@ uint readBackTexel(ivec2 p, uint flags) {
 
 ivec2 unpackHalves(uint word) { return ivec2(int(word << 16) >> 16, int(word) >> 16); }
 
-// A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the guest texel's, or
-// for indexed art the live CLUT's entry at the art's index; covered is false where the art is transparent.
+// A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the art's
+// (kOpReplaceSemiTransparent) or the guest texel's, or for indexed art the live CLUT's entry at the art's index;
+// covered is false where the art is transparent.
 uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered) {
     ivec2 first = unpackHalves(word(kOpReplaceTexel));
     uint scaleWord = word(kOpReplaceScale);
@@ -133,7 +134,8 @@ uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered
         return entry;
     }
     uvec3 c = uvec3(art.rgb * 31.0 + 0.5);
-    return (texel(u, v, fu, fv, flags) & 0x8000u) | c.r | (c.g << 5) | (c.b << 10);
+    uint stp = (scaleWord & uint(kOpReplaceSemiTransparent)) != 0u ? 0x8000u : texel(u, v, fu, fv, flags) & 0x8000u;
+    return stp | c.r | (c.g << 5) | (c.b << 10);
 }
 
 float median(vec3 d) { return max(min(d.r, d.g), min(max(d.r, d.g), d.b)); }

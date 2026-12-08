@@ -67,6 +67,13 @@ draws through the primitive's live CLUT (`kOpReplaceIndexed` in word 14); index 
 table is machine state: the `textures` section of a state file carries each upload's rect, hash and written parts.
 Shown on Tomba's page: indexed 4x grid art drew on every part through its own CLUT, and kept drawing after
 `state save`, 90 frames, `state load`.
+Art made at run time (2026-12-08, for psx-tomba plan 0077, better fire): art may cover part of its upload (`Art::x`,
+`y` and its size: the design's sub-rect), so a sheet in a shared page costs only its own texels; may hold `phases`
+images side by side in the atlas, image i drawn by a record whose moment (`FrameRecord::moment`: 1 when sealed, the
+in-between's t when `ReplayFrame` assembles it) is in (i / phases, (i + 1) / phases], so art can change across the
+logic frame with no upload per present; and may be `semiTransparent` (`kOpReplaceSemiTransparent`), its covered
+texels' STP set whatever the guest texel under them, so smoothed art can spread past a cut-out edge. `remove` drops art
+when its owner's setting goes off.
 
 ## Design (2026-12-02, with Fable)
 

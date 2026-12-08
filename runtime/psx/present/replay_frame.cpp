@@ -330,6 +330,7 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
   assembled.splice(shown, splices_);
   weld_.weld(assembled);
   assembled.setWindows(capture.windows);
+  assembled.setMoment(between.t);
   cluts_.index(shown, between);
   for (const ChainSplice &splice : splices_) {
     for (RecordEntry &entry : assembled.entries().subspan(splice.at, splice.walked.size())) {
