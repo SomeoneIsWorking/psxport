@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -369,6 +370,25 @@ struct SurfacePolygon {
   bool operator==(const SurfacePolygon &) const = default;
 };
 
+// The record's SkyScene as an entry. The scene is kilobytes, and every entry of a record takes the variant's size, so
+// it is held by reference: a record's draw primitives stay small to append and copy.
+struct SkyEntry {
+  static constexpr std::size_t kFloats = SkyScene::kFloats;
+  std::shared_ptr<const SkyScene> scene;
+
+  SkyEntry() = default;
+  explicit SkyEntry(const SkyScene &held) : scene(std::make_shared<const SkyScene>(held)) {}
+  [[nodiscard]] std::array<float, kFloats> floats() const {
+    return scene->floats();
+  }
+  [[nodiscard]] static SkyEntry fromFloats(const std::array<float, kFloats> &floats) {
+    return SkyEntry(SkyScene::fromFloats(floats));
+  }
+  bool operator==(const SkyEntry &other) const {
+    return scene == other.scene || (scene && other.scene && *scene == *other.scene);
+  }
+};
+
 using RecordEntry = std::variant<DrawPrimitive,
                                  VramFill,
                                  VramCopy,
@@ -378,7 +398,7 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  ShadowSceneRef,
                                  SurfaceScene,
                                  SurfacePolygon,
-                                 SkyScene>;
+                                 SkyEntry>;
 // The moment `moments` (ascending by packet) names for `packet`, if any.
 std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
 // Each primitive of `entries` takes the moment `moments` names for its packet.

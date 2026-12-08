@@ -499,7 +499,7 @@ void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
   }
 }
 
-// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyScene).
+// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyEntry).
 template <typename T>
   requires requires(const T &entry) { T::fromFloats(entry.floats()); }
 void writeEntry(BlobWriter &out, const T &entry) {
@@ -544,7 +544,7 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
   case 8:
     return readFloats<SurfacePolygon>(in);
   case 9:
-    return readFloats<SkyScene>(in);
+    return readFloats<SkyEntry>(in);
   default:
     return std::nullopt;
   }

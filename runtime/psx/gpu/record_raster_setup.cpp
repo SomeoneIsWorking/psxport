@@ -2024,8 +2024,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addSurfaceScene(*surface);
     } else if (const auto *polygon = std::get_if<present::SurfacePolygon>(&entry)) {
       builder_->addSurfacePolygon(*polygon);
-    } else if (const auto *clouds = std::get_if<present::SkyScene>(&entry)) {
-      builder_->addSkyScene(*clouds);
+    } else if (const auto *clouds = std::get_if<present::SkyEntry>(&entry)) {
+      builder_->addSkyScene(*clouds->scene);
     }
   }
   return builder_->finish(record.sequence());
