@@ -14,7 +14,6 @@ enum AddVector : std::uint8_t { kAddTranslation, kAddBack, kAddFar, kAddNone };
 inline constexpr unsigned kVectorIr = 3;
 inline constexpr std::array<std::uint32_t, 3> kMatrixBase = {gte::kRotation, gte::kLight0, gte::kLightColour};
 inline constexpr std::array<std::uint32_t, 3> kAddBase = {gte::kTranslationX, gte::kBackRed, gte::kFarRed};
-inline constexpr std::uint32_t kFlagErrorBits = 0x7F87E000u;
 inline constexpr std::uint32_t kFlagMac0Negative = 1u << 15;
 inline constexpr std::uint32_t kFlagMac0Positive = 1u << 16;
 inline constexpr std::uint32_t kFlagDivide = 1u << 17;
@@ -68,7 +67,7 @@ void GteEngine::writeControl(std::uint32_t reg, std::uint32_t value) {
   value &= mask;
   control[which] = value | (control[which] & ~mask);
   if (which == gte::kFlag) {
-    control[gte::kFlag] = (value & 0x7FFFF000u) | ((value & kFlagErrorBits) != 0 ? (1u << 31) : 0u);
+    control[gte::kFlag] = (value & 0x7FFFF000u) | (failed(value) ? (1u << 31) : 0u);
   }
 }
 
@@ -224,7 +223,7 @@ void GteEngine::multiplyMatrixByVector(std::uint32_t mx, std::uint32_t v, std::u
   macToIr(lm);
 }
 
-void GteEngine::projectVertex(unsigned v, const Fields &fields, bool cueDepth) {
+std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields) {
   std::uint32_t *data = dr();
   const std::uint32_t *control = regs_.REG + 32;
   std::array<std::int64_t, 3> sum{};
@@ -313,14 +312,27 @@ void GteEngine::projectVertex(unsigned v, const Fields &fields, bool cueDepth) {
   regs_.places[0] = regs_.places[1];
   regs_.places[1] = regs_.places[2];
   regs_.places[2] = GtePlace{preciseX, preciseY, preciseZ, 0.0f, 0, 0.0f, 0};
+  return hDivSz;
+}
 
-  if (cueDepth) {
-    const auto dqa = static_cast<std::int16_t>(control[gte::kDqa]);
-    const auto dqb = static_cast<std::int32_t>(control[gte::kDqb]);
-    const std::int64_t cue = static_cast<std::int64_t>(dqb) + (dqa * hDivSz);
-    setMac(0, checkMac0(cue));
-    setIr(0, saturateIr0(static_cast<std::int32_t>(cue >> 12)));
-  }
+void GteEngine::cueDepth(std::int64_t hDivSz) {
+  const std::uint32_t *control = regs_.REG + 32;
+  const auto dqa = static_cast<std::int16_t>(control[gte::kDqa]);
+  const auto dqb = static_cast<std::int32_t>(control[gte::kDqb]);
+  const std::int64_t cue = static_cast<std::int64_t>(dqb) + (dqa * hDivSz);
+  setMac(0, checkMac0(cue));
+  setIr(0, saturateIr0(static_cast<std::int32_t>(cue >> 12)));
+}
+
+GteEngine::Corner GteEngine::projectCorner(const std::array<std::int16_t, 3> &point) {
+  regs_.REG[gte::kVxy0] =
+      static_cast<std::uint16_t>(point[0]) | (static_cast<std::uint32_t>(static_cast<std::uint16_t>(point[1])) << 16);
+  regs_.REG[gte::kVz0] = static_cast<std::uint32_t>(static_cast<std::int32_t>(point[2]));
+  flags_ = 0;
+  const std::int64_t hDivSz = projectVertex(0, kRtptFields);
+  const std::uint32_t flags = flags_;
+  cueDepth(hDivSz);
+  return {.depth = z(3), .flags = flags, .lastFlags = flags_};
 }
 
 void GteEngine::colourMatrixLight(const Fields &fields, unsigned v) {
@@ -365,17 +377,20 @@ void GteEngine::depthCue(const Fields &fields, std::uint32_t rgb) {
   cueTowardFar(fields, start);
 }
 
+std::int64_t GteEngine::normalClipSum(std::uint32_t sxy0, std::uint32_t sxy1, std::uint32_t sxy2) {
+  const std::array<std::uint32_t, 3> sxy{sxy0, sxy1, sxy2};
+  const auto x = [&sxy](unsigned i) {
+    return static_cast<std::int32_t>(static_cast<std::int16_t>(sxy[i]));
+  };
+  const auto y = [&sxy](unsigned i) {
+    return static_cast<std::int32_t>(static_cast<std::int16_t>(sxy[i] >> 16));
+  };
+  return std::int64_t{x(0)} * (y(1) - y(2)) + std::int64_t{x(1)} * (y(2) - y(0)) + std::int64_t{x(2)} * (y(0) - y(1));
+}
+
 void GteEngine::normalClip() {
   const std::uint32_t *data = regs_.REG;
-  const auto x = [data](unsigned i) {
-    return static_cast<std::int32_t>(static_cast<std::int16_t>(data[gte::kSxy0 + i]));
-  };
-  const auto y = [data](unsigned i) {
-    return static_cast<std::int32_t>(static_cast<std::int16_t>(data[gte::kSxy0 + i] >> 16));
-  };
-  const std::int64_t sum =
-      std::int64_t{x(0)} * (y(1) - y(2)) + std::int64_t{x(1)} * (y(2) - y(0)) + std::int64_t{x(2)} * (y(0) - y(1));
-  setMac(0, checkMac0(sum));
+  setMac(0, checkMac0(normalClipSum(data[gte::kSxy0], data[gte::kSxy1], data[gte::kSxy2])));
 }
 
 void GteEngine::averageZ(std::int64_t factor, std::uint64_t sum) {
@@ -432,7 +447,7 @@ void GteEngine::execute(std::uint32_t instruction) {
   switch (instruction & 0x3F) {
   case 0x00:
   case 0x01:
-    projectVertex(0, fields, true);
+    cueDepth(projectVertex(0, fields));
     break;
   case 0x06:
     normalClip();
@@ -500,9 +515,9 @@ void GteEngine::execute(std::uint32_t instruction) {
     averageZ(static_cast<std::int16_t>(regs_.REG[32 + gte::kZsf4]), std::uint64_t{z(0)} + z(1) + z(2) + z(3));
     break;
   case 0x30:
-    projectVertex(0, fields, false);
-    projectVertex(1, fields, false);
-    projectVertex(2, fields, true);
+    projectVertex(0, fields);
+    projectVertex(1, fields);
+    cueDepth(projectVertex(2, fields));
     break;
   case 0x3D:
     generalPurpose(fields, false);
@@ -519,7 +534,7 @@ void GteEngine::execute(std::uint32_t instruction) {
   default:
     break;
   }
-  if ((flags_ & kFlagErrorBits) != 0) {
+  if (failed(flags_)) {
     flags_ |= 1u << 31;
   }
   regs_.FLAGS = flags_;

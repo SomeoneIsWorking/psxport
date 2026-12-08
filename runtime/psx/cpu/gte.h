@@ -102,6 +102,42 @@ public:
     regs_.exactPlaces = exact ? 1u : 0u;
   }
 
+  // A host draw's steps over its own values, without the guest's observer; each leaves the registers it runs through
+  // changed, so the caller saves the GTE around them (saveRaw).
+  struct Corner {
+    gte::ProjectedVertex vertex;
+    std::uint16_t depth;     // SZ3
+    std::uint32_t flags;     // FLAG as RTPT's corner 0 or 1
+    std::uint32_t lastFlags; // FLAG as its corner 2, depth cue included
+  };
+  // `point` projected as an RTPT corner under the loaded matrices.
+  Corner projectCorner(const std::array<std::int16_t, 3> &point) {
+    const GteEngine::Corner corner = engine_.projectCorner(point);
+    return {projected(2), corner.depth, corner.flags, corner.lastFlags};
+  }
+  [[nodiscard]] static constexpr bool failed(std::uint32_t flags) {
+    return GteEngine::failed(flags);
+  }
+  // MAC0 as NCLIP leaves it.
+  [[nodiscard]] static std::int32_t normalClip(std::uint32_t sxy0, std::uint32_t sxy1, std::uint32_t sxy2) {
+    return static_cast<std::int32_t>(GteEngine::normalClipSum(sxy0, sxy1, sxy2));
+  }
+  // OTZ as AVSZ3 leaves it for SZ1..SZ3 `depths`.
+  std::uint16_t averageDepth3(const std::array<std::uint16_t, 3> &depths) {
+    for (std::uint32_t i = 0; i != 3u; ++i) {
+      engine_.writeData(gte::kSz1 + i, depths[i]);
+    }
+    engine_.execute(gte::kAvsz3);
+    return static_cast<std::uint16_t>(engine_.readData(gte::kOtz));
+  }
+  // RGB2 as DPCS leaves it for `rgb` at IR0 `intensity`.
+  std::uint32_t depthCued(std::uint32_t rgb, std::int32_t intensity) {
+    engine_.writeData(gte::kIr0, static_cast<std::uint32_t>(intensity));
+    engine_.writeData(gte::kRgbc, rgb);
+    engine_.execute(gte::kDpcs);
+    return engine_.readData(gte::kRgb2);
+  }
+
   // The whole register file, flags and SXY places, copied without running a read port.
   GteRawState saveRaw() const;
   void restoreRaw(const GteRawState &state);

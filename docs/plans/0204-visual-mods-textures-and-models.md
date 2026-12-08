@@ -97,33 +97,50 @@ in-between, real; off above, on below). Cost on: CPU frame p50 43.5 to 75.5 Mins
 emitter's GTE record body over host memory one record at a time (batching a part's records in one body run is the
 next step); the corner colours keep retail's nibbles.
 
-## Design (2026-12-02, with Fable)
+User, 2026-12-08, after seeing `stand_pair.png`: "[quote removed]"
+. Subdivision adds no detail: the next pack builds new geometry per
+part (hands with fingers and thumb, feet with toes and heel, tapered layered hair spikes, a rounded head with ears,
+nose, brow, eyes and mouth, rounded limbs with elbow, knee and shoulder, a torso and the shorts' cloth edge), each
+inside its part's frame and pivot, textured from his own art in his CLUTs.
 
-- **Texture key.** The hash of a GP0(A0) upload's pixels (`Gp0RecordTap`'s `VramUpload`); a pack entry names
-  `{upload hash, sub-rect in words, bpp}`. Not texpage/CLUT/uv at draw time: that names a place, not content.
-- **Palettes.** `rgba` entries are keyed also by the hash of the CLUT entries the primitive sampled; `indexed` entries
-  are a k-times index image looked up through the live CLUT, so palette cycles and their in-between cross-fades keep
-  working.
-- **Sampling.** `TextureReplacements` (`runtime/psx/gpu/texture_replacements.*`) holds live VRAM rect -> atlas slot.
-  The tap stamps a primitive whose texel box lies wholly in one live rect; the planner makes it a replace op and
-  `record.frag` samples the atlas, like the outline atlas. Coverage from the PNG's alpha, STP from the guest texel.
-  The stamp rides in the record, so in-betweens and redraws carry it. A write over a live rect drops only the primitives that sample it; a state
-  file carries the live upload table. Colour stays 15-bit (the record image's 1555).
-- **Models.** Pack-built record lists fed to the title's own model emitter in place of a part's guest list, so the
-  replay moves them and the OT orders them; replaced parts drawn with model depth order. Slots are named by the title
-  (`ModelSlots` subclass, e.g. `tomba/part03`), meshes are glTF per part in part-local units.
-- **Pack.** `<user data>/<slug>/mods/<pack>/pack.json`, `textures/<hash>[-<clut hash>].png`, `models/<slot>.glb`;
-  owner `VisualPack` (`runtime/psx/mods/`), enabled in the Mods tab. Existing DuckStation/Beetle packs are not loaded.
-- **Editors.** Verb groups on the debug channel (`tex list/at/export/import/set/fill/undo/save`, `model
-  list/export/import/subdivide/move/view/save`) inside the running port, later an RmlUi panel over the same verbs.
+Method (2026-12-08): Blender is the modelling tool. The model editor as built is the `model export`/`model import` verbs
+(steps 4-5; its panels and edit verbs are step 7). `psx-tomba/tools/better_tomba_pack.py export` reads each part from
+the running port; `build` runs the committed `psx-tomba/tools/better_tomba_detail.py` in Blender headless (`blender -b
+--python`), which builds each detailed part in its own frame and pivot (parts recognised by render command,
+tomba2-decomp `tomba-model.md`), carries each new triangle's UVs and source record (CLUT) over from the nearest retail
+face and bakes its corner colours, and writes the part glTF the pack loads. His page is upscaled by Real-ESRGAN (ncnn,
+Vulkan) and turned back into palette indices in his CLUTs.
+
+Host pass (2026-12-08): a replaced part is drawn as one host pass instead of its records run through the emitter's guest
+record body: `PlayerModel` projects the part's distinct mesh points once (`Gte::projectCorner`, an RTPT corner's SXY, SZ
+and FLAG) and walks each triangle through the area emitter's own record steps as a `HostRecord`, which answers them from
+values (NCLIP, AVSZ3 and DPCS through the GTE engine, the source record's x-hide and GT4 rules) and keeps full 8-bit
+corner colours. Off is byte-identical to main f5a18e34 / psx-tomba 70edd282 (fishermen's town, 8 presents, two runs of
+each, ires 0, fps60, sink 3840x2160, unpaced, on the Ally), and Spyro 1's boot to its first level the same over 6
+presents. With the subdivided pack, replay went from +95% to +8% of off and the main frame from +74% to +17%; what is
+left is the framework's per-triangle record path (`RecordPlanner::Builder::addTriangle`, plane setup and welds), the
+same per triangle as the game's own.
+
+Detailed pack (2026-12-08): limbs, torso and pelvis lofted along their axis from rings cast onto the retail surface,
+rounded, capped past both ends so a joint stays closed through its swing, the thighs with a turned-back shorts hem;
+hands a palm, four curled fingers and a thumb; feet a heel and five toes; the head a round skull fitted to the retail
+hull, two-layer curved hair spikes along each retail spike, ears over the painted ones, brows, nose and chin. Corner
+colours are baked from a key light on smoothed normals and an occlusion term, scaled to the retail part's mean, so the
+new shapes read in an unlit emitter. 298 triangles to 4,156. Crops in psx-tomba `scratch/model/` (off left, on right,
+the recorded walk-and-jump replay): `rj_pairs2.png`, `rj_head.png` (head, 2x), `rj_hand.png` (feet, 2x). Cost on (same
+replay): CPU frame p50 41.9 to 50.3 Minsn per logic frame, replay 14.2 to 16.1, render thread 18.4 to 27.0, GPU
+triangles 2.21 to 3.17 k per present. Open: that cost is the framework's per-triangle record cost times about a thousand
+visible triangles; textures stretch where a new surface leaves its nearest retail face; a hand block the pack did not
+see when exported (his open hand) draws retail.
 
 ## Better Tomba design (2026-12-08, with Fable)
 
 - **Seam.** `Render::cmdListDispatch` arms the part it is about to draw when the title's `ModelSlots` names it and the
   pack holds a mesh for its geometry block's content hash (a suit that swaps blocks draws retail). The area's own native
-  list emitter (unlit, lit and overlay families) asks the arm at its list entry: a replaced part's GT3 list runs the
-  pack's records one by one through the family's own record body over one `HostMemory`, so per-area depth modes, cue,
-  near clamps, scroll and culling stay the emitter's; its GT4 list draws nothing; both return the guest's end of list.
+  list emitter (unlit, lit and overlay families) asks the arm at its list entry: a replaced part's GT3 list projects
+  the mesh's points once and walks each triangle through the family's own record steps as a host record (host pass
+  above), so per-area depth modes, cue, near clamps, scroll and culling stay the emitter's; its GT4 list draws nothing;
+  both return the guest's end of list.
   Guest RAM, the guest pool and the guest OT stay as the guest left them. The model's packets are linked as host
   packets into the bucket each one's body picked, in retail link order across the whole model (later records first in
   a bucket), when the model's draw ends. An area whose emitter is still guest code draws him retail.
@@ -133,20 +150,17 @@ next step); the corner colours keep retail's nibbles.
   adds it to the byte UV; with no fraction the setup is the console's.
 - **Depth.** Every sub-triangle takes the bucket its emitter computes from its own corners; no per-pixel depth inside
   the model (eyes and mouth are layered decals that rely on slot order).
-- **Mesh.** PN triangles, level 3 (9 sub-triangles a triangle), GT4s split on the rasterizer's diagonal. Normals from
-  positions welded per part, used only for the curved patch; UVs and colours barycentric per base face, so every texel
-  box stays inside its retail face. An edge whose faces meet past a dihedral threshold, an open edge and a T-junction
-  edge keep straight edge control points; boundary edges stay straight, so each part's rim is retail's and no joint
-  opens (step 8 is not needed). The thresholds are art parameters, not RE.
-- **Shading.** None added: his records are unlit, so there is no game light to shade from; baked corner colours are
-  interpolated as retail's Gouraud is.
+- **Mesh.** New geometry per part, built in Blender (detailed pack above). Joints close by overlap: each piece is
+  capped past its part's ends. Sizes and counts are art parameters, not RE.
+- **Shading.** His records are unlit, so there is no game light to shade from: the pack bakes corner colours (key
+  light and occlusion in the part's frame) and the emitter's cue applies over them as over retail's.
 - **Art.** His page at 4x, indexed: the model's faces rasterised into the page give each texel its UV island and CLUT;
-  the page through its CLUTs is upscaled smoothly and each art pixel takes the index, among the source texels around
-  it in its own island, whose colour under that island's CLUT is nearest; index 0 stays transparent and no index is
-  invented, so every CLUT and palette effect keeps working.
-- **Tool.** `psx-tomba/tools/better_tomba_pack.py` talks to a running port's debug channel while Tomba is drawn,
-  exports his parts and page (`model export`, `tex export ... indexed`, `vramraw`), builds the meshes and art and writes
-  the pack into the player's user data; nothing game-derived is committed.
+  the page through its CLUTs is upscaled by Real-ESRGAN and each art pixel takes the index of its island's CLUT whose
+  colour is nearest; index 0 stays transparent where the texel under it is, so every CLUT and palette effect keeps
+  working.
+- **Tool.** `psx-tomba/tools/better_tomba_pack.py`: `export` talks to a running port's debug channel while Tomba is
+  drawn (`model export`, `tex export ... indexed`, `vramraw`) into the player's user data; `build` runs the Blender
+  script and the upscaler and writes the pack beside it; nothing game-derived is committed.
 
 Steps: (1) `TextureReplacements` with `tex list/export/import`, rgba, one Tomba texture cell at 4x; (2) indexed
 entries, CLUT keys, invalidation and state-load rehash; (3) `VisualPack` on disk, Mods rows, lean shader variant, perf
