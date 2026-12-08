@@ -197,6 +197,22 @@ void FrameRecord::assignPools(const FrameRecord &other) {
   chainRuns_.clear();
 }
 
+std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet) {
+  const auto named = std::ranges::lower_bound(moments, packet, {}, &ArtMoment::packet);
+  return named != moments.end() && named->packet == packet ? std::optional(named->moment) : std::nullopt;
+}
+
+void markArtMoments(std::span<const ArtMoment> moments, std::span<RecordEntry> entries) {
+  if (moments.empty()) {
+    return;
+  }
+  for (RecordEntry &entry : entries) {
+    if (auto *primitive = std::get_if<DrawPrimitive>(&entry); primitive != nullptr && primitive->textured) {
+      primitive->artMoment = artMomentOf(moments, primitive->packet);
+    }
+  }
+}
+
 namespace {
 
 using psx::platform::BlobReader;

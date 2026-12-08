@@ -759,7 +759,7 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   }
   if (replacements != nullptr && (flags & kOpOutline) == 0u && !sampling_) {
     if (const std::optional<present::TextureReplacements::Stamp> stamp =
-            replacements->find(primitive, plan_.clutPool, moment)) {
+            replacements->find(primitive, plan_.clutPool, primitive.artMoment.value_or(moment))) {
       op[kOpFlags] |= kOpReplace;
       op[kOpReplaceTexel] = halves(stamp->texelX, stamp->texelY);
       op[kOpReplaceAtlas] = halves(stamp->atlasX, stamp->atlasY);

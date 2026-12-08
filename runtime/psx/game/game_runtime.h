@@ -25,6 +25,7 @@ class Disc;
 struct StockReadLanding;
 } // namespace psx::cd
 namespace psx::present {
+struct ArtMoment;
 class CropUiLayers;
 class GuestWidescreenProjection;
 struct OutlineFont;
@@ -188,6 +189,10 @@ public:
   virtual const psx::present::OutlineGlyphs *outlineGlyphs(Core &core) const {
     (void)core;
     return nullptr;
+  }
+  // The art moments the title named as its last draw ran, real or replayed, ascending by packet (plan 0204).
+  virtual std::span<const psx::present::ArtMoment> artMoments(Core & /*core*/) const {
+    return {};
   }
   // The selector panel's picture, read from the title's own disc (psx::present::drawArt); none by default.
   virtual std::optional<psx::present::ArtScene> panelArt(psx::cd::Disc &disc) const {
