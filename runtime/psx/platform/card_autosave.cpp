@@ -9,6 +9,7 @@
 #include <array>
 #include <fstream>
 #include <system_error>
+#include <utility>
 
 namespace psx::platform {
 
@@ -74,6 +75,11 @@ std::optional<CardAutosave::Copy> CardAutosave::read(int age) const {
 std::optional<std::string> CardAutosave::fileName() const {
   const std::optional<Copy> newest = read(0);
   return newest ? std::optional(newest->fileName) : std::nullopt;
+}
+
+std::optional<std::vector<std::uint8_t>> CardAutosave::newestBytes() const {
+  std::optional<Copy> newest = read(0);
+  return newest ? std::optional(std::move(newest->bytes)) : std::nullopt;
 }
 
 bool CardAutosave::owns(const char *fileName) const {

@@ -21,6 +21,8 @@ public:
 
   // The card file the newest copy came from; empty before the first autosave.
   [[nodiscard]] std::optional<std::string> fileName() const;
+  // The newest copy's save bytes; empty before the first autosave.
+  [[nodiscard]] std::optional<std::vector<std::uint8_t>> newestBytes() const;
   // Whether the card's `fileName` still holds the newest copy's bytes: a save the player made over it does not.
   [[nodiscard]] bool owns(const char *fileName) const;
   // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
