@@ -113,7 +113,10 @@ struct SurfaceUniform {
   std::array<std::array<float, 4>, 3> waves{};
   std::array<float, 4> light{};
   std::array<float, 4> origin{};
+  std::array<float, 4> rippleShape{};
+  std::array<std::array<float, 4>, present::SurfaceScene::kRipples> ripples{};
 };
+static_assert(present::SurfaceScene::kRipples == gpu::kRecordSurfaceRipples, "record.frag's Params ripples");
 
 SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
   // world = R^-1 (view - T): a title's matrix may scale a row, so R is inverted, not transposed.
@@ -138,6 +141,8 @@ SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
   u.waves = scene.waves;
   u.light = {scene.lightHeading[0], scene.lightHeading[1], scene.slopeLight, scene.causticFadePixels};
   u.origin = {scene.causticOrigin[0], scene.causticOrigin[1], scene.causticTile, 0.0F};
+  u.rippleShape = scene.rippleShape;
+  u.ripples = scene.ripples;
   return u;
 }
 

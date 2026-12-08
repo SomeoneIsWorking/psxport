@@ -515,7 +515,9 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   surface (pinned to the rim by the polygon's shade), lights the shade by the swell's slope, and sums the polygon's own
   texel and the caustic tile repeated on world x and z (faded where the tile spans few pixels) through the op's own
   blend, so each record stays one packet. Phase and drift come from the title's replay clock and the camera from the
-  redraw, so in-betweens move smoothly. Check: Tomba 2 better water (psx-tomba plan 0075).
+  redraw, so in-betweens move smoothly. The scene also carries up to `SurfaceScene::kRipples` ripples (world x, z, age in
+  ticks, amplitude) and one ring shape (wave number, speed, decay over age and behind the front): damped circular waves
+  added to the swell where the title saw something meet the water. Check: Tomba 2 better water (psx-tomba plan 0075).
 - **Cost.** On: one multiply per projected vertex read, one table write per stored vertex, one table
   check per guest store, one extra op per tested triangle, and per tested `Polygon` op a separating-edge test of
   its triangles against the open group's whose bounds they meet (`grouped_`); per depth group two draws and two

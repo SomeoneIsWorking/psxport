@@ -137,6 +137,8 @@ inline constexpr int kOpReplaceIndexed = 256;
 inline constexpr int kOpReplaceSemiTransparent = 512;
 // The outline fonts record.frag's Params hold (present::kMaxOutlineFonts).
 inline constexpr int kRecordOutlineFonts = 8;
+// The ripples record.frag's Params hold (present::SurfaceScene::kRipples).
+inline constexpr int kRecordSurfaceRipples = 8;
 
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {
