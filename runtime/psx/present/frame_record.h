@@ -266,18 +266,27 @@ struct SurfaceScene {
   bool operator==(const SurfaceScene &) const = default;
 };
 
-// Host-only (gpu::HostEntryWords): the clouds and the sea the record's Sky ops shade with their sky. Each puff is
-// overlapping spheres on a flat underside, a volume lit and shadowed toward the SkyShade's sun; below the horizon the
-// sea is the surface at sky height 0 under the eye, curving away to the SkyShade's horizon dip, under a swell of waves,
-// its colour by distance, the sky and the sun reflected in it. The record's last one holds for all its Sky ops.
+// Host-only (gpu::HostEntryWords): the clouds and the sea the record's Sky ops shade with their sky. Each puff is a
+// form, lobes (spheres) a title builds to a cloud's shape over a flat base, placed, turned and scaled into sky space:
+// a volume lit and shadowed toward the SkyShade's sun. Below the horizon the sea is the surface at sky height 0 under
+// the eye, curving away to the SkyShade's horizon dip, under a swell of waves, its colour by distance, the sky and the
+// sun reflected in it. The record's last one holds for all its Sky ops.
 struct SkyScene {
   static constexpr std::size_t kPuffs = 32;
+  static constexpr std::size_t kForms = 8;
+  static constexpr std::size_t kLobes = 512;
   static constexpr std::size_t kWaves = 8;
-  // Each puff's flat underside's centre in sky space and its half-width (world units); a half-width of 0 is none.
+  // Each puff's base's centre in sky x and z, its form's x axis's heading (radians from sky +x toward +z), and its
+  // form, 1-based (0: no puff). Its index seeds the nudges to each lobe's depth and size, so two puffs of one form
+  // differ.
   std::array<std::array<float, 4>, kPuffs> puffs{};
-  // Each puff's long axis's heading (radians from sky +x toward +z), its density (optical depth per half-width), its
-  // seed, which picks the spheres' sizes and places, and its height over its half-width.
-  std::array<std::array<float, 4>, kPuffs> shapes{};
+  // Each form's base height in sky space, its first lobe, its lobe count and its density (optical depth across a
+  // lobe's diameter); then its scale (world units a form unit) and the sphere bounding it (radius, then centre
+  // height, form units).
+  std::array<std::array<float, 4>, kForms> forms{};
+  std::array<std::array<float, 4>, kForms> bounds{};
+  // The forms' lobes: centre (x along the form, y up from its base, z across it) and radius, form units.
+  std::array<std::array<float, 4>, kLobes> lobes{};
   // The sea's colour (channel units) near and deep, with the distances (world units) the deep colour starts and is
   // whole at; then the distance it is all the horizon's colour at (0: no sea, the gradient alone below the horizon),
   // the sun's glint strength and its sharpness (the reflection's power).
@@ -288,7 +297,7 @@ struct SkyScene {
   // slope * cos(kx x + kz z - phase) along its heading.
   std::array<std::array<float, 4>, kWaves> waves{};
 
-  static constexpr std::size_t kFloats = 4 * (2 * kPuffs + 3 + kWaves);
+  static constexpr std::size_t kFloats = 4 * (kPuffs + (2 * kForms) + kLobes + 3 + kWaves);
   [[nodiscard]] std::array<float, kFloats> floats() const {
     std::array<float, kFloats> out{};
     auto at = out.begin();
@@ -314,7 +323,13 @@ private:
     for (auto &row : scene.puffs) {
       visit(row);
     }
-    for (auto &row : scene.shapes) {
+    for (auto &row : scene.forms) {
+      visit(row);
+    }
+    for (auto &row : scene.bounds) {
+      visit(row);
+    }
+    for (auto &row : scene.lobes) {
       visit(row);
     }
     visit(scene.seaNear);

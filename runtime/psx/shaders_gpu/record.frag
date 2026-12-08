@@ -56,11 +56,13 @@ layout(set = 3, binding = 0) uniform Params {
     // surfaceRippleShape k, speed, decay and trail; surfaceRipples each one's x, z, age and amplitude.
     vec4 surfaceRows[3]; vec4 surfaceView; vec4 surfaceWaves[3]; vec4 surfaceLight; vec4 surfaceOrigin;
     vec4 surfaceRippleShape; vec4 surfaceRipples[kRecordSurfaceRipples];
-    // Sky ops' clouds (present::SkyScene): each puff's underside centre in sky space and its half-width (0 for none),
-    // then its long axis's x and z, its seed and its height over its half-width; skySea the sea's near and deep colours
-    // with where the deep one starts and is whole, then where it is all horizon (0: no sea), the glint's strength and
-    // sharpness; skyWaves each wave's numbers along x and z, slope and phase.
-    vec4 skyPuffs[kRecordSkyPuffs]; vec4 skyShapes[kRecordSkyPuffs]; vec4 skySea[3]; vec4 skyWaves[kRecordSkyWaves];
+    // Sky ops' clouds (present::SkyScene): each puff's base centre's x and z, heading and form (1-based, 0 for none);
+    // each form's base height, first lobe, lobe count and density, then its scale and bounding sphere's radius and
+    // height; the first op holding the forms' lobes, kRecordSkyLobesPerOp an op; skySea the sea's near and deep colours with where the deep one starts and is whole,
+    // then where it is all horizon (0: no sea), the glint's strength and sharpness; skyWaves each wave's numbers along
+    // x and z, slope and phase.
+    vec4 skyPuffs[kRecordSkyPuffs]; vec4 skyForms[kRecordSkyForms]; vec4 skyBounds[kRecordSkyForms];
+    vec4 skyLobeOp; vec4 skySea[3]; vec4 skyWaves[kRecordSkyWaves];
 } params;
 
 uint op;
@@ -395,87 +397,69 @@ float skyWord(uint index) { return uintBitsToFloat(word(index)); }
 vec3 skyVector(uint index) { return vec3(skyWord(index), skyWord(index + 1u), skyWord(index + 2u)); }
 vec3 skyColour(uint index) { return flatColour(word(index)); }
 
-// A puff's spheres in its own frame (x along its long axis, y up from its flat underside, z across) in units of its
-// half-width: centre and radius, a cauliflower crown over a wide foot. Its seed shifts and scales each a little, so no
-// two puffs are alike.
-const int kPuffSpheres = 9;
-const vec4 kPuffSphere[kPuffSpheres] = vec4[](vec4(0.0, 0.32, 0.0, 0.5), vec4(-0.45, 0.2, 0.1, 0.4),
-                                               vec4(0.48, 0.18, -0.08, 0.38), vec4(-0.78, 0.1, 0.0, 0.27),
-                                               vec4(0.8, 0.08, 0.05, 0.25), vec4(0.15, 0.62, 0.08, 0.33),
-                                               vec4(-0.25, 0.55, -0.1, 0.3), vec4(0.42, 0.45, 0.12, 0.26),
-                                               vec4(-0.55, 0.42, 0.05, 0.22));
-// Their height over the half-width, which a puff's own height scales; a sphere around them all.
-const float kPuffHeight = 0.95;
-const vec4 kPuffBound = vec4(0.0, 0.35, 0.0, 1.25);
-// The share of a half-width over which a puff's density rises from its base, so the base reads soft, not cut.
-const float kPuffBaseRise = 0.12;
+// A puff's form: its lobes in its own frame (x along it, y up from its flat base, z across), form units.
+// The base's density rises from zero over this many form units, so it reads soft, not cut.
+const float kPuffBaseRise = 1.5;
 
 float seedHash(float seed, float salt) { return fract(sin(seed * 12.9898 + salt * 78.233) * 43758.5453); }
 
-// A puff in its squashed frame: its spheres, base, half-width and density.
-struct Puff { vec4 spheres[kPuffSpheres]; float floorY; float size; float density; };
+// Puff i's form.
+int formOf(int i) { return int(params.skyPuffs[i].w) - 1; }
 
-// Scaling a puff's height to its spheres'.
-vec3 puffSquash(vec4 shape) { return vec3(1.0, kPuffHeight / max(shape.w, 0.05), 1.0); }
+// Puff i's lobe j: its form's, its place, depth and size nudged by the puff's index.
+vec4 puffLobe(int i, int j) {
+    uint at = uint(params.skyForms[formOf(i)].y) + uint(j);
+    uint base = (uint(params.skyLobeOp.x) + at / uint(kRecordSkyLobesPerOp)) * uint(kRecordOpWords) +
+                (at % uint(kRecordSkyLobesPerOp)) * 4u;
+    vec4 lobe = vec4(uintBitsToFloat(ops[base]), uintBitsToFloat(ops[base + 1u]), uintBitsToFloat(ops[base + 2u]),
+                     uintBitsToFloat(ops[base + 3u]));
+    float seed = float(i) + 1.0;
+    lobe.xy += (vec2(seedHash(seed, float(j) + 53.0), seedHash(seed, float(j) + 71.0)) - 0.5) * 0.25 * lobe.w;
+    lobe.z += (seedHash(seed, float(j)) - 0.5) * lobe.w;
+    lobe.w *= 0.9 + 0.2 * seedHash(seed, float(j) + 31.0);
+    return lobe;
+}
 
-Puff puffOf(vec4 puff, vec4 shape) {
-    Puff p;
-    p.size = puff.w;
-    p.floorY = puff.y;
-    p.density = shape.y;
-    vec3 axis = vec3(cos(shape.x), 0.0, sin(shape.x));
-    vec3 across = vec3(-axis.z, 0.0, axis.x);
-    for (int i = 0; i < kPuffSpheres; i++) {
-        vec4 s = kPuffSphere[i];
-        float h = seedHash(shape.z, float(i));
-        float g = seedHash(shape.z, float(i) + 17.0);
-        vec3 local = vec3(s.x + (h - 0.5) * 0.2, s.y + (g - 0.5) * 0.12, s.z);
-        p.spheres[i] = vec4(puff.xyz + (axis * local.x + vec3(0.0, local.y, 0.0) + across * local.z) * p.size,
-                            s.w * (0.86 + 0.28 * g) * p.size);
+// The density puff i rises to at form height y over its base; densityAlong integrates it over a ray segment from y0
+// to y1 of length `span`.
+float riseIntegral(float y) {
+    return y <= 0.0 ? 0.0 : (y < kPuffBaseRise ? y * y / (2.0 * kPuffBaseRise) : y - 0.5 * kPuffBaseRise);
+}
+float densityAlong(float y0, float y1, float span) {
+    if (abs(y1 - y0) < 1e-3) {
+        return span * clamp(y0 / kPuffBaseRise, 0.0, 1.0);
     }
-    return p;
+    return span * (riseIntegral(y1) - riseIntegral(y0)) / (y1 - y0);
 }
 
-// The density a puff has at squashed height y over its base: rising over kPuffBaseRise, then whole.
-// densityAlong integrates it over a ray segment from y0 to y1 of length `span` (both in squashed units).
-float riseIntegral(float y, float rise) {
-    return y <= 0.0 ? 0.0 : (y < rise ? y * y / (2.0 * rise) : y - 0.5 * rise);
-}
-float densityAlong(float y0, float y1, float span, float rise) {
-    if (abs(y1 - y0) < 1e-3 * rise) {
-        return span * clamp(y0 / rise, 0.0, 1.0);
-    }
-    return span * (riseIntegral(y1, rise) - riseIntegral(y0, rise)) / (y1 - y0);
-}
-
-// The density a ray from squashed point e along squashed dq (|dq|^2 = a) meets in the puff past t = 0: the deepest
-// sphere's and a share of the rest, so overlaps do not count twice. Its first entry in `entry`.
-float puffDepth(Puff p, vec3 e, vec3 dq, float a, out float entry) {
-    float rise = kPuffBaseRise * p.size;
+// The optical depth a ray from form point e along unit form direction v meets in puff i past t = 0: the deepest
+// lobe's and a share of the rest, so overlaps do not count twice; each lobe dense to near its rim. Its first entry
+// in `entry` (-1 for none).
+float puffDepth(int i, vec3 e, vec3 v, out float entry) {
     float deepest = 0.0;
     float sum = 0.0;
     entry = -1.0;
-    for (int i = 0; i < kPuffSpheres; i++) {
-        vec3 oc = e - p.spheres[i].xyz;
-        float closest = -dot(oc, dq) / a;
-        float apart2 = dot(oc + dq * closest, oc + dq * closest);
-        float r2 = p.spheres[i].w * p.spheres[i].w;
+    int count = int(params.skyForms[formOf(i)].z);
+    for (int j = 0; j < count; j++) {
+        vec4 lobe = puffLobe(i, j);
+        vec3 oc = e - lobe.xyz;
+        float closest = -dot(oc, v);
+        vec3 apartVector = oc + v * closest;
+        float apart2 = dot(apartVector, apartVector);
+        float r2 = lobe.w * lobe.w;
         if (apart2 >= r2) {
             continue;
         }
-        float chord = sqrt((r2 - apart2) / a);
-        // Each sphere thins toward its rim, so the overlaps leave no seams.
-        float core = smoothstep(0.0, 1.0, sqrt(1.0 - apart2 / r2));
+        float chord = sqrt(r2 - apart2);
         float t0 = max(closest - chord, 0.0);
         float t1 = closest + chord;
-        // Clipped to the base.
-        float y0 = e.y + dq.y * t0 - p.floorY;
-        float y1 = e.y + dq.y * t1 - p.floorY;
+        float y0 = e.y + v.y * t0;
+        float y1 = e.y + v.y * t1;
         if ((y0 < 0.0 && y1 < 0.0) || t1 <= 0.0) {
             continue;
         }
         if (y0 < 0.0) {
-            t0 = t0 + (t1 - t0) * (-y0) / (y1 - y0);
+            t0 += (t1 - t0) * (-y0) / (y1 - y0);
             y0 = 0.0;
         } else if (y1 < 0.0) {
             t1 = t0 + (t1 - t0) * y0 / (y0 - y1);
@@ -484,54 +468,69 @@ float puffDepth(Puff p, vec3 e, vec3 dq, float a, out float entry) {
         if (t1 <= t0) {
             continue;
         }
-        float depth = core * densityAlong(y0, y1, (t1 - t0) * sqrt(a), rise);
+        float rim = smoothstep(0.0, 0.3, chord / lobe.w);
+        float depth = rim * densityAlong(y0, y1, t1 - t0) / (2.0 * lobe.w);
         deepest = max(deepest, depth);
         sum += depth;
         entry = entry < 0.0 ? t0 : min(entry, t0);
     }
-    return p.density * (deepest + 0.35 * (sum - deepest)) / p.size;
+    return params.skyForms[formOf(i)].w * (deepest + 0.35 * (sum - deepest));
 }
 
-// What a view ray meets of one puff: its entry distance, its opacity (the volume's, so its rim and base thin out over
-// many pixels), the light reaching the entry point from the sun through the puff, how far up the puff that point is
-// (0 at the base, 1 at the crown) and its surface normal.
+// Puff i's frame: sky-space vector w in form axes, and back.
+vec3 toForm(int i, vec3 w) {
+    float heading = params.skyPuffs[i].z;
+    vec3 axis = vec3(cos(heading), 0.0, sin(heading));
+    vec3 across = vec3(-axis.z, 0.0, axis.x);
+    return vec3(dot(w, axis), w.y, dot(w, across));
+}
+vec3 fromForm(int i, vec3 w) {
+    float heading = params.skyPuffs[i].z;
+    vec3 axis = vec3(cos(heading), 0.0, sin(heading));
+    vec3 across = vec3(-axis.z, 0.0, axis.x);
+    return axis * w.x + vec3(0.0, w.y, 0.0) + across * w.z;
+}
+
+// What a view ray meets of puff i: its entry distance (sky units), its opacity, the light reaching the entry point
+// from the sun through the puff, how far up the puff that point is (0 at the base, 1 at the top) and its normal.
 struct PuffHit { float t; float alpha; float sunLight; float height; vec3 normal; };
 
-PuffHit puffHit(vec3 eye, vec3 d, vec4 puff, vec4 shape, vec3 sun) {
+PuffHit puffHit(int i, vec3 eye, vec3 d, vec3 sun) {
     PuffHit hit = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0, 1.0, 0.0));
-    // Worked in the puff's space with its height scaled to the spheres': a ray point eye + t d stays at t.
-    vec3 squash = puffSquash(shape);
-    vec3 e = puff.xyz + (eye - puff.xyz) * squash;
-    vec3 dq = d * squash;
-    float a = dot(dq, dq);
-    vec3 bound = puff.xyz + kPuffBound.y * puff.w * vec3(0.0, 1.0, 0.0) - e;
-    float tb = dot(bound, dq) / a;
-    if (tb <= 0.0 || dot(bound, bound) - tb * tb * a > kPuffBound.w * kPuffBound.w * puff.w * puff.w) {
+    vec4 bounds = params.skyBounds[formOf(i)];
+    vec3 base = vec3(params.skyPuffs[i].x, params.skyForms[formOf(i)].x, params.skyPuffs[i].y);
+    vec3 e = toForm(i, eye - base) / bounds.x;
+    vec3 v = toForm(i, d);
+    vec3 bound = vec3(0.0, bounds.z, 0.0) - e;
+    float tb = dot(bound, v);
+    if (tb <= 0.0 || dot(bound, bound) - tb * tb > bounds.y * bounds.y) {
         return hit;
     }
-    Puff p = puffOf(puff, shape);
     float entry;
-    float depth = puffDepth(p, e, dq, a, entry);
+    float depth = puffDepth(i, e, v, entry);
     if (entry < 0.0) {
         return hit;
     }
-    hit.t = entry;
+    hit.t = entry * bounds.x;
     hit.alpha = 1.0 - exp(-depth);
-    vec3 at = e + dq * entry;
-    hit.height = clamp((at.y - p.floorY) / (kPuffHeight * puff.w), 0.0, 1.0);
+    vec3 at = e + v * entry;
+    hit.height = clamp(at.y / (2.0 * bounds.z), 0.0, 1.0);
     // The sun's light through the puff to the entry point, a little inside it.
-    vec3 sq = sun * squash;
+    vec3 toSun = toForm(i, sun);
     float sunEntry;
-    float toSun = puffDepth(p, at + dq * (0.02 * puff.w / sqrt(a)), sq, dot(sq, sq), sunEntry);
-    hit.sunLight = exp(-0.6 * toSun);
-    // The spheres' normals blended by nearness, so their creases read soft; the base faces down.
-    vec3 sum = vec3(0.0, -0.4 * (1.0 - smoothstep(0.0, 0.15, hit.height)), 0.0);
-    for (int i = 0; i < kPuffSpheres; i++) {
-        vec3 off = (at - p.spheres[i].xyz) / p.spheres[i].w;
+    // Light scattered on through the cloud keeps its depths from going dark: a slower second falloff.
+    float sunDepth = puffDepth(i, at + v * 0.3, toSun, sunEntry);
+    hit.sunLight = 0.6 * exp(-0.6 * sunDepth) + 0.4 * exp(-0.08 * sunDepth);
+    // The lobes' normals blended by nearness, so their creases read soft; the base faces down.
+    vec3 sum = vec3(0.0, -0.4 * (1.0 - smoothstep(0.0, kPuffBaseRise, at.y)), 0.0);
+    int count = int(params.skyForms[formOf(i)].z);
+    for (int j = 0; j < count; j++) {
+        vec4 lobe = puffLobe(i, j);
+        vec3 off = (at - lobe.xyz) / lobe.w;
         float w = max(1.3 - length(off), 0.0);
         sum += w * w * off;
     }
-    hit.normal = normalize(sum * squash);
+    hit.normal = normalize(fromForm(i, sum));
     return hit;
 }
 
@@ -647,11 +646,10 @@ void main() {
     PuffHit nearest = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0));
     PuffHit behind = nearest;
     for (int i = 0; i < kRecordSkyPuffs; i++) {
-        vec4 puff = params.skyPuffs[i];
-        if (puff.w <= 0.0) {
+        if (params.skyPuffs[i].w < 1.0) {
             continue;
         }
-        PuffHit hit = puffHit(eye, d, puff, params.skyShapes[i], sun);
+        PuffHit hit = puffHit(i, eye, d, sun);
         if (hit.alpha <= 0.0 || (seaT > 0.0 && hit.t > seaT)) {
             continue;
         }
@@ -662,11 +660,12 @@ void main() {
             behind = hit;
         }
     }
-    // Lit by the sun through the puff and by the sky round it: the crown takes the zenith's light, the base the
-    // horizon's and the sea's, greyer; toward the sun its thin edges glow.
+    // Lit by the sun through the puff and by the sky round it: the crown white with the sky's tint, the base the
+    // sky's own blue; toward the sun its thin edges glow.
     vec3 lit = mix(vec3(255.0), sunColour, 0.2);
-    vec3 crownAmbient = mix(vec3(255.0), zenith, 0.3);
-    vec3 baseAmbient = mix(horizon, zenith, 0.55) * 0.82;
+    vec3 skyLight = mix(horizon, zenith, 0.3);
+    vec3 crownAmbient = mix(vec3(255.0), skyLight, 0.4);
+    vec3 baseAmbient = mix(skyLight, vec3(255.0), 0.2);
     float forward = pow(max(dot(d, sun), 0.0), 12.0);
     for (int layer = 0; layer < 2; layer++) {
         PuffHit hit = layer == 0 ? behind : nearest;
@@ -675,7 +674,7 @@ void main() {
         }
         float direct = hit.sunLight * (0.55 + 0.45 * max(dot(hit.normal, sun), 0.0));
         vec3 ambient = mix(baseAmbient, crownAmbient, smoothstep(0.0, 0.4, hit.height));
-        vec3 c = lit * 0.5 * direct + ambient * 0.72;
+        vec3 c = ambient * (0.85 + 0.15 * direct) + lit * 0.25 * direct;
         c += lit * 0.6 * forward * (1.0 - hit.alpha);
         // Low puffs sink a little into the horizon's haze.
         c = mix(sky, c, 0.82 + 0.18 * smoothstep(0.0, 0.1, d.y + skyWord(kSkyHorizonDip)));

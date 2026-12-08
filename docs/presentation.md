@@ -504,15 +504,18 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient (rising from the
   shade's horizon dip) and the sun's disc and glow, then the record's clouds over it, then an ordered dither into 15
   bits. The clouds are a `present::SkyScene` (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds,
-  `RecordRasterPlan::sky`, Params `skyPuffs`/`skyShapes`): up to `SkyScene::kPuffs` puffs, each a flat underside's
-  centre in sky space, a half-width, a long axis's heading, a density, a seed and a height. A puff is nine
-  overlapping spheres (their places and sizes nudged by the seed) over its underside's plane, a volume met
-  analytically along the ray (no march): its optical depth is the deepest sphere's chord plus a share of the rest,
-  each sphere thinning toward its rim and the density rising from zero over the base's first 0.12 half-widths, so
-  rims and the base fade over many pixels instead of cutting. The light at its entry point is the sun's through the
-  puff the same way (soft self-shadowing) on blended sphere normals, plus the sky's: the zenith's on the crown, the
-  horizon's greyer on the base, and a glow on its thin edges toward the sun; the nearest two puffs a ray meets in
-  front of the sea are composited, the farther first. Below the horizon, when the scene has a sea, the ray meets the
+  `RecordRasterPlan::sky`, Params `skyPuffs`/`skyForms`/`skyBounds`, the lobes in ops past the record's own from `skyLobeOp`, seven an op): up to `SkyScene::kForms` forms, each
+  up to the shared `SkyScene::kLobes` lobes (spheres in form units over a flat base) that the title builds to a
+  cloud's shape, with a density, a scale and a bounding sphere; and up to `SkyScene::kPuffs` puffs, each a form
+  placed (base centre, heading) in sky space, its index nudging every lobe's depth and size so two puffs of one form
+  differ. A puff is a volume met analytically along the ray (no march): its optical depth is the deepest lobe's chord
+  plus a share of the rest, each lobe dense to near its rim and the density rising from zero over the base's first
+  1.5 form units, so only the very rim and the base soften. The light at its entry point is the sun's through the
+  puff the same way (soft self-shadowing, with a slower second falloff for the light scattered on through it) on
+  blended lobe normals, plus the sky's: white with the sky's tint on the crown, the sky's own blue on the base, and
+  a glow on its thin edges toward the sun; the nearest two puffs a ray meets in
+  front of the sea are composited, the farther first. The lobes ride in the op buffer because SDL's Vulkan backend binds only
+  4 KiB of a uniform block (`MAX_UBO_SECTION_SIZE`), which `ParamsUniform`'s size is asserted against. Below the horizon, when the scene has a sea, the ray meets the
   sea at sky height 0 under the eye, a sphere whose horizon lies the shade's dip below level (`horizonDip`; a plane
   at 0), so a title whose painted horizon stood below level keeps its sky's room: its colour by distance (near to
   deep, then hazing into the horizon), up to `SkyScene::kWaves` waves' slopes changing the sky's Fresnel reflection
@@ -520,8 +523,8 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   fades to its mean where its phase would turn more than about half a radian a pixel, measured from the sea points
   of the rays one target pixel across and down, so no wave aliases at any scale; the slope variance it loses widens
   the glint's lobe at the same energy. Cost: no CPU per pixel; on the GPU one bound test per puff per sky pixel and
-  two nine-sphere passes (view and sun) where a bound is met, three sea intersections, eight waves and two gradient
-  lookups per sea pixel; the scene is one 601-word host packet a draw. Check: Tomba 2 A00 under
+  two passes over a form's lobes (view and sun) where a bound is met, three sea intersections, eight waves and two gradient
+  lookups per sea pixel; the scene is one 4569-word host packet a draw. Check: Tomba 2 A00 under
   `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
