@@ -199,7 +199,7 @@ std::string entryJson(Core &core,
           return lucent::format("{{\"i\":{},\"type\":\"sky\",\"polygons\":{}}}", index, e.polygons);
         } else if constexpr (std::is_same_v<T, psx::present::ShadowSceneRef>) {
           return lucent::format("{{\"i\":{},\"type\":\"shadow_scene\",\"id\":{}}}", index, e.id);
-        } else if constexpr (std::is_same_v<T, psx::present::SkyScene>) {
+        } else if constexpr (std::is_same_v<T, psx::present::SkyEntry>) {
           return lucent::format("{{\"i\":{},\"type\":\"sky_scene\"}}", index);
         } else if constexpr (std::is_same_v<T, psx::present::SurfaceScene>) {
           return lucent::format("{{\"i\":{},\"type\":\"surface_scene\"}}", index);

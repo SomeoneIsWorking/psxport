@@ -73,7 +73,7 @@ std::optional<present::RecordEntry> HostEntryWords::decode(std::span<const std::
     return present::RecordEntry{entryOf(std::type_identity<present::SurfacePolygon>{})};
   }
   if ((words[0] & kTagMask) == kSkySceneTag) {
-    return present::RecordEntry{entryOf(std::type_identity<present::SkyScene>{})};
+    return present::RecordEntry{entryOf(std::type_identity<present::SkyEntry>{})};
   }
   if ((words[0] & kTagMask) == kSurfaceSceneTag) {
     present::SurfaceScene scene = entryOf(std::type_identity<present::SurfaceScene>{});
