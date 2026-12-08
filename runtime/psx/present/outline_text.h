@@ -110,6 +110,9 @@ struct OutlineFont {
   std::span<const int> edgeIndices;
   int shadowX = 0;
   int shadowY = 0;
+  // The CLUT index every padArt glyph drawn from an outline takes, so the buttons of one prompt share one colour
+  // rather than each ring's own; 0 keeps the index most of the button's own bitmap holds.
+  int buttonInk = 0;
   OutlineLettering lettering; // for its word glyphs
 };
 
