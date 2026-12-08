@@ -95,6 +95,23 @@ public:
   // unrounded place into `GteRegs::places`.
   void execute(std::uint32_t instruction);
 
+  // FLAG bits that set its summary bit 31.
+  static constexpr std::uint32_t kFlagErrorBits = 0x7F87E000u;
+  [[nodiscard]] static constexpr bool failed(std::uint32_t flags) {
+    return (flags & kFlagErrorBits) != 0;
+  }
+  // MAC0 as NCLIP leaves it for these SXY words, before it is cut to 32 bits.
+  [[nodiscard]] static std::int64_t normalClipSum(std::uint32_t sxy0, std::uint32_t sxy1, std::uint32_t sxy2);
+
+  // One point projected as an RTPT corner, pushing the SXY and SZ FIFOs and places as RTPT does: its SZ3, the FLAG
+  // bits it raises as corner 0 or 1, and as corner 2, whose depth cue RTPT adds.
+  struct Corner {
+    std::uint16_t depth;
+    std::uint32_t flags;
+    std::uint32_t lastFlags;
+  };
+  Corner projectCorner(const std::array<std::int16_t, 3> &point);
+
 private:
   struct Fields {
     std::uint32_t sf;
@@ -103,6 +120,7 @@ private:
     std::uint32_t cv;
     bool lm;
   };
+  static constexpr Fields kRtptFields{.sf = 12u, .mx = 0u, .v = 0u, .cv = 0u, .lm = false};
 
   // The 16-bit control registers: they read back sign-extended, and CTC2 keeps the upper half they drop.
   static constexpr bool isHalfControl(std::uint32_t reg) {
@@ -170,7 +188,9 @@ private:
     data[gte::kSxy2] = data[gte::kSxyP];
   }
   void multiplyMatrixByVector(std::uint32_t mx, std::uint32_t v, std::uint32_t cv, std::uint32_t sf, bool lm);
-  void projectVertex(unsigned v, const Fields &fields, bool cueDepth);
+  // The projection; returns H / SZ3, which the depth cue of the last corner reads.
+  std::int64_t projectVertex(unsigned v, const Fields &fields);
+  void cueDepth(std::int64_t hDivSz);
   void colourMatrixLight(const Fields &fields, unsigned v);
   void colourColour(const Fields &fields);
   void cueTowardFar(const Fields &fields, const std::array<std::int64_t, 3> &start);
