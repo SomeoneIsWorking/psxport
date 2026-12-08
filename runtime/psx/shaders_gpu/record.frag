@@ -9,8 +9,8 @@
 // RECORD_LEAN: only triangles, sprites, line pixels and fills, texturing from VRAM alone (no read-back or outline
 // text); the smaller shader keeps more pixels in flight, and RecordRasterizer runs every other op through the full one.
 // RECORD_TRIANGLE, RECORD_SPRITE (with RECORD_LEAN): a lean shader for that kind of op alone.
-// RECORD_SKY: Sky ops alone (present::SkyShade): a gradient, the sun and a ray-marched cloud layer along each pixel's
-// view ray, dithered to 15 bits.
+// RECORD_SKY: Sky ops alone (present::SkyShade): a gradient and the sun along each pixel's view ray, under the record's
+// cloud puffs (present::SkyScene), dithered to 15 bits.
 // RECORD_DEPTH_MARK: a depth group's or Model's mark, only the polygon's coverage and its moved-back depth (see main).
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
@@ -56,6 +56,9 @@ layout(set = 3, binding = 0) uniform Params {
     // surfaceRippleShape k, speed, decay and trail; surfaceRipples each one's x, z, age and amplitude.
     vec4 surfaceRows[3]; vec4 surfaceView; vec4 surfaceWaves[3]; vec4 surfaceLight; vec4 surfaceOrigin;
     vec4 surfaceRippleShape; vec4 surfaceRipples[kRecordSurfaceRipples];
+    // Sky ops' clouds (present::SkyScene): each puff's underside centre in sky space and its half-width (0 for none),
+    // then its long axis's x and z, its seed and its height over its half-width.
+    vec4 skyPuffs[kRecordSkyPuffs]; vec4 skyShapes[kRecordSkyPuffs];
 } params;
 
 uint op;
@@ -390,38 +393,116 @@ float skyWord(uint index) { return uintBitsToFloat(word(index)); }
 vec3 skyVector(uint index) { return vec3(skyWord(index), skyWord(index + 1u), skyWord(index + 2u)); }
 vec3 skyColour(uint index) { return flatColour(word(index)); }
 
-float hash(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1) * 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
+// A puff's spheres in its own frame (x along its long axis, y up from its flat underside, z across) in units of its
+// half-width: centre and radius. Its seed shifts and scales each a little, so no two puffs are alike.
+const int kPuffSpheres = 6;
+const vec4 kPuffSphere[kPuffSpheres] = vec4[](vec4(0.0, 0.3, 0.0, 0.48), vec4(-0.43, 0.18, 0.08, 0.37),
+                                               vec4(0.46, 0.16, -0.07, 0.35), vec4(-0.75, 0.08, 0.0, 0.25),
+                                               vec4(0.77, 0.06, 0.04, 0.23), vec4(0.17, 0.58, 0.1, 0.3));
+// Their height over the half-width, which a puff's own height scales; a sphere around them all.
+const float kPuffHeight = 0.92;
+const vec4 kPuffBound = vec4(0.0, 0.3, 0.0, 1.2);
 
-float valueNoise(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x),
-                   f.y),
-               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
-                   mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-               f.z);
-}
+float seedHash(float seed, float salt) { return fract(sin(seed * 12.9898 + salt * 78.233) * 43758.5453); }
 
-// Cloud density at sky-space point q: noise over the layer, flat at its base and rounding off toward its top.
-float cloudDensity(vec3 q, float base, float top, float scale, float cover, float time, int octaves) {
-    float h = (q.y - base) / (top - base);
-    float profile = smoothstep(0.0, 0.15, h) * smoothstep(1.0, 0.45, h);
-    vec3 n = q / scale + vec3(time * 0.02, 0.0, time * 0.008);
-    float sum = 0.0;
-    float amplitude = 0.5;
-    for (int i = 0; i < octaves; i++) {
-        sum += amplitude * valueNoise(n);
-        n = n * 2.03 + vec3(1.7, 9.2, 3.1);
-        amplitude *= 0.5;
+// The nearest surface a view ray meets on a puff, or the rim nearest it: its distance, coverage (0 to 1, the
+// silhouette's edge over one pixel) and normal. Coverage 0 when it passes clear.
+struct PuffHit { float t; float cover; vec3 normal; };
+
+PuffHit puffHit(vec3 eye, vec3 d, vec4 puff, vec4 shape, float pixel) {
+    PuffHit hit = PuffHit(-1.0, 0.0, vec3(0.0));
+    float size = puff.w;
+    // Worked in the puff's space with its height scaled to the spheres': a ray point eye + t d stays at t.
+    vec3 squash = vec3(1.0, kPuffHeight / max(shape.w, 0.05), 1.0);
+    vec3 e = puff.xyz + (eye - puff.xyz) * squash;
+    vec3 dq = d * squash;
+    float a = dot(dq, dq);
+    vec3 axis = vec3(shape.x, 0.0, shape.y);
+    vec3 across = vec3(-shape.y, 0.0, shape.x);
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    vec3 bound = puff.xyz + kPuffBound.y * size * up - e;
+    float tb = dot(bound, dq) / a;
+    if (tb <= 0.0 || dot(bound, bound) - tb * tb * a > kPuffBound.w * kPuffBound.w * size * size) {
+        return hit;
     }
-    return clamp((sum - (1.0 - cover) * 0.75) * 3.0, 0.0, 1.0) * profile;
+    float floorY = puff.y;
+    float footprint = tb * pixel;
+    vec4 spheres[kPuffSpheres];
+    for (int i = 0; i < kPuffSpheres; i++) {
+        vec4 s = kPuffSphere[i];
+        float h = seedHash(shape.z, float(i));
+        float g = seedHash(shape.z, float(i) + 17.0);
+        vec3 local = vec3(s.x + (h - 0.5) * 0.2, s.y + (g - 0.5) * 0.12, s.z);
+        spheres[i] = vec4(puff.xyz + (axis * local.x + up * local.y + across * local.z) * size,
+                          s.w * (0.86 + 0.28 * g) * size);
+    }
+    float best = 1e30;
+    float rimT = -1.0;
+    vec3 rimNormal = vec3(0.0);
+    for (int i = 0; i < kPuffSpheres; i++) {
+        vec3 oc = e - spheres[i].xyz;
+        float r = spheres[i].w;
+        float closest = -dot(oc, dq) / a;
+        vec3 apartVector = oc + dq * closest;
+        float apart = length(apartVector);
+        // The silhouette's coverage, where the ray's closest point to the centre stands above the underside.
+        float closestY = e.y + dq.y * closest;
+        float cover = clamp((r - apart) / footprint + 0.5, 0.0, 1.0) *
+                      clamp((closestY - floorY) / footprint + 0.5 + step(apart, r), 0.0, 1.0);
+        if (cover > hit.cover) {
+            hit.cover = cover;
+            // A pixel past every surface takes the rim where this silhouette is nearest.
+            rimT = closest;
+            rimNormal = normalize(apartVector * squash);
+        }
+        float disc = r * r - apart * apart;
+        if (disc <= 0.0) {
+            continue;
+        }
+        float chord = sqrt(disc / a);
+        float t0 = closest - chord;
+        float t1 = closest + chord;
+        if (t1 <= 0.0) {
+            continue;
+        }
+        float t = t0;
+        vec3 normal = vec3(0.0, -1.0, 0.0);
+        if (e.y + dq.y * t0 < floorY) {
+            // Below the underside: the ray meets it inside this sphere, or passes under.
+            if (dq.y <= 0.0) {
+                continue;
+            }
+            t = (floorY - e.y) / dq.y;
+            if (t > t1) {
+                continue;
+            }
+        } else {
+            normal = vec3(1.0); // smoothed below
+        }
+        if (t < best) {
+            best = t;
+            hit.t = t;
+            hit.normal = normal;
+        }
+    }
+    if (hit.t < 0.0) {
+        hit.t = rimT;
+        hit.normal = rimNormal;
+        return hit;
+    }
+    if (hit.normal.x > 0.5) {
+        // The spheres' normals blended by nearness, so their creases read soft.
+        vec3 p = e + dq * hit.t;
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < kPuffSpheres; i++) {
+            vec3 off = (p - spheres[i].xyz) / spheres[i].w;
+            float w = max(1.3 - length(off), 0.0);
+            sum += w * w * off;
+        }
+        hit.normal = normalize(sum * squash);
+    }
+    return hit;
 }
-
-const int kCloudSteps = 12;
 
 void main() {
     op = v_info.x;
@@ -442,39 +523,42 @@ void main() {
     sky = mix(sky, sunColour, clamp(pow(facing, 48.0) * 0.45 + pow(facing, 6.0) * 0.12, 0.0, 1.0));
     sky = mix(sky, vec3(255.0), smoothstep(0.99975, 0.9999, facing));
 
-    float base = skyWord(kSkyCloudBase);
-    float top = skyWord(kSkyCloudTop);
     vec3 eye = skyVector(kSkyEye);
     vec3 colour = sky;
-    if (d.y > 0.004 && eye.y < base) {
-        float scale = skyWord(kSkyCloudScale);
-        float cover = skyWord(kSkyCloudCover);
-        float time = skyWord(kSkyTime);
-        float t0 = (base - eye.y) / d.y;
-        float t1 = (top - eye.y) / d.y;
-        float dt = (t1 - t0) / float(kCloudSteps);
-        // A step's opacity per unit density: the layer's depth along the ray in layer thicknesses.
-        float thickness = dt / (top - base) * 2.5;
-        // Interleaved gradient noise: each pixel starts the march at its own fraction of a step.
-        float jitter = fract(52.9829189 * fract(dot(vec2(target), vec2(0.06711056, 0.00583715))));
-        vec3 lit = mix(vec3(255.0), sunColour, 0.25);
-        vec3 shadow = mix(mix(horizon, zenith, 0.3), vec3(255.0), 0.3) * 0.82;
-        vec3 sum = vec3(0.0);
-        float transmittance = 1.0;
-        for (int i = 0; i < kCloudSteps && transmittance > 0.02; i++) {
-            vec3 q = eye + d * (t0 + (float(i) + jitter) * dt);
-            float density = cloudDensity(q, base, top, scale, cover, time, 4);
-            if (density <= 0.0) {
-                continue;
-            }
-            float towardSun = cloudDensity(q + sun * (top - base) * 0.4, base, top, scale, cover, time, 2);
-            vec3 c = mix(shadow, lit, exp(-towardSun * 1.6));
-            float alpha = 1.0 - exp(-density * thickness);
-            sum += transmittance * alpha * c;
-            transmittance *= 1.0 - alpha;
+    // The nearest two puffs a ray meets, the farther composited first.
+    float pixel = 1.0 / (skyWord(kSkyFocal) * float(S));
+    // Matte white toward the sun, a lavender grey from the sky's own colours away from it.
+    vec3 lit = mix(vec3(255.0), sunColour, 0.15);
+    vec3 shade = mix(vec3(255.0), mix(horizon, zenith, 0.5), 0.4) * 0.9;
+    PuffHit nearest = PuffHit(-1.0, 0.0, vec3(0.0));
+    PuffHit behind = nearest;
+    for (int i = 0; i < kRecordSkyPuffs; i++) {
+        vec4 puff = params.skyPuffs[i];
+        if (puff.w <= 0.0) {
+            continue;
         }
-        // Far clouds sink into the horizon's haze.
-        colour = mix(sky, sum + sky * transmittance, smoothstep(0.004, 0.12, d.y));
+        PuffHit hit = puffHit(eye, d, puff, params.skyShapes[i], pixel);
+        if (hit.cover <= 0.0) {
+            continue;
+        }
+        if (nearest.cover <= 0.0 || hit.t < nearest.t) {
+            behind = nearest;
+            nearest = hit;
+        } else if (behind.cover <= 0.0 || hit.t < behind.t) {
+            behind = hit;
+        }
+    }
+    for (int layer = 0; layer < 2; layer++) {
+        PuffHit hit = layer == 0 ? behind : nearest;
+        if (hit.cover <= 0.0) {
+            continue;
+        }
+        // Wrapped light, so the sides a low sun's light grazes still read white.
+        float light = smoothstep(0.0, 1.0, clamp(dot(hit.normal, sun) * 0.6 + 0.55, 0.0, 1.0));
+        vec3 c = mix(shade, lit, light);
+        // Low puffs sink a little into the horizon's haze.
+        c = mix(sky, c, 0.8 + 0.2 * smoothstep(0.0, 0.1, d.y));
+        colour = mix(colour, c, hit.cover);
     }
     colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
     uint maskSet = (v_op.x & kOpMaskSet) != 0u ? 0x8000u : 0u;

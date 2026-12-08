@@ -501,11 +501,17 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   bits 16-23), which the record tap and the replay's packet decoder both turn back into a `SkyShade` entry, so a
   redraw's in-between carries its own blended camera. The planner draws the entry's next `polygons` polygons as
   `Sky` ops (every row, opaque, no depth) holding the shade in their words (`RecordSkyField`), and record.frag's
-  `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient, the sun's disc and glow,
-  and a cloud layer between two heights ray-marched in 12 steps through value-noise density lit toward the sun,
-  hazing into the horizon, then an ordered dither into 15 bits. Below the horizon it is the gradient alone. Cost: no
-  CPU per pixel; on the GPU about 72 noise lookups per cloud-layer pixel at the target scale. Check: Tomba 2 A00 under
-  `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry and the windmill (psx-tomba plan 0061).
+  `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient and the sun's disc and
+  glow, then the record's clouds over it, then an ordered dither into 15 bits. The clouds are a `present::SkyScene`
+  (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds, `RecordRasterPlan::sky`, Params
+  `skyPuffs`/`skyShapes`): up to `SkyScene::kPuffs` puffs, each a flat underside's centre in sky space, a half-width,
+  a long axis, a seed and a height. A puff is six overlapping spheres (their places and sizes nudged by the seed) cut
+  by its underside's plane, met analytically along the ray (no march), its normals blended between spheres so the
+  creases read soft, lit with wrapped light toward the sun from white to a grey taken from the sky's own colours, its
+  silhouette covered over one pixel; the nearest two puffs a ray meets are composited, the farther first. Cost: no CPU
+  per pixel; on the GPU one bound test per puff per sky pixel and six sphere tests where a bound is met; the scene is
+  one 513-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
+  left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
   `present::SurfaceScene` a walk (the GTE camera, three waves' amplitude, wave numbers and phase, the slope light,
   the caustic tile, its drift origin and fade), then a `present::SurfacePolygon` (one plane per triangle as the GPU

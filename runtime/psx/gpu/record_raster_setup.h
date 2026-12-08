@@ -87,15 +87,10 @@ enum RecordSkyField : std::uint8_t {
   kSkyCentreY = 12,
   kSkyEye = 13, // three words
   kSkySun = 16, // three words
-  kSkyTime = 19,
-  kSkyHorizon = 20,
-  kSkyZenith = 21,
-  kSkySunColour = 22,
-  kSkyZenithElevation = 23,
-  kSkyCloudBase = 24,
-  kSkyCloudTop = 25,
-  kSkyCloudScale = 26,
-  kSkyCloudCover = 27,
+  kSkyHorizon = 19,
+  kSkyZenith = 20,
+  kSkySunColour = 21,
+  kSkyZenithElevation = 22,
 };
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.
@@ -139,6 +134,8 @@ inline constexpr int kOpReplaceSemiTransparent = 512;
 inline constexpr int kRecordOutlineFonts = 8;
 // The ripples record.frag's Params hold (present::SurfaceScene::kRipples).
 inline constexpr int kRecordSurfaceRipples = 8;
+// The cloud puffs record.frag's Params hold (present::SkyScene::kPuffs).
+inline constexpr int kRecordSkyPuffs = 32;
 
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {
@@ -319,6 +316,8 @@ struct RecordRasterPlan {
   present::SceneCamera shadowView;
   // The scene its kOpSurface triangles shade under.
   std::optional<present::SurfaceScene> surface;
+  // The clouds its Sky ops shade over their sky.
+  std::optional<present::SkyScene> sky;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.

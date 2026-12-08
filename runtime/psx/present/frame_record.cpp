@@ -499,16 +499,21 @@ void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
   }
 }
 
-void writeEntry(BlobWriter &out, const SurfaceScene &scene) {
-  for (const float value : scene.floats()) {
+// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyScene).
+template <typename T>
+  requires requires(const T &entry) { T::fromFloats(entry.floats()); }
+void writeEntry(BlobWriter &out, const T &entry) {
+  for (const float value : entry.floats()) {
     writeFloat(out, value);
   }
 }
 
-void writeEntry(BlobWriter &out, const SurfacePolygon &polygon) {
-  for (const float value : polygon.floats()) {
-    writeFloat(out, value);
+template <typename T> T readFloats(BlobReader &in) {
+  std::array<float, T::kFloats> floats{};
+  for (float &value : floats) {
+    value = readFloat(in);
   }
+  return T::fromFloats(floats);
 }
 
 std::optional<RecordEntry> readEntry(BlobReader &in) {
@@ -534,20 +539,12 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     scene.view = SceneCamera::fromFloats(floats);
     return scene;
   }
-  case 7: {
-    std::array<float, SurfaceScene::kFloats> floats{};
-    for (float &value : floats) {
-      value = readFloat(in);
-    }
-    return SurfaceScene::fromFloats(floats);
-  }
-  case 8: {
-    std::array<float, SurfacePolygon::kFloats> floats{};
-    for (float &value : floats) {
-      value = readFloat(in);
-    }
-    return SurfacePolygon::fromFloats(floats);
-  }
+  case 7:
+    return readFloats<SurfaceScene>(in);
+  case 8:
+    return readFloats<SurfacePolygon>(in);
+  case 9:
+    return readFloats<SkyScene>(in);
   default:
     return std::nullopt;
   }

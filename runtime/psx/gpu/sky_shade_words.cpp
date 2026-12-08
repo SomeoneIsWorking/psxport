@@ -24,12 +24,10 @@ RecordOp SkyShadeWords::op(const present::SkyShade &shade) {
   put(kSkyFocal, std::array{shade.focal, shade.centreX, shade.centreY});
   put(kSkyEye, shade.eye);
   put(kSkySun, shade.sun);
-  put(kSkyTime, std::array{shade.time});
   op[kSkyHorizon] = shade.horizon;
   op[kSkyZenith] = shade.zenith;
   op[kSkySunColour] = shade.sunColour;
-  put(kSkyZenithElevation,
-      std::array{shade.zenithElevation, shade.cloudBase, shade.cloudTop, shade.cloudScale, shade.cloudCover});
+  put(kSkyZenithElevation, std::array{shade.zenithElevation});
   return op;
 }
 
@@ -48,15 +46,10 @@ present::SkyShade SkyShadeWords::fromOp(const RecordOp &op, std::uint32_t polygo
     shade.eye.at(i) = at(kSkyEye + i);
     shade.sun.at(i) = at(kSkySun + i);
   }
-  shade.time = at(kSkyTime);
   shade.horizon = op[kSkyHorizon];
   shade.zenith = op[kSkyZenith];
   shade.sunColour = op[kSkySunColour];
   shade.zenithElevation = at(kSkyZenithElevation);
-  shade.cloudBase = at(kSkyCloudBase);
-  shade.cloudTop = at(kSkyCloudTop);
-  shade.cloudScale = at(kSkyCloudScale);
-  shade.cloudCover = at(kSkyCloudCover);
   shade.polygons = polygons;
   return shade;
 }

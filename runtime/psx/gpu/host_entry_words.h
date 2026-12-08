@@ -33,6 +33,9 @@ public:
   static constexpr std::size_t kSurfacePolygonWords = 1 + 2 * present::SurfacePolygon::kFloats;
   [[nodiscard]] static std::array<std::uint32_t, kSurfacePolygonWords>
   surfacePolygon(const present::SurfacePolygon &polygon);
+  // A header, then each float's two halves.
+  static constexpr std::size_t kSkySceneWords = 1 + 2 * present::SkyScene::kFloats;
+  [[nodiscard]] static std::array<std::uint32_t, kSkySceneWords> skyScene(const present::SkyScene &scene);
 };
 
 } // namespace psx::gpu

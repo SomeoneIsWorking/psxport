@@ -194,7 +194,7 @@ struct ReadBackTexture {
 };
 
 // Host-only (gpu::SkyShadeWords in a title's host packets): the next `polygons` polygons are sky, each pixel shaded
-// along its view ray by record.frag's RECORD_SKY.
+// along its view ray by record.frag's RECORD_SKY, with the record's SkyScene clouds over it.
 struct SkyShade {
   std::array<float, 9> view{}; // row-major: a view ray (screen x right, y down, z ahead) into sky space, +Y up
   float focal = 1.0F;          // screen pixels per unit of view tangent (the GTE's H)
@@ -202,15 +202,10 @@ struct SkyShade {
   float centreY = 0.0F;
   std::array<float, 3> eye{}; // sky space, world units
   std::array<float, 3> sun{}; // toward the sun, unit, sky space
-  float time = 0.0F;          // seconds; drifts the clouds
   std::uint32_t horizon = 0;  // r | g << 8 | b << 16
   std::uint32_t zenith = 0;
   std::uint32_t sunColour = 0;
   float zenithElevation = 0.0F; // radians above the horizon where the sky is all zenith
-  float cloudBase = 0.0F;       // the cloud layer's sky-space heights, world units
-  float cloudTop = 0.0F;
-  float cloudScale = 1.0F; // world units one noise cell spans
-  float cloudCover = 0.0F; // 0 clear to 1 overcast
   std::uint32_t polygons = 0;
 
   bool operator==(const SkyShade &) const = default;
@@ -260,12 +255,43 @@ struct SurfaceScene {
   // its centre, and nothing ahead of the front.
   static constexpr std::size_t kRipples = 8;
   std::array<std::array<float, 4>, kRipples> ripples{};
-  std::array<float, 4> rippleShape{}; // k (radians per world unit), speed (units a tick), decay (a tick), trail (a unit)
+  std::array<float, 4>
+      rippleShape{}; // k (radians per world unit), speed (units a tick), decay (a tick), trail (a unit)
 
   static constexpr std::size_t kFloats = SceneCamera::kFloats + 12 + 2 + 3 + 2 + 1 + (4 * kRipples) + 4;
   [[nodiscard]] std::array<float, kFloats> floats() const;
   [[nodiscard]] static SurfaceScene fromFloats(const std::array<float, kFloats> &floats);
   bool operator==(const SurfaceScene &) const = default;
+};
+
+// Host-only (gpu::HostEntryWords): the clouds the record's Sky ops shade over their sky. Each is a puff of overlapping
+// spheres on a flat underside, lit toward the SkyShade's sun. The record's last one holds for all its Sky ops.
+struct SkyScene {
+  static constexpr std::size_t kPuffs = 32;
+  // Each puff's flat underside's centre in sky space and its half-width (world units); a half-width of 0 is none.
+  std::array<std::array<float, 4>, kPuffs> puffs{};
+  // Each puff's long axis (sky-space x and z, unit), its seed, which picks the spheres' sizes and places, and its
+  // height over its half-width.
+  std::array<std::array<float, 4>, kPuffs> shapes{};
+
+  static constexpr std::size_t kFloats = 8 * kPuffs;
+  [[nodiscard]] std::array<float, kFloats> floats() const {
+    std::array<float, kFloats> out{};
+    for (std::size_t i = 0; i < kPuffs; ++i) {
+      std::ranges::copy(puffs.at(i), out.begin() + static_cast<std::ptrdiff_t>(4 * i));
+      std::ranges::copy(shapes.at(i), out.begin() + static_cast<std::ptrdiff_t>(4 * (kPuffs + i)));
+    }
+    return out;
+  }
+  [[nodiscard]] static SkyScene fromFloats(const std::array<float, kFloats> &f) {
+    SkyScene scene;
+    for (std::size_t i = 0; i < kPuffs; ++i) {
+      std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(4 * i), 4, scene.puffs.at(i).begin());
+      std::copy_n(f.begin() + static_cast<std::ptrdiff_t>(4 * (kPuffs + i)), 4, scene.shapes.at(i).begin());
+    }
+    return scene;
+  }
+  bool operator==(const SkyScene &) const = default;
 };
 
 // A surface's plane: world Y = height + slopeX x + slopeZ z.
@@ -317,7 +343,8 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  SkyShade,
                                  ShadowSceneRef,
                                  SurfaceScene,
-                                 SurfacePolygon>;
+                                 SurfacePolygon,
+                                 SkyScene>;
 // The moment `moments` (ascending by packet) names for `packet`, if any.
 std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
 // Each primitive of `entries` takes the moment `moments` names for its packet.
