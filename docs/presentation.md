@@ -514,7 +514,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   changing the sky's Fresnel reflection about the flat sea's, so the mean stays the colour the title draws near the
   eye, and the sun's glint where the tilted reflection meets the sun. Cost: no CPU per pixel; on the GPU one bound
   test per puff per sky pixel and six sphere tests where a bound is met, three waves and two gradient lookups per sea
-  pixel; the scene is one 569-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
+  pixel; the scene is one 561-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
   `present::SurfaceScene` a walk (the GTE camera, three waves' amplitude, wave numbers and phase, the slope light,
