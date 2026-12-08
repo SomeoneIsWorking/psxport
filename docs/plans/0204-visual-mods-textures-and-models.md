@@ -173,6 +173,15 @@ and a six-sided palm, so the set is 2,070 triangles (2,118 with the mouth-open h
 third pass's. Cost on, same replay: CPU frame p50 43.5 to 49.8 Minsn per logic frame, replay 14.7 to 15.7, render
 thread 18.9 to 25.4, GPU triangles 2.24 to 2.98 k per present. The render thread is still 3 M over the second pass.
 
+User, 2026-12-08, after the fourth pass's sheets: "[quote removed]" Yes: in all three references
+every lock is thick at its root and tapers to a sharp point, as the game's own hair does, and the fourth pass's blunt
+curled tips read as a mop. Fifth pass: each lock is a spike, as wide as the lock's LOCKS width at its root and
+narrowing evenly to a sharp tip one more stretch of its spine beyond the spine's end, curving back and up; the crest
+stands as a tall spike. The occlusion bake, darker roots and strand bands stay. The locks take his hair CLUT's warmer
+entries (6 to 8, the least blue of the ramp) instead of 7 to 9, and the silhouette keeps about the fourth pass's size.
+Triangles and cost are unchanged from the fourth pass (2,070 in the set; render thread p50 25.4 Minsn on). Crops
+`p5_*.png`, `p5_views.png` beside `1.png`.
+
 ## Better Tomba design (2026-12-08, with Fable)
 
 - **Seam.** `Render::cmdListDispatch` arms the part it is about to draw when the title's `ModelSlots` names it and the
