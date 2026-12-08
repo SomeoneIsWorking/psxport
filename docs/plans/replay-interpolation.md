@@ -3,7 +3,7 @@ id: 0224
 title: Replay interpolation: in-betweens from the guest's own draw code
 status: in-progress
 created: 2026-11-10
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Replay interpolation: in-betweens from the guest's own draw code
@@ -174,3 +174,5 @@ Crash 2 (2026-11-13, `psx-crash` `titles/crash2/frame/`): its picture half is in
 never returns, so the section resumes the loop's body at a block start and stops at a later one
 (`GuestRedraw::resumeTo`) around `Obj_UpdateAll(0)` and `Gfx_EndFrame` up to `Snd_Update`. Tracks: the camera and the
 object pool. `warp 15` (scene 0x15) held right, unpaced: 2265 intervals replayed, 0 refused, 6 of 29517 object draws unpaired.
+
+Crash 1 and Crash 3 (2026-12-09, `psx-crash` S007): Crash 3 runs the shared `crash::DrawReplay` over its facts and Crash 1 its own section over the shared tracks; both log 0.50 tick per 60 Hz vblank. A save state stepped 300 ticks reaches byte-identical guest RAM and scratchpad with fps60 off and on in both, once the title's save state carried its CNT2 clock (`psx-crash` issue 0047). A temporary t = 1 probe (a replay at t = 1 in `beforeDraw`, compared at `sealed`) matched every level frame but declared cuts and Crash 1's non-swapping post-load frames; Crash 1's title screen differs (`psx-crash` issue 0048).
