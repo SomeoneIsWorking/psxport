@@ -16,8 +16,12 @@
 // A field run that seals or shows no frame within a few fields still gets a report: the newest present as the
 // screenshot, and a fact saying which picture is missing. The title selector runs no guest, so its report
 // carries the screen and the clip only.
+//
+// A crash writes its own report to the same folder (CrashReport), armed here once a title's pad session has started
+// in a run that keeps reports: a shown window, or one that names PSXPORT_BUG_REPORT_DIR.
 #pragma once
 
+#include "crash_report.h"
 #include "draw_list_report.h"
 #include "rgb24_picture.h"
 
@@ -57,6 +61,7 @@ private:
   void report(Core &core, lucent::bug_report::Draft &draft);
   std::optional<std::filesystem::path> reportRoot(Core &core) const;
   std::optional<lucent::bug_report::Draft> openDraft(Core &core) const;
+  void armCrashReport(Core &core);
   // The newest present into the draft's screenshot.
   void shootScreen(Core &core);
   // The screenshot, motion clip and build: every report, the selector's included.
@@ -68,6 +73,8 @@ private:
   State mState = State::Idle;
   int mFieldsCapturing = 0;
   bool mPruned = false;
+  bool mCrashArmTried = false;
+  CrashReport mCrash;
   std::optional<lucent::bug_report::Draft> mDraft;
   std::optional<psx::gpu::Rgb24Picture> mReference;
   DrawListReport mDraws;     // the reference frame's record

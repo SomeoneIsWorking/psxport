@@ -74,6 +74,11 @@ public:
     return startCard_;
   }
 
+  // The file the sink streams to, flushed every frame; empty with no sink.
+  const std::string &sinkPath() const {
+    return sinkPath_;
+  }
+
   bool replayPending() const {
     return replay_ && replay_->playing();
   }
@@ -93,6 +98,7 @@ private:
   PadRecording recording_;
   std::vector<std::uint8_t> startCard_;
   std::unique_ptr<PadRecordingWriter> sink_;
+  std::string sinkPath_;
   std::unique_ptr<PhaseReplay> replay_;
   bool resume_ = false;
   bool resumeAnnounced_ = false;

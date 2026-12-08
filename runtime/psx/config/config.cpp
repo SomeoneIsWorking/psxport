@@ -252,6 +252,10 @@ std::string bug_report_dir() {
   return cv_bug_report_dir.get();
 }
 
+std::string log_file() {
+  return cv_log_file.get();
+}
+
 std::string pad_record_path() {
   return cv_pad_record.get();
 }

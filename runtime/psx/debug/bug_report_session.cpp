@@ -40,6 +40,13 @@ constexpr const char *kStateFile = "state.bin";
 // Fields a capture waits for a sealed frame and its present before it reports without them.
 constexpr int kReferenceWaitFields = 4;
 
+// The running title, not the collection it was picked from.
+std::string applicationName(const Game &game) {
+  return std::string(game.title != nullptr       ? game.title->displayName
+                     : !game.productName.empty() ? game.productName
+                                                 : game.userDataName());
+}
+
 bool writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
@@ -108,6 +115,7 @@ void BugReportSession::atFieldBoundary(Core &core) {
       lucent::bug_report::Draft::prune_abandoned(*root);
     }
   }
+  armCrashReport(core);
   switch (mState) {
   case State::Idle:
     return;
@@ -155,17 +163,27 @@ std::optional<lucent::bug_report::Draft> BugReportSession::openDraft(Core &core)
     lucent::error("bugreport", "no user-data directory on this host; set PSXPORT_BUG_REPORT_DIR");
     return std::nullopt;
   }
-  // The running title, not the collection it was picked from.
-  const std::string application(game.title != nullptr       ? game.title->displayName
-                                : !game.productName.empty() ? game.productName
-                                                            : game.userDataName());
   std::string error;
   std::optional<lucent::bug_report::Draft> draft =
-      lucent::bug_report::Draft::open(*root, application, std::chrono::system_clock::now(), error);
+      lucent::bug_report::Draft::open(*root, applicationName(game), std::chrono::system_clock::now(), error);
   if (!draft) {
     lucent::error("bugreport", "cannot start a report under {}: {}", root->string(), error);
   }
   return draft;
+}
+
+void BugReportSession::armCrashReport(Core &core) {
+  // After the prune, which would remove its draft; once the pad session holds the card it started from.
+  if (mCrashArmTried || core.game->title == nullptr || core.game->pad.recordedFrames() == 0) {
+    return;
+  }
+  mCrashArmTried = true;
+  if (!psx::config::show_window() && psx::config::bug_report_dir().empty()) {
+    return; // a hidden run keeps nothing in the player's user data
+  }
+  if (const std::optional<std::filesystem::path> root = reportRoot(core)) {
+    mCrash.arm(core, *root, applicationName(*core.game));
+  }
 }
 
 void BugReportSession::report(Core &core, lucent::bug_report::Draft &draft) {
