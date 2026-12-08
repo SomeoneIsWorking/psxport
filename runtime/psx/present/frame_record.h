@@ -61,6 +61,9 @@ struct RecordVertex {
   // Polygons and lines: where the vertex lies past x/y above native scale, under two pixels either way.
   float subX = 0.0f;
   float subY = 0.0f;
+  // Polygons: the texel fraction past u/v a host packet's vertex carries (GtePlace::u/v), 0 for every guest vertex.
+  float subU = 0.0f;
+  float subV = 0.0f;
   // Polygons: the view depth its projection divided by (GtePlace::z), 0 when unknown, and how far its draw site
   // sorts it back (GtePlace::back), the model it belongs to (GtePlace::model) and how much nearer than the vertex
   // `depth` lies (GtePlace::nearer).

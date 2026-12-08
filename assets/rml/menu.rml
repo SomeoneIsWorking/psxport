@@ -51,10 +51,11 @@
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> change &#183; <glyph button="circle"/> close</p>
 			</pane>
 
-			<!-- The title's own settings (psx::game::TitleIntSetting), one row per item; removed with its tab when the
-			     title declares none. -->
+			<!-- The player's visual packs (psx::mods::VisualPack), then the title's own settings
+			     (psx::game::TitleIntSetting), one row per item. -->
 			<pane id="mods_pane">
 				<div class="section-heading">Mods</div>
+				<select-button toggle="visual_packs"><key>Visual Packs</key><value>Off</value></select-button>
 				<div id="title_settings"></div>
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> edit, then <glyph button="left"/><glyph button="right"/> choose an effect and <glyph button="cross"/> change &#183; <glyph button="circle"/> back</p>
 			</pane>

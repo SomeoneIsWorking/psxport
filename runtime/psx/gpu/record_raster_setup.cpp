@@ -49,6 +49,9 @@ struct TriVertex {
   std::int32_t r = 0;
   std::int32_t g = 0;
   std::int32_t b = 0;
+  // The texel fraction past u and v (RecordVertex::subU/subV).
+  float fu = 0.0f;
+  float fv = 0.0f;
 };
 
 // The native draw area, with a draw area below VRAM row 511 clipped there.
@@ -166,7 +169,9 @@ TriVertex scaledVertex(const present::RecordVertex &vertex, int scale) {
                    vertex.v,
                    vertex.r,
                    vertex.g,
-                   vertex.b};
+                   vertex.b,
+                   vertex.subU,
+                   vertex.subV};
 }
 
 // A line's step along one axis in 32.32 fixed point: its delta over the step count, rounded away from zero.
@@ -1433,19 +1438,43 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
   // pixel up and left, where the hardware samples.
   Interpolant planes[5];
   constexpr double kFraction = 16777216.0;
+  // A host model's corners may carry texel fractions; the console's own vertices never do.
+  float TriVertex::*const fractions[5] = {nullptr, nullptr, nullptr, &TriVertex::fu, &TriVertex::fv};
+  const auto fractionOf = [&](int c, const TriVertex &vertex) {
+    return fractions[c] != nullptr ? static_cast<double>(vertex.*fractions[c]) : 0.0;
+  };
+  const auto fractional = [&](int c) {
+    return fractions[c] != nullptr && (scaled[0].*fractions[c] != 0.0f || scaled[1].*fractions[c] != 0.0f ||
+                                       scaled[2].*fractions[c] != 0.0f);
+  };
   for (int c = 0; c < 5; c++) {
-    if (interpolated[c]) {
+    const bool sub = interpolated[c] && fractional(c);
+    if (sub) {
+      const auto at = [&](int v) {
+        return static_cast<double>(scaled[v].*channels[c]) + fractionOf(c, scaled[v]);
+      };
+      const auto delta = [&](int v, std::int32_t TriVertex::*axis) {
+        return static_cast<double>(scaled[v].*axis - scaled[0].*axis);
+      };
+      const double gx = (at(1) - at(0)) * delta(2, &TriVertex::y) - (at(2) - at(0)) * delta(1, &TriVertex::y);
+      const double gy = delta(1, &TriVertex::x) * (at(2) - at(0)) - delta(2, &TriVertex::x) * (at(1) - at(0));
+      const auto area = static_cast<double>(frame->area);
+      setup.dx[c] = static_cast<std::uint32_t>(static_cast<std::int64_t>(std::trunc(gx * 4096.0 / area))) << 12;
+      setup.dy[c] = static_cast<std::uint32_t>(static_cast<std::int64_t>(std::trunc(gy * 4096.0 / area))) << 12;
+    } else if (interpolated[c]) {
       const Gradient g = gradient(scaled, channels[c]);
       setup.dx[c] = static_cast<std::uint32_t>(g.x * 4096 / frame->area) << 12;
       setup.dy[c] = static_cast<std::uint32_t>(g.y * 4096 / frame->area) << 12;
     }
     const std::int32_t value = anchor.*channels[c];
+    const double fraction = sub ? fractionOf(c, anchor) : 0.0;
     const double dx = static_cast<std::int32_t>(setup.dx[c]) / kFraction;
     const double dy = static_cast<std::int32_t>(setup.dy[c]) / kFraction;
-    const double start = value + static_cast<double>(bias[c]) / 4096.0;
+    const double start = value + fraction + static_cast<double>(bias[c]) / 4096.0;
     planes[c] = {start - dx * (anchor.x + 0.5) - dy * (anchor.y + 0.5), dx, dy};
-    setup.origin[c] = (static_cast<std::uint32_t>(value) << 24) + (bias[c] << 12) -
-                      setup.dx[c] * static_cast<std::uint32_t>(anchor.x) -
+    setup.origin[c] = (static_cast<std::uint32_t>(value) << 24) +
+                      static_cast<std::uint32_t>(static_cast<std::int64_t>(std::floor(fraction * kFraction))) +
+                      (bias[c] << 12) - setup.dx[c] * static_cast<std::uint32_t>(anchor.x) -
                       setup.dy[c] * static_cast<std::uint32_t>(anchor.y);
   }
 
@@ -1460,13 +1489,17 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
   const auto shiftY = static_cast<double>(wrapY);
   // The texels the polygon samples: from its vertices' lowest to one short of their highest, as DuckStation limits
   // them, so an edge pixel the hardware covers past the console's walk repeats the polygon's own texel.
-  const auto texelLimits = [&](std::int32_t TriVertex::*channel) {
-    const std::int32_t low = std::min({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
-    std::int32_t high = std::max({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
+  const auto texelLimits = [&](std::int32_t TriVertex::*channel, float TriVertex::*fraction) {
+    const auto at = [&](int v) {
+      return static_cast<double>(scaled[v].*channel) + static_cast<double>(scaled[v].*fraction);
+    };
+    const auto low = static_cast<std::int32_t>(std::floor(std::min({at(0), at(1), at(2)})));
+    auto high = static_cast<std::int32_t>(std::ceil(std::max({at(0), at(1), at(2)})));
     high -= high > low ? 1 : 0;
     return static_cast<std::uint32_t>(low & 0xFF) | (static_cast<std::uint32_t>(high & 0xFF) << 8);
   };
-  const std::uint32_t texels = texelLimits(&TriVertex::u) | (texelLimits(&TriVertex::v) << 16);
+  const std::uint32_t texels =
+      texelLimits(&TriVertex::u, &TriVertex::fu) | (texelLimits(&TriVertex::v, &TriVertex::fv) << 16);
   const bool sky = skyPolygons_ > 0;
   RecordOp op = polygon.op;
   std::optional<DepthPlane> plane;

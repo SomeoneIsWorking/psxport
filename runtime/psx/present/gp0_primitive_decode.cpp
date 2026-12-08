@@ -45,6 +45,8 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
   vertex.back = place.back;
   vertex.model = place.model;
   vertex.nearer = place.nearer;
+  vertex.subU = place.u;
+  vertex.subV = place.v;
   if (!placesWhole(vertex.x, place.x) || !placesWhole(vertex.y, place.y)) {
     return;
   }

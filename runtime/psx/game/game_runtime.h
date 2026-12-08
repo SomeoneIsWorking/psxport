@@ -35,6 +35,9 @@ class ReplayFrame;
 namespace psx::state {
 class NativeStatePort;
 } // namespace psx::state
+namespace psx::mods {
+class ModelSlots;
+} // namespace psx::mods
 
 namespace psx::game {
 
@@ -193,6 +196,10 @@ public:
   // The art moments the title named as its last draw ran, real or replayed, ascending by packet (plan 0204).
   virtual std::span<const psx::present::ArtMoment> artMoments(Core & /*core*/) const {
     return {};
+  }
+  // The guest models a visual pack may replace (plan 0204); null when the title names none.
+  virtual const psx::mods::ModelSlots *modelSlots(Core & /*core*/) const {
+    return nullptr;
   }
   // The selector panel's picture, read from the title's own disc (psx::present::drawArt); none by default.
   virtual std::optional<psx::present::ArtScene> panelArt(psx::cd::Disc &disc) const {
