@@ -27,7 +27,7 @@ RecordOp SkyShadeWords::op(const present::SkyShade &shade) {
   op[kSkyHorizon] = shade.horizon;
   op[kSkyZenith] = shade.zenith;
   op[kSkySunColour] = shade.sunColour;
-  put(kSkyZenithElevation, std::array{shade.zenithElevation});
+  put(kSkyZenithElevation, std::array{shade.zenithElevation, shade.horizonDip});
   return op;
 }
 
@@ -50,6 +50,7 @@ present::SkyShade SkyShadeWords::fromOp(const RecordOp &op, std::uint32_t polygo
   shade.zenith = op[kSkyZenith];
   shade.sunColour = op[kSkySunColour];
   shade.zenithElevation = at(kSkyZenithElevation);
+  shade.horizonDip = at(kSkyHorizonDip);
   shade.polygons = polygons;
   return shade;
 }

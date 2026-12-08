@@ -206,6 +206,8 @@ struct SkyShade {
   std::uint32_t zenith = 0;
   std::uint32_t sunColour = 0;
   float zenithElevation = 0.0F; // radians above the horizon where the sky is all zenith
+  // Radians the sea's horizon lies below level: the sea curves away so its horizon stands there (0: a plane).
+  float horizonDip = 0.0F;
   std::uint32_t polygons = 0;
 
   bool operator==(const SkyShade &) const = default;
@@ -265,16 +267,16 @@ struct SurfaceScene {
 };
 
 // Host-only (gpu::HostEntryWords): the clouds and the sea the record's Sky ops shade with their sky. Each puff is
-// overlapping spheres on a flat underside, lit toward the SkyShade's sun; below the horizon the sea is a plane at sky
-// height 0 under a swell of three waves, its colour by distance, the sky and the sun reflected in it. The record's last
-// one holds for all its Sky ops.
+// overlapping spheres on a flat underside, a volume lit and shadowed toward the SkyShade's sun; below the horizon the
+// sea is the surface at sky height 0 under the eye, curving away to the SkyShade's horizon dip, under a swell of waves,
+// its colour by distance, the sky and the sun reflected in it. The record's last one holds for all its Sky ops.
 struct SkyScene {
   static constexpr std::size_t kPuffs = 32;
-  static constexpr std::size_t kWaves = 3;
+  static constexpr std::size_t kWaves = 8;
   // Each puff's flat underside's centre in sky space and its half-width (world units); a half-width of 0 is none.
   std::array<std::array<float, 4>, kPuffs> puffs{};
-  // Each puff's long axis (sky-space x and z, unit), its seed, which picks the spheres' sizes and places, and its
-  // height over its half-width.
+  // Each puff's long axis's heading (radians from sky +x toward +z), its density (optical depth per half-width), its
+  // seed, which picks the spheres' sizes and places, and its height over its half-width.
   std::array<std::array<float, 4>, kPuffs> shapes{};
   // The sea's colour (channel units) near and deep, with the distances (world units) the deep colour starts and is
   // whole at; then the distance it is all the horizon's colour at (0: no sea, the gradient alone below the horizon),

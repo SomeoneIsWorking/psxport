@@ -91,6 +91,7 @@ enum RecordSkyField : std::uint8_t {
   kSkyZenith = 20,
   kSkySunColour = 21,
   kSkyZenithElevation = 22,
+  kSkyHorizonDip = 23,
 };
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.
@@ -137,7 +138,7 @@ inline constexpr int kRecordSurfaceRipples = 8;
 // The cloud puffs record.frag's Params hold (present::SkyScene::kPuffs).
 inline constexpr int kRecordSkyPuffs = 32;
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
-inline constexpr int kRecordSkyWaves = 3;
+inline constexpr int kRecordSkyWaves = 8;
 
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {

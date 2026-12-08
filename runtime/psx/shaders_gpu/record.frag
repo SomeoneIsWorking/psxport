@@ -396,119 +396,148 @@ vec3 skyVector(uint index) { return vec3(skyWord(index), skyWord(index + 1u), sk
 vec3 skyColour(uint index) { return flatColour(word(index)); }
 
 // A puff's spheres in its own frame (x along its long axis, y up from its flat underside, z across) in units of its
-// half-width: centre and radius. Its seed shifts and scales each a little, so no two puffs are alike.
-const int kPuffSpheres = 6;
-const vec4 kPuffSphere[kPuffSpheres] = vec4[](vec4(0.0, 0.3, 0.0, 0.48), vec4(-0.43, 0.18, 0.08, 0.37),
-                                               vec4(0.46, 0.16, -0.07, 0.35), vec4(-0.75, 0.08, 0.0, 0.25),
-                                               vec4(0.77, 0.06, 0.04, 0.23), vec4(0.17, 0.58, 0.1, 0.3));
+// half-width: centre and radius, a cauliflower crown over a wide foot. Its seed shifts and scales each a little, so no
+// two puffs are alike.
+const int kPuffSpheres = 9;
+const vec4 kPuffSphere[kPuffSpheres] = vec4[](vec4(0.0, 0.32, 0.0, 0.5), vec4(-0.45, 0.2, 0.1, 0.4),
+                                               vec4(0.48, 0.18, -0.08, 0.38), vec4(-0.78, 0.1, 0.0, 0.27),
+                                               vec4(0.8, 0.08, 0.05, 0.25), vec4(0.15, 0.62, 0.08, 0.33),
+                                               vec4(-0.25, 0.55, -0.1, 0.3), vec4(0.42, 0.45, 0.12, 0.26),
+                                               vec4(-0.55, 0.42, 0.05, 0.22));
 // Their height over the half-width, which a puff's own height scales; a sphere around them all.
-const float kPuffHeight = 0.92;
-const vec4 kPuffBound = vec4(0.0, 0.3, 0.0, 1.2);
+const float kPuffHeight = 0.95;
+const vec4 kPuffBound = vec4(0.0, 0.35, 0.0, 1.25);
+// The share of a half-width over which a puff's density rises from its base, so the base reads soft, not cut.
+const float kPuffBaseRise = 0.12;
 
 float seedHash(float seed, float salt) { return fract(sin(seed * 12.9898 + salt * 78.233) * 43758.5453); }
 
-// The nearest surface a view ray meets on a puff, or the rim nearest it: its distance, coverage (0 to 1, the
-// silhouette's edge over one pixel) and normal. Coverage 0 when it passes clear.
-struct PuffHit { float t; float cover; vec3 normal; };
+// A puff in its squashed frame: its spheres, base, half-width and density.
+struct Puff { vec4 spheres[kPuffSpheres]; float floorY; float size; float density; };
 
-PuffHit puffHit(vec3 eye, vec3 d, vec4 puff, vec4 shape, float pixel) {
-    PuffHit hit = PuffHit(-1.0, 0.0, vec3(0.0));
-    float size = puff.w;
-    // Worked in the puff's space with its height scaled to the spheres': a ray point eye + t d stays at t.
-    vec3 squash = vec3(1.0, kPuffHeight / max(shape.w, 0.05), 1.0);
-    vec3 e = puff.xyz + (eye - puff.xyz) * squash;
-    vec3 dq = d * squash;
-    float a = dot(dq, dq);
-    vec3 axis = vec3(shape.x, 0.0, shape.y);
-    vec3 across = vec3(-shape.y, 0.0, shape.x);
-    vec3 up = vec3(0.0, 1.0, 0.0);
-    vec3 bound = puff.xyz + kPuffBound.y * size * up - e;
-    float tb = dot(bound, dq) / a;
-    if (tb <= 0.0 || dot(bound, bound) - tb * tb * a > kPuffBound.w * kPuffBound.w * size * size) {
-        return hit;
-    }
-    float floorY = puff.y;
-    float footprint = tb * pixel;
-    vec4 spheres[kPuffSpheres];
+// Scaling a puff's height to its spheres'.
+vec3 puffSquash(vec4 shape) { return vec3(1.0, kPuffHeight / max(shape.w, 0.05), 1.0); }
+
+Puff puffOf(vec4 puff, vec4 shape) {
+    Puff p;
+    p.size = puff.w;
+    p.floorY = puff.y;
+    p.density = shape.y;
+    vec3 axis = vec3(cos(shape.x), 0.0, sin(shape.x));
+    vec3 across = vec3(-axis.z, 0.0, axis.x);
     for (int i = 0; i < kPuffSpheres; i++) {
         vec4 s = kPuffSphere[i];
         float h = seedHash(shape.z, float(i));
         float g = seedHash(shape.z, float(i) + 17.0);
         vec3 local = vec3(s.x + (h - 0.5) * 0.2, s.y + (g - 0.5) * 0.12, s.z);
-        spheres[i] = vec4(puff.xyz + (axis * local.x + up * local.y + across * local.z) * size,
-                          s.w * (0.86 + 0.28 * g) * size);
+        p.spheres[i] = vec4(puff.xyz + (axis * local.x + vec3(0.0, local.y, 0.0) + across * local.z) * p.size,
+                            s.w * (0.86 + 0.28 * g) * p.size);
     }
-    float best = 1e30;
-    float rimT = -1.0;
-    vec3 rimNormal = vec3(0.0);
+    return p;
+}
+
+// The density a puff has at squashed height y over its base: rising over kPuffBaseRise, then whole.
+// densityAlong integrates it over a ray segment from y0 to y1 of length `span` (both in squashed units).
+float riseIntegral(float y, float rise) {
+    return y <= 0.0 ? 0.0 : (y < rise ? y * y / (2.0 * rise) : y - 0.5 * rise);
+}
+float densityAlong(float y0, float y1, float span, float rise) {
+    if (abs(y1 - y0) < 1e-3 * rise) {
+        return span * clamp(y0 / rise, 0.0, 1.0);
+    }
+    return span * (riseIntegral(y1, rise) - riseIntegral(y0, rise)) / (y1 - y0);
+}
+
+// The density a ray from squashed point e along squashed dq (|dq|^2 = a) meets in the puff past t = 0: the deepest
+// sphere's and a share of the rest, so overlaps do not count twice. Its first entry in `entry`.
+float puffDepth(Puff p, vec3 e, vec3 dq, float a, out float entry) {
+    float rise = kPuffBaseRise * p.size;
+    float deepest = 0.0;
+    float sum = 0.0;
+    entry = -1.0;
     for (int i = 0; i < kPuffSpheres; i++) {
-        vec3 oc = e - spheres[i].xyz;
-        float r = spheres[i].w;
+        vec3 oc = e - p.spheres[i].xyz;
         float closest = -dot(oc, dq) / a;
-        vec3 apartVector = oc + dq * closest;
-        float apart = length(apartVector);
-        // The silhouette's coverage, where the ray's closest point to the centre stands above the underside.
-        float closestY = e.y + dq.y * closest;
-        float cover = clamp((r - apart) / footprint + 0.5, 0.0, 1.0) *
-                      clamp((closestY - floorY) / footprint + 0.5 + step(apart, r), 0.0, 1.0);
-        if (cover > hit.cover) {
-            hit.cover = cover;
-            // A pixel past every surface takes the rim where this silhouette is nearest.
-            rimT = closest;
-            rimNormal = normalize(apartVector * squash);
-        }
-        float disc = r * r - apart * apart;
-        if (disc <= 0.0) {
+        float apart2 = dot(oc + dq * closest, oc + dq * closest);
+        float r2 = p.spheres[i].w * p.spheres[i].w;
+        if (apart2 >= r2) {
             continue;
         }
-        float chord = sqrt(disc / a);
-        float t0 = closest - chord;
+        float chord = sqrt((r2 - apart2) / a);
+        // Each sphere thins toward its rim, so the overlaps leave no seams.
+        float core = smoothstep(0.0, 1.0, sqrt(1.0 - apart2 / r2));
+        float t0 = max(closest - chord, 0.0);
         float t1 = closest + chord;
-        if (t1 <= 0.0) {
+        // Clipped to the base.
+        float y0 = e.y + dq.y * t0 - p.floorY;
+        float y1 = e.y + dq.y * t1 - p.floorY;
+        if ((y0 < 0.0 && y1 < 0.0) || t1 <= 0.0) {
             continue;
         }
-        float t = t0;
-        vec3 normal = vec3(0.0, -1.0, 0.0);
-        if (e.y + dq.y * t0 < floorY) {
-            // Below the underside: the ray meets it inside this sphere, or passes under.
-            if (dq.y <= 0.0) {
-                continue;
-            }
-            t = (floorY - e.y) / dq.y;
-            if (t > t1) {
-                continue;
-            }
-        } else {
-            normal = vec3(1.0); // smoothed below
+        if (y0 < 0.0) {
+            t0 = t0 + (t1 - t0) * (-y0) / (y1 - y0);
+            y0 = 0.0;
+        } else if (y1 < 0.0) {
+            t1 = t0 + (t1 - t0) * y0 / (y0 - y1);
+            y1 = 0.0;
         }
-        if (t < best) {
-            best = t;
-            hit.t = t;
-            hit.normal = normal;
+        if (t1 <= t0) {
+            continue;
         }
+        float depth = core * densityAlong(y0, y1, (t1 - t0) * sqrt(a), rise);
+        deepest = max(deepest, depth);
+        sum += depth;
+        entry = entry < 0.0 ? t0 : min(entry, t0);
     }
-    if (hit.t < 0.0) {
-        hit.t = rimT;
-        hit.normal = rimNormal;
+    return p.density * (deepest + 0.35 * (sum - deepest)) / p.size;
+}
+
+// What a view ray meets of one puff: its entry distance, its opacity (the volume's, so its rim and base thin out over
+// many pixels), the light reaching the entry point from the sun through the puff, how far up the puff that point is
+// (0 at the base, 1 at the crown) and its surface normal.
+struct PuffHit { float t; float alpha; float sunLight; float height; vec3 normal; };
+
+PuffHit puffHit(vec3 eye, vec3 d, vec4 puff, vec4 shape, vec3 sun) {
+    PuffHit hit = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0, 1.0, 0.0));
+    // Worked in the puff's space with its height scaled to the spheres': a ray point eye + t d stays at t.
+    vec3 squash = puffSquash(shape);
+    vec3 e = puff.xyz + (eye - puff.xyz) * squash;
+    vec3 dq = d * squash;
+    float a = dot(dq, dq);
+    vec3 bound = puff.xyz + kPuffBound.y * puff.w * vec3(0.0, 1.0, 0.0) - e;
+    float tb = dot(bound, dq) / a;
+    if (tb <= 0.0 || dot(bound, bound) - tb * tb * a > kPuffBound.w * kPuffBound.w * puff.w * puff.w) {
         return hit;
     }
-    if (hit.normal.x > 0.5) {
-        // The spheres' normals blended by nearness, so their creases read soft.
-        vec3 p = e + dq * hit.t;
-        vec3 sum = vec3(0.0);
-        for (int i = 0; i < kPuffSpheres; i++) {
-            vec3 off = (p - spheres[i].xyz) / spheres[i].w;
-            float w = max(1.3 - length(off), 0.0);
-            sum += w * w * off;
-        }
-        hit.normal = normalize(sum * squash);
+    Puff p = puffOf(puff, shape);
+    float entry;
+    float depth = puffDepth(p, e, dq, a, entry);
+    if (entry < 0.0) {
+        return hit;
     }
+    hit.t = entry;
+    hit.alpha = 1.0 - exp(-depth);
+    vec3 at = e + dq * entry;
+    hit.height = clamp((at.y - p.floorY) / (kPuffHeight * puff.w), 0.0, 1.0);
+    // The sun's light through the puff to the entry point, a little inside it.
+    vec3 sq = sun * squash;
+    float sunEntry;
+    float toSun = puffDepth(p, at + dq * (0.02 * puff.w / sqrt(a)), sq, dot(sq, sq), sunEntry);
+    hit.sunLight = exp(-0.6 * toSun);
+    // The spheres' normals blended by nearness, so their creases read soft; the base faces down.
+    vec3 sum = vec3(0.0, -0.4 * (1.0 - smoothstep(0.0, 0.15, hit.height)), 0.0);
+    for (int i = 0; i < kPuffSpheres; i++) {
+        vec3 off = (at - p.spheres[i].xyz) / p.spheres[i].w;
+        float w = max(1.3 - length(off), 0.0);
+        sum += w * w * off;
+    }
+    hit.normal = normalize(sum * squash);
     return hit;
 }
 
-// The sky along unit ray d: the horizon-to-zenith gradient and the sun's glow and disc.
+// The sky along unit ray d: the horizon-to-zenith gradient from the sea's horizon, and the sun's glow and disc.
 vec3 skyAlong(vec3 d, vec3 horizon, vec3 zenith, vec3 sunColour, vec3 sun) {
-    float elevation = asin(clamp(d.y, -1.0, 1.0));
+    float elevation = asin(clamp(d.y, -1.0, 1.0)) + skyWord(kSkyHorizonDip);
     vec3 sky = mix(horizon, zenith, smoothstep(0.0, skyWord(kSkyZenithElevation), elevation));
     float facing = max(dot(d, sun), 0.0);
     sky = mix(sky, sunColour, clamp(pow(facing, 48.0) * 0.45 + pow(facing, 6.0) * 0.12, 0.0, 1.0));
@@ -518,45 +547,85 @@ vec3 skyAlong(vec3 d, vec3 horizon, vec3 zenith, vec3 sunColour, vec3 sun) {
 // Schlick's share of light a water surface of `normal` reflects along unit ray d.
 float fresnelOf(vec3 normal, vec3 d) { return 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, -d), 0.0, 1.0), 5.0); }
 
-// The sea where unit ray d from eye meets it below the horizon: its colour by distance, the swell (each wave fading
-// out where it spans under a few pixels) changing the sky's Fresnel reflection in it, and the sun's glint. `pixel` is the view tangent one pixel spans.
-vec3 seaAlong(vec3 eye, vec3 d, float pixel, vec3 horizon, vec3 zenith, vec3 sunColour, vec3 sun) {
+// Where unit ray d from eye (sky height eye.y over the sea under it) meets the sea: a sphere whose horizon lies the
+// SkyShade's dip below level, or with no dip the plane. Its distance along d, or -1 where it passes over.
+float seaRadius(float height) {
+    float c = cos(skyWord(kSkyHorizonDip));
+    return c < 1.0 ? height * c / (1.0 - c) : 0.0;
+}
+float seaHit(vec3 eye, vec3 d, float radius) {
+    if (d.y >= 0.0) {
+        return -1.0;
+    }
+    if (radius <= 0.0) {
+        return eye.y / -d.y;
+    }
+    // From the sphere's centre radius below the sea under the eye; the root is taken in its cancellation-free form.
+    float b = -(eye.y + radius) * d.y;
+    float c = eye.y * (eye.y + 2.0 * radius);
+    float disc = b * b - c;
+    return disc < 0.0 ? -1.0 : c / (b + sqrt(disc));
+}
+
+// The sea where unit ray d from eye meets it at t: its colour by distance, the swell changing the sky's Fresnel
+// reflection in it, and the sun's glint. dx and dy are the rays one target pixel across and down, so each wave fades
+// to its mean where it would change by more than about half a turn a pixel, its slope's lost variance widening the
+// glint instead.
+vec3 seaAlong(vec3 eye, vec3 d, vec3 dx, vec3 dy, float t, float radius, vec3 horizon, vec3 zenith, vec3 sunColour,
+              vec3 sun) {
     vec4 near = params.skySea[0];
     vec4 deep = params.skySea[1];
     vec4 light = params.skySea[2];
-    float t = eye.y / -d.y;
-    vec2 at = eye.xz + d.xz * t;
+    vec3 hitPoint = eye + d * t;
+    vec2 at = hitPoint.xz;
     float distance = length(at - eye.xz);
     vec3 colour = mix(near.rgb, deep.rgb, smoothstep(near.w, deep.w, distance));
-    colour = mix(colour, horizon, sqrt(clamp(distance / light.x, 0.0, 1.0)));
-    // A pixel's footprint along the ray, stretched as the ray grazes the plane.
-    float footprint = t * pixel / max(-d.y, 0.002);
+    colour = mix(colour, horizon, pow(clamp(distance / light.x, 0.0, 1.0), 4.0));
+    vec3 up = radius > 0.0 ? normalize(vec3(at.x - eye.x, hitPoint.y + radius, at.y - eye.z)) : vec3(0.0, 1.0, 0.0);
+    float tx = seaHit(eye, dx, radius);
+    float ty = seaHit(eye, dy, radius);
+    vec2 stepX = tx > 0.0 ? (eye + dx * tx).xz - at : vec2(1e9);
+    vec2 stepY = ty > 0.0 ? (eye + dy * ty).xz - at : vec2(1e9);
     vec2 slope = vec2(0.0);
+    float lost = 0.0;
     for (int i = 0; i < kRecordSkyWaves; i++) {
         vec4 wave = params.skyWaves[i];
         float k = length(wave.xy);
-        float keep = exp(-0.5 * (k * footprint) * (k * footprint));
-        slope += wave.xy / max(k, 1e-6) * wave.z * keep * cos(dot(wave.xy, at) - wave.w);
+        if (k <= 0.0) {
+            continue;
+        }
+        float turn = max(abs(dot(wave.xy, stepX)), abs(dot(wave.xy, stepY)));
+        float keep = 1.0 - smoothstep(0.5, 1.6, turn);
+        slope += wave.xy / k * wave.z * keep * cos(dot(wave.xy, at) - wave.w);
+        lost += 0.5 * wave.z * wave.z * (1.0 - keep * keep);
     }
-    vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    vec3 normal = normalize(up + vec3(-slope.x, 0.0, -slope.y));
     vec3 r = reflect(d, normal);
     r.y = abs(r.y);
     // The swell's reflection less the flat sea's, so the mean stays the colour by distance the title draws near the eye.
-    vec3 mirror = vec3(d.x, -d.y, d.z);
+    vec3 mirror = reflect(d, up);
+    mirror.y = abs(mirror.y);
     colour += 0.6 * (fresnelOf(normal, d) * skyAlong(r, horizon, zenith, sunColour, sun) -
-                     fresnelOf(vec3(0.0, 1.0, 0.0), d) * skyAlong(mirror, horizon, zenith, sunColour, sun));
-    return colour + sunColour * light.y * pow(max(dot(r, sun), 0.0), light.z);
+                     fresnelOf(up, d) * skyAlong(mirror, horizon, zenith, sunColour, sun));
+    // The glint's lobe widened by the reflection's lost angular variance (four times the slope's), its energy kept.
+    float power = 1.0 / (1.0 / light.z + 4.0 * lost);
+    return colour + sunColour * light.y * (power / light.z) * pow(max(dot(r, sun), 0.0), power);
+}
+
+// The unit view ray in sky space through target pixel centre `p` (VRAM-space target pixels).
+vec3 skyRay(vec2 p) {
+    vec2 screen = p / float(S) - vec2(skyWord(kSkyCentreX), skyWord(kSkyCentreY));
+    vec3 v = vec3(screen / skyWord(kSkyFocal), 1.0);
+    return normalize(vec3(dot(skyVector(kSkyView), v), dot(skyVector(kSkyView + 3u), v),
+                          dot(skyVector(kSkyView + 6u), v)));
 }
 
 void main() {
     op = v_info.x;
     S = params.plane.x;
     ivec2 target = ivec2(gl_FragCoord.xy);
-    ivec2 p = target + params.plane.yz * S;
-    vec2 screen = (vec2(p) + 0.5) / float(S) - vec2(skyWord(kSkyCentreX), skyWord(kSkyCentreY));
-    vec3 v = vec3(screen / skyWord(kSkyFocal), 1.0);
-    vec3 d = normalize(vec3(dot(skyVector(kSkyView), v), dot(skyVector(kSkyView + 3u), v),
-                            dot(skyVector(kSkyView + 6u), v)));
+    vec2 p = vec2(target + params.plane.yz * S) + 0.5;
+    vec3 d = skyRay(p);
     vec3 horizon = skyColour(kSkyHorizon);
     vec3 zenith = skyColour(kSkyZenith);
     vec3 sunColour = skyColour(kSkySunColour);
@@ -564,44 +633,53 @@ void main() {
     vec3 sky = skyAlong(d, horizon, zenith, sunColour, sun);
 
     vec3 eye = skyVector(kSkyEye);
-    float pixel = 1.0 / (skyWord(kSkyFocal) * float(S));
     vec3 colour = sky;
-    if (d.y < 0.0 && eye.y > 0.0 && params.skySea[2].x > 0.0) {
-        colour = seaAlong(eye, d, pixel, horizon, zenith, sunColour, sun);
+    float seaT = -1.0;
+    if (eye.y > 0.0 && params.skySea[2].x > 0.0) {
+        float radius = seaRadius(eye.y);
+        seaT = seaHit(eye, d, radius);
+        if (seaT > 0.0) {
+            colour = seaAlong(eye, d, skyRay(p + vec2(1.0, 0.0)), skyRay(p + vec2(0.0, 1.0)), seaT, radius, horizon,
+                              zenith, sunColour, sun);
+        }
     }
-    // The nearest two puffs a ray meets, the farther composited first.
-    // Matte white toward the sun, a lavender grey from the sky's own colours away from it.
-    vec3 lit = mix(vec3(255.0), sunColour, 0.15);
-    vec3 shade = mix(vec3(255.0), mix(horizon, zenith, 0.5), 0.4) * 0.9;
-    PuffHit nearest = PuffHit(-1.0, 0.0, vec3(0.0));
+    // The nearest two puffs a ray meets in front of the sea, the farther composited first.
+    PuffHit nearest = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0));
     PuffHit behind = nearest;
     for (int i = 0; i < kRecordSkyPuffs; i++) {
         vec4 puff = params.skyPuffs[i];
         if (puff.w <= 0.0) {
             continue;
         }
-        PuffHit hit = puffHit(eye, d, puff, params.skyShapes[i], pixel);
-        if (hit.cover <= 0.0) {
+        PuffHit hit = puffHit(eye, d, puff, params.skyShapes[i], sun);
+        if (hit.alpha <= 0.0 || (seaT > 0.0 && hit.t > seaT)) {
             continue;
         }
-        if (nearest.cover <= 0.0 || hit.t < nearest.t) {
+        if (nearest.alpha <= 0.0 || hit.t < nearest.t) {
             behind = nearest;
             nearest = hit;
-        } else if (behind.cover <= 0.0 || hit.t < behind.t) {
+        } else if (behind.alpha <= 0.0 || hit.t < behind.t) {
             behind = hit;
         }
     }
+    // Lit by the sun through the puff and by the sky round it: the crown takes the zenith's light, the base the
+    // horizon's and the sea's, greyer; toward the sun its thin edges glow.
+    vec3 lit = mix(vec3(255.0), sunColour, 0.2);
+    vec3 crownAmbient = mix(vec3(255.0), zenith, 0.3);
+    vec3 baseAmbient = mix(horizon, zenith, 0.55) * 0.82;
+    float forward = pow(max(dot(d, sun), 0.0), 12.0);
     for (int layer = 0; layer < 2; layer++) {
         PuffHit hit = layer == 0 ? behind : nearest;
-        if (hit.cover <= 0.0) {
+        if (hit.alpha <= 0.0) {
             continue;
         }
-        // Wrapped light, so the sides a low sun's light grazes still read white.
-        float light = smoothstep(0.0, 1.0, clamp(dot(hit.normal, sun) * 0.6 + 0.55, 0.0, 1.0));
-        vec3 c = mix(shade, lit, light);
+        float direct = hit.sunLight * (0.55 + 0.45 * max(dot(hit.normal, sun), 0.0));
+        vec3 ambient = mix(baseAmbient, crownAmbient, smoothstep(0.0, 0.4, hit.height));
+        vec3 c = lit * 0.5 * direct + ambient * 0.72;
+        c += lit * 0.6 * forward * (1.0 - hit.alpha);
         // Low puffs sink a little into the horizon's haze.
-        c = mix(sky, c, 0.8 + 0.2 * smoothstep(0.0, 0.1, d.y));
-        colour = mix(colour, c, hit.cover);
+        c = mix(sky, c, 0.82 + 0.18 * smoothstep(0.0, 0.1, d.y + skyWord(kSkyHorizonDip)));
+        colour = mix(colour, c, hit.alpha);
     }
     colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
     uint maskSet = (v_op.x & kOpMaskSet) != 0u ? 0x8000u : 0u;
