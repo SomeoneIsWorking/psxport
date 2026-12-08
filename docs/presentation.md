@@ -501,20 +501,28 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   bits 16-23), which the record tap and the replay's packet decoder both turn back into a `SkyShade` entry, so a
   redraw's in-between carries its own blended camera. The planner draws the entry's next `polygons` polygons as
   `Sky` ops (every row, opaque, no depth) holding the shade in their words (`RecordSkyField`), and record.frag's
-  `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient and the sun's disc and
-  glow, then the record's clouds over it, then an ordered dither into 15 bits. The clouds are a `present::SkyScene`
-  (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds, `RecordRasterPlan::sky`, Params
-  `skyPuffs`/`skyShapes`): up to `SkyScene::kPuffs` puffs, each a flat underside's centre in sky space, a half-width,
-  a long axis, a seed and a height. A puff is six overlapping spheres (their places and sizes nudged by the seed) cut
-  by its underside's plane, met analytically along the ray (no march), its normals blended between spheres so the
-  creases read soft, lit with wrapped light toward the sun from white to a grey taken from the sky's own colours, its
-  silhouette covered over one pixel; the nearest two puffs a ray meets are composited, the farther first. Below the
-  horizon, when the scene has a sea, the ray meets a plane at sky height 0: its colour by distance (near to deep, then
-  hazing into the horizon), three waves' slopes (each faded where it spans under a few pixels along the grazing ray)
-  changing the sky's Fresnel reflection about the flat sea's, so the mean stays the colour the title draws near the
-  eye, and the sun's glint where the tilted reflection meets the sun. Cost: no CPU per pixel; on the GPU one bound
-  test per puff per sky pixel and six sphere tests where a bound is met, three waves and two gradient lookups per sea
-  pixel; the scene is one 561-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
+  `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient (rising from the
+  shade's horizon dip) and the sun's disc and glow, then the record's clouds over it, then an ordered dither into 15
+  bits. The clouds are a `present::SkyScene` (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds,
+  `RecordRasterPlan::sky`, Params `skyPuffs`/`skyShapes`): up to `SkyScene::kPuffs` puffs, each a flat underside's
+  centre in sky space, a half-width, a long axis's heading, a density, a seed and a height. A puff is nine
+  overlapping spheres (their places and sizes nudged by the seed) over its underside's plane, a volume met
+  analytically along the ray (no march): its optical depth is the deepest sphere's chord plus a share of the rest,
+  each sphere thinning toward its rim and the density rising from zero over the base's first 0.12 half-widths, so
+  rims and the base fade over many pixels instead of cutting. The light at its entry point is the sun's through the
+  puff the same way (soft self-shadowing) on blended sphere normals, plus the sky's: the zenith's on the crown, the
+  horizon's greyer on the base, and a glow on its thin edges toward the sun; the nearest two puffs a ray meets in
+  front of the sea are composited, the farther first. Below the horizon, when the scene has a sea, the ray meets the
+  sea at sky height 0 under the eye, a sphere whose horizon lies the shade's dip below level (`horizonDip`; a plane
+  at 0), so a title whose painted horizon stood below level keeps its sky's room: its colour by distance (near to
+  deep, then hazing into the horizon), up to `SkyScene::kWaves` waves' slopes changing the sky's Fresnel reflection
+  about the smooth sea's, so the mean stays the colour the title draws near the eye, and the sun's glint. Each wave
+  fades to its mean where its phase would turn more than about half a radian a pixel, measured from the sea points
+  of the rays one target pixel across and down, so no wave aliases at any scale; the slope variance it loses widens
+  the glint's lobe at the same energy. Cost: no CPU per pixel; on the GPU one bound test per puff per sky pixel and
+  two nine-sphere passes (view and sun) where a bound is met, three sea intersections, eight waves and two gradient
+  lookups per sea pixel; the scene is one 601-word host packet a draw. Check: Tomba 2 A00 under
+  `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
   `present::SurfaceScene` a walk (the GTE camera, three waves' amplitude, wave numbers and phase, the slope light,
