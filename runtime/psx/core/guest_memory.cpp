@@ -20,6 +20,16 @@ void Core::readCString(uint32_t address, char *out, size_t cap) {
   }
   out[i < cap ? i : cap - 1] = 0;
 }
+std::span<uint8_t> Core::mapTitleData(uint32_t bytes) {
+  if (titleData_ || bytes == 0u || bytes > psx::kExpansion1Bytes) {
+    lucent::error("mem", "title data window: {} bytes asked, {} mapped", bytes, titleDataBytes_);
+    std::abort();
+  }
+  titleData_ = std::make_unique<uint8_t[]>(bytes);
+  titleDataBytes_ = bytes;
+  lucent::info("mem", "title data window: {} bytes at 0x{:08X}", bytes, psx::kExpansion1PhysicalBase);
+  return titleData();
+}
 void Core::readBytes(uint32_t address, std::span<std::byte> out) {
   if (const uint8_t *p = host_ptr({address, static_cast<uint32_t>(out.size())})) {
     memcpy(out.data(), p, out.size());
