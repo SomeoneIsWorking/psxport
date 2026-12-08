@@ -168,6 +168,14 @@ public:
     return host_ptr({address, bytes}) != nullptr;
   }
 
+  // Maps `bytes` of zeroed data storage at Expansion Region 1 (guest 0x1F000000/0x9F000000) for a title-owned
+  // asset that does not fit main RAM, and returns it for the title to fill. Mapped once; never code, never saved:
+  // its owner fills it the same way every run. Unmapped, the region stays open bus.
+  std::span<uint8_t> mapTitleData(uint32_t bytes);
+  std::span<uint8_t> titleData() {
+    return {titleData_.get(), titleDataBytes_};
+  }
+
   // Memory access (delegates to host_ptr / the I/O map). PSX is little-endian == host.
   uint8_t mem_r8(uint32_t a) {
     return load<uint8_t>(a);
@@ -233,6 +241,8 @@ private:
   std::unique_ptr<psx::cpu::ImageCatalog> imageCatalog_;
   std::unique_ptr<psx::cpu::GuestExecutor> executor_;
   std::unique_ptr<psx::cpu::NativeDispatcher> nativeDispatcher_;
+  std::unique_ptr<uint8_t[]> titleData_;
+  uint32_t titleDataBytes_ = 0;
   // RAM is mirrored four times through the low 8 MiB; Spider-Man's stack lives in the top mirror.
   uint8_t *host_ptr(GuestSpan span) {
     const uint32_t p = psx::physical(span.address);
@@ -241,6 +251,9 @@ private:
     }
     if (p >= psx::kScratchpadPhysicalBase && p + span.bytes <= psx::kScratchpadPhysicalBase + psx::kScratchpadBytes) {
       return &scratch[p - psx::kScratchpadPhysicalBase];
+    }
+    if (p >= psx::kExpansion1PhysicalBase && p + span.bytes <= psx::kExpansion1PhysicalBase + titleDataBytes_) {
+      return &titleData_[p - psx::kExpansion1PhysicalBase];
     }
     return nullptr;
   }

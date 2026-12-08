@@ -14,6 +14,9 @@ inline constexpr std::uint32_t kMainRamBytes = 0x200000u;
 inline constexpr std::uint32_t kRamMirrorSpan = 0x800000u;
 inline constexpr std::uint32_t kMainRamEnd = kKseg0Base + kMainRamBytes; // one past, as a KSEG0 address
 
+// Expansion Region 1: open bus on a retail console; a title may map a data window there (Core::mapTitleData).
+inline constexpr std::uint32_t kExpansion1PhysicalBase = 0x1F000000u;
+inline constexpr std::uint32_t kExpansion1Bytes = 0x800000u;
 inline constexpr std::uint32_t kScratchpadPhysicalBase = 0x1F800000u;
 inline constexpr std::uint32_t kScratchpadBytes = 0x400u;
 inline constexpr std::uint32_t kHardwareBase = 0x1F801000u;
