@@ -5,6 +5,7 @@
 #include "horizontal_margins.h"
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -226,8 +227,77 @@ struct ShadowSceneRef {
   bool operator==(const ShadowSceneRef &) const = default;
 };
 
-using RecordEntry =
-    std::variant<DrawPrimitive, VramFill, VramCopy, VramUpload, ReadBackTexture, SkyShade, ShadowSceneRef>;
+// Host-only (gpu::HostEntryWords in a title's host packets): how the record's surface polygons (SurfacePolygon) shade,
+// per pixel in record.frag (gpu::kOpSurface). The record's last one holds for all its surface polygons.
+struct SurfaceScene {
+  SceneCamera view; // as ShadowSceneRef's
+  // Each wave's amplitude, its radians per world unit along x and z, and its phase shift: a surface point lies
+  // amplitude * sin(kx x + kz z - shift) above the polygon's height (toward world -Y), summed over the waves.
+  std::array<std::array<float, 4>, 3> waves{};
+  std::array<float, 2> lightHeading{}; // unit, along world x and z
+  float slopeLight = 0.0F;             // the shade's gain per unit of slope along lightHeading
+  float fullShade =
+      128.0F; // the polygon's shade (mean channel) at which the swell is whole; less pins it toward its rim
+  float causticTile = 1.0F;             // world units one caustic tile spans along x and z
+  std::array<float, 2> causticOrigin{}; // world x and z of a tile's corner
+  float causticFadePixels = 1.0F;       // the caustic fades out from twice this many native pixels a tile to this many
+
+  static constexpr std::size_t kFloats = SceneCamera::kFloats + 12 + 2 + 3 + 2 + 1;
+  [[nodiscard]] std::array<float, kFloats> floats() const;
+  [[nodiscard]] static SurfaceScene fromFloats(const std::array<float, kFloats> &floats);
+  bool operator==(const SurfaceScene &) const = default;
+};
+
+// A surface's plane: world Y = height + slopeX x + slopeZ z.
+struct SurfacePlane {
+  float height = 0.0F;
+  float slopeX = 0.0F;
+  float slopeZ = 0.0F;
+  bool operator==(const SurfacePlane &) const = default;
+};
+
+// Host-only (gpu::HostEntryWords): the next polygon is a surface on its planes, shaded per pixel under the record's
+// SurfaceScene. planes[1] is a quad's second triangle's (packet vertices 1, 2, 3); a triangle or a flat quad repeats
+// planes[0].
+struct SurfacePolygon {
+  std::array<SurfacePlane, 2> planes{};
+  float ownShare = 1.0F;     // the share of its shade its own texel takes, plus the caustic's faded part
+  float causticShare = 0.0F; // the share the scene's caustic tile takes where it is whole
+  // The caustic's tile in the polygon's texture page, whole texels: u0, v0, u1, v1.
+  std::array<std::uint8_t, 4> causticTexels{};
+
+  static constexpr std::size_t kFloats = 9;
+  [[nodiscard]] std::array<float, kFloats> floats() const {
+    return {planes[0].height,
+            planes[0].slopeX,
+            planes[0].slopeZ,
+            planes[1].height,
+            planes[1].slopeX,
+            planes[1].slopeZ,
+            ownShare,
+            causticShare,
+            std::bit_cast<float>(std::bit_cast<std::uint32_t>(causticTexels))};
+  }
+  [[nodiscard]] static SurfacePolygon fromFloats(const std::array<float, kFloats> &f) {
+    return {.planes = {{{.height = f[0], .slopeX = f[1], .slopeZ = f[2]},
+                        {.height = f[3], .slopeX = f[4], .slopeZ = f[5]}}},
+            .ownShare = f[6],
+            .causticShare = f[7],
+            .causticTexels = std::bit_cast<std::array<std::uint8_t, 4>>(f[8])};
+  }
+
+  bool operator==(const SurfacePolygon &) const = default;
+};
+
+using RecordEntry = std::variant<DrawPrimitive,
+                                 VramFill,
+                                 VramCopy,
+                                 VramUpload,
+                                 ReadBackTexture,
+                                 SkyShade,
+                                 ShadowSceneRef,
+                                 SurfaceScene,
+                                 SurfacePolygon>;
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

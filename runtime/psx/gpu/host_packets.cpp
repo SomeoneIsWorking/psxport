@@ -93,6 +93,7 @@ HostPackets::Scope HostPackets::open() {
                     .words = words_.size(),
                     .enclosing = floor_};
   floor_ = scope.held;
+  ++revision_;
   selected_ = false;
   return scope;
 }
@@ -104,6 +105,7 @@ void HostPackets::close(const Scope &scope) {
   words_.resize(scope.words);
   places_.resize(scope.words);
   floor_ = scope.enclosing;
+  ++revision_;
   selected_ = false;
 }
 
@@ -167,6 +169,7 @@ void HostPackets::discard(std::uint32_t rootGuestAddress) {
   erase([root](std::uint32_t entryRoot, bool /*walked*/) {
     return entryRoot == root;
   });
+  ++revision_;
 }
 
 void HostPackets::writePackets(platform::BlobWriter &out, std::span<const Packet> packets) {
@@ -277,6 +280,7 @@ bool HostPackets::load(platform::BlobReader &in, std::string &error) {
   words_.assign(words.begin(), words.end());
   places_.assign(places.begin(), places.end());
   moves_.assign(moves.begin(), moves.end());
+  ++revision_;
   selected_ = false;
   return true;
 }

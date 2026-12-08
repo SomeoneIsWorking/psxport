@@ -376,6 +376,8 @@ public:
     perspective_ = depth.perspective;
     shadows_ = depth.shadows;
     plan_.shadow.reset();
+    plan_.surface.reset();
+    surface_.reset();
     sky_.reset();
     skyPolygons_ = 0;
     plan_.capture.reset();
@@ -439,6 +441,15 @@ public:
     }
     plan_.shadow = shadows_->find(scene.id);
     plan_.shadowView = scene.view;
+  }
+
+  // The surface polygons after this shade under `scene`.
+  void addSurfaceScene(const present::SurfaceScene &scene) {
+    plan_.surface = scene;
+  }
+  // The next polygon is the surface `polygon`, when a scene is in force and it is textured.
+  void addSurfacePolygon(const present::SurfacePolygon &polygon) {
+    surface_ = polygon;
   }
 
   // `sequence` is the planned record's, 0 for a VRAM upload.
@@ -645,8 +656,9 @@ private:
   bool perspective_ = false;             // depth-tested triangles' texels perspective-correct
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
   std::uint32_t skyPolygons_ = 0;
-  std::optional<ReadBackShift> sampling_; // the primitive being planned's
-  bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
+  std::optional<present::SurfacePolygon> surface_; // the next polygon's
+  std::optional<ReadBackShift> sampling_;          // the primitive being planned's
+  bool canvasReads_ = false; // no capture was held when the record began, so none of its ops samples one
 };
 
 PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) const {
@@ -1228,8 +1240,11 @@ void RecordPlanner::Builder::addPrimitive(const DrawPrimitive &primitive) {
   addCanvasMargins(primitive);
   opPlaneReads_.clear();
   sampling_.reset();
-  if (skyPolygons_ > 0 && primitive.kind == PrimitiveKind::Polygon) {
-    --skyPolygons_;
+  if (primitive.kind == PrimitiveKind::Polygon) {
+    if (skyPolygons_ > 0) {
+      --skyPolygons_;
+    }
+    surface_.reset();
   }
 }
 
@@ -1266,9 +1281,26 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   const bool sky = skyPolygons_ > 0;
   // The UI layer has its own scale, so it never meets the world's depth.
   const bool tested = depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_);
-  const PolygonSetup setup{.op = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle),
-                           .mark = tested ? depthTest_->tests(primitive) : std::nullopt,
-                           .clips = planeClips(primitive.state)};
+  RecordOp polygonOp = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle);
+  // A surface's triangles each take their own plane.
+  const bool surface = !sky && surface_ && plan_.surface && primitive.textured &&
+                       (polygonOp[kOpFlags] & (kOpReadBack | kOpReplace | kOpOutline)) == 0u;
+  const auto surfaceOp = [&](const present::SurfacePlane &plane) {
+    RecordOp op = polygonOp;
+    op[kOpFlags] |= kOpSurface;
+    op[kOpSurfaceHeight] = std::bit_cast<std::uint32_t>(plane.height);
+    op[kOpSurfaceSlopeX] = std::bit_cast<std::uint32_t>(plane.slopeX);
+    op[kOpSurfaceSlopeZ] = std::bit_cast<std::uint32_t>(plane.slopeZ);
+    op[kOpSurfaceOwn] = std::bit_cast<std::uint32_t>(surface_->ownShare);
+    op[kOpSurfaceCaustic] = std::bit_cast<std::uint32_t>(surface_->causticShare);
+    op[kOpSurfaceTile] = std::bit_cast<std::uint32_t>(surface_->causticTexels);
+    return op;
+  };
+  const std::optional<present::DepthMark> mark = tested ? depthTest_->tests(primitive) : std::nullopt;
+  const PolygonSetup setup{
+      .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive.state)};
+  const PolygonSetup secondSetup{
+      .op = surface ? surfaceOp(surface_->planes[1]) : polygonOp, .mark = mark, .clips = setup.clips};
   const bool readsDestination = !sky && (primitive.semiTransparent || primitive.state.maskCheck);
   modelRun_ = 0;
   const std::optional<RecordOp> firstOp = addTriangle(first, native, primitive, setup, 0, offU, offV);
@@ -1277,7 +1309,7 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
       mirroredTexels(second, s, offU, offV);
     }
     const OpParts parts{opShapes_.size(), opWrites_.size(), opReads_.size()};
-    const std::optional<RecordOp> secondOp = addTriangle(second, native + 1, primitive, setup, 1, offU, offV);
+    const std::optional<RecordOp> secondOp = addTriangle(second, native + 1, primitive, secondSetup, 1, offU, offV);
     if (firstOp && secondOp) {
       // One op for the quad, unless its triangles differ or must be told apart.
       if (*firstOp != *secondOp || secondFollowsFirst(*firstOp, readsDestination, parts)) {
@@ -1949,6 +1981,10 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addSky(*shade);
     } else if (const auto *scene = std::get_if<present::ShadowSceneRef>(&entry)) {
       builder_->addShadowScene(*scene);
+    } else if (const auto *surface = std::get_if<present::SurfaceScene>(&entry)) {
+      builder_->addSurfaceScene(*surface);
+    } else if (const auto *polygon = std::get_if<present::SurfacePolygon>(&entry)) {
+      builder_->addSurfacePolygon(*polygon);
     }
   }
   return builder_->finish(record.sequence());
