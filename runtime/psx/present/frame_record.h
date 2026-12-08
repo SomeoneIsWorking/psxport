@@ -323,6 +323,14 @@ public:
   void setWindows(RecordWindows windows) {
     windows_ = windows;
   }
+  // The point of its logic frame the record shows: 1 for a sealed record, an in-between's t for a replayed one. Not
+  // saved: a loaded record is a sealed one.
+  float moment() const {
+    return moment_;
+  }
+  void setMoment(float moment) {
+    moment_ = moment;
+  }
   // The display field the record's first draw reached the GPU in: the logic frame's draw entry, which spaces
   // its picture from the one before.
   std::optional<std::uint32_t> drawEntryField() const {
@@ -382,6 +390,7 @@ private:
   std::vector<ChainRun> chainRuns_;
   std::optional<std::uint32_t> drawEntryField_;
   RecordWindows windows_;
+  float moment_ = 1.0f;
 
   // A loaded record's pool offsets and entry indices are inside it; false resets it with `error` set.
   bool validate(std::string &error);

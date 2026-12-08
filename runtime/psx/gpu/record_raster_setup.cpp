@@ -634,6 +634,7 @@ public:
   bool destinationOrdered = false;
   std::uint32_t letteredFonts = 0;                            // RecordPlanner::setLetteredFonts
   const present::TextureReplacements *replacements = nullptr; // RecordPlanner::setReplacements
+  float moment = 1.0f;                                        // the planned record's (FrameRecord::moment)
 
 private:
   std::optional<RecordReadBack> readBack_; // what primitives sample
@@ -746,13 +747,14 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   }
   if (replacements != nullptr && (flags & kOpOutline) == 0u && !sampling_) {
     if (const std::optional<present::TextureReplacements::Stamp> stamp =
-            replacements->find(primitive, plan_.clutPool)) {
+            replacements->find(primitive, plan_.clutPool, moment)) {
       op[kOpFlags] |= kOpReplace;
       op[kOpReplaceTexel] = halves(stamp->texelX, stamp->texelY);
       op[kOpReplaceAtlas] = halves(stamp->atlasX, stamp->atlasY);
       op[kOpReplaceSize] = halves(stamp->width, stamp->height);
       op[kOpReplaceScale] = static_cast<std::uint32_t>(stamp->scale) |
-                            (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u);
+                            (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u) |
+                            (stamp->semiTransparent ? static_cast<std::uint32_t>(kOpReplaceSemiTransparent) : 0u);
     }
   }
   // psx-spx GP0(E2h): texcoord = (texcoord AND NOT(mask * 8)) OR ((offset AND mask) * 8). The two parts share no bit,
@@ -1931,6 +1933,7 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
                                             bool declares,
                                             const RecordDepth &depth) {
   builder_->begin(std::max(scale, 1), record.clutPool(), record.uploadPixels(), canvases, readBack, declares, depth);
+  builder_->moment = record.moment();
   for (const present::RecordEntry &entry : record.entries()) {
     if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       builder_->addPrimitive(*primitive);

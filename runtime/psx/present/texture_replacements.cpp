@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <variant>
 
@@ -91,6 +92,7 @@ bool TextureReplacements::load(platform::BlobReader &in, std::string &error) {
     return false;
   }
   uploads_ = std::move(uploads);
+  relink();
   return true;
 }
 
@@ -111,13 +113,42 @@ void TextureReplacements::end(const gpu::RecordRect &written) {
   });
 }
 
-bool TextureReplacements::hasArt(std::uint64_t hash) const {
-  return std::ranges::any_of(entries_, [hash](const Entry &entry) {
-    return entry.art.upload == hash;
-  });
+void TextureReplacements::relink() {
+  live_.clear();
+  for (std::size_t entry = 0; entry < entries_.size(); ++entry) {
+    const Art &art = entries_[entry].art;
+    const int per = texelsPerHalfword(art.texMode);
+    for (std::size_t upload = 0; upload < uploads_.size(); ++upload) {
+      const gpu::RecordRect &rect = uploads_[upload].rect;
+      if (uploads_[upload].hash != art.upload) {
+        continue;
+      }
+      const int x0 = (rect.x0 * per) + art.x;
+      const int y0 = rect.y0 + art.y;
+      live_.push_back({entry, upload, {x0, y0, x0 + (art.width / art.scale), y0 + (art.height / art.scale)}});
+    }
+  }
+}
+
+void TextureReplacements::apply() {
+  if (pending_.empty()) {
+    return;
+  }
+  for (Pending &pending : pending_) {
+    std::erase_if(entries_, [&pending](const Entry &entry) {
+      return sameKey(entry.art, pending.art);
+    });
+    if (pending.adds) {
+      entries_.push_back({std::move(pending.art), 0, 0});
+    }
+  }
+  pending_.clear();
+  pack();
+  relink();
 }
 
 void TextureReplacements::track(const FrameRecord &record) {
+  apply();
   const std::span<const std::uint16_t> pool = record.uploadPixels();
   for (const RecordEntry &entry : record.entries()) {
     if (const auto *upload = std::get_if<VramUpload>(&entry)) {
@@ -129,19 +160,26 @@ void TextureReplacements::track(const FrameRecord &record) {
                      pool.subspan(upload->pixelOffset, std::min(count, pool.size() - upload->pixelOffset)));
       end(rect);
       uploads_.push_back({rect, hash, {}});
+      if (!entries_.empty()) {
+        relink();
+      }
       lucent::debug("tex", "upload {:016X} ({},{} {}x{})", hash, rect.x0, rect.y0, upload->width, upload->height);
     } else if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       // Only uploads with art are checked against draws; a draw over any other changes no replacement.
-      if (!entries_.empty()) {
+      if (!live_.empty()) {
         const gpu::RecordRect drawn = gpu::drawBounds(*primitive);
-        for (Upload &upload : uploads_) {
-          if (gpu::rectsOverlap(upload.rect, drawn) && hasArt(upload.hash)) {
+        for (const Live &live : live_) {
+          Upload &upload = uploads_[live.upload];
+          if (gpu::rectsOverlap(upload.rect, drawn)) {
             upload.written.add(drawn);
           }
         }
       }
     } else if (const std::optional<gpu::RecordRect> written = gpu::entryWrittenRect(entry)) {
       end(*written);
+      if (!entries_.empty()) {
+        relink();
+      }
     }
   }
 }
@@ -151,11 +189,10 @@ std::optional<TextureReplacements::Upload> TextureReplacements::upload(std::uint
   return found == uploads_.end() ? std::nullopt : std::optional(*found);
 }
 
-std::optional<TextureReplacements::Stamp> TextureReplacements::find(const DrawPrimitive &primitive,
-                                                                    std::span<const std::uint16_t> clutPool) const {
+std::optional<TextureReplacements::Stamp>
+TextureReplacements::find(const DrawPrimitive &primitive, std::span<const std::uint16_t> clutPool, float moment) const {
   const RecordDrawState &state = primitive.state;
-  if (entries_.empty() || !primitive.textured || state.texMode > 2 || state.windowMaskX != 0 ||
-      state.windowMaskY != 0) {
+  if (live_.empty() || !primitive.textured || state.texMode > 2 || state.windowMaskX != 0 || state.windowMaskY != 0) {
     return std::nullopt;
   }
   const gpu::RecordRect box = gpu::texelBox(primitive);
@@ -167,50 +204,66 @@ std::optional<TextureReplacements::Stamp> TextureReplacements::find(const DrawPr
       state.texPageX * per + box.x0, state.texPageY + box.y0, state.texPageX * per + box.x1, state.texPageY + box.y1};
   const gpu::RecordRect halfwords{texels.x0 / per, texels.y0, (texels.x1 + per - 1) / per, texels.y1};
   std::optional<std::uint64_t> clut;
-  for (const Entry &entry : entries_) {
-    if (entry.art.texMode != state.texMode) {
+  for (const Live &live : live_) {
+    const Art &art = entries_[live.entry].art;
+    if (art.texMode != state.texMode || texels.x0 < live.texels.x0 || texels.x1 > live.texels.x1 ||
+        texels.y0 < live.texels.y0 || texels.y1 > live.texels.y1 ||
+        std::ranges::any_of(uploads_[live.upload].written.rects(), [&halfwords](const gpu::RecordRect &part) {
+          return gpu::rectsOverlap(part, halfwords);
+        })) {
       continue;
     }
-    for (const Upload &upload : uploads_) {
-      if (upload.hash != entry.art.upload || texels.x0 < upload.rect.x0 * per || texels.x1 > upload.rect.x1 * per ||
-          texels.y0 < upload.rect.y0 || texels.y1 > upload.rect.y1 ||
-          std::ranges::any_of(upload.written.rects(), [&halfwords](const gpu::RecordRect &part) {
-            return gpu::rectsOverlap(part, halfwords);
-          })) {
+    if (art.clut) {
+      if (primitive.clutOffset == kNoClut) {
         continue;
       }
-      if (entry.art.clut) {
-        if (primitive.clutOffset == kNoClut) {
-          continue;
-        }
-        if (!clut) {
-          const std::size_t entries = state.texMode == 0 ? 16u : 256u;
-          clut = clutHash(clutPool.subspan(primitive.clutOffset, entries));
-        }
-        if (*clut != *entry.art.clut) {
-          continue;
-        }
+      if (!clut) {
+        const std::size_t entries = state.texMode == 0 ? 16u : 256u;
+        clut = clutHash(clutPool.subspan(primitive.clutOffset, entries));
       }
-      return Stamp{.texelX = upload.rect.x0 * per,
-                   .texelY = upload.rect.y0,
-                   .atlasX = entry.atlasX,
-                   .atlasY = entry.atlasY,
-                   .width = (upload.rect.x1 - upload.rect.x0) * per,
-                   .height = upload.rect.y1 - upload.rect.y0,
-                   .scale = entry.art.scale,
-                   .indexed = entry.art.indexed};
+      if (*clut != *art.clut) {
+        continue;
+      }
     }
+    const int phase =
+        std::clamp(static_cast<int>(std::ceil(moment * static_cast<float>(art.phases))) - 1, 0, art.phases - 1);
+    return Stamp{.texelX = live.texels.x0,
+                 .texelY = live.texels.y0,
+                 .atlasX = entries_[live.entry].atlasX + (phase * art.width),
+                 .atlasY = entries_[live.entry].atlasY,
+                 .width = live.texels.x1 - live.texels.x0,
+                 .height = live.texels.y1 - live.texels.y0,
+                 .scale = art.scale,
+                 .indexed = art.indexed,
+                 .semiTransparent = art.semiTransparent};
   }
   return std::nullopt;
 }
 
+bool TextureReplacements::sameKey(const Art &a, const Art &b) {
+  return a.upload == b.upload && a.texMode == b.texMode && a.clut == b.clut && a.indexed == b.indexed;
+}
+
 void TextureReplacements::add(Art art) {
-  std::erase_if(entries_, [&art](const Entry &entry) {
-    return entry.art.upload == art.upload && entry.art.texMode == art.texMode && entry.art.clut == art.clut &&
-           entry.art.indexed == art.indexed;
-  });
-  entries_.push_back({std::move(art), 0, 0});
-  pack();
+  if (art.scale < 1 || art.phases < 1 || art.x < 0 || art.y < 0 || art.width < art.scale || art.height < art.scale ||
+      art.width % art.scale != 0 || art.height % art.scale != 0 || art.width * art.phases > kAtlasWidth ||
+      art.rgba.size() != static_cast<std::size_t>(art.width) * static_cast<std::size_t>(art.height) *
+                             static_cast<std::size_t>(art.phases) * 4u) {
+    lucent::error("textures",
+                  "art for upload {:016X}: {}x{} at scale {}, {} phases, {} bytes",
+                  art.upload,
+                  art.width,
+                  art.height,
+                  art.scale,
+                  art.phases,
+                  art.rgba.size());
+    std::abort();
+  }
+  pending_.push_back({std::move(art), true});
+}
+
+void TextureReplacements::remove(const Art &key) {
+  pending_.push_back({{.upload = key.upload, .texMode = key.texMode, .clut = key.clut, .indexed = key.indexed}, false});
 }
 
 // Shelves of the tallest art first.
@@ -227,14 +280,15 @@ void TextureReplacements::pack() {
   int y = 0;
   int shelf = 0;
   for (Entry *entry : order) {
-    if (x + entry->art.width > kAtlasWidth) {
+    const int width = entry->art.width * entry->art.phases;
+    if (x + width > kAtlasWidth) {
       x = 0;
       y += shelf;
       shelf = 0;
     }
     entry->atlasX = x;
     entry->atlasY = y;
-    x += entry->art.width;
+    x += width;
     shelf = std::max(shelf, entry->art.height);
   }
   atlas_.width = kAtlasWidth;
@@ -242,11 +296,17 @@ void TextureReplacements::pack() {
   atlas_.rgba.assign(static_cast<std::size_t>(atlas_.width) * static_cast<std::size_t>(atlas_.height) * 4u, 0);
   for (const Entry &entry : entries_) {
     const auto rowBytes = static_cast<std::size_t>(entry.art.width) * 4u;
-    for (int row = 0; row < entry.art.height; ++row) {
-      std::memcpy(atlas_.rgba.data() +
-                      ((static_cast<std::size_t>(entry.atlasY + row) * kAtlasWidth) + entry.atlasX) * 4u,
-                  entry.art.rgba.data() + static_cast<std::size_t>(row) * rowBytes,
-                  rowBytes);
+    for (int phase = 0; phase < entry.art.phases; ++phase) {
+      const std::uint8_t *image = entry.art.rgba.data() + (static_cast<std::size_t>(phase) *
+                                                           static_cast<std::size_t>(entry.art.height) * rowBytes);
+      for (int row = 0; row < entry.art.height; ++row) {
+        std::memcpy(atlas_.rgba.data() +
+                        ((static_cast<std::size_t>(entry.atlasY + row) * kAtlasWidth) + entry.atlasX +
+                         (static_cast<std::size_t>(phase) * static_cast<std::size_t>(entry.art.width))) *
+                            4u,
+                    image + (static_cast<std::size_t>(row) * rowBytes),
+                    rowBytes);
+      }
     }
   }
   ++atlas_.generation;

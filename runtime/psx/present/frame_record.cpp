@@ -42,6 +42,7 @@ void FrameRecord::reset(std::uint64_t sequence, bool complete) {
   chainRuns_.clear();
   drawEntryField_.reset();
   windows_ = {};
+  moment_ = 1.0f;
 }
 
 void FrameRecord::append(const RecordEntry &entry) {
