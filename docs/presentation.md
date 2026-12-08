@@ -504,18 +504,20 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   `RECORD_SKY` variant shades each pixel along its view ray: the horizon-to-zenith gradient (rising from the
   shade's horizon dip) and the sun's disc and glow, then the record's clouds over it, then an ordered dither into 15
   bits. The clouds are a `present::SkyScene` (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds,
-  `RecordRasterPlan::sky`, Params `skyPuffs`/`skyForms`/`skyBounds`, the lobes in ops past the record's own from `skyLobeOp`, seven an op): up to `SkyScene::kForms` forms, each
-  up to the shared `SkyScene::kLobes` lobes (spheres in form units over a flat base) that the title builds to a
-  cloud's shape, with a density, a scale and a bounding sphere; and up to `SkyScene::kPuffs` puffs, each a form
-  placed (base centre, heading) in sky space, its index nudging every lobe's depth and size so two puffs of one form
-  differ. A puff is a volume met analytically along the ray (no march): its optical depth is the deepest lobe's chord
-  plus a share of the rest, each lobe dense to near its rim and the density rising from zero over the base's first
-  1.5 form units, so only the very rim and the base soften. The light at its entry point is the sun's through the
-  puff the same way (soft self-shadowing, with a slower second falloff for the light scattered on through it) on
-  blended lobe normals, plus the sky's: white with the sky's tint on the crown, the sky's own blue on the base, and
-  a glow on its thin edges toward the sun; the nearest two puffs a ray meets in
-  front of the sea are composited, the farther first. The lobes ride in the op buffer because SDL's Vulkan backend binds only
-  4 KiB of a uniform block (`MAX_UBO_SECTION_SIZE`), which `ParamsUniform`'s size is asserted against. Below the horizon, when the scene has a sea, the ray meets the
+  `RecordRasterPlan::sky`, Params `skyPuffs`/`skySlots`): up to `SkyScene::kPuffs` puffs, each a slot the title
+  places (base centre, heading, base height) and sizes (height, width over height) in sky space, with a kind and a
+  seed it keys to the slot, never to draw order. The shader builds the cloud from the seed. A cumulus is 28 lobes
+  (spheres in units of its height): a base row its flat base cuts, under a crown of lobes of many sizes beneath a
+  billowing top, tallest at a seeded peak. A wisp is three soft strands rising across the slot, each bent once and
+  thinning to its ends. A cumulus is a volume met analytically along the ray (no march): its optical depth is the
+  deepest lobe's chord plus a share of the rest, each lobe dense to near its rim and the density rising from zero
+  over the base's first 6% of its height, so only the very rim and the base soften. A wisp's depth falls off with the
+  ray's nearest distance to each strand's axis. A cumulus is lit at its entry point by the sun through it the same
+  way (soft self-shadowing, with a slower second falloff for the light scattered on through it) on blended lobe
+  normals, plus the sky's light: white with the sky's tint on the crown, the sky's own blue on the base, and a glow
+  on its thin edges toward the sun. A wisp takes the sun and the zenith whole. The nearest two puffs a ray meets in
+  front of the sea are composited, the farther first. `ParamsUniform` is asserted within the 4 KiB of a uniform
+  block SDL's Vulkan backend binds (`MAX_UBO_SECTION_SIZE`); past it the shader reads zero. Below the horizon, when the scene has a sea, the ray meets the
   sea at sky height 0 under the eye, a sphere whose horizon lies the shade's dip below level (`horizonDip`; a plane
   at 0), so a title whose painted horizon stood below level keeps its sky's room: its colour by distance (near to
   deep, then hazing into the horizon), up to `SkyScene::kWaves` waves' slopes changing the sky's Fresnel reflection
@@ -523,8 +525,8 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   fades to its mean where its phase would turn more than about half a radian a pixel, measured from the sea points
   of the rays one target pixel across and down, so no wave aliases at any scale; the slope variance it loses widens
   the glint's lobe at the same energy. Cost: no CPU per pixel; on the GPU one bound test per puff per sky pixel and
-  two passes over a form's lobes (view and sun) where a bound is met, three sea intersections, eight waves and two gradient
-  lookups per sea pixel; the scene is one 4569-word host packet a draw. Check: Tomba 2 A00 under
+  where a bound is met, a cumulus's 28 lobes made once and passed over three times (view, sun, normal) or a wisp's six strand segments, three sea intersections, eight waves and two gradient
+  lookups per sea pixel; the scene is one 857-word host packet a draw. Check: Tomba 2 A00 under
   `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one

@@ -383,7 +383,6 @@ public:
     plan_.shadow.reset();
     plan_.surface.reset();
     plan_.sky.reset();
-    plan_.skyLobeOp = 0;
     surface_.reset();
     sky_.reset();
     skyPolygons_ = 0;
@@ -453,19 +452,6 @@ public:
   // The record's Sky ops shade `scene`'s clouds.
   void addSkyScene(const present::SkyScene &scene) {
     plan_.sky = scene;
-    // The lobes past the ops the shapes draw, which no shape names.
-    plan_.skyLobeOp = static_cast<std::uint32_t>(plan_.ops.size());
-    constexpr auto kPerOp = static_cast<std::size_t>(kRecordSkyLobesPerOp);
-    for (std::size_t first = 0; first < scene.lobes.size(); first += kPerOp) {
-      RecordOp op{};
-      for (std::size_t i = 0; i < kPerOp && first + i < scene.lobes.size(); ++i) {
-        for (std::size_t c = 0; c < 4; ++c) {
-          op.at((i * 4) + c) = std::bit_cast<std::uint32_t>(scene.lobes.at(first + i).at(c));
-        }
-      }
-      plan_.ops.push_back(op);
-      plan_.depthRuns.push_back(0);
-    }
   }
 
   // The surface polygons after this shade under `scene`.

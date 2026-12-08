@@ -136,12 +136,10 @@ inline constexpr int kRecordOutlineFonts = 8;
 // The ripples record.frag's Params hold (present::SurfaceScene::kRipples).
 inline constexpr int kRecordSurfaceRipples = 8;
 // The cloud puffs record.frag's Params hold (present::SkyScene::kPuffs).
-inline constexpr int kRecordSkyPuffs = 32;
-// The cloud forms record.frag's Params hold (present::SkyScene::kForms); their lobes ride in ops past the record's
-// own (RecordRasterPlan::skyLobeOp), this many an op.
-inline constexpr int kRecordSkyForms = 8;
-inline constexpr int kRecordSkyLobesPerOp = 7;
-static_assert(kRecordSkyLobesPerOp * 4 == kRecordOpWords);
+inline constexpr int kRecordSkyPuffs = 48;
+// The cloud kinds record.frag shapes (present::SkyScene::Kind).
+inline constexpr int kRecordSkyCumulus = 1;
+inline constexpr int kRecordSkyWisp = 2;
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
 inline constexpr int kRecordSkyWaves = 8;
 
@@ -324,9 +322,8 @@ struct RecordRasterPlan {
   present::SceneCamera shadowView;
   // The scene its kOpSurface triangles shade under.
   std::optional<present::SurfaceScene> surface;
-  // The clouds its Sky ops shade over their sky, and the first op holding their lobes as float bits.
+  // The clouds its Sky ops shade over their sky.
   std::optional<present::SkyScene> sky;
-  std::uint32_t skyLobeOp = 0;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.
