@@ -18,6 +18,10 @@ typedef struct GtePlace {
   uint32_t model;
   float nearer;
   uint32_t site;
+  // A host packet's vertex only: the texel fraction its record's whole u, v lie short of (a subdivided model's corner,
+  // plan 0204); never set by the GTE, and not kept by a machine state.
+  float u;
+  float v;
 } GtePlace;
 
 // The depth unit of the translation the guest last loaded: a draw site tagged the TRZ word it was loaded from

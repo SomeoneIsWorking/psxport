@@ -34,8 +34,6 @@ constexpr std::string_view kRestoreAutosave = "restore_autosave_";
 // title with none does not have.
 constexpr std::string_view kTitleSettingPrefix = "title:";
 constexpr const char *kTitleSettingsHostId = "title_settings";
-constexpr const char *kModsTabId = "mods_tab";
-constexpr const char *kModsPaneId = "mods_pane";
 // The title's debug menu rows and the About lines.
 constexpr const char *kTitleDebugHostId = "title_debug";
 constexpr const char *kAboutHostId = "about";
@@ -121,13 +119,8 @@ std::optional<psx::game::TitleSettingRow> MenuDocument::find_title_setting_row(s
 void MenuDocument::add_title_setting_rows() {
   const std::span<const psx::game::TitleIntSetting> settings =
       mGame ? mGame->runtime.titleIntSettings() : std::span<const psx::game::TitleIntSetting>();
+  // The Mods tab keeps its Visual Packs row when the title declares no settings.
   if (settings.empty()) {
-    // Tabs and panes pair by position, so both go.
-    for (const char *id : {kModsTabId, kModsPaneId}) {
-      if (Rml::Element *element = mDoc->GetElementById(id)) {
-        element->GetParentNode()->RemoveChild(element);
-      }
-    }
     return;
   }
   Rml::Element *host = mDoc->GetElementById(kTitleSettingsHostId);

@@ -30,13 +30,14 @@ struct GpuCount {
   double scale;
   const char *unit;
 };
-constexpr std::array<GpuCount, 11> kGpuCountNames{{
+constexpr std::array<GpuCount, 12> kGpuCountNames{{
     {"draws", &GpuWork::draws, 1.0, "draws"},
     {"pipeline binds", &GpuWork::pipelineBinds, 1.0, "binds"},
     {"render passes", &GpuWork::renderPasses, 1.0, "passes"},
     {"target syncs", &GpuWork::syncs, 1.0, "syncs"},
     {"texture copies", &GpuWork::textureCopies, 1.0, "copies"},
     {"triangles", &GpuWork::triangles, 1e-3, "ktri"},
+    {"replaced triangles", &GpuWork::replacedTriangles, 1e-3, "ktri"},
     {"pixels", &GpuWork::pixels, 1e-6, "Mpx"},
     {"shaded pixels", &GpuWork::shadedPixels, 1e-6, "Mpx"},
     {"copy pixels", &GpuWork::copyPixels, 1e-6, "Mpx"},
@@ -178,7 +179,7 @@ void GpuPerf::presentWork(const psx::render::GpuWork &work) {
     mGpuWork[count].add(work.*kGpuCountNames[count].field);
   }
   lucent::debug(mFrameChannel,
-                "present gpu: draws={} binds={} passes={} syncs={} copies={} triangles={} pixels={} shaded-pixels={} "
+                "present gpu: draws={} binds={} passes={} syncs={} copies={} triangles={} replaced-triangles={} pixels={} shaded-pixels={} "
                 "copy-pixels={} upload-bytes={} in-betweens-refused={}",
                 work.draws,
                 work.pipelineBinds,
@@ -186,6 +187,7 @@ void GpuPerf::presentWork(const psx::render::GpuWork &work) {
                 work.syncs,
                 work.textureCopies,
                 work.triangles,
+                work.replacedTriangles,
                 work.pixels,
                 work.shadedPixels,
                 work.copyPixels,

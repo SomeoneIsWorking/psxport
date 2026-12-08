@@ -111,6 +111,10 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/draw_list_cycle.cpp # a draw list that never ends, refused before the GPU
   ${PSXPORT_ROOT}/runtime/psx/debug/image_writer.cpp      # one checked image-file boundary: captures, clips and art
   ${PSXPORT_ROOT}/runtime/psx/debug/texture_verbs.cpp     # the tex verbs over TextureReplacements (plan 0204)
+  ${PSXPORT_ROOT}/runtime/psx/debug/model_verbs.cpp       # the model verbs over ModelSlots and VisualPack (plan 0204)
+  ${PSXPORT_ROOT}/runtime/psx/mods/model_mesh.cpp         # a replacement model's triangles and their .glb form
+  ${PSXPORT_ROOT}/runtime/psx/mods/model_slots.cpp        # the guest models a title lets a pack replace
+  ${PSXPORT_ROOT}/runtime/psx/mods/visual_pack.cpp        # the player's visual packs on disk
   ${PSXPORT_ROOT}/runtime/psx/debug/gpu_debug.cpp
   ${PSXPORT_ROOT}/runtime/psx/debug/renderdoc_capture.cpp # RenderDoc captures of chosen presents (Linux)
   ${PSXPORT_ROOT}/runtime/psx/debug/text_capture.cpp    # a FILE*-writing view captured as text
@@ -336,6 +340,7 @@ target_include_directories(psxport PUBLIC
   ${PSXPORT_ROOT}/${RT}/platform
   ${PSXPORT_ROOT}/${RT}/game
   ${PSXPORT_ROOT}/${RT}/catalog
+  ${PSXPORT_ROOT}/${RT}/mods
   # Public: titles call the GPU device, its ports and the ordering-table walk.
   ${PSXPORT_ROOT}/${RT}/gpu
   ${PSXPORT_ROOT}/${RT}/render

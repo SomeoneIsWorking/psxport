@@ -3,7 +3,7 @@ id: 0204
 title: Visual mods: replacement textures and models, with HTTP-driven editors
 status: in-progress
 created: 2026-11-13
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 # 0204 — Visual mods: replacement textures and models, with HTTP-driven editors
@@ -78,6 +78,25 @@ names it by packet address as its draw runs (`GameRuntime::artMoments`), the sea
 in-between copy it to their primitives, so an animation that holds a frame across logic frames, each node on its own
 count, shows its own progress (psx-tomba's A06 flames hold each frame two ticks).
 
+User, 2026-12-08: "[quote removed]". The plan's goal case: a higher-quality Tomba in Tomba 2, behind a default-off
+setting, made without a hand artist.
+
+Steps 3-6 built (2026-12-08): `VisualPack` (`runtime/psx/mods/`) loads `<user data>/mods/*/pack.json` (art and
+per-slot glTF meshes keyed by the slot's source hash) while the Mods tab's Visual Packs row (`visual_packs`, default
+off) is on; the gpu perf line counts `replaced triangles`. `ModelSlots` names a title's slots for `model list`,
+`model export <slot> <glb>` and `model import <slot> <glb>`. psx-tomba's `PlayerModel` draws Tomba's 17 parts from the
+pack through each area's own list emitter (design above), and `tools/better_tomba_pack.py` makes the first pack: PN
+level 3 meshes (298 triangles to 2682) and his page at 4x indexed. Shown on the Ally (2026-12-08, ires 0, fps60, sink
+3840x2160, unpaced, fishermen's town, a recorded walk-and-jump replay): off byte-identical to main a24a5bc1 / psx-tomba
+963e7d9c over 15 presents, main and the change each run twice, and Spyro 1's boot to its first level the same over 6
+presents; on, two runs identical; his hair and limbs rounder and his art smooth, every part's rim the retail one so no
+joint opens, and in-betweens halfway between their reals as with the setting off. Crops in psx-tomba
+`scratch/model/`: `stand_pair.png`, `run_pairs.png`, `jump_pairs.png` (off left, on right), `inbetween.png` (real,
+in-between, real; off above, on below). Cost on: CPU frame p50 43.5 to 75.5 Minsn per logic frame, replay 14.7 to
+28.6, GPU triangles 2.24 to 3.07 k per present, pixels unchanged. Open: that CPU cost, each pack triangle running the
+emitter's GTE record body over host memory one record at a time (batching a part's records in one body run is the
+next step); the corner colours keep retail's nibbles.
+
 ## Design (2026-12-02, with Fable)
 
 - **Texture key.** The hash of a GP0(A0) upload's pixels (`Gp0RecordTap`'s `VramUpload`); a pack entry names
@@ -97,6 +116,37 @@ count, shows its own progress (psx-tomba's A06 flames hold each frame two ticks)
   owner `VisualPack` (`runtime/psx/mods/`), enabled in the Mods tab. Existing DuckStation/Beetle packs are not loaded.
 - **Editors.** Verb groups on the debug channel (`tex list/at/export/import/set/fill/undo/save`, `model
   list/export/import/subdivide/move/view/save`) inside the running port, later an RmlUi panel over the same verbs.
+
+## Better Tomba design (2026-12-08, with Fable)
+
+- **Seam.** `Render::cmdListDispatch` arms the part it is about to draw when the title's `ModelSlots` names it and the
+  pack holds a mesh for its geometry block's content hash (a suit that swaps blocks draws retail). The area's own native
+  list emitter (unlit, lit and overlay families) asks the arm at its list entry: a replaced part's GT3 list runs the
+  pack's records one by one through the family's own record body over one `HostMemory`, so per-area depth modes, cue,
+  near clamps, scroll and culling stay the emitter's; its GT4 list draws nothing; both return the guest's end of list.
+  Guest RAM, the guest pool and the guest OT stay as the guest left them. The model's packets are linked as host
+  packets into the bucket each one's body picked, in retail link order across the whole model (later records first in
+  a bucket), when the model's draw ends. An area whose emitter is still guest code draws him retail.
+- **Records.** Each replacement triangle is a GT3 record copying its source record's code, flags, CLUT and tpage words
+  (the glTF `_RECORD` attribute names it), with its own corners, byte UVs and corner colours. The UV fraction a
+  subdivided corner needs rides beside its projected place (`GtePlace::u`/`v`, host packets only) and the rasterizer
+  adds it to the byte UV; with no fraction the setup is the console's.
+- **Depth.** Every sub-triangle takes the bucket its emitter computes from its own corners; no per-pixel depth inside
+  the model (eyes and mouth are layered decals that rely on slot order).
+- **Mesh.** PN triangles, level 3 (9 sub-triangles a triangle), GT4s split on the rasterizer's diagonal. Normals from
+  positions welded per part, used only for the curved patch; UVs and colours barycentric per base face, so every texel
+  box stays inside its retail face. An edge whose faces meet past a dihedral threshold, an open edge and a T-junction
+  edge keep straight edge control points; boundary edges stay straight, so each part's rim is retail's and no joint
+  opens (step 8 is not needed). The thresholds are art parameters, not RE.
+- **Shading.** None added: his records are unlit, so there is no game light to shade from; baked corner colours are
+  interpolated as retail's Gouraud is.
+- **Art.** His page at 4x, indexed: the model's faces rasterised into the page give each texel its UV island and CLUT;
+  the page through its CLUTs is upscaled smoothly and each art pixel takes the index, among the source texels around
+  it in its own island, whose colour under that island's CLUT is nearest; index 0 stays transparent and no index is
+  invented, so every CLUT and palette effect keeps working.
+- **Tool.** `psx-tomba/tools/better_tomba_pack.py` talks to a running port's debug channel while Tomba is drawn,
+  exports his parts and page (`model export`, `tex export ... indexed`, `vramraw`), builds the meshes and art and writes
+  the pack into the player's user data; nothing game-derived is committed.
 
 Steps: (1) `TextureReplacements` with `tex list/export/import`, rgba, one Tomba texture cell at 4x; (2) indexed
 entries, CLUT keys, invalidation and state-load rehash; (3) `VisualPack` on disk, Mods rows, lean shader variant, perf

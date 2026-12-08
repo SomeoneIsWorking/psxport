@@ -185,12 +185,8 @@ std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
 }
 
 // Hardware triangles a shape draws.
-std::uint64_t shapeTriangles(std::span<const gpu::RecordShape> shapes) {
-  std::uint64_t triangles = 0;
-  for (const gpu::RecordShape &shape : shapes) {
-    triangles += shape.kind == gpu::kShapeTriangle ? 1 : 2;
-  }
-  return triangles;
+std::uint64_t shapeTriangles(const gpu::RecordShape &shape) {
+  return shape.kind == gpu::kShapeTriangle ? 1 : 2;
 }
 
 // Depth is 1/z (record.vert), down to 1/65536: a float keeps its relative precision there, where 24 fixed bits resolve
@@ -1362,7 +1358,11 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(end - from) * 6, 1, vertexOf(from), 0);
     ++work_.draws;
     const std::span<const gpu::RecordShape> drawn = shapes.subspan(from, end - from);
-    work_.triangles += shapeTriangles(drawn);
+    for (const gpu::RecordShape &shape : drawn) {
+      const std::uint64_t triangles = shapeTriangles(shape);
+      work_.triangles += triangles;
+      work_.replacedTriangles += (plan.ops[shape.op][gpu::kOpFlags] & gpu::kOpReplace) != 0u ? triangles : 0u;
+    }
     const std::uint64_t pixels = countPixels_ ? coveredPixels(drawn) : 0;
     work_.pixels += pixels;
     work_.shadedPixels += marks ? 0 : pixels;

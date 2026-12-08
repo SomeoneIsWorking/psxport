@@ -15,6 +15,7 @@
 #include "frame_pacer.h"
 #include "frame_presenter.h"
 #include "game_runtime.h"
+#include "visual_pack.h"
 #include "gpu_perf.h"
 #include "gte_state.h"
 #include "guest_widescreen_projection.h"
@@ -94,6 +95,7 @@ public:
   psx::present::GuestPresentationState guestDisplay; // latched only when the title publishes matching guest projection
   psx::present::OutlineText outlineText;             // the title's font cells as outline glyphs (plan 0207)
   psx::present::TextureReplacements textureReplacements; // art standing in for uploaded texels (plan 0204)
+  psx::mods::VisualPack visualPack; // the player's texture and model packs, while Mods::visualPacks is on
   // A resume replay: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
     return pad.fastForwarding();

@@ -20,6 +20,7 @@ Var<bool> cv_fps60("fps60", false, {lucent::cvar::Persistence::Saved, "PSXPORT_F
 Var<bool> cv_depth("depth", true, {lucent::cvar::Persistence::Saved, "PSXPORT_DEPTH"});
 Var<bool> cv_perspective("perspective", false, {lucent::cvar::Persistence::Saved, "PSXPORT_PERSPECTIVE"});
 Var<bool> cv_steady_vertices("steady_vertices", false, {lucent::cvar::Persistence::Saved, "PSXPORT_STEADY_VERTICES"});
+Var<bool> cv_visual_packs("visual_packs", false, {lucent::cvar::Persistence::Saved, "PSXPORT_VISUAL_PACKS"});
 Var<double> cv_picker_selected_share("picker_selected_share",
                                      0.64,
                                      {lucent::cvar::Persistence::Saved, "PSXPORT_PICKER_SELECTED_SHARE"});
@@ -34,6 +35,7 @@ const psx::config::Registration kRegistration{cv_aspect,
                                               cv_depth,
                                               cv_perspective,
                                               cv_steady_vertices,
+                                              cv_visual_packs,
                                               cv_picker_selected_share,
                                               cv_picker_slant,
                                               cv_picker_width_response};
@@ -78,6 +80,7 @@ void Mods::reload() {
   depth = cv_depth.get() ? 1 : 0;
   perspective = cv_perspective.get() ? 1 : 0;
   steadyVertices = cv_steady_vertices.get() ? 1 : 0;
+  visualPacks = cv_visual_packs.get() ? 1 : 0;
 }
 
 // Only what the player changed reaches the file; an environment override stays this run's.
@@ -93,6 +96,7 @@ void Mods::save() const {
   keep(cv_depth, depth != 0);
   keep(cv_perspective, perspective != 0);
   keep(cv_steady_vertices, steadyVertices != 0);
+  keep(cv_visual_packs, visualPacks != 0);
   keep(cv_picker_selected_share, pickerSelectedShare);
   keep(cv_picker_slant, pickerSlantPerWidth);
   keep(cv_picker_width_response, pickerWidthResponse);
