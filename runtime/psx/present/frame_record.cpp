@@ -733,7 +733,10 @@ void PlaceWeld::weld(FrameRecord &record) {
       continue;
     }
     for (int v = 0; v < primitive->vertexCount; v++) {
-      members_.push_back({.vertex = &primitive->vertices[static_cast<std::size_t>(v)], .group = primitive->site});
+      RecordVertex &vertex = primitive->vertices[static_cast<std::size_t>(v)];
+      if (!vertex.placed) {
+        members_.push_back({.vertex = &vertex, .group = primitive->site});
+      }
     }
   }
   // At most half full, a power of two.

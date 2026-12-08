@@ -88,6 +88,28 @@ void HostPackets::insertAfter(
   insert(core, rootGuestAddress, nodeGuestAddress, packet, site, true);
 }
 
+void HostPackets::insertTrianglesAfter(Core &core,
+                                       std::uint32_t rootGuestAddress,
+                                       std::uint32_t nodeGuestAddress,
+                                       std::span<const HostTriangle> triangles,
+                                       std::uint32_t site) {
+  constexpr std::uint32_t kGt3 = 0x34000000u;
+  for (const HostTriangle &triangle : triangles) {
+    PacketBuffer<9> packet;
+    for (std::size_t c = 0; c < 3; ++c) {
+      gte::ProjectedVertex corner = triangle.corner[c];
+      GtePlace place = corner.place();
+      place.placed = 1;
+      corner = gte::ProjectedVertex(corner.word(), place);
+      packet.store(3 * c, triangle.colour[c] | (c == 0 ? kGt3 : 0u));
+      packet.storeVertex(3 * c + 1, corner);
+      const std::uint32_t attribute = c == 0 ? triangle.clut : c == 1 ? triangle.texPage : 0u;
+      packet.store(3 * c + 2, triangle.texel[c] | (attribute << 16));
+    }
+    insert(core, rootGuestAddress, nodeGuestAddress, packet.view(), site, true);
+  }
+}
+
 HostPackets::Scope HostPackets::open() {
   const Scope scope{.held = {.packets = packets_.size(), .replacements = replacements_.size(), .moves = moves_.size()},
                     .words = words_.size(),
