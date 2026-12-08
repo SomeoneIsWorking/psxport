@@ -14,7 +14,7 @@ namespace psx::gpu {
 
 class SkyShadeWords {
 public:
-  // Words kSkyView..kSkyCloudCover of `shade`'s op (RecordSkyField), its centre still in drawing coordinates.
+  // Words kSkyView..kSkyZenithElevation of `shade`'s op (RecordSkyField), its centre still in drawing coordinates.
   static RecordOp op(const present::SkyShade &shade);
   static present::SkyShade fromOp(const RecordOp &op, std::uint32_t polygons);
 

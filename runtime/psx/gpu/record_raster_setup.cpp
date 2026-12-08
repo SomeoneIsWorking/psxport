@@ -382,6 +382,7 @@ public:
     shadows_ = depth.shadows;
     plan_.shadow.reset();
     plan_.surface.reset();
+    plan_.sky.reset();
     surface_.reset();
     sky_.reset();
     skyPolygons_ = 0;
@@ -446,6 +447,11 @@ public:
     }
     plan_.shadow = shadows_->find(scene.id);
     plan_.shadowView = scene.view;
+  }
+
+  // The record's Sky ops shade `scene`'s clouds.
+  void addSkyScene(const present::SkyScene &scene) {
+    plan_.sky = scene;
   }
 
   // The surface polygons after this shade under `scene`.
@@ -1444,8 +1450,8 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
     return fractions[c] != nullptr ? static_cast<double>(vertex.*fractions[c]) : 0.0;
   };
   const auto fractional = [&](int c) {
-    return fractions[c] != nullptr && (scaled[0].*fractions[c] != 0.0f || scaled[1].*fractions[c] != 0.0f ||
-                                       scaled[2].*fractions[c] != 0.0f);
+    return fractions[c] != nullptr &&
+           (scaled[0].*fractions[c] != 0.0f || scaled[1].*fractions[c] != 0.0f || scaled[2].*fractions[c] != 0.0f);
   };
   for (int c = 0; c < 5; c++) {
     const bool sub = interpolated[c] && fractional(c);
@@ -2018,6 +2024,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addSurfaceScene(*surface);
     } else if (const auto *polygon = std::get_if<present::SurfacePolygon>(&entry)) {
       builder_->addSurfacePolygon(*polygon);
+    } else if (const auto *clouds = std::get_if<present::SkyScene>(&entry)) {
+      builder_->addSkyScene(*clouds);
     }
   }
   return builder_->finish(record.sequence());

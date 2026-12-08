@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <type_traits>
 
 namespace psx::gpu {
 namespace {
@@ -13,6 +14,7 @@ constexpr std::uint32_t kTagMask = 0xFFFF0000u;
 constexpr std::uint32_t kShadowSceneTag = 0x005C0000u;
 constexpr std::uint32_t kSurfaceSceneTag = 0x005D0000u;
 constexpr std::uint32_t kSurfacePolygonTag = 0x005E0000u;
+constexpr std::uint32_t kSkySceneTag = 0x005F0000u;
 constexpr std::uint32_t kPayloadTag = 0x00A50000u;
 constexpr std::uint32_t kHalf = 0xFFFFu;
 
@@ -29,6 +31,8 @@ std::size_t HostEntryWords::length(std::uint32_t header) {
     return kSurfaceSceneWords;
   case kSurfacePolygonTag:
     return kSurfacePolygonWords;
+  case kSkySceneTag:
+    return kSkySceneWords;
   default:
     return 0;
   }
@@ -57,19 +61,22 @@ std::optional<present::RecordEntry> HostEntryWords::decode(std::span<const std::
   const auto floatAt = [&words](std::size_t low) {
     return std::bit_cast<float>((words[low] & kHalf) | ((words[low + 1] & kHalf) << 16u));
   };
-  if ((words[0] & kTagMask) == kSurfacePolygonTag) {
-    std::array<float, present::SurfacePolygon::kFloats> floats{};
+  // The entry whose floats' halves follow the header.
+  const auto entryOf = [&floatAt]<typename T>(std::type_identity<T>) {
+    std::array<float, T::kFloats> floats{};
     for (std::size_t i = 0; i < floats.size(); ++i) {
       floats.at(i) = floatAt(1 + 2 * i);
     }
-    return present::RecordEntry{present::SurfacePolygon::fromFloats(floats)};
+    return T::fromFloats(floats);
+  };
+  if ((words[0] & kTagMask) == kSurfacePolygonTag) {
+    return present::RecordEntry{entryOf(std::type_identity<present::SurfacePolygon>{})};
+  }
+  if ((words[0] & kTagMask) == kSkySceneTag) {
+    return present::RecordEntry{entryOf(std::type_identity<present::SkyScene>{})};
   }
   if ((words[0] & kTagMask) == kSurfaceSceneTag) {
-    std::array<float, present::SurfaceScene::kFloats> floats{};
-    for (std::size_t i = 0; i < floats.size(); ++i) {
-      floats.at(i) = floatAt(1 + 2 * i);
-    }
-    present::SurfaceScene scene = present::SurfaceScene::fromFloats(floats);
+    present::SurfaceScene scene = entryOf(std::type_identity<present::SurfaceScene>{});
     scene.view.centreX += static_cast<float>(state.offsetX);
     scene.view.centreY += static_cast<float>(state.offsetY);
     return present::RecordEntry{scene};
@@ -102,10 +109,12 @@ HostEntryWords::shadowScene(const present::ShadowSceneRef &scene) {
   return words;
 }
 
-std::array<std::uint32_t, HostEntryWords::kSurfaceSceneWords>
-HostEntryWords::surfaceScene(const present::SurfaceScene &scene) {
-  std::array<std::uint32_t, kSurfaceSceneWords> words{kSurfaceSceneTag};
-  const std::array<float, present::SurfaceScene::kFloats> floats = scene.floats();
+namespace {
+
+// `tag`, then each of `floats`' two halves.
+template <std::size_t Floats>
+std::array<std::uint32_t, 1 + 2 * Floats> floatWords(std::uint32_t tag, const std::array<float, Floats> &floats) {
+  std::array<std::uint32_t, 1 + 2 * Floats> words{tag};
   for (std::size_t i = 0; i < floats.size(); ++i) {
     const auto bits = std::bit_cast<std::uint32_t>(floats.at(i));
     words.at(1 + 2 * i) = kPayloadTag | (bits & kHalf);
@@ -114,16 +123,20 @@ HostEntryWords::surfaceScene(const present::SurfaceScene &scene) {
   return words;
 }
 
+} // namespace
+
+std::array<std::uint32_t, HostEntryWords::kSurfaceSceneWords>
+HostEntryWords::surfaceScene(const present::SurfaceScene &scene) {
+  return floatWords(kSurfaceSceneTag, scene.floats());
+}
+
 std::array<std::uint32_t, HostEntryWords::kSurfacePolygonWords>
 HostEntryWords::surfacePolygon(const present::SurfacePolygon &polygon) {
-  std::array<std::uint32_t, kSurfacePolygonWords> words{kSurfacePolygonTag};
-  const std::array<float, present::SurfacePolygon::kFloats> floats = polygon.floats();
-  for (std::size_t i = 0; i < floats.size(); ++i) {
-    const auto bits = std::bit_cast<std::uint32_t>(floats.at(i));
-    words.at(1 + 2 * i) = kPayloadTag | (bits & kHalf);
-    words.at(2 + 2 * i) = kPayloadTag | (bits >> 16u);
-  }
-  return words;
+  return floatWords(kSurfacePolygonTag, polygon.floats());
+}
+
+std::array<std::uint32_t, HostEntryWords::kSkySceneWords> HostEntryWords::skyScene(const present::SkyScene &scene) {
+  return floatWords(kSkySceneTag, scene.floats());
 }
 
 } // namespace psx::gpu
