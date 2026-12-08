@@ -146,14 +146,18 @@ SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
   return u;
 }
 
-// record.frag's Params sky fields (present::SkyScene): each puff, each puff's shape, the sea and its waves.
+// record.frag's Params sky fields (present::SkyScene): each puff, each form and its bound, where the forms' lobes are,
+// the sea and its waves.
 struct SkyUniform {
   std::array<std::array<float, 4>, present::SkyScene::kPuffs> puffs{};
-  std::array<std::array<float, 4>, present::SkyScene::kPuffs> shapes{};
+  std::array<std::array<float, 4>, present::SkyScene::kForms> forms{};
+  std::array<std::array<float, 4>, present::SkyScene::kForms> bounds{};
+  std::array<float, 4> lobeOp{}; // the first op of the lobes (RecordRasterPlan::skyLobeOp)
   std::array<std::array<float, 4>, 3> sea{};
   std::array<std::array<float, 4>, present::SkyScene::kWaves> waves{};
 };
 static_assert(present::SkyScene::kPuffs == gpu::kRecordSkyPuffs, "record.frag's Params puffs");
+static_assert(present::SkyScene::kForms == gpu::kRecordSkyForms, "record.frag's Params forms");
 static_assert(present::SkyScene::kWaves == gpu::kRecordSkyWaves, "record.frag's Params waves");
 
 struct ParamsUniform {
@@ -177,6 +181,8 @@ struct ParamsUniform {
   SkyUniform sky;
 };
 static_assert(present::kMaxOutlineFonts == gpu::kRecordOutlineFonts, "record.frag's Params font arrays");
+// SDL's Vulkan backend binds a uniform block's first 4 KiB (MAX_UBO_SECTION_SIZE); past that the shader reads nothing.
+static_assert(sizeof(ParamsUniform) <= 4096, "record.frag's Params");
 
 // A triangle's pixels are its area; a rect's every pixel.
 std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
@@ -1251,7 +1257,9 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       }
       if (plan.sky) {
         params.sky = {.puffs = plan.sky->puffs,
-                      .shapes = plan.sky->shapes,
+                      .forms = plan.sky->forms,
+                      .bounds = plan.sky->bounds,
+                      .lobeOp = {static_cast<float>(plan.skyLobeOp), 0.0F, 0.0F, 0.0F},
                       .sea = {plan.sky->seaNear, plan.sky->seaDeep, plan.sky->seaLight},
                       .waves = plan.sky->waves};
       }
