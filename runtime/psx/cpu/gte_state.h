@@ -22,6 +22,9 @@ typedef struct GtePlace {
   // plan 0204); never set by the GTE, and not kept by a machine state.
   float u;
   float v;
+  // A host packet's vertex only: nonzero when a title placed it in screen space for good, so no other vertex shares
+  // its place (PlaceWeld leaves it); never set by the GTE, and not kept by a machine state.
+  uint32_t placed;
 } GtePlace;
 
 // The depth unit of the translation the guest last loaded: a draw site tagged the TRZ word it was loaded from

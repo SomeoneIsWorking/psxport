@@ -5,6 +5,7 @@
 #include "projected_vertex.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -25,6 +26,16 @@ class GpuDevice;
 // Each packet is drawn just before or just after a named node of the walk from a named root, as if the guest had
 // linked it there; a named node's own packet can be drawn as other words and moved. Storage is fixed: running out is a
 // named fault, never a dropped packet or move. What a walk drew stays readable until the next walk begins.
+// A textured, Gouraud-shaded triangle a title placed in screen space (GP0 GT3's fields): corners with their places,
+// each one's colour (0xBBGGRR) and texel (v << 8 | u), the CLUT word and the texture page word.
+struct HostTriangle {
+  std::array<gte::ProjectedVertex, 3> corner;
+  std::array<std::uint32_t, 3> colour{};
+  std::array<std::uint16_t, 3> texel{};
+  std::uint16_t clut = 0;
+  std::uint16_t texPage = 0;
+};
+
 class HostPackets {
 public:
   static constexpr std::size_t kPacketCapacity = 32768;
@@ -57,6 +68,14 @@ public:
                     std::uint32_t rootGuestAddress,
                     std::uint32_t nodeGuestAddress,
                     std::span<const std::uint32_t> words);
+  // `triangles` are drawn right after the packet of `nodeGuestAddress` in the walk from `rootGuestAddress`, in order,
+  // after any packet inserted there earlier, as `site`'s draws: each lies where its title placed it for good
+  // (GtePlace::placed), so no other vertex of the record moves it. The one entry for a title's own placed triangles.
+  void insertTrianglesAfter(Core &core,
+                            std::uint32_t rootGuestAddress,
+                            std::uint32_t nodeGuestAddress,
+                            std::span<const HostTriangle> triangles,
+                            std::uint32_t site);
   // The same with each placed word keeping its place, as `site`'s draw (as insertAfter).
   void insertBefore(Core &core,
                     std::uint32_t rootGuestAddress,
