@@ -160,6 +160,19 @@ and on right): `p3_c_head.png`, `p3_c_body.png`, `p3_c_feet.png` (walk-and-jump,
 still, which stays out of every repo and pack). Cost on, same replay: CPU frame p50 43.5 to 50.9 Minsn per logic frame,
 replay 14.7 to 16.0, render thread 18.6 to 26.5, GPU triangles 2.24 to 3.10 k per present.
 
+Fourth pass (2026-12-08, after review: the ears read as flat tan discs, the hair as flat pink plastic, and the render
+thread rose 8 M over the second pass). Each ear sits on the painted one, found from its brown texels on that side of
+the head, and is as large as their spread, so the painted ear no longer shows beside it. It is shaped as a wide root
+sunk into the head, an outer wall, a rolled rim that drops toward the face so it reads as a C, and a deep bowl, all in
+entries of his skin palette. Corner colours now carry ambient occlusion baked by Cycles over the whole part (64
+samples, reaching 0.35 of the part's extent from its centre), scaled on the points the bake sees as open, so the gaps between locks, the lock
+roots and the ear bowls fall into deep shadow. The locks take three of his hair entries in turn, darker than before so
+the bands and highlights do not clip, with stronger strand bands. The front locks and the crown flare out to the
+sides into a round mop, and the crest lies back. Triangles: three rings per lock instead of four, four-sided fingers
+and a six-sided palm, so the set is 2,070 triangles (2,118 with the mouth-open head). Crops `p4_*.png` beside the
+third pass's. Cost on, same replay: CPU frame p50 43.5 to 49.8 Minsn per logic frame, replay 14.7 to 15.7, render
+thread 18.9 to 25.4, GPU triangles 2.24 to 2.98 k per present. The render thread is still 3 M over the second pass.
+
 ## Better Tomba design (2026-12-08, with Fable)
 
 - **Seam.** `Render::cmdListDispatch` arms the part it is about to draw when the title's `ModelSlots` names it and the
