@@ -508,9 +508,13 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   a long axis, a seed and a height. A puff is six overlapping spheres (their places and sizes nudged by the seed) cut
   by its underside's plane, met analytically along the ray (no march), its normals blended between spheres so the
   creases read soft, lit with wrapped light toward the sun from white to a grey taken from the sky's own colours, its
-  silhouette covered over one pixel; the nearest two puffs a ray meets are composited, the farther first. Cost: no CPU
-  per pixel; on the GPU one bound test per puff per sky pixel and six sphere tests where a bound is met; the scene is
-  one 513-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
+  silhouette covered over one pixel; the nearest two puffs a ray meets are composited, the farther first. Below the
+  horizon, when the scene has a sea, the ray meets a plane at sky height 0: its colour by distance (near to deep, then
+  hazing into the horizon), three waves' slopes (each faded where it spans under a few pixels along the grazing ray)
+  changing the sky's Fresnel reflection about the flat sea's, so the mean stays the colour the title draws near the
+  eye, and the sun's glint where the tilted reflection meets the sun. Cost: no CPU per pixel; on the GPU one bound
+  test per puff per sky pixel and six sphere tests where a bound is met, three waves and two gradient lookups per sea
+  pixel; the scene is one 569-word host packet a draw. Check: Tomba 2 A00 under `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
 - **Surface shade.** A title draws a level or gently sloped surface (water) the host shades per pixel: one
   `present::SurfaceScene` a walk (the GTE camera, three waves' amplitude, wave numbers and phase, the slope light,

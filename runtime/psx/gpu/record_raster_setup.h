@@ -136,6 +136,8 @@ inline constexpr int kRecordOutlineFonts = 8;
 inline constexpr int kRecordSurfaceRipples = 8;
 // The cloud puffs record.frag's Params hold (present::SkyScene::kPuffs).
 inline constexpr int kRecordSkyPuffs = 32;
+// The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
+inline constexpr int kRecordSkyWaves = 3;
 
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {

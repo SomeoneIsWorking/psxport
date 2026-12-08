@@ -146,12 +146,15 @@ SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
   return u;
 }
 
-// record.frag's Params sky fields (present::SkyScene): each puff, then each puff's shape.
+// record.frag's Params sky fields (present::SkyScene): each puff, each puff's shape, the sea and its waves.
 struct SkyUniform {
   std::array<std::array<float, 4>, present::SkyScene::kPuffs> puffs{};
   std::array<std::array<float, 4>, present::SkyScene::kPuffs> shapes{};
+  std::array<std::array<float, 4>, 3> sea{};
+  std::array<std::array<float, 4>, present::SkyScene::kWaves> waves{};
 };
 static_assert(present::SkyScene::kPuffs == gpu::kRecordSkyPuffs, "record.frag's Params puffs");
+static_assert(present::SkyScene::kWaves == gpu::kRecordSkyWaves, "record.frag's Params waves");
 
 struct ParamsUniform {
   std::int32_t scale = 1;
@@ -1247,7 +1250,10 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
         params.surface = surfaceUniform(*plan.surface);
       }
       if (plan.sky) {
-        params.sky = {.puffs = plan.sky->puffs, .shapes = plan.sky->shapes};
+        params.sky = {.puffs = plan.sky->puffs,
+                      .shapes = plan.sky->shapes,
+                      .sea = {plan.sky->seaNear, plan.sky->seaDeep, plan.sky->seaLight},
+                      .waves = plan.sky->waves};
       }
       if (p > 0 && canvases_[static_cast<std::size_t>(p - 1)].shape.crop()) {
         const RecordCanvas &shape = canvases_[static_cast<std::size_t>(p - 1)].shape;
