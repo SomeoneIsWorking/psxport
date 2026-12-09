@@ -86,7 +86,7 @@ void SpuAudio::openHostDevice() {
 }
 
 // The SPU advances every field whether or not it is heard: guest logic waits on voice ends and the XA head.
-void SpuAudio::frame() {
+void SpuAudio::frame(bool heard) {
   const uint64_t traceField = ++mTraceField;
   if (mState == 1 && output_.claimed() && !mStream.isOpen()) {
     openHostDevice();
@@ -161,6 +161,9 @@ void SpuAudio::frame() {
                   game->xa.sectors - xaSectorsBefore);
   }
 
+  if (!heard) {
+    return;
+  }
   if (mWav && mWav->dataBytes() < kWavMaxBytes) {
     mWav->append(buf, static_cast<uint32_t>(frames));
     // About once a second: the watchdog ends a killed run with _exit, which skips every destructor.
