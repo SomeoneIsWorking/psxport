@@ -134,6 +134,16 @@
       "text_size": "0xB6800",
       "note": "Neversoft. Reaches library routines through jalr function pointers, so a jal-only census reads 0 for every one of them."
     },
+    "spiderman1_shell": {
+      "kind": "module",
+      "title": "spiderman1",
+      "serial": "SLUS_008.75",
+      "sha1": "cf72af0cc03267f4ab3fadfaee05cb1cbd03916c",
+      "load_base": "0x8014D5AC",
+      "code_first": "0x0",
+      "code_last": "0x1BFFF",
+      "note": "shell.bin as Overlay_load 0x8001B990 relocated it, 0x1C000 B from a `dumpram` at the stage-boundary Save Game list (demo, warp l1a2_t, warp l1a3_t, YES): its descriptor's code base 0x8014D5AC, entries 0x801655E4 (0, the front end) and 0x8016363C (1, the save list). Offset 0 is the descriptor fill; the last `jr ra` is at 0x188EC, data follows. Post-relocation bytes, so the sha1 names this load and its data."
+    },
     "spiderman2": {
       "kind": "resident",
       "serial": "SLUS_013.78",
