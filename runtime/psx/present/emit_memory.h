@@ -131,9 +131,8 @@ public:
   };
   // `words` from `address` as one store, each of `vertices` at its word keeping its place; the same memory and
   // bookkeeping as a store per word.
-  void storeWords(std::uint32_t address,
-                  std::span<const std::uint32_t> words,
-                  std::span<const WordVertex> vertices) const;
+  void
+  storeWords(std::uint32_t address, std::span<const std::uint32_t> words, std::span<const WordVertex> vertices) const;
   // The places of `stored`, a packet's words from `address` as its draw site left them, into `out`, looked up only for
   // words that may keep one (forEachPlacedWord); a word the walk draws otherwise (`drawn`) is no longer where its draw
   // site stored it and keeps none. The function that placed them all, as placingSite.
@@ -166,12 +165,8 @@ private:
     }
   }
   template <class Value> Value read(std::uint32_t address) const {
-    Value value;
     if (host_ != nullptr) {
-      if (!host_->read(address, &value, sizeof(Value))) {
-        host_->fallThrough(*core_, address, &value, sizeof(Value));
-      }
-      return value;
+      return readHosted<Value>(address);
     }
     if constexpr (sizeof(Value) == 1) {
       return core_->mem_r8(address);
@@ -180,6 +175,14 @@ private:
     } else {
       return core_->mem_r32(address);
     }
+  }
+  // Kept out of line, so a body's guest reads inline.
+  template <class Value> [[gnu::noinline]] Value readHosted(std::uint32_t address) const {
+    Value value;
+    if (!host_->read(address, &value, sizeof(Value))) {
+      host_->fallThrough(*core_, address, &value, sizeof(Value));
+    }
+    return value;
   }
   template <class Value> void write(std::uint32_t address, Value value) const {
     if (host_ != nullptr) {

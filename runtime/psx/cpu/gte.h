@@ -3,6 +3,7 @@
 
 #include "gte/gte_engine.h"
 #include "gte/gte_op_log.h"
+#include "gte/gte_projection_memo.h"
 #include "gte_preop_observer.h"
 #include "gte_registers.h"
 #include "gte_state.h"
@@ -12,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 
 class Core;
@@ -47,7 +49,8 @@ public:
     return engine_.readControl(reg);
   }
   void writeControl(std::uint32_t reg, std::uint32_t value);
-  // One COP2 command at the Core's current PC, with the Core's GTE observer.
+  // One COP2 command at the Core's current PC, with the Core's GTE observer; under a ProjectionMemoScope, RTPS and
+  // RTPT reuse corners projected before.
   void execute(std::uint32_t instruction);
 
   // The rotation matrix, CR0..CR4.
@@ -171,6 +174,7 @@ private:
   }
 
   friend class DepthUnit;
+  friend class ProjectionMemoScope;
 
   Core &core_;
   GteRegs regs_{};
@@ -179,6 +183,31 @@ private:
   GtePreOpObserver observer_;
   float depthScale_ = 1.0f;
   float depthNearer_ = 0.0f;
+  std::unique_ptr<ProjectionMemo> memo_;
+  ProjectionMemo *openMemo_ = nullptr;
+};
+
+// While open, RTPS and RTPT take a corner already projected under the same registers from the GTE's memo, bit for bit:
+// a loop whose records share vertices opens one around itself.
+class ProjectionMemoScope {
+public:
+  explicit ProjectionMemoScope(Gte &gte) : gte_(gte), previous_(gte.openMemo_) {
+    if (!gte_.memo_) {
+      gte_.memo_ = std::make_unique<ProjectionMemo>();
+    }
+    gte_.openMemo_ = gte_.memo_.get();
+  }
+  ProjectionMemoScope(const ProjectionMemoScope &) = delete;
+  ProjectionMemoScope &operator=(const ProjectionMemoScope &) = delete;
+  ProjectionMemoScope(ProjectionMemoScope &&) = delete;
+  ProjectionMemoScope &operator=(ProjectionMemoScope &&) = delete;
+  ~ProjectionMemoScope() {
+    gte_.openMemo_ = previous_;
+  }
+
+private:
+  Gte &gte_;
+  ProjectionMemo *previous_;
 };
 
 // While open, `projected` depths are SZ times `scale`, less `nearer`: a draw site whose translation and model are

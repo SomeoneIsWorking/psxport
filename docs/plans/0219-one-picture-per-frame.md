@@ -305,3 +305,11 @@ under 1% of the guest thread; the draw section's native emitters, run once for r
 of game-logic and replay. psx-tomba's open sea stopped building tiles the view does not show (game-logic and replay
 each down 1.2), presents identical. Left by size: the draw section's ground and field-object emitters (about 2,250 host
 instructions a ground record), then this thread's `addTriangle`.
+Done 2026-12-09, projections reused at the GTE (`gte/gte_projection_memo.h`, psx-tomba issue 0105). A corner's RTPS
+or RTPT results are a function of its vertex, CR0-CR7, OFX, OFY, H, the command's sf and lm and the place mode, so
+under a `ProjectionMemoScope` the engine keeps each corner by vertex and a repeat takes MAC, IR, SZ, SXY, FLAG bits
+and place from it; an RTPT whose three corners are all kept writes the FIFOs once. The memo compares those registers
+on every command, so a camera change never answers from another camera. `EmitMemory` reads over the guest now
+inline (host-memory reads stay out of line). Tomba! 2's ground and field-object leaves open the scope: two runs a
+build, game-logic 27.42 to 24.41 and replay 23.99 to 20.68 Minsn a logic frame on the pump state, presents 300/301
+byte-identical to main in every run. Opt-in, so no other title's GTE path changes.
