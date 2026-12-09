@@ -103,8 +103,7 @@ void VramMirror::drew(RecordRect rect) {
   if (x0 >= x1) {
     return;
   }
-  drawn_.mark(y0, y1, {x0, x1});
-  pending_.mark(y0, y1, {x0, x1});
+  VramBitmap::mark(drawn_, pending_, y0, y1, {x0, x1});
 }
 
 void VramMirror::sealed() {

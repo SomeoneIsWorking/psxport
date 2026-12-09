@@ -32,17 +32,24 @@ public:
     if (run.x1 <= run.x0) {
       return;
     }
-    if (y1 > y0) {
-      const int first = y0 / 64;
-      const int last = (y1 - 1) / 64;
-      for (int group = first; group <= last; group++) {
-        const int low = group == first ? y0 % 64 : 0;
-        const int high = group == last ? y1 - (last * 64) : 64;
-        markedRows_[static_cast<std::size_t>(group)] |= wordMask({low, high});
-      }
-    }
+    markRows(y0, y1);
     forEachWord(y0, y1, run, [this](std::size_t index, std::uint64_t mask) {
       words_[index] |= mask;
+      return false;
+    });
+  }
+  // The same columns of the same rows in `a` and `b`, in one pass.
+  static void mark(VramBitmap &a, VramBitmap &b, int y0, int y1, ColumnRun run) {
+    if (run.x1 <= run.x0) {
+      return;
+    }
+    a.markRows(y0, y1);
+    b.markRows(y0, y1);
+    std::uint64_t *aWords = a.words_.data();
+    std::uint64_t *bWords = b.words_.data();
+    forEachWord(y0, y1, run, [aWords, bWords](std::size_t index, std::uint64_t mask) {
+      aWords[index] |= mask;
+      bWords[index] |= mask;
       return false;
     });
   }
@@ -108,6 +115,20 @@ private:
 
   void clearRow(int row) {
     std::fill_n(words_.begin() + static_cast<std::ptrdiff_t>(row) * kWordsPerRow, kWordsPerRow, std::uint64_t{0});
+  }
+
+  // Rows [y0, y1) may hold a set bit.
+  void markRows(int y0, int y1) {
+    if (y1 <= y0) {
+      return;
+    }
+    const int first = y0 / 64;
+    const int last = (y1 - 1) / 64;
+    for (int group = first; group <= last; group++) {
+      const int low = group == first ? y0 % 64 : 0;
+      const int high = group == last ? y1 - (last * 64) : 64;
+      markedRows_[static_cast<std::size_t>(group)] |= wordMask({low, high});
+    }
   }
 
   // Bits [x0, x1) of one word, 0 <= x0 < x1 <= 64.

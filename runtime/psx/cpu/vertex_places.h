@@ -100,13 +100,22 @@ public:
   }
   // The innermost armed run keeps the places of the words in `bytes` at `address` as it leaves them.
   void keepPlaces(std::uint32_t address, std::uint32_t bytes);
+  // The place noted at `address` while it still holds `word`, or null; valid until the next change to the table.
+  [[nodiscard]] const NotedPlace *find(std::uint32_t address, std::uint32_t word) const {
+    if (placed_.empty()) {
+      return nullptr;
+    }
+    const std::uint32_t at = slot(address);
+    if (at == kNoSlot || !placed(at)) {
+      return nullptr;
+    }
+    const Stored &stored = stored_[at];
+    return stored.word == word ? &stored.noted : nullptr;
+  }
   // The place noted at `address` while it still holds `word`.
   [[nodiscard]] std::optional<NotedPlace> at(std::uint32_t address, std::uint32_t word) const {
-    if (!placedAt(address)) {
-      return std::nullopt;
-    }
-    const Stored &stored = stored_[slot(address)];
-    return stored.word == word ? std::optional(stored.noted) : std::nullopt;
+    const NotedPlace *noted = find(address, word);
+    return noted != nullptr ? std::optional(*noted) : std::nullopt;
   }
 
   // GPR `reg` was loaded with `word` from `address`.
