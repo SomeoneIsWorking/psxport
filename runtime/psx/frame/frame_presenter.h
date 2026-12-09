@@ -44,6 +44,9 @@ public:
   // Rotate one delivered-but-deliberately-unpresented field: the fence advances as commit() does, but
   // nothing is presented, paced, or captured diagnostically.
   void commitUnpresented();
+  // The same for a logic frame whose picture is not the record's (a movie shows its own frames): the guest's
+  // `guestFields` display fields elapse, unpaced.
+  void commitUnpresented(Core &core, int guestFields);
 
   // The device's GP0 work of the last committed logic frame, N.
   const present::FrameRecord &currentRecord() const {

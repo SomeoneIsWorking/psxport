@@ -33,5 +33,27 @@ frames took 1,950 guest fields instead of about 5,850.
 - The end of a movie waits on the field grid like a frame, so its fields are whole.
 
 Tomba! 2's LOGO and OP keep their 5-sector slots and their schedules (LOGO: 255 frames two fields apart, 8.53 s,
-as before); Toy Story 2 was not run. Neither frame driver delivers `stepFields()` yet (Tomba 2 delivers no field
-during a movie, Toy Story 2 one per frame): open for psx-tomba and psx-toy-story-2.
+as before).
+
+## Tomba! 2 and Toy Story 2 deliver the movie's fields (2026-12-09)
+
+Both frame drivers deliver a turn's fields at the top of the next turn, so `Fmv::takeStepFields()` hands over what
+the steps since the last take covered (nullopt when no movie ran): the opening turn's 0 fields and the wait after
+the last frame included, and a movie that ends and a next one that begins in the same turn add up.
+`FramePresenter::commitUnpresented(core, fields)` rotates the fence and advances the guest's display fields, the
+two lines each title had. The `begin` and `done` lines name the guest field the movie begins on (after any fields
+an earlier movie still owes) and the one its fields end on.
+
+- Tomba! 2 (`FrameDriver::runPass`, `BootCards`): the frame's per-field work (sequencer tick, SPU, the guest's
+  VBlank callbacks) runs the movie step's fields instead of the cadence's two. LOGO: 255 frames over 514 fields
+  (guest field 610 to 1124, 8.59 s against the stream's 8.58 s: first XA sector plus 8.53 s of XA); OP: 2026 frames
+  over 4046 fields (1138 to 5184, 67.64 s against 67.62 s), twelve frames held one field where the 59.82 Hz field
+  grid slips under the 30 fps stream. A Start skip ends OP at frame 32 after 64 fields.
+- Toy Story 2 (`CoreFrameBoundary::displayFieldQuota`): the intro movies, chained in one guest call, take 881, 935,
+  728 and 1825 fields; the guest's VSync count goes 1203, 2084, 3019, 3747, 5572, each step the movie's fields. All
+  four streams keep whole-sector slots under the stricter check (acti 5 sectors, dlogo 15, tt 6, traler2 10) and
+  play at their stream's rate (dlogo 156 frames six fields apart, as the console oracle of psx-toy-story-2 issue 58
+  shows).
+
+Tekken 3's `CoreMachine::commitMovieFields` still writes the two lines itself; it can call
+`commitUnpresented(core, fields)`.

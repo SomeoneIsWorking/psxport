@@ -199,6 +199,10 @@ bool Fmv::begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_by
   frames_ = 0;
   end_frame_ = 0;
   step_fields_ = 0;
+  owed_fields_ = owed_fields_.value_or(0);
+  movie_fields_ = 0;
+  // A movie that ended this turn still owes its last fields; this one begins after them.
+  begin_field_ = game->timing.displayField() + static_cast<std::uint64_t>(*owed_fields_);
   skipped_ = false;
   finished_ = false;
   active_ = true;
@@ -220,7 +224,8 @@ bool Fmv::begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_by
   // A Start held as the movie begins does not skip it; see pace().
   start_held_at_begin_ = (game->pad.buttons & psx::input::kButtonStart) == 0;
   game->pad.resetButtonEdges(game->pad.buttons);
-  lucent::info("fmv", "begin: LBA {}, {} bytes ({} sectors)", lba, size_bytes, sector_count_);
+  lucent::info(
+      "fmv", "begin: LBA {}, {} bytes ({} sectors) at guest field {}", lba, size_bytes, sector_count_, begin_field_);
   learnLayout();
   grid_ = psx::movie::MovieFieldGrid(
       psx::frame::fieldIntervalMs(psx::frame::fieldRateMilliHz(game->timing.displayFieldRate()), 1, 1));
@@ -235,11 +240,18 @@ void Fmv::endAtFrame(int frame) {
   end_frame_ = frame;
 }
 
+void Fmv::cover(int fields) {
+  step_fields_ = fields;
+  owed_fields_ = owed_fields_.value_or(0) + fields;
+  movie_fields_ += fields;
+}
+
 void Fmv::step() {
   step_fields_ = 0;
   if (finished_) {
     return;
   }
+  owed_fields_ = owed_fields_.value_or(0);
   uint8_t raw[psx::cd::kRawSectorBytes];
   while (sector_ < sector_count_) {
     if (!source_->readRaw(base_lba_ + sector_, raw)) {
@@ -273,7 +285,7 @@ void Fmv::step() {
         return;
       }
       showFrame(show.atMs, show.heldFields);
-      step_fields_ = show.heldFields;
+      cover(show.heldFields);
       frames_++;
       const std::optional<double> lag = audioLagMs();
       if (lag) {
@@ -313,7 +325,7 @@ void Fmv::endAt(double endMs) {
     endWithSkip();
     return;
   }
-  step_fields_ = end.heldFields;
+  cover(end.heldFields);
   endAtEndOfStream();
 }
 
@@ -325,9 +337,12 @@ void Fmv::endAtEndOfStream() {
   finished_ = true;
   active_ = false;
   lucent::info("fmv",
-               "done: {} video frames, {} audio sample-pairs ({:.2f}s @ {}Hz), presents {} missed {}, audio lag "
-               "first {:.1f} last {:.1f} min {:.1f} max {:.1f} ms",
+               "done: {} video frames over {} fields (guest field {} to {}), {} audio sample-pairs ({:.2f}s @ {}Hz), "
+               "presents {} missed {}, audio lag first {:.1f} last {:.1f} min {:.1f} max {:.1f} ms",
                frames_,
+               movie_fields_,
+               begin_field_,
+               begin_field_ + static_cast<std::uint64_t>(movie_fields_),
                media_frames_,
                static_cast<double>(media_frames_) / xa_freq_,
                xa_freq_,
