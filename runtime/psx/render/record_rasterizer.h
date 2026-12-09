@@ -261,6 +261,7 @@ private:
   // Shapes [first, end) of a pass, each run of depth-tested shapes through its depth pipelines.
   void drawShapes(SDL_GPURenderPass *pass,
                   const gpu::RecordRasterPlan &plan,
+                  std::size_t plane,
                   std::span<const gpu::RecordShape> shapes,
                   std::uint32_t firstShape,
                   std::span<const std::uint32_t> syncs,

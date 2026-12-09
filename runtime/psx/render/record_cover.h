@@ -1,6 +1,6 @@
 // record_cover.h — ground cover on the GPU (present::GroundCover): each cover mesh a record draws kept in one storage
-// buffer while a plan holds it, the plan's view cells uploaded beside it, and each kShapeCover shape drawn by
-// cover.vert inside its record pass.
+// buffer while a plan holds it, the plan's views' cells and each kShapeCover shape's draw uploaded beside it, and each
+// run of consecutive kShapeCover shapes drawn by cover.vert inside its record pass.
 #pragma once
 
 #include "gpu_work.h"
@@ -10,6 +10,7 @@
 #include <SDL3/SDL_gpu.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -35,24 +36,55 @@ public:
   RecordCover(RecordCover &&) = delete;
   RecordCover &operator=(RecordCover &&) = delete;
 
-  // `plan`'s cover meshes resident and its views' cells uploaded in `cmd`, outside any pass.
+  // `plan`'s cover meshes resident and its kShapeCover shapes' draws uploaded in `cmd`, outside any pass.
   void prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan &plan, GpuWork &work);
-  // The pass's draw of `shape` (kShapeCover), `ops` the plan's op buffer, its scissor `whole` again after it; the
-  // pass's pipeline and vertex storage are left for the record shapes after it to bind again.
-  void draw(SDL_GPUCommandBuffer *cmd,
-            SDL_GPURenderPass *pass,
+  // The plan's draws, cover.vert's Target coverDraws.
+  [[nodiscard]] std::uint32_t draws() const {
+    return static_cast<std::uint32_t>(drawWords_.size());
+  }
+  // Plane `plane`'s consecutive kShapeCover shapes [from, end) of plan.shapes, one draw scissored to their bounds' union
+  // (each bound holds every triangle its run draws), as an Object (`object`) or in slot order. `ops` is the plan's op
+  // buffer; the pass's scissor is `whole` again after it. Whether it drew: then its pipeline and vertex storage are
+  // left for the record shapes after it to bind again.
+  bool draw(SDL_GPURenderPass *pass,
             const gpu::RecordRasterPlan &plan,
-            const gpu::RecordShape &shape,
+            std::size_t plane,
+            std::size_t from,
+            std::size_t end,
             bool depthTarget,
+            bool object,
             bool reads,
             SDL_GPUBuffer *ops,
             const SDL_Rect &whole,
-            GpuWork &work);
+            GpuWork &work) const;
+
+  // cover.vert's CoverDraws draw (kCoverDrawWords 16-byte words).
+  struct Draw {
+    std::array<std::array<float, 4>, 3> rows{}; // the view's camera: view = rows . world + w
+    std::array<float, 4> view{};                // focal, centre (drawing coordinates), nearest
+    std::array<float, 4> eye{};                 // world, reach
+    std::array<float, 4> map{};                 // target pixel = drawing coordinate * x + (y, z)
+    float nearDepth = 0.0F;                     // the run's first-corner view depths [near, far)
+    float farDepth = 0.0F;
+    std::uint32_t firstCell = 0; // its first cell in the uploaded cells, and how many
+    std::uint32_t cells = 0;
+    std::uint32_t op = 0; // its first texture group's op
+    std::uint32_t mapping = 0;
+    std::uint32_t first = 0; // its first candidate triangle, cover-wide
+    std::uint32_t unused = 0;
+  };
+  static_assert(sizeof(Draw) == static_cast<std::size_t>(gpu::kCoverDrawWords) * 16, "cover.vert's CoverDraws");
 
 private:
   struct Resident {
     std::weak_ptr<const present::GroundCover> cover;
     std::uint32_t first = 0;
+  };
+  // A plane's kShapeCover shape: its index in plan.shapes, its first candidate triangle cover-wide and how many.
+  struct Placed {
+    std::uint32_t shape = 0;
+    std::uint32_t first = 0;
+    std::uint32_t count = 0;
   };
   // The triangles' start of each resident cover the plan draws, or a fresh layout of them all.
   [[nodiscard]] std::uint32_t residentFirst(const present::GroundCover *cover) const;
@@ -63,13 +95,16 @@ private:
   SDL_GPUBuffer *triangles_ = nullptr;
   std::uint32_t triangleCapacity_ = 0;
   std::vector<Resident> residents_;
-  SDL_GPUBuffer *cells_ = nullptr;
-  std::uint32_t cellCapacity_ = 0;
+  SDL_GPUBuffer *draws_ = nullptr;
+  std::uint32_t drawCapacity_ = 0;
   SDL_GPUTransferBuffer *upload_ = nullptr;
   std::uint32_t uploadBytes_ = 0;
-  // Per plan: each view's first cell in cells_, and each cell's run-wide start (cover.vert's Cells).
+  // Per plan: each view's first cell, each cell's first triangle and view-wide start (two a CoverDraws word), each
+  // shape's draw, and each plane's placed shapes in shape order.
   std::vector<std::uint32_t> viewCells_;
   std::vector<std::array<std::uint32_t, 2>> cellWords_;
+  std::vector<Draw> drawWords_;
+  std::array<std::vector<Placed>, gpu::kRecordPlanes> placed_;
 };
 
 } // namespace psx::render

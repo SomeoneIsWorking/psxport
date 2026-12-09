@@ -1,9 +1,10 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Ground cover (present::GroundCover): three vertices a triangle of one CoverRun, projected here through the run's
-// view, with record.vert's outputs so record.frag shades it as a record triangle of its group's op. A triangle the run
-// does not draw (its first corner outside the run's depth, a corner nearer than the view's nearest, or faded out)
-// collapses to a point.
+// Ground cover (present::GroundCover): three vertices a candidate triangle of a run of consecutive kShapeCover shapes,
+// numbered on through the plan's (render::RecordCover), each projected here through its shape's view, with
+// record.vert's outputs so record.frag shades it as a record triangle of its group's op. A triangle its shape does not
+// draw (its first corner outside the shape's depths, a corner nearer than the view's nearest, or faded out) collapses
+// to a point.
 #include "record_op.glsl"
 struct Corner {
     vec3 base;   // world
@@ -21,17 +22,16 @@ struct Triangle {
 };
 layout(std430, set = 0, binding = 0) readonly buffer Ops { uint ops[]; };
 layout(std430, set = 0, binding = 1) readonly buffer Triangles { Triangle triangles[]; };
-// Each cell of every view the record draws: its first triangle, and the run-wide index its triangles start at.
-layout(std430, set = 0, binding = 2) readonly buffer Cells { uvec2 cells[]; };
-layout(set = 1, binding = 0) uniform Target { vec4 size; } target;
-layout(set = 1, binding = 1) uniform Cover {
-    vec4 rows[3]; // the camera: view = rows . world + w
-    vec4 view;    // focal, centre (drawing coordinates), nearest
-    vec4 eye;     // xyz world, reach
-    vec4 map;     // target pixel = drawing coordinate * x + (y, z); w unused
-    vec4 depth;   // the run's first-corner view depths, [x, y)
-    uvec4 run;    // its first cell, cell count, first op, mapping (RecordMapping)
-} cover;
+// target.coverDraws draws (RecordCover::Draw), kCoverDrawWords words each: the camera of its shape's view (view =
+// rows . world + w), its focal, centre and nearest, eye and reach, the map to target pixels, its first-corner depths
+// [x, y) with its first cell and cell count, then its first op, mapping and first candidate triangle. Then the views'
+// cells, two a word: each its first triangle and the view-wide index its triangles start at.
+layout(std430, set = 0, binding = 2) readonly buffer CoverDraws { uvec4 coverWords[]; };
+// record.vert's Target, with the draws' count.
+layout(set = 1, binding = 0) uniform Target {
+    vec2 size;
+    uint coverDraws;
+} target;
 layout(location = 0) flat out uvec4 v_info;
 layout(location = 1) noperspective out vec3 v_colour;
 layout(location = 2) noperspective out vec2 v_uv;
@@ -41,34 +41,59 @@ layout(location = 5) flat out uvec4 v_window;
 layout(location = 6) flat out ivec4 v_sprite;
 layout(location = 7) noperspective out float v_w;
 layout(location = 8) noperspective out float v_trueDepth;
+vec4 coverVec(uint word) {
+    return uintBitsToFloat(coverWords[word]);
+}
+uvec2 coverCell(uint cell) {
+    uvec4 pair = coverWords[target.coverDraws * uint(kCoverDrawWords) + cell / 2u];
+    return (cell & 1u) != 0u ? pair.zw : pair.xy;
+}
 void main() {
     uint index = uint(gl_VertexIndex) / 3u;
-    int corner = gl_VertexIndex % 3;
-    // The run's cell holding this triangle: the last whose start is at or before it.
-    uint low = cover.run.x;
-    uint high = cover.run.x + cover.run.y;
-    uint at = cells[low].y + index;
+    uint corner = uint(gl_VertexIndex) % 3u;
+    // Its shape's draw: the last whose first triangle is at or before it.
+    uint low = 0u;
+    uint high = target.coverDraws;
     while (high - low > 1u) {
         uint mid = (low + high) / 2u;
-        if (cells[mid].y <= at) {
+        if (coverWords[mid * uint(kCoverDrawWords) + 7u].z <= index) {
             low = mid;
         } else {
             high = mid;
         }
     }
-    Triangle t = triangles[cells[low].x + at - cells[low].y];
-    float reach = cover.eye.w;
-    float grown = clamp((t.gone * reach - distance(t.anchor, cover.eye.xyz)) / ((t.gone - t.whole) * reach),
-                        0.0, 1.0);
+    uint draw = low * uint(kCoverDrawWords);
+    vec4 view = coverVec(draw + 3u);
+    vec4 eye = coverVec(draw + 4u);
+    vec4 map = coverVec(draw + 5u);
+    uvec4 depthWord = coverWords[draw + 6u];
+    vec2 depths = uintBitsToFloat(depthWord.xy);
+    uvec4 run = coverWords[draw + 7u];
+    // The cell of its run holding it: the last whose start is at or before it.
+    low = depthWord.z;
+    high = depthWord.z + depthWord.w;
+    uint at = coverCell(low).y + index - run.z;
+    while (high - low > 1u) {
+        uint mid = (low + high) / 2u;
+        if (coverCell(mid).y <= at) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    uvec2 cell = coverCell(low);
+    Triangle t = triangles[cell.x + at - cell.y];
+    float reach = eye.w;
+    float grown = clamp((t.gone * reach - distance(t.anchor, eye.xyz)) / ((t.gone - t.whole) * reach), 0.0, 1.0);
     vec3 v[3];
     bool drawn = grown > 0.0;
     for (int c = 0; c < 3; c++) {
         vec4 world = vec4(t.corners[c].base + t.corners[c].rise * grown, 1.0);
-        v[c] = vec3(dot(cover.rows[0], world), dot(cover.rows[1], world), dot(cover.rows[2], world));
-        drawn = drawn && v[c].z >= cover.view.w;
+        v[c] = vec3(dot(coverVec(draw), world), dot(coverVec(draw + 1u), world), dot(coverVec(draw + 2u), world));
+        drawn = drawn && v[c].z >= view.w;
     }
-    drawn = drawn && v[0].z >= cover.depth.x && v[0].z < cover.depth.y;
-    v_info = uvec4(cover.run.z + t.group, 0u, cover.run.w, kShapeTriangle);
+    drawn = drawn && v[0].z >= depths.x && v[0].z < depths.y;
+    v_info = uvec4(run.x + t.group, 0u, run.y, kShapeTriangle);
     uint op = v_info.x * kRecordOpWords;
     v_op = uvec4(ops[op + kOpFlags], ops[op + kOpColour], ops[op + kOpClut], 0u);
     v_window = uvec4(ops[op + kOpWindowXAnd], ops[op + kOpWindowXAdd], ops[op + kOpWindowYAnd], ops[op + kOpWindowYAdd]);
@@ -94,8 +119,8 @@ void main() {
     vHigh -= vHigh > vLow ? 1u : 0u;
     v_texels = uLow | (uHigh << 8u) | (vLow << 16u) | (vHigh << 24u);
     vec3 p = v[corner];
-    vec2 screen = cover.view.x * p.xy / p.z + cover.view.yz;
-    vec2 pixel = screen * cover.map.x + cover.map.yz;
+    vec2 screen = view.x * p.xy / p.z + view.yz;
+    vec2 pixel = screen * map.x + map.yz;
     float w = 1.0 / p.z;
     // Offscreen targets are Y-up; depth is 1/z (record.vert).
     gl_Position = vec4(pixel.x / target.size.x * 2.0 - 1.0, -(pixel.y / target.size.y * 2.0 - 1.0), w, 1.0);

@@ -167,10 +167,13 @@ struct RecordDepth {
 enum RecordShapeKind : std::uint32_t {
   kShapeRect = 0,     // every pixel of x0..x1 by y0..y1, half open
   kShapeTriangle = 1, // the pixel centres inside `corners`, by the hardware's fill rule
-  // A CoverRun's triangles (RecordRasterPlan::coverRuns[param]), projected by cover.vert inside x0..y1, the scissor.
+  // A CoverRun's triangles (RecordRasterPlan::coverRuns[param]), projected by cover.vert inside x0..y1, the scissor;
+  // record.vert collapses it.
   // corners[0] maps a drawing-coordinate point to the plane's target pixels: (x * c.x + c.y, y * c.x + c.u).
   kShapeCover = 2,
 };
+// The 16-byte words of each cover shape's draw cover.vert reads (render::RecordCover::Draw).
+inline constexpr int kCoverDrawWords = 8;
 
 // A triangle corner in its plane's target pixels, with its texel interpolants: at a pixel centre the hardware's
 // interpolation gives the console's value at that pixel (bias and flip offsets included).

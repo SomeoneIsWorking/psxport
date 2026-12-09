@@ -641,15 +641,25 @@ and kept on the GPU; each draw costs the CPU its cells and runs, never its trian
   area; the shape's rect is the scissor) and commits it like a primitive: its groups' ops follow each other, its reads
   are the templates' texels, its writes the bound. A run in a depth-tested record draws as an Object (the template's
   `DepthTest` mark): over what the slot order drew before it, leaving its depth.
-- **Draw.** `cover.vert` draws three vertices a candidate triangle, finds its cell by a binary search of the run's
-  cells, fades and projects its corners through the view, and collapses a triangle whose first corner lies outside the
-  run's depths, whose corner lies nearer than the view's nearest, or that faded out. Otherwise it gives `record.frag`
-  what `record.vert` gives a record triangle (its group's op, perspective-correct texels, Gouraud colour, 1/z depth).
-  A run is one draw per plane; its GPU work counts its candidate triangles.
+- **Draw.** `render::RecordCover` uploads, per plan, each view's cells and one draw record per `kShapeCover` shape
+  (its view's camera, the map to its plane's pixels, its run's depths and cells, its first op), numbering the shapes'
+  candidate triangles on through each plane, so consecutive cover shapes in a pass are one draw, scissored to the union
+  of their bounds (exact: a run's bound holds every triangle it draws). `cover.vert` draws three vertices a candidate
+  triangle, finds its shape's draw and then its cell by binary searches, fades and projects its corners through the
+  view, and collapses a triangle whose first corner lies outside the shape's depths, whose corner lies nearer than the
+  view's nearest, or that faded out. Otherwise it gives `record.frag` what `record.vert` gives a record triangle (its
+  group's op, perspective-correct texels, Gouraud colour, 1/z depth). A depth group's marks are held across a cover
+  draw, which tests no depth and, as an Object, zeroes the stencil where it writes its depth, so the marks leave what a
+  flush before it would have; `record.vert` collapses the cover shapes a mark draw spans. Its GPU work counts its
+  candidate triangles.
 - **Cost.** Spyro 1 Stone Hill (`warp 0/1/0`, 2,500 steps, fps60, 8x, two runs a side, identical within a side), grass
-  on against off: present phase 168.9 G against 166.1 G (+1.7%; it was 199.3 G placing blades on the CPU), render
-  thread 151.1 G against 124.9 G (it was 182.5 G), GPU draws p99 1,167 against 535 (one per run and plane), candidate
-  triangles p99 393 k.
+  on against off: present phase 169.1 G against 166.3 G (+1.7%; it was 199.3 G placing blades on the CPU), render
+  thread 141.5 G against 125.2 G (+13%; 151.1 G drawing each run alone with a mark flush before it, 182.5 G on the
+  CPU), GPU draws p99 855 against 535 (1,167 before), candidate triangles p99 393 k. What is left is about two draws
+  and two pipeline switches a cover draw, inherent while blades keep their bins: Spyro's terrain draws as a depth group
+  (`groupTest`), so the cover's Object pipeline goes in and the group's comes back for the bins after it, and SDL's
+  Vulkan backend writes every descriptor set again after each switch. At 1x the render thread is 2% lower than at 8x
+  (138.6 G), the planner's in-pass syncs falling with the scale, as before this change (148.2 G against 151.1 G).
 
 ## Widescreen
 

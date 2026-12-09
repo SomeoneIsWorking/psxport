@@ -100,7 +100,8 @@ constexpr std::size_t kStaleRects = 32;
 struct TargetUniform {
   float width = 0;
   float height = 0;
-  float unused[2] = {};
+  std::uint32_t coverDraws = 0; // RecordCover::draws, cover.vert's
+  std::uint32_t unused = 0;
 };
 
 // record.frag Params.
@@ -187,6 +188,9 @@ static_assert(sizeof(ParamsUniform) <= 4096, "record.frag's Params");
 std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
   double pixels = 0.0;
   for (const gpu::RecordShape &shape : shapes) {
+    if (shape.kind == gpu::kShapeCover) {
+      continue;
+    }
     if (shape.kind == gpu::kShapeTriangle) {
       const gpu::RecordCorner &a = shape.corners[0];
       const gpu::RecordCorner &b = shape.corners[1];
@@ -200,9 +204,9 @@ std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
   return static_cast<std::uint64_t>(pixels);
 }
 
-// Hardware triangles a shape draws.
+// Hardware triangles a shape draws; a cover shape's are its own draw's (RecordCover).
 std::uint64_t shapeTriangles(const gpu::RecordShape &shape) {
-  return shape.kind == gpu::kShapeTriangle ? 1 : 2;
+  return shape.kind == gpu::kShapeTriangle ? 1 : shape.kind == gpu::kShapeCover ? 0 : 2;
 }
 
 // Depth is 1/z (record.vert), down to 1/65536: a float keeps its relative precision there, where 24 fixed bits resolve
@@ -279,7 +283,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
 }
 
 struct DepthRun {
-  bool cover = false; // a kShapeCover shape, drawn alone (RecordCover)
+  bool cover = false; // kShapeCover shapes, drawn by RecordCover
   std::uint32_t flags = 0;
   std::uint32_t run = 0; // a Model's stencil id or a depth group's number (gpu::RecordRasterPlan::depthRuns)
   bool reads = false;
@@ -290,11 +294,12 @@ struct DepthRun {
 // With a depth target, a run also shares its depth flags and its Model or depth group.
 DepthRun depthRun(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape, bool depthTarget) {
   const std::uint32_t flags = depthTarget ? plan.ops[shape.op][gpu::kOpFlags] & kDepthRunFlags : 0u;
-  return {shape.kind == gpu::kShapeCover,
+  const bool cover = shape.kind == gpu::kShapeCover;
+  return {cover,
           flags,
           (flags & gpu::kOpDepthTest) != 0u ? plan.depthRuns[shape.op] : 0u,
           readsTarget(plan, shape),
-          recordShader(plan, shape)};
+          cover ? RecordShader::Triangle : recordShader(plan, shape)}; // cover.vert's shade as triangles
 }
 
 // Storage buffers are read as whole words, and never sized zero.
@@ -1248,7 +1253,8 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       }
       const Plane &target = plane(p);
       const int s = target.scale;
-      const TargetUniform extent{static_cast<float>(target.width * s), static_cast<float>(target.height * s), {}};
+      const TargetUniform extent{
+          static_cast<float>(target.width * s), static_cast<float>(target.height * s), cover_->draws(), 0};
       ParamsUniform params{.scale = s, .originX = target.originX, .originY = target.originY, .imageScale = plan.scale};
       if (outlineFields_ != nullptr) {
         params.outlineScale = outlineScale_;
@@ -1329,6 +1335,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       const auto &shapes = plan.shapes[static_cast<std::size_t>(p)];
       drawShapes(pass,
                  plan,
+                 static_cast<std::size_t>(p),
                  std::span(shapes).subspan(range.firstShape, range.endShape - range.firstShape),
                  range.firstShape,
                  plan.syncs[static_cast<std::size_t>(p)],
@@ -1374,6 +1381,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
 
 void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
                                   const gpu::RecordRasterPlan &plan,
+                                  std::size_t plane,
                                   std::span<const gpu::RecordShape> shapes,
                                   std::uint32_t firstShape,
                                   std::span<const std::uint32_t> syncs,
@@ -1440,13 +1448,28 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     }
     const Pipelines *set = &pipelines(key.reads, key.shader);
     if (key.cover) {
-      flushMarks();
-      for (std::size_t at = run; at < end; at++) {
-        cover_->draw(cmd_, pass, plan, shapes[at], depthTarget, key.reads && fetches_, ops_.buffer, whole, work_);
+      // Consecutive cover shapes draw as one. Cover draws as an Object or in slot order, testing no depth: a slot draw
+      // writes neither depth nor stencil, and an Object zeroes the stencil where it writes its depth, so a group's
+      // marks held past it leave the depth a flush before it would have. Marks span it, covering nothing in it
+      // (record.vert).
+      if (cover_->draw(pass,
+                       plan,
+                       plane,
+                       firstShape + run,
+                       firstShape + end,
+                       depthTarget,
+                       (key.flags & gpu::kOpDepthObject) != 0u,
+                       key.reads && fetches_,
+                       ops_.buffer,
+                       whole,
+                       work_)) {
+        SDL_GPUBuffer *vertexBuffers[2] = {shapeBuffer_.buffer, ops_.buffer};
+        SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 2);
+        bound = nullptr;
       }
-      SDL_GPUBuffer *vertexBuffers[2] = {shapeBuffer_.buffer, ops_.buffer};
-      SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 2);
-      bound = nullptr;
+      if (!marks_.empty() && marks_.back().second == run) {
+        marks_.back().second = end;
+      }
     } else if (!depthTarget) {
       draw(set->plain, run, end, false);
     } else if ((key.flags & gpu::kOpDepthModel) != 0u) {
