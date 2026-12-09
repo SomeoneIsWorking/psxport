@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 class Core;
 class Game;
@@ -48,6 +49,12 @@ public:
   // driver delivers them to the guest's field clock while presenting() so guest time follows the movie.
   int stepFields() const {
     return step_fields_;
+  }
+  // The fields every step() since the last take covered, nullopt when no movie began or stepped since: a frame
+  // driver that delivers a turn's fields at the top of the next turn takes them there, the movie's opening turn
+  // (0 fields) and the turn after its end (the wait to the end) included.
+  std::optional<int> takeStepFields() {
+    return std::exchange(owed_fields_, std::nullopt);
   }
   bool finished() const {
     return finished_;
@@ -92,6 +99,8 @@ private:
   // Wait for `endMs` after the movie began, then end it.
   void endAt(double endMs);
   void endWithSkip();
+  // A step covered `fields`: they are the step's and are owed to the frame driver.
+  void cover(int fields);
 
   psx::audio::HostAudioOutput::Stream audio_;
   psx::movie::FrameAssembler assembler_;
@@ -134,5 +143,8 @@ private:
   int frames_ = 0;
   int end_frame_ = 0;
   int step_fields_ = 0;
+  std::optional<int> owed_fields_;
+  int movie_fields_ = 0;           // fields the movie's steps covered, for the done line
+  std::uint64_t begin_field_ = 0; // the guest's display field at begin()
   bool start_held_at_begin_ = false; // a Start down when the movie opened needs a release first
 };

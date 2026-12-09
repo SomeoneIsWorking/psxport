@@ -1005,9 +1005,13 @@ minus the device's played position on the movie clock, device latency included);
 nothing drifts.
 
 While `Fmv::presenting()`, the movie's frame is the field's only present: a title's frame driver
-rotates its fence unpresented (`FramePresenter::commitUnpresented`) and delivers to the guest field clock
-the fields the step covered, `Fmv::stepFields()` (the shown frame's hold, or the wait to the end), so the
-guest's fields follow the movie's (Tekken 3 `CoreMachine::commitMovieFields`).
+rotates its fence unpresented and delivers to the guest field clock the fields the step covered
+(`FramePresenter::commitUnpresented(core, fields)`), so the guest's fields follow the movie's. A driver
+that delivers right after the step reads `Fmv::stepFields()` (the shown frame's hold, or the wait to the end;
+Tekken 3 `CoreMachine::commitMovieFields`); one that delivers a turn's fields at the top of the next turn takes
+`Fmv::takeStepFields()` there, which also counts the opening turn (0 fields) and the turn after the end
+(Tomba! 2 `FrameDriver::runPass` and `BootCards`, Toy Story 2 `CoreFrameBoundary::displayFieldQuota`). The
+`begin` and `done` lines name the guest field the movie began on and the one its fields end on.
 
 `DisplayPresenter::build` ends each frame's picture: the build, then its dumps. `show` reports the watchdog's
 main-present completion once the picture is in the window; a `Transition` present (a movie end, a boot

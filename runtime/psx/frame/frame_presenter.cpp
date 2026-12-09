@@ -4,6 +4,7 @@
 #include "core.h"
 #include "diagnostic_config.h"
 #include "display_presenter.h"
+#include "field_rate.h"
 #include "fs_util.h"
 #include "game.h"
 #include "gpu_device.h"
@@ -98,6 +99,12 @@ present::FrameRecord &FramePresenter::freeSlot() {
 
 void FramePresenter::commitUnpresented() {
   ++fence_;
+}
+
+void FramePresenter::commitUnpresented(Core &core, int guestFields) {
+  Timing &timing = core.game->timing;
+  timing.advanceDisplayFields({guestFields, 1}, fieldRateMilliHz(timing.displayFieldRate()));
+  commitUnpresented();
 }
 
 void FramePresenter::commitSealed(Core &core, const present::FrameRecord &sealed, int guestFields) {
