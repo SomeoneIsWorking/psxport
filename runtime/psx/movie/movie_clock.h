@@ -2,8 +2,10 @@
 //
 // An STR stream is read at a constant sector rate. Its XA audio sectors recur at a fixed stride, each
 // holding the audio for that many sectors, so the sector period is one XA sector's audio duration over
-// the stride: the audio clock. Each video frame owns a fixed slot of sectors and is due when its slot
-// has been read. Both are learned from the stream's leading sectors.
+// the stride: the audio clock. A video frame that owns a fixed slot of sectors is due when its slot has
+// been read; one whose frames do not sit on whole-sector slots (15 sectors per 2 frames) is due when its
+// last chunk has been read, which is when a libpress player's StGetNext hands it over. Both are learned
+// from the stream's leading sectors.
 #pragma once
 
 #include "cd_drive_timing.h"
@@ -17,7 +19,7 @@ namespace psx::movie {
 // What the clock reads from one STR sector.
 struct SectorFacts {
   psx::audio::XaFormat audio; // rate 0 unless an XA audio sector
-  int videoFrame = 0; // STR frame number of a video chunk, 0 otherwise
+  int videoFrame = 0;         // STR frame number of a video chunk, 0 otherwise
 };
 
 class MovieClock {
@@ -27,11 +29,8 @@ public:
   // Sectors read to learn the layout; past this a silent movie keeps the drive rate.
   static constexpr std::uint32_t kLearnSectors = 512;
 
-  // Describe sectors 0, 1, 2, ... of the stream, in order, until learned().
+  // Describe sectors 0, 1, 2, ... of the stream, in order, up to kLearnSectors.
   void learn(const SectorFacts &sector);
-  bool learned() const {
-    return sectorMs_.has_value() && slotSectors_ != 0;
-  }
 
   double sectorMs() const;
   // When the drive has delivered `sector`.
@@ -58,12 +57,14 @@ private:
   std::optional<std::uint32_t> firstAudio_;
   psx::audio::XaFormat audio_;
   std::optional<double> sectorMs_;
-  // Frame slot, from two frames whose slot end is exact: the next frame's first chunk follows directly.
+  // Frame slot, from frames whose slot end is exact (the next frame's first chunk follows directly): every
+  // such end must sit on one whole-sector grid, or there is no slot.
   int previousFrame_ = 0; // frame of the previous sector, 0 when it was not a video chunk
   int endedFrame_ = 0;
   std::uint32_t endedAt_ = 0;
   std::int64_t slotOrigin_ = 0;
   std::int64_t slotSectors_ = 0;
+  bool slotless_ = false;
 };
 
 // One movie picture per display field, held for whole fields: each frame shows from the first field

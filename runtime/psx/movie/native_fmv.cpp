@@ -60,7 +60,7 @@ void Fmv::learnLayout() {
   clock_ = {};
   uint8_t raw[psx::cd::kRawSectorBytes];
   const uint32_t end = std::min(sector_count_, psx::movie::MovieClock::kLearnSectors);
-  for (uint32_t sector = 0; sector < end && !clock_.learned(); ++sector) {
+  for (uint32_t sector = 0; sector < end; ++sector) {
     if (!source_->readRaw(base_lba_ + sector, raw)) {
       break;
     }
@@ -197,6 +197,8 @@ bool Fmv::begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_by
   xa_freq_ = psx::audio::kXaDefaultRateHz;
   xa_hist_[0][0] = xa_hist_[0][1] = xa_hist_[1][0] = xa_hist_[1][1] = 0;
   frames_ = 0;
+  end_frame_ = 0;
+  step_fields_ = 0;
   skipped_ = false;
   finished_ = false;
   active_ = true;
@@ -229,7 +231,12 @@ bool Fmv::begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_by
   return true;
 }
 
+void Fmv::endAtFrame(int frame) {
+  end_frame_ = frame;
+}
+
 void Fmv::step() {
+  step_fields_ = 0;
   if (finished_) {
     return;
   }
@@ -248,6 +255,11 @@ void Fmv::step() {
     if (!frame) {
       continue;
     }
+    if (end_frame_ != 0 && frame->number >= end_frame_) {
+      // The player sees the end frame when it has been read, and stops there with the audio.
+      endAt(clock_.frameDueMs({frame->number, at}));
+      return;
+    }
     const int ncodes = psx::movie::decodeBsFrame(frame->payload, frame->size, codes_);
     if (ncodes > 0 && decoder_.decode(game->mdec,
                                       {codes_.data(), static_cast<std::size_t>(ncodes)},
@@ -261,14 +273,15 @@ void Fmv::step() {
         return;
       }
       showFrame(show.atMs, show.heldFields);
+      step_fields_ = show.heldFields;
       frames_++;
       const std::optional<double> lag = audioLagMs();
       if (lag) {
         audio_lag_.add(*lag);
       }
       lucent::debug("fmv",
-                    "frame {}: {}x{}, {} payload bytes, {} codes, shown at {:.1f} ms after {} fields, audio lag "
-                    "{:.1f} ms",
+                    "frame {}: {}x{}, {} payload bytes, {} codes, shown at {:.1f} ms after {} fields, audio queued "
+                    "to sector {} ({:.1f} ms), audio lag {:.1f} ms",
                     frame->number,
                     frame->size.width,
                     frame->size.height,
@@ -276,6 +289,8 @@ void Fmv::step() {
                     ncodes,
                     show.atMs,
                     show.heldFields,
+                    audio_sector_,
+                    static_cast<double>(media_frames_) * 1000.0 / xa_freq_,
                     lag.value_or(0.0));
       if (max_frames_ && frames_ >= max_frames_) {
         endAtEndOfStream();
@@ -287,12 +302,18 @@ void Fmv::step() {
   // The movie ends when its audio has played.
   feedAudio(std::numeric_limits<double>::infinity());
   const std::optional<uint32_t> firstAudio = clock_.firstAudioSector();
-  const double audioEndMs =
-      firstAudio ? clock_.sectorDeliveredMs(*firstAudio) + static_cast<double>(media_frames_) * 1000.0 / xa_freq_ : 0.0;
-  if (pace(audioEndMs)) {
+  endAt(firstAudio ? clock_.sectorDeliveredMs(*firstAudio) + static_cast<double>(media_frames_) * 1000.0 / xa_freq_
+                   : 0.0);
+}
+
+// The fields from the last frame to the end elapse before it.
+void Fmv::endAt(double endMs) {
+  const psx::movie::MovieFieldGrid::Show end = grid_.show(endMs);
+  if (pace(end.atMs)) {
     endWithSkip();
     return;
   }
+  step_fields_ = end.heldFields;
   endAtEndOfStream();
 }
 
