@@ -25,6 +25,7 @@
 #include "gte.h"
 #include "guest_call_attribution.h"
 #include "guest_call_census.h"
+#include "guest_executor.h"
 #include "guest_writer_latch.h"
 #include "host_packets.h"
 #include "invalidation.h"
@@ -49,7 +50,6 @@ namespace psx::cpu {
 class ExecutionControl;
 class ImageCatalog;
 struct ImageIdentity;
-class GuestExecutor;
 class NativeDispatcher;
 class SideEffectJournal;
 } // namespace psx::cpu
@@ -301,7 +301,7 @@ private:
     }
     std::memcpy(p, &v, width);
     if constexpr (NotifyExecutable) {
-      if (booked) {
+      if (booked && executor_->storeReachesCode(a, width)) {
         psx::cpu::notifyExecutableWrite(*this, {a, a + width}, source);
       }
     }

@@ -60,6 +60,9 @@ public:
   [[nodiscard]] const RecompilerCounters &counters() const {
     return counters_;
   }
+  [[nodiscard]] const std::uint64_t *codeWords() const {
+    return cache_.codeWords();
+  }
   void logReport() const;
 
 private:

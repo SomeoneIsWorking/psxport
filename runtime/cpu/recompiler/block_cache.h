@@ -87,6 +87,10 @@ public:
   [[nodiscard]] std::size_t liveBlocks() const {
     return live_;
   }
+  // One bit per main-RAM word some live block was read from; the storage lives as long as the cache.
+  [[nodiscard]] const std::uint64_t *codeWords() const {
+    return codeWords_.data();
+  }
 
 private:
   static constexpr std::uint32_t kPageShift = 12;
