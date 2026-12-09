@@ -37,6 +37,16 @@ inline std::int64_t roundHalfAway(double value) {
   return whole + (fraction >= 0.5 ? 1 : 0) - (fraction <= -0.5 ? 1 : 0);
 }
 
+// std::floor and std::ceil of a value within 2^52 as a whole number, without their call.
+inline std::int64_t floorWhole(double value) {
+  const auto whole = static_cast<std::int64_t>(value);
+  return whole - (static_cast<double>(whole) > value ? 1 : 0);
+}
+inline std::int64_t ceilWhole(double value) {
+  const auto whole = static_cast<std::int64_t>(value);
+  return whole + (static_cast<double>(whole) < value ? 1 : 0);
+}
+
 // The native pixels a rect of scaled pixels reaches.
 inline RecordRect nativeReach(const RecordRect &scaled, int scale) {
   return {floorDivide(scaled.x0, scale),
@@ -282,9 +292,8 @@ private:
           std::max(std::llabs(std::int64_t{a.x.at(j)} - a.x.at(i)), std::llabs(std::int64_t{a.y.at(j)} - a.y.at(i)));
       bool outside = true;
       for (std::size_t k = 0; k < 3 && outside; k++) {
-        const bool corner =
-            (b.x.at(k) == a.x.at(i) && b.y.at(k) == a.y.at(i)) || (b.x.at(k) == a.x.at(j) && b.y.at(k) == a.y.at(j));
-        outside = corner || cross(a, i, b.x.at(k), b.y.at(k)) < -reach;
+        outside = cross(a, i, b.x.at(k), b.y.at(k)) < -reach || (b.x.at(k) == a.x.at(i) && b.y.at(k) == a.y.at(i)) ||
+                  (b.x.at(k) == a.x.at(j) && b.y.at(k) == a.y.at(j));
       }
       if (outside) {
         return true;
@@ -293,8 +302,12 @@ private:
     return false;
   }
 
+  static bool boundsMeet(const Placed &a, const Placed &b) {
+    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  }
+
   static bool interiorsMeet(const Placed &a, const Placed &b) {
-    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 && !separates(a, b) && !separates(b, a);
+    return boundsMeet(a, b) && !separates(a, b) && !separates(b, a);
   }
 
   std::vector<Placed> triangles_;
@@ -345,7 +358,9 @@ public:
             if (seen_[entry.member] != query_) {
               seen_[entry.member] = query_;
               ++counts_.candidates;
-              if (PlacedStore::interiorsMeet(member(entry.member), placed)) {
+              // The bounds here, inline; the interior test is a call.
+              const Placed &candidate = member(entry.member);
+              if (PlacedStore::boundsMeet(candidate, placed) && PlacedStore::interiorsMeet(candidate, placed)) {
                 return true;
               }
             }
