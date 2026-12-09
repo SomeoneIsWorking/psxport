@@ -6,6 +6,7 @@
 #include "executor_state.h"
 #include "guest_memory_map.h"
 #include "r3000_decode.h"
+#include "x86_64_translator.h"
 
 #include <lucent/log.h>
 
@@ -23,10 +24,35 @@ Recompiler &owner(JitContext *context) {
   return *static_cast<Recompiler *>(context->owner);
 }
 
+// The backends: AArch64, and x86-64 under the System V ABI (Windows keeps the interpreter).
+#if defined(__aarch64__)
+#define PSXPORT_RECOMPILER_BACKEND 1
+LinkedCode translateHost(const ScannedBlock &block, CodeMemory &memory) {
+  return translateArm64(block, memory);
+}
+void patchLinkHost(CodeMemory &memory, void *site, const void *linkedEntry) {
+  patchLinkArm64(memory, site, linkedEntry);
+}
+void unpatchLinkHost(CodeMemory &memory, void *site) {
+  unpatchLinkArm64(memory, site);
+}
+#elif defined(__x86_64__) && !defined(_WIN32)
+#define PSXPORT_RECOMPILER_BACKEND 1
+LinkedCode translateHost(const ScannedBlock &block, CodeMemory &memory) {
+  return translateX86_64(block, memory);
+}
+void patchLinkHost(CodeMemory &memory, void *site, const void *linkedEntry) {
+  patchLinkX86_64(memory, site, linkedEntry);
+}
+void unpatchLinkHost(CodeMemory &memory, void *site) {
+  unpatchLinkX86_64(memory, site);
+}
+#endif
+
 } // namespace
 
 std::unique_ptr<Recompiler> Recompiler::create(ExecutorState &state) {
-#if defined(__aarch64__)
+#if defined(PSXPORT_RECOMPILER_BACKEND)
   std::unique_ptr<CodeMemory> memory = CodeMemory::create(kCodeMemoryBytes);
   if (memory == nullptr) {
     lucent::warn("recompiler",
@@ -99,7 +125,7 @@ CompiledBlock *Recompiler::compile(std::uint32_t pc) {
   }
   if (scanned.refusal == Refusal::None) {
     block.entryConflicts = loadDelayConflicts(scanned.code.front().word);
-    LinkedCode translated = translateArm64(scanned, *memory_);
+    LinkedCode translated = translateHost(scanned, *memory_);
     if (translated.code == nullptr) {
       if (running_ != nullptr) {
         block.refusal = Refusal::CodeMemoryBusy;
@@ -109,7 +135,7 @@ CompiledBlock *Recompiler::compile(std::uint32_t pc) {
       memory_->reset();
       linkFrom_ = nullptr;
       ++counters_.flushes;
-      translated = translateArm64(scanned, *memory_);
+      translated = translateHost(scanned, *memory_);
       if (translated.code == nullptr) {
         block.refusal = Refusal::TooLong;
       }
@@ -208,8 +234,8 @@ void Recompiler::link(CompiledBlock &target) {
   if (site.site.targetPc != target.pc || site.linkedTo != nullptr) {
     return;
   }
-#if defined(__aarch64__)
-  patchLinkArm64(*memory_, site.site.site, target.linkedEntry);
+#if defined(PSXPORT_RECOMPILER_BACKEND)
+  patchLinkHost(*memory_, site.site.site, target.linkedEntry);
 #endif
   site.linkedTo = &target;
   target.incoming.emplace_back(&from, linkSite_);
@@ -222,8 +248,8 @@ void Recompiler::unlinkIncoming(void *self, CompiledBlock &block) {
   for (const auto &[from, index] : block.incoming) {
     OutgoingLink &site = from->sites[index];
     if (site.linkedTo == &block) {
-#if defined(__aarch64__)
-      unpatchLinkArm64(*recompiler.memory_, site.site.site);
+#if defined(PSXPORT_RECOMPILER_BACKEND)
+      unpatchLinkHost(*recompiler.memory_, site.site.site);
 #endif
       site.linkedTo = nullptr;
     }

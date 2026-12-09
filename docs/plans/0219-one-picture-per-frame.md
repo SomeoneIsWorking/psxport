@@ -223,3 +223,12 @@ neighbour's blend and RADV reads the destination unordered. About 5k instruction
 Landing check, 2026-12-06 on the Ally (Fedora 45 build): presents identical to main over two runs each on the town,
 Coal-Mining Town and Donglin Forest states and the Spyro 3 boot. Present per logic frame: town 66.6 to 55.1, Spyro 3
 boot 97.5 to 87.0, the other two states 7.1 to 5.7 and 12.6 to 10.1 Minsn; game-logic and replay unchanged.
+Done 2026-12-09, game-logic on x86-64: guest code ran on the interpreter there (the recompiler had only an ARM64
+backend), about 200 host instructions a guest one. The recompiler gains an x86-64 backend, and a store reaches the
+invalidation owner only when it touches a word some translated block was read from (one bit test in
+`Core::writeGuestMemory`: 10.6 M notifications a run fall to 0.27 M). Tomba! 2 pump state, 400
+logic frames, fps60, mean Minsn per logic frame, two runs each (spread 0.0%): game-logic 18.50 to 16.24, replay 12.95
+to 12.71, audio 0.82 to 0.42, frame 40.12 to 37.20, all threads 57.80 to 54.87. RAM, scratchpad and presents identical
+to the interpreter build after 400 frames. Spyro 3 boot into its demo, 2400 logic frames, run totals: game-logic 15.48 to
+5.55 Ginsn, replay 66.1 to 44.9, frame 164.3 to 109.3; presents 1100 and 2000 (the demo) identical between the
+recompiler and `PSXPORT_EXEC_INTERPRET`, two runs each.

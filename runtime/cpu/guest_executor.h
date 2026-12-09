@@ -3,6 +3,7 @@
 #include "execution_exit.h"
 #include "function_reach.h"
 #include "guest_address_range.h"
+#include "guest_memory_map.h"
 #include "invalidation.h"
 
 #include <array>
@@ -114,7 +115,18 @@ public:
   void requestStop();
   // Whether guest blocks run as translated host code, so a write to guest bytes can stale any.
   [[nodiscard]] bool translates() const {
-    return translates_;
+    return codeWords_ != nullptr;
+  }
+  // Whether a store of 1..4 bytes at `address` reaches a word some translated block was read from. Every other store
+  // skips the invalidation owner, so a store costs one bit test.
+  [[nodiscard]] bool storeReachesCode(std::uint32_t address, std::uint32_t width) const {
+    const std::optional<std::uint32_t> offset = mainRamOffset(address);
+    if (codeWords_ == nullptr || !offset) {
+      return false;
+    }
+    const std::uint32_t first = *offset >> 2;
+    const std::uint32_t last = ((*offset + width - 1u) & (kMainRamBytes - 1u)) >> 2;
+    return (((codeWords_[first >> 6] >> (first & 63u)) | (codeWords_[last >> 6] >> (last & 63u))) & 1u) != 0;
   }
   // Guest bytes changed: every translated block read from them is dropped, and the write is counted.
   void invalidate(GuestAddressRange range, ExecutableWriteSource source = ExecutableWriteSource::Native);
@@ -141,7 +153,7 @@ private:
                                       ExecutionBudget budget);
   struct Impl;
   std::unique_ptr<Impl> impl_;
-  bool translates_ = false;
+  const std::uint64_t *codeWords_ = nullptr; // the recompiler's code-word bitmap; null while interpreting
 };
 
 } // namespace psx::cpu

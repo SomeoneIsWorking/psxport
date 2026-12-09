@@ -73,6 +73,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/cpu/recompiler/block_cache.cpp
   ${PSXPORT_ROOT}/runtime/cpu/recompiler/code_memory.cpp
   ${PSXPORT_ROOT}/runtime/cpu/recompiler/arm64_translator.cpp
+  ${PSXPORT_ROOT}/runtime/cpu/recompiler/x86_64_translator.cpp
   ${PSXPORT_ROOT}/runtime/cpu/machine_snapshot.cpp # CPU/GTE/RAM capture and invalidating restore
   ${PSXPORT_ROOT}/runtime/cpu/native_dispatch.cpp
   ${PSXPORT_ROOT}/runtime/cpu/override_differential.cpp # per-function override differential (shadow mode)

@@ -70,8 +70,9 @@ diagnostics; no player setting picks an engine.
 
 ## Hosts
 
-The recompiler's backend is ARM64 (macOS on Apple silicon, Android, Linux on ARM64). Every other host, and a
-host that refuses executable memory, runs the interpreter; an x86-64 backend is next. Translated code lives in
+The recompiler has an ARM64 backend (macOS on Apple silicon, Android, Linux on ARM64) and an x86-64 one (Linux and
+other System V hosts: Fedora, the Ally). Windows x86-64 (another calling convention), any other host, and a host
+that refuses executable memory run the interpreter. Translated code lives in
 one bounded mapping per executor (`recompiler/code_memory.*`): 32 MiB, bump-allocated, dropped whole when full.
 On macOS it is `MAP_JIT`, written only inside `pthread_jit_write_protect_np` scopes; the release build is
 signed ad hoc without the hardened runtime, so it needs no JIT entitlement (a notarized build would need
