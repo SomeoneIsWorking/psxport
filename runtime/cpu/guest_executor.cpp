@@ -380,6 +380,11 @@ ExecutionResult GuestExecutor::executeWithBoundary(std::uint32_t guestAddress,
                           boundary.pc,
                           result.detail,
                           blockStart);
+            const auto &r = impl.core.r;
+            lucent::error("executor",
+                          "at the failed dispatch: v0={:08X} v1={:08X} a0={:08X} a1={:08X} s0={:08X} s1={:08X} "
+                          "sp={:08X} ra={:08X}",
+                          r[2], r[3], r[4], r[5], r[16], r[17], r[29], r[31]);
           }
           return result;
         }
