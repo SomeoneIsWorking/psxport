@@ -1,5 +1,6 @@
 // The A0/B0/C0 BIOS calls the titles reach, and EvMdINTR event delivery.
 #include "bios_interrupt.h"
+#include "bios_kanji_font.h"
 #include "bios_libc_leaf.h"
 #include "bios_load_exec.h"
 #include "core.h"
@@ -404,6 +405,9 @@ bool Hle::dispatchBios(char table, uint32_t fn) {
       }
       return true;
     }
+    case 0x51: // Krom2RawAdd(shiftjis)
+      psx::hle::krom2RawAdd(*c, a0);
+      return true;
     case 0x3F: { // B(3Fh) puts
       char out[512];
       c->readCString(a0, out, sizeof out);
