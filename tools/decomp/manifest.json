@@ -144,6 +144,16 @@
       "code_last": "0x1BFFF",
       "note": "shell.bin as Overlay_load 0x8001B990 relocated it, 0x1C000 B from a `dumpram` at the stage-boundary Save Game list (demo, warp l1a2_t, warp l1a3_t, YES): its descriptor's code base 0x8014D5AC, entries 0x801655E4 (0, the front end) and 0x8016363C (1, the save list). Offset 0 is the descriptor fill; the last `jr ra` is at 0x188EC, data follows. Post-relocation bytes, so the sha1 names this load and its data."
     },
+    "spiderman2_shell": {
+      "kind": "module",
+      "title": "spiderman2",
+      "serial": "SLUS_013.78",
+      "sha1": "2b631549b2ab627b61856911005a212a5382eec7",
+      "load_base": "0x80150300",
+      "code_first": "0x0",
+      "code_last": "0x14FFF",
+      "note": "shell.bin as Overlay_load 0x8001E8E4 relocated it, 0x15000 B from a `dumpram` at the stage-boundary Save Game list (New Game, e1m0_t, warp e2m1_t, YES): its descriptor 0x80146AA8 (hash 0xBA6D4D02) has code base 0x80150300, entries 0x80162200 (0, the front end) and 0x8015F8C0 (1, the save list). Offset 0 is the entry-table fill; the last `jr ra` is at 0x128B4, data follows. Post-relocation bytes, so the sha1 names this load and its data."
+    },
     "spiderman2": {
       "kind": "resident",
       "serial": "SLUS_013.78",
