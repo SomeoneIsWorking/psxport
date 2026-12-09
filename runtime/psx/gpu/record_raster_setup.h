@@ -140,7 +140,7 @@ inline constexpr int kRecordSurfaceRipples = 8;
 inline constexpr int kRecordSkyPuffs = 48;
 // The cloud kinds record.frag shapes (present::SkyScene::Kind).
 inline constexpr int kRecordSkyCumulus = 1;
-inline constexpr int kRecordSkyWisp = 2;
+inline constexpr int kRecordSkyAltocumulus = 2;
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
 inline constexpr int kRecordSkyWaves = 8;
 

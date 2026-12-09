@@ -399,19 +399,20 @@ vec3 skyColour(uint index) { return flatColour(word(index)); }
 // A puff's lobes in its own frame (x along it, y up from its flat base, z across), in units of its height.
 // The base's density rises from zero over this share of the height, so it reads soft, not cut.
 const float kPuffBaseRise = 0.06;
-// The lobes a cumulus takes, its density (optical depth across a lobe's diameter); a wisp's strands, each two
-// segments, and its density (optical depth across a strand).
+// The lobes a puff takes; an altocumulus's cloudlets, its share of them each. Optical depth across a lobe's diameter,
+// a cumulus's and the thinner altocumulus's, and how far the altocumulus fades into the sky behind it.
 const int kCumulusLobes = 28;
+const int kAltocumulusCloudlets = 2;
 const float kCumulusDensity = 9.0;
-const int kWispStrands = 3;
-const float kWispDensity = 0.7;
+const float kAltocumulusDensity = 5.0;
+const float kAltocumulusHaze = 0.2;
 
 float seedHash(float seed, float salt) { return fract(sin(seed * 12.9898 + salt * 78.233) * 43758.5453); }
 
 // Puff i's kind (present::SkyScene::Kind).
 int puffKind(int i) { return int(params.skyPuffs[i].w); }
 
-// A cumulus a wide, seed s: a base row of lobes its flat base cuts, under a crown of lobes of many sizes beneath a
+// A cumulus a wide, seed s, of `count` lobes, its crown `lift` of its height: a base row of lobes its flat base cuts, under a crown of lobes of many sizes beneath a
 // billowing top: two seeded towers, each its own place, height and spread, over a seeded shoulder.
 float cumulusTop(float a, float s, float x) {
     float first = (seedHash(s, 91.0) - 0.5) * 0.6 * a;
@@ -422,79 +423,44 @@ float cumulusTop(float a, float s, float x) {
     float shoulder = (0.3 + 0.15 * seedHash(s, 97.0)) * (1.0 - pow(2.0 * x / a, 4.0));
     return max(towers, shoulder);
 }
-vec4 cumulusLobe(float a, float s, int j) {
+vec4 cumulusLobe(float a, float s, int j, int count, float lift) {
     float salt = float(j) * 4.0;
     float h0 = seedHash(s, salt + 1.0);
     float h1 = seedHash(s, salt + 2.0);
     float h2 = seedHash(s, salt + 3.0);
     float halfWidth = 0.5 * a;
-    int bases = clamp(int(ceil(a / 0.3)), 3, 12);
+    int bases = clamp(int(ceil(a / 0.3)), 3, count / 2);
     if (j < bases) {
         float x = mix(-halfWidth + 0.25, halfWidth - 0.25, (float(j) + 0.5 + (h0 - 0.5) * 0.6) / float(bases));
         float r = 0.18 + 0.1 * h1;
         return vec4(x, 0.6 * r, (h2 - 0.5) * 0.3, r);
     }
     float x = (h0 - 0.5) * (a - 0.3);
-    float top = cumulusTop(a, s, x) * (0.85 + 0.15 * seedHash(s, salt + 4.0));
+    float top = lift * cumulusTop(a, s, x) * (0.85 + 0.15 * seedHash(s, salt + 4.0));
     float r = mix(0.12, 0.3, h1) * (0.6 + 0.5 * top);
     // Most crown lobes reach the top; the rest fill the tower under it.
     float y = mix(0.6 * r, max(0.6 * r, top - r), sqrt(seedHash(s, salt + 5.0)));
     return vec4(x, y, (h2 - 0.5) * 0.6 * top, r);
 }
 
-// A wisp a wide, seed s: strands rising across it, each bent once, thinning to their ends. Strand segment k's ends
-// and its half-thickness.
-void wispSegment(float a, float s, int k, out vec3 p0, out vec3 p1, out float w) {
-    float strand = float(k / 2);
-    float rise = 0.25 + 0.35 * seedHash(s, 5.0);
-    float offset = (strand - 1.0) * 0.25 + (seedHash(s, strand + 7.0) - 0.5) * 0.2;
-    float reach = 0.6 + 0.4 * seedHash(s, strand + 13.0);
-    float shift = (seedHash(s, strand + 23.0) - 0.5) * 0.3 * a;
-    // The strand's ends and its bend, a seeded way off its line.
-    vec3 start = vec3(shift - 0.5 * a * reach, 0.5 - 0.5 * rise + offset, (seedHash(s, strand + 19.0) - 0.5) * 0.4);
-    vec3 end = vec3(shift + 0.5 * a * reach, 0.5 + 0.5 * rise + offset, (seedHash(s, strand + 29.0) - 0.5) * 0.4);
-    vec3 bend = mix(start, end, 0.35 + 0.3 * seedHash(s, strand + 31.0)) +
-                vec3(0.0, (seedHash(s, strand + 37.0) - 0.5) * 0.25, 0.0);
-    p0 = k % 2 == 0 ? start : bend;
-    p1 = k % 2 == 0 ? bend : end;
-    w = 0.05 + 0.05 * seedHash(s, strand + 41.0);
+// An altocumulus a wide, seed s: small flat cumulus side by side across it, each its own seeded place, height and
+// size, its crown low.
+const float kCloudletWidth = 1.8;
+const float kCloudletLift = 0.75;
+vec4 altocumulusLobe(float a, float s, int j) {
+    int per = kCumulusLobes / kAltocumulusCloudlets;
+    float cloudlet = float(j / per);
+    float cs = s + 31.0 * cloudlet;
+    float slot = a / float(kAltocumulusCloudlets);
+    float centre = ((cloudlet + 0.5) / float(kAltocumulusCloudlets) - 0.5) * a + (seedHash(cs, 102.0) - 0.5) * 0.25 * slot;
+    float underside = 0.05 + 0.4 * seedHash(cs, 103.0);
+    // The cloudlet's units: its width over kCloudletWidth, the same along, up and across.
+    float unit = slot * (0.6 + 0.5 * seedHash(cs, 104.0)) / kCloudletWidth;
+    vec4 lobe = cumulusLobe(kCloudletWidth, cs, j % per, per, kCloudletLift) * unit;
+    return vec4(centre + lobe.x, underside + lobe.y, lobe.z, lobe.w);
 }
 
-// What a view ray from form point e along unit form direction v meets of a wisp: soft tubes, each's optical depth
-// falling off with the ray's nearest distance to its axis and tapering to the strand's ends. The depth, and in
-// `entry` the nearest crossing (-1 for none).
-float wispDepth(float a, float s, vec3 e, vec3 v, out float entry) {
-    float depth = 0.0;
-    float weight = 0.0;
-    entry = -1.0;
-    for (int k = 0; k < 2 * kWispStrands; k++) {
-        vec3 p0;
-        vec3 p1;
-        float w;
-        wispSegment(a, s, k, p0, p1, w);
-        vec3 axis = p1 - p0;
-        float axisLength = length(axis);
-        vec3 u = axis / axisLength;
-        vec3 r = e - p0;
-        float b = dot(v, u);
-        float sine2 = max(1.0 - b * b, 0.09);
-        // The nearest points of the ray (t) and the axis (along, clamped to the segment).
-        float t = (dot(r, u) * b - dot(r, v)) / sine2;
-        float along = clamp(dot(r + v * t, u), 0.0, axisLength);
-        t = max(dot(p0 + u * along - e, v), 0.0);
-        vec3 apart = e + v * t - (p0 + u * along);
-        float strandAt = (float(k % 2) + along / axisLength) * 0.5;
-        float taper = sin(3.14159 * strandAt);
-        float d = kWispDensity * taper * exp(-dot(apart, apart) / (w * w)) / sqrt(sine2);
-        if (d > 1e-3 && t > 0.0) {
-            entry = entry < 0.0 ? t : min(entry, t);
-            depth += d;
-        }
-    }
-    return depth;
-}
-
-// The lobes of the cumulus a ray is meeting, made once a puff (puffHit).
+// The lobes of the puff a ray is meeting, made once a puff (puffHit).
 vec4 lobes[kCumulusLobes];
 
 // The density puff i rises to at form height y over its base; densityAlong integrates it over a ray segment from y0
@@ -550,7 +516,7 @@ float puffDepth(int i, vec3 e, vec3 v, out float entry) {
         sum += depth;
         entry = entry < 0.0 ? t0 : min(entry, t0);
     }
-    return kCumulusDensity * (deepest + 0.35 * (sum - deepest));
+    return (puffKind(i) == kRecordSkyCumulus ? kCumulusDensity : kAltocumulusDensity) * (deepest + 0.35 * (sum - deepest));
 }
 
 // Puff i's frame: sky-space vector w in form axes, and back.
@@ -569,35 +535,25 @@ vec3 fromForm(int i, vec3 w) {
 
 // What a view ray meets of puff i: its entry distance (sky units), its opacity, the light reaching the entry point
 // from the sun through the puff, how far up the puff that point is (0 at the base, 1 at the top) and its normal.
-struct PuffHit { float t; float alpha; float sunLight; float height; vec3 normal; };
+struct PuffHit { float t; float alpha; float sunLight; float height; vec3 normal; float haze; };
 
 PuffHit puffHit(int i, vec3 eye, vec3 d, vec3 sun) {
-    PuffHit hit = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0, 1.0, 0.0));
+    PuffHit hit = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0, 1.0, 0.0), 0.0);
     vec4 shape = params.skySlots[i];
     vec3 base = vec3(params.skyPuffs[i].x, shape.x, params.skyPuffs[i].y);
     vec3 e = toForm(i, eye - base) / shape.y;
     vec3 v = toForm(i, d);
     bool cumulus = puffKind(i) == kRecordSkyCumulus;
     // The sphere bounding the puff's lobes, about the middle of its height.
-    float boundRadius = length(vec2(0.5 * shape.z, 0.5)) + (cumulus ? 0.35 : 0.15);
+    float boundRadius = length(vec2(0.5 * shape.z, 0.5)) + 0.35;
     vec3 bound = vec3(0.0, 0.5, 0.0) - e;
     float tb = dot(bound, v);
     if (tb <= 0.0 || dot(bound, bound) - tb * tb > boundRadius * boundRadius) {
         return hit;
     }
     float entry;
-    if (!cumulus) {
-        // Thin and high: lit whole by the sun and the zenith.
-        float depth = wispDepth(shape.z, shape.w, e, v, entry);
-        if (entry >= 0.0) {
-            hit.t = entry * shape.y;
-            hit.alpha = 1.0 - exp(-depth);
-            hit.normal = sun;
-        }
-        return hit;
-    }
     for (int j = 0; j < kCumulusLobes; j++) {
-        lobes[j] = cumulusLobe(shape.z, shape.w, j);
+        lobes[j] = cumulus ? cumulusLobe(shape.z, shape.w, j, kCumulusLobes, 1.0) : altocumulusLobe(shape.z, shape.w, j);
     }
     float depth = puffDepth(i, e, v, entry);
     if (entry < 0.0) {
@@ -605,6 +561,7 @@ PuffHit puffHit(int i, vec3 eye, vec3 d, vec3 sun) {
     }
     hit.t = entry * shape.y;
     hit.alpha = 1.0 - exp(-depth);
+    hit.haze = cumulus ? 0.0 : kAltocumulusHaze;
     vec3 at = e + v * entry;
     hit.height = clamp(at.y, 0.0, 1.0);
     // The sun's light through the puff to the entry point, a little inside it.
@@ -617,6 +574,9 @@ PuffHit puffHit(int i, vec3 eye, vec3 d, vec3 sun) {
     vec3 sum = vec3(0.0, -0.4 * (1.0 - smoothstep(0.0, kPuffBaseRise, at.y)), 0.0);
     for (int j = 0; j < kCumulusLobes; j++) {
         vec4 lobe = lobes[j];
+        if (lobe.w <= 0.0) {
+            continue;
+        }
         vec3 off = (at - lobe.xyz) / lobe.w;
         float w = max(1.3 - length(off), 0.0);
         sum += w * w * off;
@@ -734,7 +694,7 @@ void main() {
         }
     }
     // The nearest two puffs a ray meets in front of the sea, the farther composited first.
-    PuffHit nearest = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0));
+    PuffHit nearest = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0), 0.0);
     PuffHit behind = nearest;
     for (int i = 0; i < kRecordSkyPuffs; i++) {
         if (puffKind(i) == 0) {
@@ -769,6 +729,8 @@ void main() {
         c += lit * 0.6 * forward * (1.0 - hit.alpha);
         // Low puffs sink a little into the horizon's haze.
         c = mix(sky, c, 0.82 + 0.18 * smoothstep(0.0, 0.1, d.y + skyWord(kSkyHorizonDip)));
+        // Far puffs softer, nearer the sky's colour.
+        c = mix(c, sky, hit.haze);
         colour = mix(colour, c, hit.alpha);
     }
     colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
