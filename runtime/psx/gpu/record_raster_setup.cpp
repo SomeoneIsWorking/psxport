@@ -239,13 +239,30 @@ struct Interpolant {
   }
 };
 
-// One of a triangle's colour or texel channels: its 8.24 fixed point steps a target pixel right and down and value at
-// VRAM-space target (0, 0), wrapped, and its plane.
+// A colour plane's value in 2^-25 channel units, where every one of its values at whole target pixels lies exactly.
+inline constexpr int kFixedBits = 25;
+
+// One of a triangle's colour or texel channels: its 8.24 fixed point steps a target pixel right and down. A texel
+// channel keeps its value at VRAM-space target (0, 0), wrapped, and its plane; a colour channel, which has no fraction,
+// keeps its plane's value at (0, 0) as `fixed` (kFixedBits): its plane's double arithmetic is exact there.
 struct ChannelSetup {
   std::uint32_t dx = 0;
   std::uint32_t dy = 0;
   std::uint32_t origin = 0;
   Interpolant plane;
+  std::int64_t fixed = 0;
+
+  // The fixed value at whole target pixel (x, y).
+  [[nodiscard]] std::int64_t fixedAt(std::int64_t x, std::int64_t y) const {
+    return fixed + 2 * (static_cast<std::int32_t>(dx) * x + static_cast<std::int32_t>(dy) * y);
+  }
+  // A colour channel's plane: the same doubles setupChannel's general form gives, each step of it exact.
+  [[nodiscard]] Interpolant fixedPlane() const {
+    constexpr double kStep = 1.0 / 16777216.0;
+    return {static_cast<double>(fixed) * (kStep / 2.0),
+            static_cast<std::int32_t>(dx) * kStep,
+            static_cast<std::int32_t>(dy) * kStep};
+  }
 };
 
 // A triangle's vertices 1 and 2 less vertex 0, and its doubled area: what its channels' slopes are taken over.
@@ -269,8 +286,12 @@ ChannelSetup setupChannel(
   const double biased = static_cast<double>(bias) / 4096.0;
   if (!interpolated) {
     // What the general form below gives at zero slopes.
-    channel.plane = {start + biased, 0.0, 0.0};
-    channel.origin = (static_cast<std::uint32_t>(start) << 24) + (bias << 12);
+    if constexpr (Fraction != nullptr) {
+      channel.plane = {start + biased, 0.0, 0.0};
+      channel.origin = (static_cast<std::uint32_t>(start) << 24) + (bias << 12);
+    } else {
+      channel.fixed = (std::int64_t{start} << kFixedBits) + (std::int64_t{bias} << (kFixedBits - 12));
+    }
     return channel;
   }
   // The console's own vertices never carry a fraction.
@@ -301,6 +322,13 @@ ChannelSetup setupChannel(
     channel.dx = static_cast<std::uint32_t>(gx * 4096 / frame.area) << 12;
     channel.dy = static_cast<std::uint32_t>(gy * 4096 / frame.area) << 12;
   }
+  if constexpr (Fraction == nullptr) {
+    // The plane below in 2^-25 units: start and the bias are whole there, and so are dx and dy times (2 anchor + 1).
+    channel.fixed = (std::int64_t{start} << kFixedBits) + (std::int64_t{bias} << (kFixedBits - 12)) -
+                    std::int64_t{static_cast<std::int32_t>(channel.dx)} * (2 * std::int64_t{anchor.x} + 1) -
+                    std::int64_t{static_cast<std::int32_t>(channel.dy)} * (2 * std::int64_t{anchor.y} + 1);
+    return channel;
+  }
   double startAt = 0.0;
   if constexpr (Fraction != nullptr) {
     startAt = sub ? static_cast<double>(anchor.*Fraction) : 0.0;
@@ -328,12 +356,6 @@ using ClipPolygon = std::array<ClipPoint, 7>;
 // The first `count` corners of `polygon` cut to x0 <= x <= x1, y0 <= y <= y1 (Sutherland-Hodgman); the count left, 0
 // when nothing with area is.
 int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1, double y1) {
-  // Most triangles lie inside their clip, and cutting one there keeps its corners as they are.
-  if (std::all_of(polygon.begin(), polygon.begin() + count, [&](const ClipPoint &p) {
-        return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
-      })) {
-    return count >= 3 ? count : 0;
-  }
   const double bounds[4] = {x0, x1, y0, y1};
   ClipPolygon cut;
   for (int side = 0; side < 4 && count >= 3; side++) {
@@ -366,6 +388,16 @@ int clipPolygon(ClipPolygon &polygon, int count, double x0, double y0, double x1
     count = kept;
   }
   return count >= 3 ? count : 0;
+}
+
+// colourBits of a colour plane's fixed value (ChannelSetup::fixed): kColourStep is a power of two, so the steps are
+// the value shifted, rounded half up and held to the range.
+std::uint32_t colourBits(std::int64_t fixed) {
+  static_assert(std::has_single_bit(static_cast<unsigned>(kColourStep)));
+  constexpr int kShift = kFixedBits - std::countr_zero(static_cast<unsigned>(kColourStep));
+  const std::int64_t steps =
+      (fixed - (std::int64_t{kColourFloor} << kFixedBits) + (std::int64_t{1} << (kShift - 1))) >> kShift;
+  return static_cast<std::uint32_t>(std::clamp<std::int64_t>(steps, 0, 65535));
 }
 
 // A colour interpolant as a RecordShape stores it.
@@ -675,7 +707,7 @@ private:
   // whole target pixels.
   RecordRect placeTriangle(const ClipPoint *corners,
                            const ClipPoint *triangle,
-                           const Interpolant *planes,
+                           const ChannelSetup *channels,
                            double shiftX,
                            double shiftY,
                            std::uint32_t texels,
@@ -1054,7 +1086,7 @@ void RecordPlanner::Builder::place(const RecordShape &quad) {
 
 RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                                                  const ClipPoint *triangle,
-                                                 const Interpolant *planes,
+                                                 const ChannelSetup *channels,
                                                  double shiftX,
                                                  double shiftY,
                                                  std::uint32_t texels,
@@ -1078,8 +1110,8 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
   bool perspective = perspective_ && depth != nullptr && std::abs(area) > 1e-9;
   for (std::size_t v = 0; perspective && v < 3; v++) {
     vertexDepth.at(v) = inverseDepth(triangle[v].x, triangle[v].y);
-    vertexTexel.at(v) = {planes[3](triangle[v].x - shiftX, triangle[v].y - shiftY),
-                         planes[4](triangle[v].x - shiftX, triangle[v].y - shiftY)};
+    vertexTexel.at(v) = {channels[3].plane(triangle[v].x - shiftX, triangle[v].y - shiftY),
+                         channels[4].plane(triangle[v].x - shiftX, triangle[v].y - shiftY)};
     perspective = vertexDepth.at(v) > 0.0;
   }
   shape.perspective = perspective ? 1u : 0u;
@@ -1102,21 +1134,33 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
     shape.corners.at(k).x = static_cast<float>(x - scaledOriginX_);
     shape.corners.at(k).y = static_cast<float>(y - scaledOriginY_);
   }
-  // A flat triangle's colour is the same at every corner.
-  if (planes[0].level() && planes[1].level() && planes[2].level()) {
-    const std::array<std::uint32_t, 2> flat{colourBits(planes[0].at) | (colourBits(planes[1].at) << 16),
-                                            colourBits(planes[2].at)};
+  // A flat triangle's colour is the same at every corner; an uncut one's corners lie on whole pixels, where the colour
+  // planes' fixed values are exact.
+  const auto level = [&](int c) {
+    return channels[c].dx == 0 && channels[c].dy == 0;
+  };
+  if (level(0) && level(1) && level(2)) {
+    const std::array<std::uint32_t, 2> flat{colourBits(channels[0].fixed) | (colourBits(channels[1].fixed) << 16),
+                                            colourBits(channels[2].fixed)};
     shape.colours = {flat, flat, flat};
-  } else {
+  } else if (whole) {
     for (std::size_t k = 0; k < 3; k++) {
-      shape.colours.at(k) = {colourBits(planes[0](ix[k], iy[k])) | (colourBits(planes[1](ix[k], iy[k])) << 16),
-                             colourBits(planes[2](ix[k], iy[k]))};
+      const auto x = static_cast<std::int64_t>(ix[k]);
+      const auto y = static_cast<std::int64_t>(iy[k]);
+      shape.colours.at(k) = {colourBits(channels[0].fixedAt(x, y)) | (colourBits(channels[1].fixedAt(x, y)) << 16),
+                             colourBits(channels[2].fixedAt(x, y))};
+    }
+  } else {
+    const Interpolant colour[3] = {channels[0].fixedPlane(), channels[1].fixedPlane(), channels[2].fixedPlane()};
+    for (std::size_t k = 0; k < 3; k++) {
+      shape.colours.at(k) = {colourBits(colour[0](ix[k], iy[k])) | (colourBits(colour[1](ix[k], iy[k])) << 16),
+                             colourBits(colour[2](ix[k], iy[k]))};
     }
   }
   if (!perspective) {
     for (std::size_t k = 0; k < 3; k++) {
-      shape.corners.at(k).u = static_cast<float>(planes[3](ix[k], iy[k]));
-      shape.corners.at(k).v = static_cast<float>(planes[4](ix[k], iy[k]));
+      shape.corners.at(k).u = static_cast<float>(channels[3].plane(ix[k], iy[k]));
+      shape.corners.at(k).v = static_cast<float>(channels[4].plane(ix[k], iy[k]));
       shape.depths.at(k) = static_cast<float>(inverseDepth(corners[k].x, corners[k].y));
     }
   } else if (whole) {
@@ -1757,14 +1801,18 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
       setupChannel<&TriVertex::b>(scaled, edges, anchor, 2048u, primitive.gouraud),
       setupChannel<&TriVertex::u, &TriVertex::fu>(scaled, edges, anchor, biasU, primitive.textured),
       setupChannel<&TriVertex::v, &TriVertex::fv>(scaled, edges, anchor, biasV, primitive.textured)};
-  // The value at target pixel (x, y) is the anchor's, its bias, then the slopes a pixel.
-  const Interpolant planes[5] = {
-      channels[0].plane, channels[1].plane, channels[2].plane, channels[3].plane, channels[4].plane};
 
   const auto shiftY = static_cast<double>(wrapY);
   // The texels the polygon samples: from its vertices' lowest to one short of their highest, as DuckStation limits
   // them, so an edge pixel the hardware covers past the console's walk repeats the polygon's own texel.
   const auto texelLimits = [&](std::int32_t TriVertex::*channel, float TriVertex::*fraction) {
+    if (scaled[0].*fraction == 0.0f && scaled[1].*fraction == 0.0f && scaled[2].*fraction == 0.0f) {
+      // Whole texels, as the general form gives them.
+      const std::int32_t low = std::min({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
+      std::int32_t high = std::max({scaled[0].*channel, scaled[1].*channel, scaled[2].*channel});
+      high -= high > low ? 1 : 0;
+      return static_cast<std::uint32_t>(low & 0xFF) | (static_cast<std::uint32_t>(high & 0xFF) << 8);
+    }
     const auto at = [&](int v) {
       return static_cast<double>(scaled[v].*channel) + static_cast<double>(scaled[v].*fraction);
     };
@@ -1808,7 +1856,7 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
           polygon[0], polygon.at(static_cast<std::size_t>(k)), polygon.at(static_cast<std::size_t>(k) + 1)};
       // The native pixels its bounds reach: a batch, sync or read test may only over-count them.
       const RecordRect bounds =
-          placeTriangle(fan, triangle.data(), planes, shiftX, shiftY, texels, plane ? &*plane : nullptr, whole);
+          placeTriangle(fan, triangle.data(), channels, shiftX, shiftY, texels, plane ? &*plane : nullptr, whole);
       markWritten(nativeReach(bounds, s));
       reaches_ = true;
     }
