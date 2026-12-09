@@ -263,3 +263,17 @@ under 0.01%: Tomba! 2 pump state render thread 48.98 to 44.30 Minsn (all threads
 301, Spyro 3 1200-1203), Tomba! 2 RAM too. The Khronos validation layer reports no descriptor error; it reports
 `VUID-vkResetFences-pFences-01123` on main and patched alike (a fence reset while its submission is pending, not yet
 traced).
+Done 2026-12-09, the two restructures named above. A plan places each shape's triangles once into one `PlacedStore`
+(`gpu/record_raster_regions.h`), which both `PlacedTriangles` sets index; an uncut triangle and a rect place from
+whole pixels with no rounding. Shapes are built in place at the end of their plane's `plan.shapes`; the op being
+planned keeps only their indices (`addOpShape`), and a batch ends at the committed count. Two runs a build against
+main fc73ceae (before the SDL pin), run totals per logic frame. Render thread on the Tomba! 2 pump state: 49.05 to 48.98 Minsn (4,687 to 4,680 a
+triangle). Spyro 3 boot: 30.32 to 30.16 (2,815 to 2,800). Spread 0.002%. Presents byte-identical to main in all four
+runs (Tomba! 2 300/301, Spyro 3 1200-1203), and draws, binds, syncs and triangles are unchanged. Tomba! 2 at ires 1:
+47.86. Rebased on the SDL pin (a3e37c37): pump state render thread 44.29 Minsn, presents 300/301 identical
+in two runs.
+These two steps were estimated at 15 of the planner's 70 points and gave a tenth of a point. A plan makes about 1,700
+grid queries and 14,000 candidate interior tests, and the tests cost, not the placing or copying. Precomputed edge
+steps per placed triangle saved 0.005 Minsn a frame and were dropped. Left, by instruction samples: `addTriangle`'s
+setup (interpolant planes, perspective weights and corner colours in doubles) at about a quarter of the thread and
+the set queries at about a sixth.

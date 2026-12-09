@@ -133,8 +133,9 @@ is refused by name.
   the op blends unseen or joins a depth group (`addPolygon`, `secondFollowsFirst`). An op that reads
   its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
   its placed triangles' interiors meet one drawn since the plane was last seen (`unseen_`, the same `PlacedTriangles`
-  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A shape is
-  placed on the sub-pixel grid once for every test and set its op meets; a set links a member into its fixed grid
+  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A shape is built
+  in place in its plane's `plan.shapes` and placed on the sub-pixel grid once, into the plan's one `PlacedStore`, which
+  both sets index (an uncut triangle and a rect place from whole pixels, no rounding); a set links a member into its fixed grid
   only when a shape is asked about, and the written and read maps keep rects, marking their bits only when a read
   lands inside their bounds, so work nothing asks about is never done. A triangle
   whose stored places give it area where its words give none, such as a sliver a clip cut between two crossings

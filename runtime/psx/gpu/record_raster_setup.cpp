@@ -412,10 +412,12 @@ public:
     for (std::vector<std::uint32_t> &syncs : plan_.syncs) {
       syncs.clear();
     }
+    placed_.clear();
     for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
-      grouped_.at(plane).setScale(scale);
-      unseen_.at(plane).setScale(scale);
+      grouped_.at(plane).setScale(scale, placed_);
+      unseen_.at(plane).setScale(scale, placed_);
     }
+    committed_ = {};
     for (WrittenMap &plane : read_) {
       plane.clear();
     }
@@ -518,16 +520,21 @@ private:
     std::uint32_t dx[5] = {};
     std::uint32_t dy[5] = {};
   };
-  struct PlaneShape {
+  // A shape of the op being planned, built in place at the end of its plane's plan_.shapes and kept there once the op
+  // commits.
+  struct OpShape {
     int plane = 0;
-    RecordShape quad;
+    std::uint32_t index = 0;
+    bool whole = false;  // its corners lie on whole target pixels (PlacedStore::place)
+    bool placed = false; // `triangles` holds its placement, once commit or secondFollowsFirst needs it
+    PlacedStore::Range triangles;
   };
   struct PlaneRect {
     int plane = 0;
     RecordRect rect; // native pixels of the plane
   };
 
-  // Where a triangle's parts start in opShapes_ (and opPlaced_), opWrites_ and opReads_.
+  // Where a triangle's parts start in opShapes_, opWrites_ and opReads_.
   struct OpParts {
     std::size_t shapes = 0;
     std::size_t writes = 0;
@@ -552,8 +559,12 @@ private:
   // Whether a quad's second triangle, planned from op part `second` on, must commit after its first: it reads what the
   // first writes, or their shapes may share a sample where a depth group or an unordered blend tells them apart.
   bool secondFollowsFirst(const RecordOp &op, bool readsDestination, const OpParts &second);
-  // Places the shapes in opShapes_ that opPlaced_ does not yet hold.
+  // Places the shapes in opShapes_ not yet placed.
   void placeOps();
+  // A new shape of the op being planned on the current target plane, its fields to be filled.
+  RecordShape &addOpShape(bool whole);
+  // The planned op's shapes dropped from plan_.shapes and opShapes_.
+  void dropOpShapes();
   // Commits the op parts from `second` on as their own op `secondOp`, after the parts before them as `firstOp`.
   void commitApart(const RecordOp &firstOp,
                    const RecordOp &secondOp,
@@ -578,18 +589,20 @@ private:
   RecordOp skyOp(const DrawPrimitive &primitive) const;
   void textureReads(const RecordDrawState &state, const TexelRange &u, const TexelRange &v);
   // A rect in VRAM-space scaled pixels placed on the current target plane, its pixels marked written separately.
-  void place(RecordShape quad);
+  void place(const RecordShape &quad);
   // A triangle through `corners` (VRAM-space scaled pixels, moved by `shiftX`/`shiftY` from where its interpolants
   // lie) placed on the current target plane; returns its bounds there.
   // A depth-tested one carries its plane `depth`'s 1/z at each corner and its moved-back depth, and under perspective_
-  // texels perspective-correct across `triangle`, the unclipped triangle `corners` cut from.
+  // texels perspective-correct across `triangle`, the unclipped triangle `corners` cut from. `whole`: `corners` lie on
+  // whole target pixels.
   RecordRect placeTriangle(const ClipPoint *corners,
                            const ClipPoint *triangle,
                            const Interpolant *planes,
                            double shiftX,
                            double shiftY,
                            std::uint32_t texels,
-                           const DepthPlane *depth);
+                           const DepthPlane *depth,
+                           bool whole);
   // `rect`, VRAM-space native pixels, in the current target plane's written-map pixels.
   PlaneRect planeRect(const RecordRect &rect) const;
   // VRAM-space native pixels the op writes on the current target plane.
@@ -607,7 +620,7 @@ private:
   void commit(const RecordOp &op, bool readsDestination, std::uint32_t modelRun = 0);
   // Marks what the op reads in read_ and, for an opaque fill, adds what it writes unread to plan_.overwritten.
   void noteReads(const RecordOp &op, bool readsDestination);
-  // The depth group number of a tested polygon placed as opPlaced_: a new group when one of its triangles may share a
+  // The depth group number of a tested polygon placed as opShapes_: a new group when one of its triangles may share a
   // sample with the open group's.
   std::uint32_t depthGroup();
   void closeDepthGroup();
@@ -644,6 +657,7 @@ private:
   int scaledOriginY_ = 0;
   std::uint32_t mapping_ = kMappingPlane;
   std::array<WrittenMap, kRecordPlanes> written_;
+  PlacedStore placed_;                                 // the plan's placed shapes, for both sets below
   std::array<PlacedTriangles, kRecordPlanes> grouped_; // the open depth group's triangles
   // Triangles drawn since a blending read last saw the plane: since the batch began, or since a sync in-pass.
   std::array<PlacedTriangles, kRecordPlanes> unseen_;
@@ -653,12 +667,11 @@ private:
   int depthGroups_ = 0;
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
   std::array<std::uint32_t, kRecordPlanes> batchStart_{};
-  std::vector<PlaneShape> opShapes_;
-  std::vector<PlacedTriangles::Shape> opPlaced_; // opShapes_ placed, once commit or secondFollowsFirst needs them
+  std::array<std::uint32_t, kRecordPlanes> committed_{}; // plan_.shapes committed per plane; the planned op's follow
+  std::vector<OpShape> opShapes_;
   std::uint32_t modelRun_ = 0; // the polygon being planned's Model stencil id, once a triangle of it is framed
   // A quad's second triangle's parts, held while its first commits alone.
-  std::vector<PlaneShape> heldShapes_;
-  std::vector<PlacedTriangles::Shape> heldPlaced_;
+  std::vector<OpShape> heldShapes_;
   std::vector<PlaneRect> heldWrites_;
   std::vector<RecordRect> heldReads_;
   std::vector<PlaneRect> opWrites_;
@@ -938,13 +951,27 @@ void RecordPlanner::Builder::textureReads(const RecordDrawState &state, const Te
   }
 }
 
-void RecordPlanner::Builder::place(RecordShape quad) {
-  quad.x0 -= scaledOriginX_;
-  quad.y0 -= scaledOriginY_;
-  quad.x1 -= scaledOriginX_;
-  quad.y1 -= scaledOriginY_;
-  quad.mapping = mapping_;
-  opShapes_.push_back(PlaneShape{plane_, quad});
+RecordShape &RecordPlanner::Builder::addOpShape(bool whole) {
+  std::vector<RecordShape> &shapes = plan_.shapes[static_cast<std::size_t>(plane_)];
+  opShapes_.push_back(OpShape{.plane = plane_, .index = static_cast<std::uint32_t>(shapes.size()), .whole = whole});
+  return shapes.emplace_back();
+}
+
+void RecordPlanner::Builder::dropOpShapes() {
+  for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
+    plan_.shapes[plane].resize(committed_[plane]);
+  }
+  opShapes_.clear();
+}
+
+void RecordPlanner::Builder::place(const RecordShape &quad) {
+  RecordShape &shape = addOpShape(true);
+  shape = quad;
+  shape.x0 -= scaledOriginX_;
+  shape.y0 -= scaledOriginY_;
+  shape.x1 -= scaledOriginX_;
+  shape.y1 -= scaledOriginY_;
+  shape.mapping = mapping_;
 }
 
 RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
@@ -953,8 +980,10 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                                                  double shiftX,
                                                  double shiftY,
                                                  std::uint32_t texels,
-                                                 const DepthPlane *depth) {
-  RecordShape shape{.mapping = mapping_, .kind = kShapeTriangle, .texels = texels};
+                                                 const DepthPlane *depth,
+                                                 bool whole) {
+  RecordShape &shape = addOpShape(whole);
+  shape = RecordShape{.mapping = mapping_, .kind = kShapeTriangle, .texels = texels};
   const DepthPlane field = depth != nullptr ? *depth : DepthPlane{};
   const double s = scale_;
   // The plane lies over the plotted native pixels, as the depth the guest's draw left there.
@@ -1026,7 +1055,6 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
   shape.y0 = bounds.y0 - scaledOriginY_;
   shape.x1 = bounds.x1 - scaledOriginX_;
   shape.y1 = bounds.y1 - scaledOriginY_;
-  opShapes_.push_back(PlaneShape{plane_, shape});
   return bounds;
 }
 
@@ -1098,8 +1126,7 @@ void RecordPlanner::Builder::emitPlacedTransfer(const RecordRect &written, const
 
 void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, std::uint32_t modelRun) {
   if (!reaches_) {
-    opShapes_.clear();
-    opPlaced_.clear();
+    dropOpShapes();
     opWrites_.clear();
     opReads_.clear();
     return;
@@ -1121,7 +1148,7 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
   }
   if (blendsUnseen && !destinationInPass) {
     for (std::size_t i = 0; i < opShapes_.size() && !conflict; i++) {
-      conflict = unseen_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opPlaced_[i]);
+      conflict = unseen_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opShapes_[i].triangles);
     }
   }
   if (conflict) {
@@ -1130,8 +1157,8 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
   if (blendsUnseen && destinationInPass) {
     for (std::size_t i = 0; i < opShapes_.size(); i++) {
       const auto shapePlane = static_cast<std::size_t>(opShapes_[i].plane);
-      if (unseen_.at(shapePlane).meets(opPlaced_[i])) {
-        plan_.syncs.at(shapePlane).push_back(static_cast<std::uint32_t>(plan_.shapes.at(shapePlane).size()));
+      if (unseen_.at(shapePlane).meets(opShapes_[i].triangles)) {
+        plan_.syncs.at(shapePlane).push_back(committed_.at(shapePlane));
         unseen_.at(shapePlane).clear();
       }
     }
@@ -1140,18 +1167,16 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
   const auto opIndex = static_cast<std::uint32_t>(plan_.ops.size());
   plan_.ops.push_back(op);
   plan_.depthRuns.push_back(grouped ? depthGroup() : modelRun);
-  for (std::size_t i = 0; i < opShapes_.size(); i++) {
-    PlaneShape &pending = opShapes_[i];
-    pending.quad.op = opIndex;
-    plan_.shapes[static_cast<std::size_t>(pending.plane)].push_back(pending.quad);
-    const RecordShape &quad = pending.quad;
+  for (const OpShape &pending : opShapes_) {
+    const auto plane = static_cast<std::size_t>(pending.plane);
+    RecordShape &quad = plan_.shapes[plane][pending.index];
+    quad.op = opIndex;
+    committed_[plane]++;
     // A plane's pixels per native pixel of its written map.
-    const int s =
-        cropPlane(pending.plane) ? canvases_[static_cast<std::size_t>(pending.plane - 1)].worldScale : plan_.scale;
-    written_[static_cast<std::size_t>(pending.plane)].extend(
-        {quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
+    const int s = cropPlane(pending.plane) ? canvases_[plane - 1].worldScale : plan_.scale;
+    written_[plane].extend({quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
     if (!ordered) {
-      unseen_.at(static_cast<std::size_t>(pending.plane)).add(opPlaced_[i]);
+      unseen_.at(plane).add(pending.triangles);
     }
   }
   for (const PlaneRect &write : opWrites_) {
@@ -1161,7 +1186,6 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
     }
   }
   opShapes_.clear();
-  opPlaced_.clear();
   opWrites_.clear();
   opReads_.clear();
 }
@@ -1197,7 +1221,7 @@ void RecordPlanner::Builder::noteReads(const RecordOp &op, bool readsDestination
 std::uint32_t RecordPlanner::Builder::depthGroup() {
   bool covered = false;
   for (std::size_t i = 0; i < opShapes_.size() && !covered; i++) {
-    covered = grouped_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opPlaced_[i]);
+    covered = grouped_.at(static_cast<std::size_t>(opShapes_[i].plane)).meets(opShapes_[i].triangles);
   }
   if (covered) {
     closeDepthGroup();
@@ -1206,8 +1230,8 @@ std::uint32_t RecordPlanner::Builder::depthGroup() {
     groupOpen_ = true;
     depthGroups_++;
   }
-  for (std::size_t i = 0; i < opShapes_.size(); i++) {
-    grouped_.at(static_cast<std::size_t>(opShapes_[i].plane)).add(opPlaced_[i]);
+  for (const OpShape &shape : opShapes_) {
+    grouped_.at(static_cast<std::size_t>(shape.plane)).add(shape.triangles);
   }
   return static_cast<std::uint32_t>(depthGroups_);
 }
@@ -1236,7 +1260,7 @@ void RecordPlanner::Builder::closeBatch() {
   RecordBatch batch;
   bool any = false;
   for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
-    const auto end = static_cast<std::uint32_t>(plan_.shapes[plane].size());
+    const std::uint32_t end = committed_[plane];
     batch.planes[plane] = RecordPlaneBatch{
         batchStart_[plane], end, written_[plane].empty() ? RecordRect{} : written_[plane].bounds(), batchReads_[plane]};
     any = any || end > batchStart_[plane];
@@ -1427,17 +1451,17 @@ void RecordPlanner::Builder::placeCoverRun(const present::CoverRun &run, std::ui
       continue;
     }
     target(planeClip.plane);
-    RecordShape shape{.x0 = reach.x0 * s - scaledOriginX_,
-                      .y0 = reach.y0 * s - scaledOriginY_,
-                      .x1 = reach.x1 * s - scaledOriginX_,
-                      .y1 = reach.y1 * s - scaledOriginY_,
-                      .param = index,
-                      .mapping = mapping_,
-                      .kind = kShapeCover};
+    RecordShape &shape = addOpShape(true);
+    shape = RecordShape{.x0 = reach.x0 * s - scaledOriginX_,
+                        .y0 = reach.y0 * s - scaledOriginY_,
+                        .x1 = reach.x1 * s - scaledOriginX_,
+                        .y1 = reach.y1 * s - scaledOriginY_,
+                        .param = index,
+                        .mapping = mapping_,
+                        .kind = kShapeCover};
     shape.corners[0] = {.x = static_cast<float>(s),
                         .y = static_cast<float>((state.offsetX * s) - scaledOriginX_),
                         .u = static_cast<float>((state.offsetY * s) - scaledOriginY_)};
-    opShapes_.push_back(PlaneShape{plane_, shape});
     markWritten(reach);
     reaches_ = true;
   }
@@ -1512,7 +1536,7 @@ bool RecordPlanner::Builder::secondFollowsFirst(const RecordOp &op, bool readsDe
       if (opShapes_[a].plane != opShapes_[b].plane) {
         continue;
       }
-      if (opPlaced_[a].meets(opPlaced_[b])) {
+      if (placed_.meets(opShapes_[a].triangles, opShapes_[b].triangles)) {
         return true;
       }
     }
@@ -1521,8 +1545,11 @@ bool RecordPlanner::Builder::secondFollowsFirst(const RecordOp &op, bool readsDe
 }
 
 void RecordPlanner::Builder::placeOps() {
-  for (std::size_t i = opPlaced_.size(); i < opShapes_.size(); i++) {
-    opPlaced_.emplace_back(opShapes_[i].quad);
+  for (OpShape &shape : opShapes_) {
+    if (!shape.placed) {
+      shape.triangles = placed_.place(plan_.shapes[static_cast<std::size_t>(shape.plane)][shape.index], shape.whole);
+      shape.placed = true;
+    }
   }
 }
 
@@ -1536,20 +1563,12 @@ void RecordPlanner::Builder::commitApart(const RecordOp &firstOp,
                 std::make_move_iterator(from.end()));
     from.erase(from.begin() + static_cast<std::ptrdiff_t>(at), from.end());
   };
-  // Placements made for secondFollowsFirst follow their shapes; otherwise commit places each part.
-  if (opPlaced_.size() == opShapes_.size()) {
-    hold(opPlaced_, heldPlaced_, second.shapes);
-  } else {
-    opPlaced_.clear();
-    heldPlaced_.clear();
-  }
   hold(opShapes_, heldShapes_, second.shapes);
   hold(opWrites_, heldWrites_, second.writes);
   hold(opReads_, heldReads_, second.reads);
   reaches_ = true;
   commit(firstOp, readsDestination, modelRun);
   std::swap(opShapes_, heldShapes_);
-  std::swap(opPlaced_, heldPlaced_);
   std::swap(opWrites_, heldWrites_);
   std::swap(opReads_, heldReads_);
   reaches_ = true;
@@ -1696,12 +1715,16 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
                                     clip.y0 * s,
                                     (clip.x1 + 1) * static_cast<double>(s),
                                     (clip.y1 + 1) * static_cast<double>(s));
+    // Uncut, its corners are the vertices' whole target pixels.
+    const bool whole = corners == 3 && std::ranges::equal(triangle, std::span(polygon).first<3>(), [](auto a, auto b) {
+                         return a.x == b.x && a.y == b.y;
+                       });
     for (int k = 1; k + 1 < corners; k++) {
       const ClipPoint fan[3] = {
           polygon[0], polygon.at(static_cast<std::size_t>(k)), polygon.at(static_cast<std::size_t>(k) + 1)};
       // The native pixels its bounds reach: a batch, sync or read test may only over-count them.
       const RecordRect bounds =
-          placeTriangle(fan, triangle.data(), planes, shiftX, shiftY, texels, plane ? &*plane : nullptr);
+          placeTriangle(fan, triangle.data(), planes, shiftX, shiftY, texels, plane ? &*plane : nullptr, whole);
       markWritten(nativeReach(bounds, s));
       reaches_ = true;
     }

@@ -176,98 +176,155 @@ private:
   bool empty_ = true;
 };
 
-// One plane's triangles, placed as the hardware rasterizes them. A shape meets them when its interior may share a
-// sample with one of theirs: disjoint interiors share none under the fill rule. Candidates come from a grid of cells
-// kCellPixels native pixels square at the plan's scale, clamped to kGridColumns by kGridRows; a member enters the grid
-// only when a shape is asked about, so a set cleared unasked costs its members alone.
-class PlacedTriangles {
-  // Counter-clockwise corners on the sub-pixel grid, and their bounds.
-  struct Placed {
-    std::array<std::int64_t, 3> x{};
-    std::array<std::int64_t, 3> y{};
-    std::int64_t x0 = 0;
-    std::int64_t y0 = 0;
-    std::int64_t x1 = 0;
-    std::int64_t y1 = 0;
+// Shapes' triangles placed as the hardware rasterizes them: counter-clockwise corners on its sub-pixel grid. A shape is
+// placed once a plan, and every set that tests or holds it (depth groups, blend syncs) refers to it here.
+class PlacedStore {
+public:
+  // A shape's triangles in the store: none when it has no interior.
+  struct Range {
+    std::uint32_t first = 0;
+    std::uint32_t count = 0;
   };
 
-public:
-  // A shape's triangles placed once, for every set it is tested against or added to.
-  class Shape {
-  public:
-    explicit Shape(const RecordShape &shape) {
-      if (shape.kind == kShapeTriangle) {
-        place({shape.corners[0].x,
-               shape.corners[0].y,
-               shape.corners[1].x,
-               shape.corners[1].y,
-               shape.corners[2].x,
-               shape.corners[2].y});
-        return;
+  // `shape`'s triangles. `whole`: its corners lie on whole target pixels, so they place without rounding.
+  Range place(const RecordShape &shape, bool whole) {
+    const auto first = static_cast<std::uint32_t>(triangles_.size());
+    if (shape.kind == kShapeTriangle) {
+      std::array<std::int64_t, 6> xy{};
+      for (std::size_t i = 0; i < 3; i++) {
+        xy.at(2 * i) =
+            whole ? static_cast<std::int64_t>(shape.corners.at(i).x) * kSubpixel : subpixel(shape.corners.at(i).x);
+        xy.at(2 * i + 1) =
+            whole ? static_cast<std::int64_t>(shape.corners.at(i).y) * kSubpixel : subpixel(shape.corners.at(i).y);
       }
-      const auto x0 = static_cast<double>(shape.x0);
-      const auto y0 = static_cast<double>(shape.y0);
-      const auto x1 = static_cast<double>(shape.x1);
-      const auto y1 = static_cast<double>(shape.y1);
-      place({x0, y0, x1, y0, x1, y1});
-      place({x0, y0, x1, y1, x0, y1});
+      add(xy);
+    } else {
+      const std::int64_t x0 = std::int64_t{shape.x0} * kSubpixel;
+      const std::int64_t y0 = std::int64_t{shape.y0} * kSubpixel;
+      const std::int64_t x1 = std::int64_t{shape.x1} * kSubpixel;
+      const std::int64_t y1 = std::int64_t{shape.y1} * kSubpixel;
+      add({x0, y0, x1, y0, x1, y1});
+      add({x0, y0, x1, y1, x0, y1});
     }
+    return {first, static_cast<std::uint32_t>(triangles_.size()) - first};
+  }
 
-    // Whether some sample may lie inside one of this shape's triangles and one of `other`'s.
-    bool meets(const Shape &other) const {
-      for (const Placed &a : triangles_) {
-        for (const Placed &b : other.triangles_) {
-          if (interiorsMeet(a, b)) {
-            return true;
-          }
+  // Whether some sample may lie inside one of `a`'s triangles and one of `b`'s.
+  bool meets(Range a, Range b) const {
+    for (std::uint32_t i = a.first; i < a.first + a.count; i++) {
+      for (std::uint32_t j = b.first; j < b.first + b.count; j++) {
+        if (interiorsMeet(triangles_[i], triangles_[j])) {
+          return true;
         }
       }
-      return false;
     }
+    return false;
+  }
 
-  private:
-    friend class PlacedTriangles;
+  void clear() {
+    triangles_.clear();
+  }
 
-    static std::int64_t subpixel(double value) {
-      return roundHalfAway(value * static_cast<double>(kSubpixel));
-    }
+private:
+  friend class PlacedTriangles;
 
-    void place(const std::array<double, 6> &xy) {
-      Placed placed;
-      for (std::size_t i = 0; i < 3; i++) {
-        placed.x.at(i) = subpixel(xy.at(2 * i));
-        placed.y.at(i) = subpixel(xy.at(2 * i + 1));
-      }
-      const std::int64_t area = cross(placed, 0, placed.x[2], placed.y[2]);
-      if (area == 0) {
-        return; // no interior, no sample
-      }
-      if (area < 0) {
-        std::swap(placed.x[1], placed.x[2]);
-        std::swap(placed.y[1], placed.y[2]);
-      }
-      placed.x0 = std::min({placed.x[0], placed.x[1], placed.x[2]});
-      placed.y0 = std::min({placed.y[0], placed.y[1], placed.y[2]});
-      placed.x1 = std::max({placed.x[0], placed.x[1], placed.x[2]});
-      placed.y1 = std::max({placed.y[0], placed.y[1], placed.y[2]});
-      triangles_.push_back(placed);
-    }
+  // The hardware's sub-pixel grid: 8 bits.
+  static constexpr std::int64_t kSubpixel = 256;
 
-    FixedList<Placed, 2> triangles_;
+  // Corners and their bounds; sub-pixel units of a plane stay well within 32 bits.
+  struct Placed {
+    std::array<std::int32_t, 3> x{};
+    std::array<std::int32_t, 3> y{};
+    std::int32_t x0 = 0;
+    std::int32_t y0 = 0;
+    std::int32_t x1 = 0;
+    std::int32_t y1 = 0;
   };
+
+  static std::int64_t subpixel(float value) {
+    return roundHalfAway(static_cast<double>(value) * static_cast<double>(kSubpixel));
+  }
+
+  void add(const std::array<std::int64_t, 6> &xy) {
+    Placed placed;
+    for (std::size_t i = 0; i < 3; i++) {
+      placed.x.at(i) = static_cast<std::int32_t>(xy.at(2 * i));
+      placed.y.at(i) = static_cast<std::int32_t>(xy.at(2 * i + 1));
+    }
+    const std::int64_t area = cross(placed, 0, placed.x[2], placed.y[2]);
+    if (area == 0) {
+      return; // no interior, no sample
+    }
+    if (area < 0) {
+      std::swap(placed.x[1], placed.x[2]);
+      std::swap(placed.y[1], placed.y[2]);
+    }
+    placed.x0 = std::min({placed.x[0], placed.x[1], placed.x[2]});
+    placed.y0 = std::min({placed.y[0], placed.y[1], placed.y[2]});
+    placed.x1 = std::max({placed.x[0], placed.x[1], placed.x[2]});
+    placed.y1 = std::max({placed.y[0], placed.y[1], placed.y[2]});
+    triangles_.push_back(placed);
+  }
+
+  // Twice the signed area of edge `i` of `t` and the point (x, y): positive inside a counter-clockwise triangle.
+  static std::int64_t cross(const Placed &t, std::size_t i, std::int64_t x, std::int64_t y) {
+    const std::size_t j = (i + 1) % 3;
+    return (std::int64_t{t.x.at(j)} - t.x.at(i)) * (y - t.y.at(i)) -
+           (std::int64_t{t.y.at(j)} - t.y.at(i)) * (x - t.x.at(i));
+  }
+
+  // Whether an edge of `a` has all of `b` outside it. A corner of `b` within a sub-pixel of the edge's line counts as
+  // inside unless it is one of the edge's own corners, so a T-junction the hardware rounds either way is not trusted.
+  static bool separates(const Placed &a, const Placed &b) {
+    for (std::size_t i = 0; i < 3; i++) {
+      const std::size_t j = (i + 1) % 3;
+      const std::int64_t reach =
+          std::max(std::llabs(std::int64_t{a.x.at(j)} - a.x.at(i)), std::llabs(std::int64_t{a.y.at(j)} - a.y.at(i)));
+      bool outside = true;
+      for (std::size_t k = 0; k < 3 && outside; k++) {
+        const bool corner =
+            (b.x.at(k) == a.x.at(i) && b.y.at(k) == a.y.at(i)) || (b.x.at(k) == a.x.at(j) && b.y.at(k) == a.y.at(j));
+        outside = corner || cross(a, i, b.x.at(k), b.y.at(k)) < -reach;
+      }
+      if (outside) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool interiorsMeet(const Placed &a, const Placed &b) {
+    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 && !separates(a, b) && !separates(b, a);
+  }
+
+  std::vector<Placed> triangles_;
+};
+
+// One plane's set of triangles from a PlacedStore. A shape meets them when its interior may share a sample with one of
+// theirs: disjoint interiors share none under the fill rule. Candidates come from a grid of cells kCellPixels native
+// pixels square at the plan's scale, clamped to kGridColumns by kGridRows; a member enters the grid only when a shape
+// is asked about, so a set cleared unasked costs its members alone.
+class PlacedTriangles {
+  using Placed = PlacedStore::Placed;
+
+public:
+  using Range = PlacedStore::Range;
 
   PlacedTriangles() {
     heads_.fill(kNoLink);
   }
 
-  void setScale(int scale) {
+  // Empties the set for a plan at `scale` whose shapes `store` holds.
+  void setScale(int scale, const PlacedStore &store) {
     clear();
-    cell_ = static_cast<std::int64_t>(kCellPixels) * scale * kSubpixel;
+    store_ = &store;
+    cell_ = static_cast<std::int64_t>(kCellPixels) * scale * PlacedStore::kSubpixel;
     cellShift_ = (cell_ & (cell_ - 1)) == 0 ? std::countr_zero(static_cast<std::uint64_t>(cell_)) : -1;
   }
 
-  bool meets(const Shape &shape) {
-    for (const Placed &placed : shape.triangles_) {
+  bool meets(Range shape) {
+    for (std::uint32_t t = shape.first; t < shape.first + shape.count; t++) {
+      const Placed &placed = store_->triangles_[t];
       if (members_.empty() || placed.x0 >= bounds_.x1 || bounds_.x0 >= placed.x1 || placed.y0 >= bounds_.y1 ||
           bounds_.y0 >= placed.y1) {
         continue;
@@ -288,7 +345,7 @@ public:
             if (seen_[entry.member] != query_) {
               seen_[entry.member] = query_;
               ++counts_.candidates;
-              if (interiorsMeet(members_[entry.member], placed)) {
+              if (PlacedStore::interiorsMeet(member(entry.member), placed)) {
                 return true;
               }
             }
@@ -300,8 +357,9 @@ public:
     return false;
   }
 
-  void add(const Shape &shape) {
-    for (const Placed &placed : shape.triangles_) {
+  void add(Range shape) {
+    for (std::uint32_t t = shape.first; t < shape.first + shape.count; t++) {
+      const Placed &placed = store_->triangles_[t];
       if (members_.empty()) {
         bounds_ = placed;
       } else {
@@ -310,7 +368,7 @@ public:
         bounds_.x1 = std::max(bounds_.x1, placed.x1);
         bounds_.y1 = std::max(bounds_.y1, placed.y1);
       }
-      members_.push_back(placed);
+      members_.push_back(t);
       seen_.push_back(0);
     }
   }
@@ -336,8 +394,6 @@ public:
   }
 
 private:
-  // The hardware's sub-pixel grid: 8 bits.
-  static constexpr std::int64_t kSubpixel = 256;
   static constexpr int kCellPixels = 32;
   static constexpr int kGridColumns = 64;
   static constexpr int kGridRows = 32;
@@ -355,6 +411,10 @@ private:
     int x1 = 0;
     int y1 = 0;
   };
+
+  const Placed &member(std::uint32_t member) const {
+    return store_->triangles_[members_[member]];
+  }
 
   static std::int64_t floorDiv(std::int64_t value, std::int64_t divisor) {
     const std::int64_t quotient = value / divisor;
@@ -378,7 +438,7 @@ private:
 
   // Links member `member` into every cell it reaches.
   void index(std::uint32_t member) {
-    const Cells cells = cellsOf(members_[member]);
+    const Cells cells = cellsOf(this->member(member));
     for (int cy = cells.y0; cy <= cells.y1; cy++) {
       for (int cx = cells.x0; cx <= cells.x1; cx++) {
         std::int32_t &head = heads_[cellIndex(cx, cy)];
@@ -395,42 +455,14 @@ private:
     return static_cast<std::size_t>(cy) * kGridColumns + static_cast<std::size_t>(cx);
   }
 
-  // Twice the signed area of edge `i` of `t` and the point (x, y): positive inside a counter-clockwise triangle.
-  static std::int64_t cross(const Placed &t, std::size_t i, std::int64_t x, std::int64_t y) {
-    const std::size_t j = (i + 1) % 3;
-    return (t.x.at(j) - t.x.at(i)) * (y - t.y.at(i)) - (t.y.at(j) - t.y.at(i)) * (x - t.x.at(i));
-  }
-
-  // Whether an edge of `a` has all of `b` outside it. A corner of `b` within a sub-pixel of the edge's line counts as
-  // inside unless it is one of the edge's own corners, so a T-junction the hardware rounds either way is not trusted.
-  static bool separates(const Placed &a, const Placed &b) {
-    for (std::size_t i = 0; i < 3; i++) {
-      const std::size_t j = (i + 1) % 3;
-      const std::int64_t reach = std::max(std::llabs(a.x.at(j) - a.x.at(i)), std::llabs(a.y.at(j) - a.y.at(i)));
-      bool outside = true;
-      for (std::size_t k = 0; k < 3 && outside; k++) {
-        const bool corner =
-            (b.x.at(k) == a.x.at(i) && b.y.at(k) == a.y.at(i)) || (b.x.at(k) == a.x.at(j) && b.y.at(k) == a.y.at(j));
-        outside = corner || cross(a, i, b.x.at(k), b.y.at(k)) < -reach;
-      }
-      if (outside) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  static bool interiorsMeet(const Placed &a, const Placed &b) {
-    return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 && !separates(a, b) && !separates(b, a);
-  }
-
-  std::int64_t cell_ = kCellPixels * kSubpixel;
+  const PlacedStore *store_ = nullptr;
+  std::int64_t cell_ = kCellPixels * PlacedStore::kSubpixel;
   int cellShift_ = std::countr_zero(
-      static_cast<std::uint64_t>(kCellPixels * kSubpixel)); // log2 of cell_, -1 when not a power of two
-  std::vector<Placed> members_;
-  std::size_t indexed_ = 0;         // members in the grid
-  Placed bounds_;                   // every member's bounds
-  std::vector<std::uint32_t> seen_; // the last query that tested each member
+      static_cast<std::uint64_t>(kCellPixels * PlacedStore::kSubpixel)); // log2 of cell_, -1 when not a power of two
+  std::vector<std::uint32_t> members_;                                   // store indices
+  std::size_t indexed_ = 0;                                              // members in the grid
+  Placed bounds_;                                                        // every member's bounds
+  std::vector<std::uint32_t> seen_;                                      // the last query that tested each member
   std::uint32_t query_ = 0;
   std::array<std::int32_t, static_cast<std::size_t>(kGridColumns) * kGridRows> heads_{}; // each cell's last link
   std::vector<Link> links_;
