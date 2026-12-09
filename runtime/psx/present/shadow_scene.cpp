@@ -8,32 +8,13 @@
 
 namespace psx::present {
 
-std::uint32_t ShadowScenes::add(ShadowScene scene) {
-  const std::uint32_t id = next_++;
-  if (next_ == 0) {
-    next_ = 1;
-  }
-  stored_.at(id % kKept) = {.id = id, .scene = std::make_shared<ShadowScene>(std::move(scene))};
-  return id;
-}
-
 void ShadowScenes::place(ShadowPlacement placement) {
   if (!current_) {
     return;
   }
-  Stored &stored = stored_.at(*current_ % kKept);
-  if (stored.id == *current_) {
-    // A present build on the render thread may still read the scene as it was.
-    if (stored.scene.use_count() > 1) {
-      stored.scene = std::make_shared<ShadowScene>(*stored.scene);
-    }
-    stored.scene->placed.push_back(std::move(placement));
+  if (ShadowScene *scene = ring_.edit(*current_)) {
+    scene->placed.push_back(std::move(placement));
   }
-}
-
-std::shared_ptr<const ShadowScene> ShadowScenes::find(std::uint32_t id) const {
-  const Stored &stored = stored_.at(id % kKept);
-  return stored.id == id ? stored.scene : nullptr;
 }
 
 std::vector<ShadowCaster> shadowCasters(std::span<const RecordEntry> entries) {

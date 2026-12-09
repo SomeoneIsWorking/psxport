@@ -36,6 +36,11 @@ public:
   // A header, then each float's two halves.
   static constexpr std::size_t kSkySceneWords = 1 + 2 * present::SkyScene::kFloats;
   [[nodiscard]] static std::array<std::uint32_t, kSkySceneWords> skyScene(const present::SkyScene &scene);
+  // A header, then each word's two halves.
+  static constexpr std::size_t kCoverSceneWords = 1 + 2 * present::CoverScene::kWords;
+  [[nodiscard]] static std::array<std::uint32_t, kCoverSceneWords> coverScene(const present::CoverScene &scene);
+  static constexpr std::size_t kCoverRunWords = 1 + 2 * present::CoverRun::kWords;
+  [[nodiscard]] static std::array<std::uint32_t, kCoverRunWords> coverRun(const present::CoverRun &run);
 };
 
 } // namespace psx::gpu

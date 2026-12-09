@@ -21,6 +21,7 @@
 #include "depth_test.h"
 #include "dispatch_epoch.h"
 #include "frame_pacer.h"
+#include "ground_cover.h"
 #include "gte.h"
 #include "guest_call_attribution.h"
 #include "guest_call_census.h"
@@ -101,6 +102,7 @@ public:
   psx::present::DepthTest depthTest;
   // What each present's shadows are cast from (ShadowAim).
   psx::present::ShadowScenes shadowScenes;
+  psx::present::CoverViews coverViews;
 
   // Transient continuation used by the cooperative task owner at an executor boundary.
   uint32_t pending_guest_redirect = 0;

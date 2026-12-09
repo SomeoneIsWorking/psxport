@@ -516,6 +516,23 @@ template <typename T> T readFloats(BlobReader &in) {
   return T::fromFloats(floats);
 }
 
+// An entry that is its words (CoverScene, CoverRun).
+template <typename T>
+  requires requires(const T &entry) { T::fromWords(entry.words()); }
+void writeEntry(BlobWriter &out, const T &entry) {
+  for (const std::uint32_t value : entry.words()) {
+    out.u32(value);
+  }
+}
+
+template <typename T> T readWords(BlobReader &in) {
+  std::array<std::uint32_t, T::kWords> words{};
+  for (std::uint32_t &value : words) {
+    value = in.u32();
+  }
+  return T::fromWords(words);
+}
+
 std::optional<RecordEntry> readEntry(BlobReader &in) {
   switch (in.u8()) {
   case 0:
@@ -545,6 +562,10 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     return readFloats<SurfacePolygon>(in);
   case 9:
     return readFloats<SkyEntry>(in);
+  case 10:
+    return readWords<CoverScene>(in);
+  case 11:
+    return readWords<CoverRun>(in);
   default:
     return std::nullopt;
   }
