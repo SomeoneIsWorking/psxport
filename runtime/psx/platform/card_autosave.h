@@ -30,16 +30,20 @@ public:
   // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
   // copies before it move back one (the oldest goes) and the autosave icon shows. False when the card has no such file.
   bool kept(const char *fileName, std::uint32_t bytes, bool showIcon = true);
-  // The title's own save routine `save` runs and creates a card file; that file, the directory entry `save` took, becomes
-  // the newest copy and the card is put back as it was, so a title that autosaves into host copies only never touches
-  // a card file of the player's. The icon shows unless `showIcon` is false.
+  // The title's own save routine `save` runs and creates a card file; that file, the directory entry `save` took,
+  // becomes the newest copy and the card is put back as it was, so a title that autosaves into host copies only never
+  // touches a card file of the player's. The icon shows unless `showIcon` is false.
   bool keptThrough(const std::function<bool()> &save, bool showIcon = true);
+  // The title's own save routine `save` runs and writes `fileName`, new or over a save of the player's; its first
+  // `bytes` bytes become the newest copy and the card is put back as it was. The icon shows unless `showIcon` is false.
+  bool keptWrite(const char *fileName, std::uint32_t bytes, const std::function<bool()> &save, bool showIcon = true);
   // A title that keeps its saves only as these host files, never as a card file of its own: `restore` then only makes
   // the backup the newest copy, and the title writes copies with `keptBytes`.
   void setHostOnly(bool hostOnly) {
     hostOnly_ = hostOnly;
   }
-  // `bytes` of the save `fileName` become the newest copy without touching the card; the icon shows unless `showIcon` is false.
+  // `bytes` of the save `fileName` become the newest copy without touching the card; the icon shows unless `showIcon`
+  // is false.
   bool keptBytes(const char *fileName, std::span<const std::uint8_t> bytes, bool showIcon = true);
   // Whether backup `age` (1 to kBackups) is held.
   [[nodiscard]] bool holds(int age) const;
@@ -56,6 +60,8 @@ private:
   [[nodiscard]] std::filesystem::path copyPath(int age) const;
   [[nodiscard]] std::optional<Copy> read(int age) const;
   bool keep(const Copy &copy);
+  // The whole card into `image`, or `image` onto the card.
+  bool transferCard(std::vector<std::uint8_t> &image, bool write);
 
   Memcard &card_;
   RmlOverlay &overlay_;

@@ -151,27 +151,51 @@ bool CardAutosave::kept(const char *fileName, std::uint32_t bytes, bool showIcon
   return true;
 }
 
+bool CardAutosave::transferCard(std::vector<std::uint8_t> &image, bool write) {
+  for (std::uint32_t frame = 0; frame < Memcard::kFrames; ++frame) {
+    std::uint8_t *data = image.data() + frame * Memcard::kFrameSize;
+    if (write ? !card_.writeFrame(frame, data) : !card_.readFrame(frame, data)) {
+      lucent::error("autosave", "card frame {} not {}", frame, write ? "put back" : "read");
+      return false;
+    }
+  }
+  return true;
+}
+
+bool CardAutosave::keptWrite(const char *fileName,
+                             std::uint32_t bytes,
+                             const std::function<bool()> &save,
+                             bool showIcon) {
+  card_.init();
+  std::vector<std::uint8_t> before(Memcard::kSize);
+  if (bytes > kMaxBytes || !transferCard(before, false)) {
+    return false;
+  }
+  const bool saved = save();
+  const int block = card_.dirFind(fileName);
+  std::vector<std::uint8_t> written(bytes);
+  const bool read = saved && block >= 0 && card_.readFile(block, 0, written);
+  const bool putBack = transferCard(before, true);
+  if (!read || !putBack) {
+    lucent::warn("autosave",
+                 "the title's save routine {}",
+                 !saved ? "failed" : (!read ? "left no file to read" : "left the card unrestored"));
+    return false;
+  }
+  return keptBytes(fileName, written, showIcon);
+}
+
 bool CardAutosave::keptThrough(const std::function<bool()> &save, bool showIcon) {
   card_.init();
   // The card as it was; a file the save creates takes a free directory entry and its block.
   std::vector<std::uint8_t> before(Memcard::kSize);
   std::vector<std::uint8_t> after(Memcard::kSize);
-  const auto transfer = [this](std::vector<std::uint8_t> &image, bool write) {
-    for (std::uint32_t frame = 0; frame < Memcard::kFrames; ++frame) {
-      std::uint8_t *data = image.data() + frame * Memcard::kFrameSize;
-      if (write ? !card_.writeFrame(frame, data) : !card_.readFrame(frame, data)) {
-        lucent::error("autosave", "card frame {} not {}", frame, write ? "put back" : "read");
-        return false;
-      }
-    }
-    return true;
-  };
-  if (!transfer(before, false)) {
+  if (!transferCard(before, false)) {
     return false;
   }
   const bool saved = save();
-  const bool imaged = transfer(after, false);
-  const bool putBack = transfer(before, true);
+  const bool imaged = transferCard(after, false);
+  const bool putBack = transferCard(before, true);
   if (!saved || !imaged || !putBack) {
     lucent::warn("autosave", "the title's save routine {}", saved ? "left the card unread or unrestored" : "failed");
     return false;
