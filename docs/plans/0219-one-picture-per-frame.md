@@ -249,5 +249,17 @@ marked only when the map is asked. Two runs a build against main, run totals per
 Tomba! 2 render thread 51.05 to 48.99 Minsn (4,877 to 4,681 instructions a triangle); Spyro 3 boot 30.61 to 30.26
 (2,842 to 2,809). Presents byte-identical to main in all runs (Tomba! 2 300 and 301, Spyro 3 1200-1203), draws,
 syncs and triangles unchanged. Tried and dropped: colours set once for a flat triangle and no depth for an untested
-one (no gain). Left: the descriptor-set rewrite after each pipeline bind (the SDL fork's), one `Placed` store shared
-by both sets and placed from integers on the unclipped path, and shapes built in place in `plan_.shapes`.
+one (no gain). Left: one `Placed` store shared by both sets and placed from integers on the unclipped path, and
+shapes built in place in `plan_.shapes`.
+Done 2026-12-09, the descriptor-set rewrite. The SDL fork's Vulkan backend (`SomeoneIsWorking/SDL` 53138c26 on
+`psxport/release-3.4.20`, pinned in `vendor/target-platform`) marked all four graphics descriptor sets dirty on every
+pipeline bind, so each switch fetched, wrote and re-bound them. It now keeps each bound set while the next pipeline's
+layout for that set is the same deduplicated `VkDescriptorSetLayout` (no push constants, so equal set layouts are
+compatible), and writes or binds only when a binding call, a new uniform buffer, a changed in-pass read view or a
+render pass end invalidates it. Metal and D3D12 are untouched; upstream SDL main has the same unconditional dirtying
+and no issue or PR on it (checked 2026-12-09). Two runs a build against main, run totals per logic frame, spread
+under 0.01%: Tomba! 2 pump state render thread 48.98 to 44.30 Minsn (all threads 119.58 to 114.90); Spyro 3 boot
+30.25 to 28.64. Draws and pipeline binds unchanged; presents byte-identical to main in every run (Tomba! 2 300 and
+301, Spyro 3 1200-1203), Tomba! 2 RAM too. The Khronos validation layer reports no descriptor error; it reports
+`VUID-vkResetFences-pFences-01123` on main and patched alike (a fence reset while its submission is pending, not yet
+traced).
