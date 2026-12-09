@@ -314,6 +314,38 @@ std::optional<FrameAssembler::Frame> FrameAssembler::add(const VideoChunk &chunk
   return frame;
 }
 
+// A version 3 DC difference: a size category (the luma and chroma tables differ), then the sign bit and size-1
+// magnitude bits (a clear sign makes it negative).
+int readV3DcDifference(BitReader &br, bool luma) {
+  int size = 0;
+  if (luma) {
+    if (br.get(1) != 0) { // 1...
+      if (br.get(1) == 0) {
+        size = br.get(1) == 0 ? 0 : 3; // 100, 101
+      } else {
+        size = 4; // 110
+        while (br.get(1) != 0) {
+          size++; // 1110 .. 1111110
+        }
+      }
+    } else {
+      size = br.get(1) == 0 ? 1 : 2; // 00, 01
+    }
+  } else {
+    int ones = 0;
+    while (ones < 8 && br.get(1) != 0) {
+      ones++;
+    }
+    size = ones == 0 ? (br.get(1) == 0 ? 0 : 1) : ones + 1; // 00, 01, 10, 110 ...
+  }
+  if (size == 0) {
+    return 0;
+  }
+  const int negative = br.get(1) == 0;
+  const int magnitude = size > 1 ? static_cast<int>(br.get(size - 1)) : 0;
+  return negative ? magnitude - ((1 << size) - 1) : magnitude + (1 << (size - 1));
+}
+
 int decodeBsFrame(std::span<const uint8_t> payloadBytes, present::PixelSize frame, std::span<uint16_t> codes) {
   const uint8_t *payload = payloadBytes.data();
   const auto payloadSize = static_cast<uint32_t>(payloadBytes.size());
@@ -334,16 +366,24 @@ int decodeBsFrame(std::span<const uint8_t> payloadBytes, present::PixelSize fram
                 le16(payload + 6));
 
   BitReader br(payload + 8, payloadSize - 8);
+  // Version 3 codes each DC as a Huffman-coded difference from the previous block of its kind (Cr, Cb, luma).
+  const bool version3 = le16(payload + 6) == 3;
+  int previousDc[3] = {0, 0, 0};
   const int blocks = ((frame.width + 15) / 16) * ((frame.height + 15) / 16) * 6;
   int out = 0;
   for (int blk = 0; blk < blocks; blk++) {
     if (br.atEnd()) {
       break;
     }
-    // Each block opens with a signed 10-bit DC; the MDEC word carries QScale in [15:10].
-    int dc = static_cast<int>(br.get(10));
-    if (dc & 0x200) {
-      dc -= 0x400;
+    // Each block opens with its DC; the MDEC word carries QScale in [15:10].
+    int dc = 0;
+    if (version3) {
+      dc = (previousDc[blk % 6 < 2 ? blk % 6 : 2] += readV3DcDifference(br, blk % 6 >= 2) * 4);
+    } else {
+      dc = static_cast<int>(br.get(10));
+      if (dc & 0x200) {
+        dc -= 0x400;
+      }
     }
     if (out >= maxCodes) {
       return out;
