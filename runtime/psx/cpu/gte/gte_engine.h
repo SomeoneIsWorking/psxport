@@ -1,6 +1,7 @@
 // gte_engine.h — the GTE's register ports and commands over one register file, bit for bit as the console.
 #pragma once
 
+#include "gte_projection_memo.h"
 #include "gte_registers.h"
 #include "gte_state.h"
 
@@ -92,8 +93,8 @@ public:
   void writeControl(std::uint32_t reg, std::uint32_t value);
 
   // One COP2 command; FLAG starts clear and ends with its summary bit. Each projection also pushes its
-  // unrounded place into `GteRegs::places`.
-  void execute(std::uint32_t instruction);
+  // unrounded place into `GteRegs::places`; with a `memo`, RTPS and RTPT take a corner it holds from it.
+  void execute(std::uint32_t instruction, ProjectionMemo *memo = nullptr);
 
   // FLAG bits that set its summary bit 31.
   static constexpr std::uint32_t kFlagErrorBits = 0x7F87E000u;
@@ -181,6 +182,19 @@ private:
   std::int32_t saturateIr0(std::int32_t value);
   void macToIr(bool lm);
   void macToColourFifo();
+  // A projected corner's SZ3, SXY word and place enter their FIFOs.
+  void pushCorner(std::uint16_t sz3, std::uint32_t sxy, const std::array<float, 3> &place) {
+    std::uint32_t *data = dr();
+    data[gte::kSz0] = z(1);
+    data[gte::kSz1] = z(2);
+    data[gte::kSz2] = z(3);
+    data[gte::kSz3] = sz3;
+    data[gte::kSxyP] = sxy;
+    pushScreenFifo();
+    regs_.places[0] = regs_.places[1];
+    regs_.places[1] = regs_.places[2];
+    regs_.places[2] = GtePlace{place[0], place[1], place[2], 0.0f, 0, 0.0f, 0};
+  }
   void pushScreenFifo() {
     std::uint32_t *data = dr();
     data[gte::kSxy0] = data[gte::kSxy1];
@@ -190,6 +204,16 @@ private:
   void multiplyMatrixByVector(std::uint32_t mx, std::uint32_t v, std::uint32_t cv, std::uint32_t sf, bool lm);
   // The projection; returns H / SZ3, which the depth cue of the last corner reads.
   std::int64_t projectVertex(unsigned v, const Fields &fields);
+  // projectVertex, answered from `memo` (already given the command's inputs by useMemo) when it holds V<v>.
+  std::int64_t projectVertex(unsigned v, const Fields &fields, ProjectionMemo &memo);
+  // MAC0-MAC3 and IR1-IR3 as `corner`'s projection left them.
+  void takeAccumulators(const ProjectionMemo::Corner &corner);
+  // RTPT's three corners with `memo`.
+  void projectTriple(const Fields &fields, ProjectionMemo &memo);
+  // `memo` answers for what a projection under `fields` reads besides its vertex.
+  void useMemo(ProjectionMemo &memo, const Fields &fields) const;
+  // V<v> as the memo keys it: VX, VY and VZ.
+  [[nodiscard]] std::uint64_t vertexKey(unsigned v) const;
   void cueDepth(std::int64_t hDivSz);
   void colourMatrixLight(const Fields &fields, unsigned v);
   void colourColour(const Fields &fields);

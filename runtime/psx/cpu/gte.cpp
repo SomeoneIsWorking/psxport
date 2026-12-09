@@ -57,11 +57,11 @@ void Gte::writeControl(std::uint32_t reg, std::uint32_t value) {
 void Gte::execute(std::uint32_t instruction) {
   observer_.observeAround(&core_, core_.pc, instruction, [this, instruction] {
     if (!opLog_.enabled()) {
-      engine_.execute(instruction);
+      engine_.execute(instruction, openMemo_);
       return;
     }
     const GteRegs before = regs_;
-    engine_.execute(instruction);
+    engine_.execute(instruction, openMemo_);
     opLog_.record(instruction, before, regs_);
   });
   const std::uint32_t op = instruction & kOpMask;

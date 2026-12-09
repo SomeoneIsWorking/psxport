@@ -265,13 +265,9 @@ std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields) {
   ir3 = ir3 < low ? low : ir3;
   ir3 = ir3 > 32767 ? 32767 : ir3;
   setIr(3, ir3);
-  data[gte::kSz0] = z(1);
-  data[gte::kSz1] = z(2);
-  data[gte::kSz2] = z(3);
-  data[gte::kSz3] = static_cast<std::uint16_t>(saturateZ(depth, false));
+  const auto sz3 = static_cast<std::uint16_t>(saturateZ(depth, false));
 
   const std::uint16_t h = static_cast<std::uint16_t>(control[gte::kH]);
-  const std::uint16_t sz3 = z(3);
   const auto hDivSz = static_cast<std::int64_t>(divide(h, sz3, flags_));
   const auto ofx = static_cast<std::int32_t>(control[gte::kOfx]);
   const auto ofy = static_cast<std::int32_t>(control[gte::kOfy]);
@@ -279,9 +275,8 @@ std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields) {
   const auto sx = static_cast<std::int16_t>(saturateScreen(0, mac(0)));
   setMac(0, checkMac0(static_cast<std::int64_t>(ofy) + (ir(2) * hDivSz)) >> 16);
   const auto sy = static_cast<std::int16_t>(saturateScreen(1, mac(0)));
-  data[gte::kSxyP] =
+  const std::uint32_t sxy =
       static_cast<std::uint16_t>(sx) | (static_cast<std::uint32_t>(static_cast<std::uint16_t>(sy)) << 16);
-  pushScreenFifo();
 
   // The place before the SXY word rounds it, at the view depth it was divided by.
   float preciseZ = maxFloat(static_cast<float>(h) / 2.f, static_cast<float>(sz3));
@@ -309,9 +304,76 @@ std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields) {
   float preciseY = offsetY + (viewY * preciseHDivSz);
   preciseX = maxFloat(-0x400, minFloat(preciseX, 0x3ff));
   preciseY = maxFloat(-0x400, minFloat(preciseY, 0x3ff));
-  regs_.places[0] = regs_.places[1];
-  regs_.places[1] = regs_.places[2];
-  regs_.places[2] = GtePlace{preciseX, preciseY, preciseZ, 0.0f, 0, 0.0f, 0};
+  pushCorner(sz3, sxy, {preciseX, preciseY, preciseZ});
+  return hDivSz;
+}
+
+void GteEngine::useMemo(ProjectionMemo &memo, const Fields &fields) const {
+  memo.use(regs_.REG + 32, fields.sf | (fields.lm ? 1u << 8 : 0u) | (regs_.exactPlaces != 0 ? 1u << 9 : 0u));
+}
+
+std::uint64_t GteEngine::vertexKey(unsigned v) const {
+  return regs_.REG[v * 2] | (std::uint64_t{static_cast<std::uint16_t>(regs_.REG[(v * 2) + 1])} << 32);
+}
+
+void GteEngine::takeAccumulators(const ProjectionMemo::Corner &corner) {
+  std::uint32_t *data = dr();
+  for (unsigned i = 0; i < 4; ++i) {
+    data[gte::kMac0 + i] = corner.mac[i];
+  }
+  for (unsigned i = 0; i < 3; ++i) {
+    data[gte::kIr1 + i] = corner.ir[i];
+  }
+}
+
+void GteEngine::projectTriple(const Fields &fields, ProjectionMemo &memo) {
+  useMemo(memo, fields);
+  const std::array<const ProjectionMemo::Corner *, 3> corners{
+      memo.find(vertexKey(0)), memo.find(vertexKey(1)), memo.find(vertexKey(2))};
+  if (corners[0] == nullptr || corners[1] == nullptr || corners[2] == nullptr) {
+    projectVertex(0, fields, memo);
+    projectVertex(1, fields, memo);
+    cueDepth(projectVertex(2, fields, memo));
+    return;
+  }
+  // The three pushes at once: the FIFOs hold the corners in order, SZ0 the depth before them.
+  std::uint32_t *data = dr();
+  const ProjectionMemo::Corner &last = *corners[2];
+  takeAccumulators(last);
+  data[gte::kSz0] = z(3);
+  for (unsigned i = 0; i < 3; ++i) {
+    const ProjectionMemo::Corner &corner = *corners[i];
+    data[gte::kSz1 + i] = corner.sz3;
+    data[gte::kSxy0 + i] = corner.sxy;
+    regs_.places[i] = GtePlace{corner.place[0], corner.place[1], corner.place[2], 0.0f, 0, 0.0f, 0};
+    flags_ |= corner.flags;
+  }
+  data[gte::kSxyP] = last.sxy;
+  cueDepth(last.hDivSz);
+}
+
+std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields, ProjectionMemo &memo) {
+  std::uint32_t *data = dr();
+  const std::uint64_t vertex = vertexKey(v);
+  if (const ProjectionMemo::Corner *corner = memo.find(vertex)) {
+    takeAccumulators(*corner);
+    pushCorner(corner->sz3, corner->sxy, corner->place);
+    flags_ |= corner->flags;
+    return corner->hDivSz;
+  }
+  const std::uint32_t before = flags_;
+  flags_ = 0;
+  const std::int64_t hDivSz = projectVertex(v, fields);
+  const GtePlace &place = regs_.places[2];
+  memo.keep(vertex,
+            {.mac = {data[gte::kMac0], data[gte::kMac1], data[gte::kMac2], data[gte::kMac3]},
+             .ir = {data[gte::kIr1], data[gte::kIr2], data[gte::kIr3]},
+             .sz3 = static_cast<std::uint16_t>(data[gte::kSz3]),
+             .sxy = data[gte::kSxy2],
+             .flags = flags_,
+             .hDivSz = static_cast<std::uint32_t>(hDivSz),
+             .place = {place.x, place.y, place.z}});
+  flags_ |= before;
   return hDivSz;
 }
 
@@ -437,7 +499,7 @@ void GteEngine::generalPurpose(const Fields &fields, bool accumulateMac) {
   macToColourFifo();
 }
 
-void GteEngine::execute(std::uint32_t instruction) {
+void GteEngine::execute(std::uint32_t instruction, ProjectionMemo *memo) {
   flags_ = 0;
   const Fields fields{.sf = (instruction & (1u << 19)) != 0 ? 12u : 0u,
                       .mx = (instruction >> 17) & 3u,
@@ -447,6 +509,11 @@ void GteEngine::execute(std::uint32_t instruction) {
   switch (instruction & 0x3F) {
   case 0x00:
   case 0x01:
+    if (memo != nullptr) {
+      useMemo(*memo, fields);
+      cueDepth(projectVertex(0, fields, *memo));
+      break;
+    }
     cueDepth(projectVertex(0, fields));
     break;
   case 0x06:
@@ -515,6 +582,10 @@ void GteEngine::execute(std::uint32_t instruction) {
     averageZ(static_cast<std::int16_t>(regs_.REG[32 + gte::kZsf4]), std::uint64_t{z(0)} + z(1) + z(2) + z(3));
     break;
   case 0x30:
+    if (memo != nullptr) {
+      projectTriple(fields, *memo);
+      break;
+    }
     projectVertex(0, fields);
     projectVertex(1, fields);
     cueDepth(projectVertex(2, fields));
