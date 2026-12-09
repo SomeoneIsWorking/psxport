@@ -23,7 +23,9 @@ void VertexPlaces::note(std::uint32_t address, std::uint32_t word, const NotedPl
   if (!tracking_ || at == kNoSlot) {
     return;
   }
-  allocate();
+  if (placed_.empty()) {
+    allocate();
+  }
   // An unplaced slot's entry is never read; one placed when the run began was kept when it was unplaced.
   if (placed(at)) {
     keep(stored_[at]);

@@ -275,7 +275,7 @@ private:
   void deviceWrite(uint32_t a, uint32_t v, uint32_t bytes);
   // The bookkeeping of one store into guest storage at `p` (null for a device); false when the write rollback will put
   // it back, so it names no writer and changes no code.
-  bool bookStore(uint8_t *p, GuestSpan store) {
+  [[gnu::always_inline]] bool bookStore(uint8_t *p, GuestSpan store) {
     // Inside a replay the forget goes back with the store.
     vertexPlaces.forget(store.address, store.bytes);
     // A store every open run keeps outlives them, so it is booked as any other.

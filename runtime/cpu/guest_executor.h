@@ -6,6 +6,7 @@
 #include "guest_memory_map.h"
 #include "invalidation.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -117,16 +118,30 @@ public:
   [[nodiscard]] bool translates() const {
     return codeWords_ != nullptr;
   }
-  // Whether a store of 1..4 bytes at `address` reaches a word some translated block was read from. Every other store
-  // skips the invalidation owner, so a store costs one bit test.
-  [[nodiscard]] bool storeReachesCode(std::uint32_t address, std::uint32_t width) const {
+  // Whether a store of `bytes` at `address`, a word or a burst inside main RAM, reaches a word some translated block
+  // was read from. Every other store skips the invalidation owner, so it costs a masked test per 64 words.
+  [[nodiscard]] bool storeReachesCode(std::uint32_t address, std::uint32_t bytes) const {
     const std::optional<std::uint32_t> offset = mainRamOffset(address);
-    if (codeWords_ == nullptr || !offset) {
+    if (codeWords_ == nullptr || !offset || bytes == 0) {
       return false;
     }
     const std::uint32_t first = *offset >> 2;
-    const std::uint32_t last = ((*offset + width - 1u) & (kMainRamBytes - 1u)) >> 2;
-    return (((codeWords_[first >> 6] >> (first & 63u)) | (codeWords_[last >> 6] >> (last & 63u))) & 1u) != 0;
+    const std::uint32_t last = std::min(*offset + bytes - 1u, kMainRamBytes - 1u) >> 2;
+    const std::uint64_t from = ~std::uint64_t{0} << (first & 63u);
+    const std::uint64_t to = ~std::uint64_t{0} >> (63u - (last & 63u));
+    std::uint32_t group = first >> 6;
+    if (group == last >> 6) {
+      return (codeWords_[group] & from & to) != 0;
+    }
+    if ((codeWords_[group] & from) != 0) {
+      return true;
+    }
+    while (++group < last >> 6) {
+      if (codeWords_[group] != 0) {
+        return true;
+      }
+    }
+    return (codeWords_[group] & to) != 0;
   }
   // Guest bytes changed: every translated block read from them is dropped, and the write is counted.
   void invalidate(GuestAddressRange range, ExecutableWriteSource source = ExecutableWriteSource::Native);
