@@ -360,3 +360,14 @@ note, so Tomba! 2 never allocates it (table 35.7 to 25.2 MB). Fedora, unpaced, i
 against main (psxport 51a2c7b1): flat in instructions (Tomba! 2 pump game-logic 23.276 to 23.288 Minsn a logic frame;
 Spyro 3 boot present 34.34 to 34.43, replay 25.42 to 25.36, frame 60.11 to 60.15); the gain is bytes, `note`'s
 samples falling by about a third. Presents and guest RAM byte-identical to main in every run.
+Done 2026-12-09, `addTriangle`'s corners. A colour channel has no fraction, so its plane's doubles are exact: at a
+whole target pixel its value is a whole number of 2^-25 steps, and kColourStep is a power of two. Each colour channel
+now keeps that value at (0, 0) as an integer (`ChannelSetup::fixed`); an uncut or flat triangle takes its corner
+colours from it by integer adds and a shift, and a cut one builds the same plane doubles from it. Texel limits of
+corners with no fraction are taken whole, and `clipPolygon` drops its all-inside test, which its one caller has
+already failed. The 64-bit slope divisions stay: one instruction each, and no shared reciprocal reproduces their
+truncation. Two runs against main, Minsn a logic frame, spread under 0.1%: render thread Tomba! 2 pump 42.15 to
+41.85, open water 16.75 to 16.63, busy 40.72 to 40.44, Spyro 3 boot 26.69 to 26.28; at ires 1 the pump's render thread
+falls by the same 0.32. Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM byte-identical to main in every run
+(psx-tomba `scratch/places/`). Left in `addTriangle` by samples: the slope divisions, the cut path's doubles and the
+per-corner depth (`inverseDepth`, two divisions by the scale a corner).
