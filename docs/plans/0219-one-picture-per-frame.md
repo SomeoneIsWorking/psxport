@@ -299,3 +299,9 @@ and 301, Spyro 3 1200-1203, the same hashes as planner2's main). Tried and dropp
 hoisted plane origins (no change). Left, by instruction samples: `addTriangle` at about 11 Minsn a frame (from about 13),
 still a quarter of the thread. That is the per-corner colour, texel and depth planes in doubles, Sutherland-Hodgman
 on cut triangles, and five channels of 64-bit divisions. The set queries are about a ninth.
+Measured 2026-12-09, the whole frame by phase (psx-tomba issue 0105, `scratch/cost3/`): on the pump state the render
+thread is 42.2 Minsn a logic frame, game-logic 28.6, replay 25.2, the OT walk 9.6 and the present 6.7. Guest code is
+under 1% of the guest thread; the draw section's native emitters, run once for real and once per in-between, are most
+of game-logic and replay. psx-tomba's open sea stopped building tiles the view does not show (game-logic and replay
+each down 1.2), presents identical. Left by size: the draw section's ground and field-object emitters (about 2,250 host
+instructions a ground record), then this thread's `addTriangle`.
