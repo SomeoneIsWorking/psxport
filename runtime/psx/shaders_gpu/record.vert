@@ -50,6 +50,9 @@ void main() {
         uvec2 bits = q.colours[c];
         v_colour = vec3(float(bits.x & 0xFFFFu), float(bits.x >> 16), float(bits.y & 0xFFFFu)) / float(kColourStep) +
                    float(kColourFloor);
+    } else if (q.info.w == kShapeCover) {
+        // cover.vert draws its triangles; here it covers nothing (a depth group's marks may span it).
+        p = vec2(q.rect.xy);
     } else {
         bool right = corner == 1 || corner == 3 || corner == 4;
         bool bottom = corner == 2 || corner == 4 || corner == 5;
