@@ -106,6 +106,7 @@ title answers there. A hop with no title entry runs on the framework alone.
 | 1 | `psx/platform/memcard.cpp:Memcard::resolvePath` — card path from `PSXPORT_CARD` for every title, else `card.mcr` in `psx/game/game.cpp:Game::userDataDirectory` (`<user data>/<userDataName>/`, shared with bug reports); agent runs get `scratch/saves/card.mcr` from `tools/port/launch_environment.py:agent_environment` | `hostIdentity` (`userDataName`) |
 | 2 | `psx/state/machine_state.cpp:MachineState::titlePort` → `GameRuntime::nativeState` | `nativeState` |
 | 3 | `psx/state/state_file.h:StateFile` — the state file and its required sections | |
+| 4 | `psx/platform/card_autosave.cpp:CardAutosave` — a title save its own routine wrote (`keptThrough` a new file, `keptWrite` over a file, `keptBytes`) kept as the newest host copy plus three backups, the card put back, the icon shown; the menu's restore rows | `autosaves`, `Game::cardAutosave` |
 
 ## F-DEBUG — control channel and dev menus
 
