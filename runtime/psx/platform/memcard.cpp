@@ -190,9 +190,12 @@ bool Memcard::writeFrame(uint32_t frame, const uint8_t *in128) {
 
 namespace {
 
+// "bu00:NAME" is the device and the file; a ':' later in the name (Toy Story 2's TOK00:00) is the name's own.
 const char *mc_strip_dev(const char *name) {
   const char *colon = strchr(name, ':');
-  return colon ? colon + 1 : name;
+  const bool device = (name[0] == 'b' || name[0] == 'B') && (name[1] == 'u' || name[1] == 'U') && colon != nullptr &&
+                      colon - name <= 4;
+  return device ? colon + 1 : name;
 }
 
 } // namespace
@@ -341,7 +344,8 @@ bool Memcard::dirScanNext(Core *c, uint32_t direntVa) {
     for (uint32_t i = 0; i < kDirEntBytes; i++) {
       c->mem_w8(direntVa + i, 0);
     }
-    for (uint32_t i = 0; i < kDirEntNameLen - 1 && fn[i]; i++) {
+    // A 20-character name fills the field; the zero attribute word after it ends the string, as on a real card.
+    for (uint32_t i = 0; i < kDirEntNameLen && fn[i]; i++) {
       c->mem_w8(direntVa + i, (uint8_t)fn[i]);
     }
     c->mem_w32(direntVa + kDirEntAttr, 0);
