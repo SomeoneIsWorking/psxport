@@ -260,9 +260,8 @@ render pass end invalidates it. Metal and D3D12 are untouched; upstream SDL main
 and no issue or PR on it (checked 2026-12-09). Two runs a build against main, run totals per logic frame, spread
 under 0.01%: Tomba! 2 pump state render thread 48.98 to 44.30 Minsn (all threads 119.58 to 114.90); Spyro 3 boot
 30.25 to 28.64. Draws and pipeline binds unchanged; presents byte-identical to main in every run (Tomba! 2 300 and
-301, Spyro 3 1200-1203), Tomba! 2 RAM too. The Khronos validation layer reports no descriptor error; it reports
-`VUID-vkResetFences-pFences-01123` on main and patched alike (a fence reset while its submission is pending, not yet
-traced).
+301, Spyro 3 1200-1203), Tomba! 2 RAM too. The Khronos validation layer reports no descriptor error; it reported
+`VUID-vkResetFences-pFences-01123` on main and patched alike.
 Done 2026-12-09, the two restructures named above. A plan places each shape's triangles once into one `PlacedStore`
 (`gpu/record_raster_regions.h`), which both `PlacedTriangles` sets index; an uncut triangle and a rect place from
 whole pixels with no rounding. Shapes are built in place at the end of their plane's `plan.shapes`; the op being
@@ -277,3 +276,12 @@ grid queries and 14,000 candidate interior tests, and the tests cost, not the pl
 steps per placed triangle saved 0.005 Minsn a frame and were dropped. Left, by instruction samples: `addTriangle`'s
 setup (interpolant planes, perspective weights and corner colours in doubles) at about a quarter of the thread and
 the set queries at about a sixth.
+Done 2026-12-09, that fence reset traced and fixed. `SDL_SubmitGPUCommandBufferAndAcquireFence` clears the command
+buffer's auto-release, so psxport's `RenderDevice::release(lastPresentFence_)` (`RenderState::showPresentImage`) drops
+the only reference while the submission is still pending; SDL (the fork and upstream main alike) put that fence back in
+its pool and the next submit reset it (121 pending resets in 60 frames). The fork (`SomeoneIsWorking/SDL` 4fbabc58)
+now resets and reuses a pooled fence only once `vkGetFenceStatus` says it signaled, creating a new one otherwise; the
+release stays legal on the psxport side. Validation layer on Tomba! 2 (400 frames) and Spyro 3 (1300): zero messages,
+from 10 `01123` before. Presents byte-identical to the previous pin in two runs each (Tomba! 2 300 and 301, Spyro 3
+1200-1203); render thread total +0.06% Tomba! 2, +0.04% Spyro 3 (status query per pooled fence), p50 and p99 per frame
+unchanged. Evidence in psx-tomba `scratch/fence/summary.txt`.
