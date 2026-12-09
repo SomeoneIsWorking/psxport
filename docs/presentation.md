@@ -985,9 +985,13 @@ the present phase, so meter runs take none. The planner's work per primitive is 
 `Fmv` (`runtime/psx/movie/native_fmv.*`) plays an STR stream on the stream's own clock
 (`movie_clock.*`). At `begin` it reads the leading sectors: the sector period is one XA sector's
 audio (`xaSectorFormat`) over the XA stride, 150 sectors/s for a silent movie, and the frame slot is
-the sector distance between two frame ends that no XA sector separates. Frame n is due when its slot
-has been read, so frames are evenly spaced whether or not an XA sector falls in their slot; a stream
-whose slot cannot be learned is due at each frame's last chunk. `MovieFieldGrid` shows each frame
+the sector distance between two frame ends that no XA sector separates, kept only when every such end
+in the leading sectors sits on that one whole-sector grid. Frame n is due when its slot has been read,
+so frames are evenly spaced whether or not an XA sector falls in their slot; a stream with no slot is
+due at each frame's last chunk, when a libpress player's `StGetNext` hands the frame over. Tekken 3's
+title movie is such a stream: 15 sectors per 2 frames (20 fps at 150 sectors/s), its frame ends 6, 7
+or 8 sectors apart; the first pair of ends whose distance divided evenly had been taken as an 8-sector
+slot, which ran its picture about 7% slow against its audio. `MovieFieldGrid` shows each frame
 from the first display field at or after its due time and reports the whole fields its predecessor
 was held for, at most one picture per field.
 
@@ -995,13 +999,15 @@ Audio is the clock the sector period is derived from. The first XA sector is que
 delivers it, which starts the audio device; later XA sectors are read on their own cursor and queued
 one second ahead, so a host stall shorter than that does not starve the device (an underrun would leave
 the audio permanently behind the video). The movie ends when its
-audio has played. The `fmv` debug line per frame and the `done` line report the audio lag (wall time
+audio has played, or, after `endAtFrame(n)`, when frame n has been read (a player that stops at its
+own frame count, with its audio). The `fmv` debug line per frame and the `done` line report the audio lag (wall time
 minus the device's played position on the movie clock, device latency included); it stays flat when
 nothing drifts.
 
 While `Fmv::presenting()`, the movie's frame is the field's only present: a title's frame driver
-rotates its fence unpresented (`FramePresenter::commitUnpresented`) and advances its delivered guest
-fields itself.
+rotates its fence unpresented (`FramePresenter::commitUnpresented`) and delivers to the guest field clock
+the fields the step covered, `Fmv::stepFields()` (the shown frame's hold, or the wait to the end), so the
+guest's fields follow the movie's (Tekken 3 `CoreMachine::commitMovieFields`).
 
 `DisplayPresenter::build` ends each frame's picture: the build, then its dumps. `show` reports the watchdog's
 main-present completion once the picture is in the window; a `Transition` present (a movie end, a boot

@@ -39,8 +39,16 @@ public:
   bool begin(uint32_t lba, uint32_t size_bytes);
   // The same, reading `source`, which must outlive the movie.
   bool begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_bytes);
+  // End the movie when frame `frame` has been read, without showing it or the audio after it: a player
+  // that stops at a frame count short of the stream's end. 0, the default from begin(), plays to the end.
+  void endAtFrame(int frame);
   // Decode and present at most one frame. Ends the movie at end of stream or on a Start press.
   void step();
+  // Display fields the last step() covered: the shown frame's hold, or the wait to the movie's end. A frame
+  // driver delivers them to the guest's field clock while presenting() so guest time follows the movie.
+  int stepFields() const {
+    return step_fields_;
+  }
   bool finished() const {
     return finished_;
   }
@@ -81,6 +89,8 @@ private:
   void ensureScratch();
   // The ordinary end (stream exhausted, or the dev cap) and the Start skip; both idempotent.
   void endAtEndOfStream();
+  // Wait for `endMs` after the movie began, then end it.
+  void endAt(double endMs);
   void endWithSkip();
 
   psx::audio::HostAudioOutput::Stream audio_;
@@ -122,5 +132,7 @@ private:
   bool active_ = false;
   bool skipped_ = false;
   int frames_ = 0;
+  int end_frame_ = 0;
+  int step_fields_ = 0;
   bool start_held_at_begin_ = false; // a Start down when the movie opened needs a release first
 };

@@ -16,17 +16,24 @@ void MovieClock::learn(const SectorFacts &sector) {
     }
   }
   const bool video = sector.videoFrame != 0;
-  if (video && previousFrame_ != 0 && sector.videoFrame == previousFrame_ + 1 && slotSectors_ == 0) {
+  if (video && previousFrame_ != 0 && sector.videoFrame == previousFrame_ + 1 && !slotless_) {
     if (endedFrame_ == 0) {
       endedFrame_ = previousFrame_;
       endedAt_ = at;
-    } else {
+    } else if (slotSectors_ == 0) {
       const std::int64_t sectors = static_cast<std::int64_t>(at) - endedAt_;
       const std::int64_t frames = previousFrame_ - endedFrame_;
       if (frames > 0 && sectors > 0 && sectors % frames == 0) {
         slotSectors_ = sectors / frames;
         slotOrigin_ = static_cast<std::int64_t>(endedAt_) - endedFrame_ * slotSectors_;
+      } else {
+        slotless_ = true;
       }
+    } else if (static_cast<std::int64_t>(at) != slotOrigin_ + previousFrame_ * slotSectors_) {
+      slotless_ = true;
+    }
+    if (slotless_) {
+      slotSectors_ = 0;
     }
   }
   previousFrame_ = sector.videoFrame;
