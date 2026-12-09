@@ -285,3 +285,17 @@ release stays legal on the psxport side. Validation layer on Tomba! 2 (400 frame
 from 10 `01123` before. Presents byte-identical to the previous pin in two runs each (Tomba! 2 300 and 301, Spyro 3
 1200-1203); render thread total +0.06% Tomba! 2, +0.04% Spyro 3 (status query per pooled fence), p50 and p99 per frame
 unchanged. Evidence in psx-tomba `scratch/fence/summary.txt`.
+Done 2026-12-09, `addTriangle`'s setup rewritten at its owner (`gpu/record_raster_setup.cpp`), every result bit for
+bit what the doubles gave. Each channel's slopes come from shared edges in one templated `setupChannel`, and a level
+channel takes its plane directly. A flat triangle's corner colours are rounded once. An uncut perspective triangle
+takes each corner's texel from its own vertex, where the weights are exactly 1 and ±0. The uncut test is done in
+integers before any clipping. `std::floor`/`std::ceil` calls became inline `floorWhole`/`ceilWhole`. A triangle
+returns its op's flags, not a whole op to copy and compare. Rounding a colour skips the negative case. In the set
+queries, a candidate's bounds are tested inline and its interior test separates on the cross before comparing
+corners. Two runs a build against main 1f5af2f1, run totals per logic frame, spread 0.05%. Render thread on a Tomba! 2
+pump state 44.28 to 42.16 Minsn (−4.8%; the state is new, made from the pig report's `repro.pad` at present 1490, as
+the old one was gone). Spyro 3 boot 28.57 to 26.60 (−6.9%). Presents byte-identical to main in every run (Tomba! 2 300
+and 301, Spyro 3 1200-1203, the same hashes as planner2's main). Tried and dropped: one reach test per clip (+0.02%),
+hoisted plane origins (no change). Left, by instruction samples: `addTriangle` at about 11 Minsn a frame (from about 13),
+still a quarter of the thread. That is the per-corner colour, texel and depth planes in doubles, Sutherland-Hodgman
+on cut triangles, and five channels of 64-bit divisions. The set queries are about a ninth.
