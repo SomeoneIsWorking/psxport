@@ -26,7 +26,9 @@ public:
   Game *game = nullptr;
 
   void init();
-  void frame();
+  // One field of SPU, XA and title audio. A field the player never sees (a frame driver's undisplayed field) runs the
+  // same state but queues nothing for the device or the WAV, so it cannot back the stream up.
+  void frame(bool heard = true);
   // Finish the current capture and start one at `path`.
   void wavReopen(const char *path);
   // The underruns after playback started and the fields dropped above the queue limit, once at run end.
