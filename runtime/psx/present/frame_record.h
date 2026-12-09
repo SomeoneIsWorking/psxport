@@ -277,7 +277,7 @@ struct SurfaceScene {
 struct SkyScene {
   static constexpr std::size_t kPuffs = 48;
   static constexpr std::size_t kWaves = 8;
-  enum Kind : std::uint8_t { kNone = 0, kCumulus = 1, kWisp = 2 };
+  enum Kind : std::uint8_t { kNone = 0, kCumulus = 1, kAltocumulus = 2 };
   // Each puff's base's centre in sky x and z, its long axis's heading (radians from sky +x toward +z), and its Kind.
   std::array<std::array<float, 4>, kPuffs> puffs{};
   // Each puff's base height in sky space, its height and its width over its height (world units), and its seed (a

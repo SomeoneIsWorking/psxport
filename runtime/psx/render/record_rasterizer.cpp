@@ -155,7 +155,8 @@ struct SkyUniform {
 };
 static_assert(present::SkyScene::kPuffs == gpu::kRecordSkyPuffs, "record.frag's Params puffs");
 static_assert(present::SkyScene::kWaves == gpu::kRecordSkyWaves, "record.frag's Params waves");
-static_assert(present::SkyScene::kCumulus == gpu::kRecordSkyCumulus && present::SkyScene::kWisp == gpu::kRecordSkyWisp,
+static_assert(present::SkyScene::kCumulus == gpu::kRecordSkyCumulus &&
+                  present::SkyScene::kAltocumulus == gpu::kRecordSkyAltocumulus,
               "record.frag's cloud kinds");
 
 struct ParamsUniform {
