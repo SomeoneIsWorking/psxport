@@ -14,6 +14,8 @@ void VertexPlaces::track(bool on) {
     std::vector<std::uint64_t>().swap(placed_);
     placedWords_ = nullptr;
     std::vector<Stored>().swap(stored_);
+    std::vector<std::uint64_t>().swap(translated_);
+    translations_.reset();
     std::vector<std::uint32_t>().swap(keptRun_);
   }
 }
@@ -30,9 +32,29 @@ void VertexPlaces::note(std::uint32_t address, std::uint32_t word, const NotedPl
   if (placed(at)) {
     keep(stored_[at]);
   }
-  stored_[at] = {.word = word, .noted = noted};
+  stored_[at] = {.word = word, .placed = {.place = noted.place, .site = noted.site}};
+  if (noted.translation.carried != 0 || translated(at)) {
+    noteTranslation(at, noted.translation);
+  }
   keepBits(at / 64u);
   placed_[at / 64u] |= std::uint64_t{1} << (at % 64u);
+}
+
+void VertexPlaces::noteTranslation(std::uint32_t at, const GteTranslationDepth &translation) {
+  if (translated_.empty()) {
+    translated_.resize(placed_.size());
+    // An entry is read for its value only under a set bit, so the others stay untouched pages.
+    translations_ = std::make_unique_for_overwrite<GteTranslationDepth[]>(kSlots);
+  }
+  const std::uint64_t bit = std::uint64_t{1} << (at % 64u);
+  keep(translated_[at / 64u]);
+  if (translation.carried == 0) {
+    translated_[at / 64u] &= ~bit;
+    return;
+  }
+  keep(translations_[at]);
+  translations_[at] = translation;
+  translated_[at / 64u] |= bit;
 }
 
 void VertexPlaces::allocate() {
@@ -54,6 +76,10 @@ void VertexPlaces::keepPlaces(std::uint32_t address, std::uint32_t bytes) {
   rollback_.keep(&stored_[first], (last - first + 1u) * sizeof(Stored));
   // A bit word is kept whole, with its neighbours' bits.
   rollback_.keep(&placed_[first / 64u], (last / 64u - first / 64u + 1u) * sizeof(std::uint64_t));
+  if (!translated_.empty()) {
+    rollback_.keep(&translated_[first / 64u], (last / 64u - first / 64u + 1u) * sizeof(std::uint64_t));
+    rollback_.keep(&translations_[first], (last - first + 1u) * sizeof(GteTranslationDepth));
+  }
 }
 
 void VertexPlaces::keepBits(std::uint32_t index) {

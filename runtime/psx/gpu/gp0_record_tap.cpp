@@ -184,7 +184,7 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
       }
     } else if (packet.places != nullptr) {
       forEachPlacedWord(commandWords, [&](std::size_t i) {
-        if (const cpu::NotedPlace *noted = packet.places->find(packet.address(at + i), commandWords[i])) {
+        if (const cpu::PlacedWord *noted = packet.places->find(packet.address(at + i), commandWords[i])) {
           sources[i] = {.place = &noted->place, .site = noted->site};
         }
       });

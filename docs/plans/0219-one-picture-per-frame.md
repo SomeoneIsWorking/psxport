@@ -351,3 +351,12 @@ Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM at the run's last fram
 run. At ires 1 the pump's other phase is the same 8.48. Left in the walk by instruction samples: `recordPolygon` and
 `onPacket` (about 0.85 each), the weld (about 1.15 over the seal and the in-betweens), `drawBounds` and the bitmap
 marks (about 0.7) (psx-tomba `scratch/otwalk/`).
+Done 2026-12-09, the vertex place table (psx-tomba issue 0105). Each word `VertexPlaces` placed kept 68 bytes: its
+word, the place (40), the placing site and a 20-byte translation depth unit. Only a guest CTC2 of TRZ reads that unit,
+through a GPR an LW of a tagged translation word loaded (Spyro's moby list, `guest_moby_visibility`); the stores, the
+OT walk, the replay and the record read only the place and site. The table now keeps 48 bytes a word
+(`PlacedWord`), and a translation lives beside it in its own array under a bitmap, allocated by the first translation
+note, so Tomba! 2 never allocates it (table 35.7 to 25.2 MB). Fedora, unpaced, ires 0, fps60, 3840x2160, two runs
+against main (psxport 51a2c7b1): flat in instructions (Tomba! 2 pump game-logic 23.276 to 23.288 Minsn a logic frame;
+Spyro 3 boot present 34.34 to 34.43, replay 25.42 to 25.36, frame 60.11 to 60.15); the gain is bytes, `note`'s
+samples falling by about a third. Presents and guest RAM byte-identical to main in every run.
