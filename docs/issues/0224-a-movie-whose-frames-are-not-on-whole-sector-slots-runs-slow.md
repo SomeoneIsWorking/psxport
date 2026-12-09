@@ -55,5 +55,5 @@ an earlier movie still owes) and the one its fields end on.
   play at their stream's rate (dlogo 156 frames six fields apart, as the console oracle of psx-toy-story-2 issue 58
   shows).
 
-Tekken 3's `CoreMachine::commitMovieFields` still writes the two lines itself; it can call
-`commitUnpresented(core, fields)`.
+Tekken 3's `CoreMachine::commitMovieFields` calls `commitUnpresented(core, fields)` too (psx-tekken-3, 2026-12-09):
+the title movie still runs guest field 199 to 6008, 1,941 frames (`psx-tekken-3/scratch/t3helper/run.log`).
