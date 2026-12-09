@@ -45,15 +45,9 @@ void FrameRecord::reset(std::uint64_t sequence, bool complete) {
   moment_ = 1.0f;
 }
 
-void FrameRecord::append(const RecordEntry &entry) {
-  if (!complete_) {
-    return;
-  }
-  if (entries_.size() >= kMaxEntries) {
-    lucent::error("record", "record {} reached {} entries: past what a frame can hold", sequence_, kMaxEntries);
-    std::abort();
-  }
-  entries_.push_back(entry);
+void FrameRecord::refuseFull() const {
+  lucent::error("record", "record {} reached {} entries: past what a frame can hold", sequence_, kMaxEntries);
+  std::abort();
 }
 
 std::optional<int> FrameRecord::undrawnRowParity() const {
@@ -765,7 +759,11 @@ void PlaceWeld::weld(FrameRecord &record) {
   while (slots < members_.size() * 2) {
     slots *= 2;
   }
-  // Every slot is empty between welds: each weld empties the slots its members took.
+  // A slot another weld took is empty to this one; a slot's number repeats only after every number was used.
+  if (++weld_ == 0) {
+    std::fill(groups_.begin(), groups_.end(), Group{});
+    weld_ = 1;
+  }
   if (groups_.size() < slots) {
     groups_.resize(slots);
   }
@@ -781,8 +779,8 @@ void PlaceWeld::weld(FrameRecord &record) {
     std::size_t at = static_cast<std::size_t>(hash * 0xBF58476D1CE4E5B9ull >> 32) & mask;
     for (;; at = (at + 1) & mask) {
       Group &group = groups_[at];
-      if (group.count == 0) {
-        group = {.site = site, .model = vertex.model, .x = vertex.x, .y = vertex.y};
+      if (group.weld != weld_) {
+        group = {.site = site, .model = vertex.model, .x = vertex.x, .y = vertex.y, .weld = weld_};
       } else if (group.site != site || group.model != vertex.model || group.x != vertex.x || group.y != vertex.y) {
         continue;
       }
@@ -800,9 +798,6 @@ void PlaceWeld::weld(FrameRecord &record) {
       member.vertex->subX = static_cast<float>(group.subX / count);
       member.vertex->subY = static_cast<float>(group.subY / count);
     }
-  }
-  for (const Member &member : members_) {
-    groups_[member.group] = Group{};
   }
 }
 

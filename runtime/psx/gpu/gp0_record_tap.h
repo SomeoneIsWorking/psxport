@@ -29,24 +29,34 @@ struct Gp0Origin {
   std::optional<cpu::NotedPlace> place; // where a draw site stored this word's vertex (VertexPlaces)
 };
 
-// A guest packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer,
-// and where the places of its words are noted (none for words that carry no place).
+// A packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer, and
+// where the places of its words are noted (none for words that carry no place). A host packet (HostPackets) has no
+// guest address (0) and carries its own places, one per word, all `site`'s.
 struct Gp0Packet {
   std::span<const std::uint32_t> words;
   std::uint32_t firstAddress = 0;
   std::uint32_t node = 0;
   present::OwnerHandle owner = present::kNoOwner;
   const cpu::VertexPlaces *places = nullptr;
+  std::span<const gte::WordPlace> hostPlaces;
+  std::uint32_t site = 0;
 
   [[nodiscard]] std::uint32_t address(std::size_t i) const {
-    return firstAddress + (4u * static_cast<std::uint32_t>(i));
+    return firstAddress != 0 ? firstAddress + (4u * static_cast<std::uint32_t>(i)) : 0u;
   }
   // Word `i` as onGp0 takes it. A moved vertex is no longer the word its draw site stored, so it keeps no place.
   [[nodiscard]] Gp0Origin origin(std::size_t i) const {
-    return {.sourceAddress = address(i),
-            .packet = node,
-            .owner = owner,
-            .place = places != nullptr ? places->at(address(i), words[i]) : std::nullopt};
+    Gp0Origin origin{.sourceAddress = address(i), .packet = node, .owner = owner};
+    if (!hostPlaces.empty()) {
+      if (hostPlaces[i]) {
+        origin.place = cpu::NotedPlace{.place = *hostPlaces[i], .site = site};
+      }
+    } else if (places != nullptr) {
+      if (const cpu::NotedPlace *noted = places->find(address(i), words[i])) {
+        origin.place = *noted;
+      }
+    }
+    return origin;
   }
 };
 
@@ -161,9 +171,13 @@ private:
   void stampPacket(present::DrawPrimitive &primitive);
   // Keeps the place of the word about to join words_.
   void notePlace(const Gp0Origin &origin);
-  // words_ and their places become `count` words of `packet` from `from`, placed only at `placedWords` of them.
-  template <class PlacedWords>
-  void takeCommand(const Gp0Packet &packet, std::size_t from, std::size_t count, PlacedWords &&placedWords);
+  // A word's place as a packet holds it, and the draw site that stored it; null and 0 for none.
+  struct WordSource {
+    const GtePlace *place = nullptr;
+    std::uint32_t site = 0;
+  };
+  // words_ become `command`, each placed as `sources` says (as many as places_ holds).
+  void takeCommand(std::span<const std::uint32_t> command, std::span<const WordSource> sources);
   // Vertex `v` of `primitive` decoded from words_[position], as written, placed where it was stored.
   void placeVertex(present::DrawPrimitive &primitive, int v, present::RecordVertex vertex, std::size_t position) const;
   // words_ with the place of each.

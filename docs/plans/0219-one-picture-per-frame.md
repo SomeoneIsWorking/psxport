@@ -331,3 +331,23 @@ Minsn per logic frame, spread under 0.01% on Tomba! 2:
 Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM at the run's last frame are byte-identical to main in every
 run; the render thread is unchanged. Crash 1 boots 3000 frames hidden clean on the change (psx-tomba
 `scratch/stores/`).
+Done 2026-12-09, the ordering-table walk (psx-tomba issue 0105). Temporary per-stage meters in `submitOrderingTable`
+split Tomba! 2's walk (the "other" phase, 9.5 Minsn a logic frame on the pump state): the tap's per-command decode and
+record about 4.2, host packets about 2.7, place lookups about 1.3, slot and node bookkeeping about 0.6; the
+`PlaceWeld` at the seal is another 0.85 a record in the present phase. Host packets went word by word through
+`Gp0RecordTap::onGp0`, each word building a 64-byte place; a quad decoded its command twice to find its placed words,
+and every lookup copied the noted place out of `VertexPlaces`. Now a host packet takes the tap's packet framing with
+its own places (`Gp0Packet::hostPlaces`); a command's places are looked up once, by pointer (`VertexPlaces::find`);
+`VramMirror::drew` marks the drawn and pending bitmaps in one pass; `FrameRecord::append` builds the entry in place;
+and a weld tells its slots from an earlier weld's by number instead of clearing them after itself. Fedora, unpaced,
+ires 0, fps60, 3840x2160, two runs a build against main (psxport 8ed474d8), mean Minsn per logic frame, spread under
+0.3%:
+- Tomba! 2 pump: other 9.51 to 8.48, present 6.72 to 6.59, all threads 102.06 to 100.90;
+- Tomba! 2 open water: other 4.74 to 3.98, present 2.73 to 2.68, all threads 42.13 to 41.32;
+- Tomba! 2 busy: other 9.61 to 8.54, present 6.77 to 6.63, all threads 101.15 to 99.95;
+- Spyro 3 boot (824 metered frames): present 34.81 to 34.27, frame 60.62 to 60.05.
+
+Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM at the run's last frame are byte-identical to main in every
+run. At ires 1 the pump's other phase is the same 8.48. Left in the walk by instruction samples: `recordPolygon` and
+`onPacket` (about 0.85 each), the weld (about 1.15 over the seal and the in-betweens), `drawBounds` and the bitmap
+marks (about 0.7) (psx-tomba `scratch/otwalk/`).

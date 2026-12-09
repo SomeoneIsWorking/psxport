@@ -146,25 +146,12 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
   }
 }
 
-template <class PlacedWords>
-void Gp0RecordTap::takeCommand(const Gp0Packet &packet, std::size_t from, std::size_t count, PlacedWords &&placedWords) {
-  const std::span<const std::uint32_t> command = packet.words.subspan(from, count);
+void Gp0RecordTap::takeCommand(std::span<const std::uint32_t> command, std::span<const WordSource> sources) {
   words_.assign(command.begin(), command.end());
-  const std::size_t held = std::min(count, places_.size());
-  std::fill_n(places_.begin(), held, std::nullopt);
-  std::fill_n(placingSites_.begin(), held, 0u);
-  if (packet.places == nullptr) {
-    return;
+  for (std::size_t i = 0; i < sources.size(); ++i) {
+    places_[i] = sources[i].place != nullptr ? gte::WordPlace(*sources[i].place) : std::nullopt;
+    placingSites_[i] = sources[i].site;
   }
-  placedWords([&](std::size_t i) {
-    if (i >= held) {
-      return;
-    }
-    if (const std::optional<cpu::NotedPlace> noted = packet.places->at(packet.address(from + i), command[i])) {
-      places_[i] = noted->place;
-      placingSites_[i] = noted->site;
-    }
-  });
 }
 
 std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
@@ -177,7 +164,7 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
                        command.opcode() == Gp0Opcode::FillRect || command.isDrawEnvironmentCommand() ||
                        command.isDiscardedNoOp();
     const std::size_t count = Gp0Command::packetWordCount(words[at]);
-    if (!framed || at + count > words.size()) {
+    if (!framed || at + count > words.size() || count > places_.size()) {
       break;
     }
     packetSource_ = packet.address(at);
@@ -186,22 +173,26 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
     packetCommand_ = static_cast<std::uint8_t>(words[at] >> 24);
     const std::size_t first = firstDispatchWords(words[at]);
     const std::span<const std::uint32_t> commandWords = words.subspan(at, count);
-    takeCommand(packet, at, first, [&](auto place) {
-      forEachPlacedWord(commandWords, [&](std::size_t word) {
-        if (word < first) {
-          place(word);
+    // Each word's place, looked up once for the whole command: a host packet's every word keeps its own, a guest
+    // packet's only the words that may keep one (forEachPlacedWord).
+    std::array<WordSource, std::tuple_size_v<decltype(places_)>> sources{};
+    if (!packet.hostPlaces.empty()) {
+      for (std::size_t i = 0; i < count; ++i) {
+        if (const gte::WordPlace &place = packet.hostPlaces[at + i]) {
+          sources[i] = {.place = &*place, .site = packet.site};
+        }
+      }
+    } else if (packet.places != nullptr) {
+      forEachPlacedWord(commandWords, [&](std::size_t i) {
+        if (const cpu::NotedPlace *noted = packet.places->find(packet.address(at + i), commandWords[i])) {
+          sources[i] = {.place = &noted->place, .site = noted->site};
         }
       });
-    });
+    }
+    takeCommand(commandWords.first(first), std::span(sources).first(first));
     executeCommand();
     if (mode_ == Mode::QuadTail) {
-      takeCommand(packet, at + first, count - first, [&](auto place) {
-        forEachPlacedWord(commandWords, [&](std::size_t word) {
-          if (word >= first) {
-            place(word - first);
-          }
-        });
-      });
+      takeCommand(commandWords.subspan(first), std::span(sources).subspan(first, count - first));
       finishQuad();
     }
     at += count;

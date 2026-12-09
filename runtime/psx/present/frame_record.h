@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -583,7 +584,16 @@ public:
   // just drawn. Empty when it draws every row or draws nothing.
   std::optional<int> undrawnRowParity() const;
 
-  void append(const RecordEntry &entry);
+  // Built in place: `entry` is one of RecordEntry's kinds or a RecordEntry.
+  template <class Entry> void append(Entry &&entry) {
+    if (!complete_) {
+      return;
+    }
+    if (entries_.size() >= kMaxEntries) {
+      refuseFull();
+    }
+    entries_.emplace_back(std::forward<Entry>(entry));
+  }
   // The most recent entry, or null.
   RecordEntry *last();
   void dropLast();
@@ -624,6 +634,7 @@ private:
   RecordWindows windows_;
   float moment_ = 1.0f;
 
+  [[noreturn]] void refuseFull() const;
   // A loaded record's pool offsets and entry indices are inside it; false resets it with `error` set.
   bool validate(std::string &error);
 };
@@ -645,7 +656,8 @@ private:
     int y = 0;
     double subX = 0.0;
     double subY = 0.0;
-    std::uint32_t count = 0; // 0: the slot is empty
+    std::uint32_t count = 0;
+    std::uint32_t weld = 0; // the weld that took the slot; any other's finds it empty
   };
   struct Member {
     RecordVertex *vertex = nullptr;
@@ -653,6 +665,7 @@ private:
   };
   std::vector<Member> members_;
   std::vector<Group> groups_;
+  std::uint32_t weld_ = 0; // this weld's number, never 0
 };
 
 } // namespace psx::present

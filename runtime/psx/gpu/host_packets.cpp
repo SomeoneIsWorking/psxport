@@ -420,13 +420,10 @@ void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool a
       continue;
     }
     // Drawn as part of the node's packet, so the record classifies it as the node's.
-    for (std::uint32_t i = 0; i < packet.wordCount; i++) {
-      const gte::WordPlace &place = places_[packet.firstWord + i];
-      device.gp0(
-          words_[packet.firstWord + i],
-          {.packet = nodeGuestAddress,
-           .place = place ? std::optional(cpu::NotedPlace{.place = *place, .site = packet.site}) : std::nullopt});
-    }
+    device.gp0Packet({.words = std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
+                      .node = nodeGuestAddress,
+                      .hostPlaces = std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
+                      .site = packet.site});
     packet.walked = true;
     walkPending_--;
   }

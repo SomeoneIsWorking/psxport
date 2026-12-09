@@ -266,8 +266,7 @@ std::uint32_t EmitMemory::placingSite(std::uint32_t address, std::span<const std
   }
   std::optional<std::uint32_t> site;
   for (std::size_t i = 0; i < words.size(); i++) {
-    const std::optional<cpu::NotedPlace> noted =
-        core_->vertexPlaces.at(address + static_cast<std::uint32_t>(i * 4u), words[i]);
+    const cpu::NotedPlace *noted = core_->vertexPlaces.find(address + static_cast<std::uint32_t>(i * 4u), words[i]);
     if (!noted) {
       continue;
     }
@@ -296,8 +295,7 @@ std::uint32_t EmitMemory::placeWords(std::uint32_t address,
   std::optional<std::uint32_t> site;
   bool mixed = false;
   gpu::forEachPlacedWord(stored, [&](std::size_t i) {
-    const std::optional<cpu::NotedPlace> noted =
-        core_->vertexPlaces.at(address + static_cast<std::uint32_t>(i * 4u), stored[i]);
+    const cpu::NotedPlace *noted = core_->vertexPlaces.find(address + static_cast<std::uint32_t>(i * 4u), stored[i]);
     if (!noted) {
       return;
     }
@@ -317,7 +315,7 @@ void EmitMemory::readPlaces(std::uint32_t address, std::span<gte::WordPlace> out
   }
   for (std::size_t i = 0; i < out.size(); i++) {
     const std::uint32_t word = address + static_cast<std::uint32_t>(i * 4u);
-    const std::optional<cpu::NotedPlace> noted = core_->vertexPlaces.at(word, core_->mem_r32(word));
+    const cpu::NotedPlace *noted = core_->vertexPlaces.find(word, core_->mem_r32(word));
     out[i] = noted ? gte::WordPlace(noted->place) : std::nullopt;
   }
 }
