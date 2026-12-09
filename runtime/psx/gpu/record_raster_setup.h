@@ -11,6 +11,7 @@
 
 #include "depth_test.h"
 #include "frame_record.h"
+#include "ground_cover.h"
 #include "record_geometry.h"
 #include "shadow_scene.h"
 #include "texture_replacements.h"
@@ -143,17 +144,32 @@ inline constexpr int kRecordSkyWisp = 2;
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
 inline constexpr int kRecordSkyWaves = 8;
 
+// A CoverRun as planned: its view (RecordRasterPlan::covers), cells and depth range, and the op its first texture
+// group draws as, the others following it.
+struct RecordCoverRun {
+  std::uint32_t view = 0;
+  std::uint32_t firstCell = 0;
+  std::uint32_t cells = 0;
+  float nearDepth = 0.0F;
+  float farDepth = 0.0F;
+  std::uint32_t groups = 0;
+};
+
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {
   const present::DepthTest *test = nullptr; // null: every primitive in slot order
   bool perspective = false;                 // their texels perspective-correct instead of the hardware's affine walk
   const present::ShadowScenes *shadows = nullptr; // the scenes a record's ShadowSceneRef names; null: no shadows
+  const present::CoverViews *covers = nullptr;    // the views a record's CoverScene names; null: no cover
 };
 
 // How a RecordShape covers its pixels.
 enum RecordShapeKind : std::uint32_t {
   kShapeRect = 0,     // every pixel of x0..x1 by y0..y1, half open
   kShapeTriangle = 1, // the pixel centres inside `corners`, by the hardware's fill rule
+  // A CoverRun's triangles (RecordRasterPlan::coverRuns[param]), projected by cover.vert inside x0..y1, the scissor.
+  // corners[0] maps a drawing-coordinate point to the plane's target pixels: (x * c.x + c.y, y * c.x + c.u).
+  kShapeCover = 2,
 };
 
 // A triangle corner in its plane's target pixels, with its texel interpolants: at a pixel centre the hardware's
@@ -324,6 +340,9 @@ struct RecordRasterPlan {
   std::optional<present::SurfaceScene> surface;
   // The clouds its Sky ops shade over their sky.
   std::optional<present::SkyScene> sky;
+  // The cover views its kShapeCover shapes draw from, and their runs.
+  std::vector<std::shared_ptr<const present::CoverView>> covers;
+  std::vector<RecordCoverRun> coverRuns;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.

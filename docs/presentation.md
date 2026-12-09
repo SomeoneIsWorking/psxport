@@ -619,6 +619,39 @@ second time from that light.
   `real_shadows` on: Spyro and the fences cast long shadows on the grass and Spyro's lands on a fence beside him.
   Off draws nothing new: no scene entry, no `kOpShadow`.
 
+## Ground cover
+
+A title's static triangles standing on its world (Spyro's added grass, psx-spyro plan more-vegetation) are built once
+and kept on the GPU; each draw costs the CPU its cells and runs, never its triangles.
+
+- **Mesh.** `present::GroundCover` holds `CoverTriangle`s (world corners, each a base and a rise, colour and texel, a
+  texture group and an anchor). A corner stands at `base + rise * grown`, `grown` running from 1 at the triangle's
+  `whole` share of the view's reach (eye to anchor) to 0 at its `gone` share, where the triangle is not drawn.
+  `render::RecordCover` keeps every mesh a plan draws in one storage buffer while a plan holds it, laid out again only
+  when a plan draws one it does not hold (a level change uploads the level's once).
+- **View.** Per draw the title stores a `CoverView` in `Core::coverViews` (`SceneRing`, the 16 newest kept, as
+  `ShadowScenes`): the camera it drew through (a `SceneCamera` in drawing coordinates), the eye and reach, the nearest
+  view depth a corner may lie at, and the cells it draws from (ranges of the mesh), farthest first. In-betweens store
+  their own, so cover moves with the blended camera.
+- **Entries.** The title links a `CoverScene` (`gpu::HostEntryWords::coverScene`) where the walk meets its deepest run,
+  followed by one template GT3 per texture group: a point (no area) carrying the group's texture page, CLUT and the
+  texels its triangles span, so the record tap captures the CLUT and the planner makes the group's op from it; the
+  templates draw nothing. Then a `CoverRun` after each ordering-table bin anchor it draws in: the cells it may draw from
+  and the view depths `[near, far)` its triangles' first corners must lie at, and a screen bound.
+- **Plan.** The planner draws a run as one `kShapeCover` shape on each plane its bound reaches (clipped to the draw
+  area; the shape's rect is the scissor) and commits it like a primitive: its groups' ops follow each other, its reads
+  are the templates' texels, its writes the bound. A run in a depth-tested record draws as an Object (the template's
+  `DepthTest` mark): over what the slot order drew before it, leaving its depth.
+- **Draw.** `cover.vert` draws three vertices a candidate triangle, finds its cell by a binary search of the run's
+  cells, fades and projects its corners through the view, and collapses a triangle whose first corner lies outside the
+  run's depths, whose corner lies nearer than the view's nearest, or that faded out. Otherwise it gives `record.frag`
+  what `record.vert` gives a record triangle (its group's op, perspective-correct texels, Gouraud colour, 1/z depth).
+  A run is one draw per plane; its GPU work counts its candidate triangles.
+- **Cost.** Spyro 1 Stone Hill (`warp 0/1/0`, 2,500 steps, fps60, 8x, two runs a side, identical within a side), grass
+  on against off: present phase 168.9 G against 166.1 G (+1.7%; it was 199.3 G placing blades on the CPU), render
+  thread 151.1 G against 124.9 G (it was 182.5 G), GPU draws p99 1,167 against 535 (one per run and plane), candidate
+  triangles p99 393 k.
+
 ## Widescreen
 
 The guest projection is widened through `GuestWidescreenProjection` (Vagrant Story widens its

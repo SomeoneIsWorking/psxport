@@ -278,6 +278,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
 }
 
 struct DepthRun {
+  bool cover = false; // a kShapeCover shape, drawn alone (RecordCover)
   std::uint32_t flags = 0;
   std::uint32_t run = 0; // a Model's stencil id or a depth group's number (gpu::RecordRasterPlan::depthRuns)
   bool reads = false;
@@ -288,7 +289,8 @@ struct DepthRun {
 // With a depth target, a run also shares its depth flags and its Model or depth group.
 DepthRun depthRun(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape, bool depthTarget) {
   const std::uint32_t flags = depthTarget ? plan.ops[shape.op][gpu::kOpFlags] & kDepthRunFlags : 0u;
-  return {flags,
+  return {shape.kind == gpu::kShapeCover,
+          flags,
           (flags & gpu::kOpDepthTest) != 0u ? plan.depthRuns[shape.op] : 0u,
           readsTarget(plan, shape),
           recordShader(plan, shape)};
@@ -309,6 +311,16 @@ RecordRasterizer::RecordRasterizer(RenderDevice &device)
     sets_.at(set) = makePipelines(set >= kRecordShaders, static_cast<RecordShader>(set % kRecordShaders));
   }
   canvases_.reserve(gpu::kRecordMaxCanvases);
+  cover_ = std::make_unique<RecordCover>(
+      device_,
+      RecordCover::Setup{.writing = &recordFragment(false, RecordShader::Triangle),
+                         .reading = &recordFragment(fetches_, RecordShader::Triangle),
+                         .format = kVramFormat,
+                         .object = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
+                                               SDL_GPU_COMPAREOP_ALWAYS,
+                                               SDL_GPU_STENCILOP_ZERO),
+                         .slot = depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, false),
+                         .fetches = fetches_});
 }
 
 RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordShader shader) {
@@ -1144,6 +1156,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   SDL_EndGPUCopyPass(copy);
   work_.uploadBytes += shapeBytes + opBytes + clutBytes + pixelBytes;
   stage("record upload");
+  cover_->prepare(cmd_, plan, work_);
   if (plan.shadow != nullptr) {
     shadowMap_.draw(cmd_, plan.shadow, work_);
     stage("record shadow map");
@@ -1319,7 +1332,8 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
                  range.firstShape,
                  plan.syncs[static_cast<std::size_t>(p)],
                  firstShape[static_cast<std::size_t>(p)],
-                 depth);
+                 depth,
+                 SDL_Rect{0, 0, static_cast<int>(extent.width), static_cast<int>(extent.height)});
       SDL_EndGPURenderPass(pass);
     }
     stage("record draw");
@@ -1363,7 +1377,8 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
                                   std::uint32_t firstShape,
                                   std::span<const std::uint32_t> syncs,
                                   std::uint32_t planeVertexShape,
-                                  bool depthTarget) {
+                                  bool depthTarget,
+                                  const SDL_Rect &whole) {
   // Each draw is six vertices a shape (record.vert), its fragments the shapes' covered pixels.
   SDL_GPUGraphicsPipeline *bound = nullptr;
   const auto vertexOf = [&](std::size_t shape) {
@@ -1423,7 +1438,15 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       end++;
     }
     const Pipelines *set = &pipelines(key.reads, key.shader);
-    if (!depthTarget) {
+    if (key.cover) {
+      flushMarks();
+      for (std::size_t at = run; at < end; at++) {
+        cover_->draw(cmd_, pass, plan, shapes[at], depthTarget, key.reads && fetches_, ops_.buffer, whole, work_);
+      }
+      SDL_GPUBuffer *vertexBuffers[2] = {shapeBuffer_.buffer, ops_.buffer};
+      SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 2);
+      bound = nullptr;
+    } else if (!depthTarget) {
       draw(set->plain, run, end, false);
     } else if ((key.flags & gpu::kOpDepthModel) != 0u) {
       flushMarks();

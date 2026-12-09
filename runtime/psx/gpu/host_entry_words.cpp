@@ -15,6 +15,8 @@ constexpr std::uint32_t kShadowSceneTag = 0x005C0000u;
 constexpr std::uint32_t kSurfaceSceneTag = 0x005D0000u;
 constexpr std::uint32_t kSurfacePolygonTag = 0x005E0000u;
 constexpr std::uint32_t kSkySceneTag = 0x005F0000u;
+constexpr std::uint32_t kCoverSceneTag = 0x00600000u;
+constexpr std::uint32_t kCoverRunTag = 0x00610000u;
 constexpr std::uint32_t kPayloadTag = 0x00A50000u;
 constexpr std::uint32_t kHalf = 0xFFFFu;
 
@@ -33,6 +35,10 @@ std::size_t HostEntryWords::length(std::uint32_t header) {
     return kSurfacePolygonWords;
   case kSkySceneTag:
     return kSkySceneWords;
+  case kCoverSceneTag:
+    return kCoverSceneWords;
+  case kCoverRunTag:
+    return kCoverRunWords;
   default:
     return 0;
   }
@@ -69,6 +75,20 @@ std::optional<present::RecordEntry> HostEntryWords::decode(std::span<const std::
     }
     return T::fromFloats(floats);
   };
+  // The entry whose words' halves follow the header.
+  const auto wordsOf = [&words]<typename T>(std::type_identity<T>) {
+    std::array<std::uint32_t, T::kWords> values{};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      values.at(i) = (words[1 + 2 * i] & kHalf) | ((words[2 + 2 * i] & kHalf) << 16u);
+    }
+    return T::fromWords(values);
+  };
+  if ((words[0] & kTagMask) == kCoverSceneTag) {
+    return present::RecordEntry{wordsOf(std::type_identity<present::CoverScene>{})};
+  }
+  if ((words[0] & kTagMask) == kCoverRunTag) {
+    return present::RecordEntry{wordsOf(std::type_identity<present::CoverRun>{})};
+  }
   if ((words[0] & kTagMask) == kSurfacePolygonTag) {
     return present::RecordEntry{entryOf(std::type_identity<present::SurfacePolygon>{})};
   }
@@ -111,19 +131,37 @@ HostEntryWords::shadowScene(const present::ShadowSceneRef &scene) {
 
 namespace {
 
-// `tag`, then each of `floats`' two halves.
-template <std::size_t Floats>
-std::array<std::uint32_t, 1 + 2 * Floats> floatWords(std::uint32_t tag, const std::array<float, Floats> &floats) {
-  std::array<std::uint32_t, 1 + 2 * Floats> words{tag};
-  for (std::size_t i = 0; i < floats.size(); ++i) {
-    const auto bits = std::bit_cast<std::uint32_t>(floats.at(i));
-    words.at(1 + 2 * i) = kPayloadTag | (bits & kHalf);
-    words.at(2 + 2 * i) = kPayloadTag | (bits >> 16u);
+// `tag`, then each of `values`' two halves.
+template <std::size_t Count>
+std::array<std::uint32_t, 1 + 2 * Count> halfWords(std::uint32_t tag, const std::array<std::uint32_t, Count> &values) {
+  std::array<std::uint32_t, 1 + 2 * Count> words{tag};
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    words.at(1 + 2 * i) = kPayloadTag | (values.at(i) & kHalf);
+    words.at(2 + 2 * i) = kPayloadTag | (values.at(i) >> 16u);
   }
   return words;
 }
 
+// `tag`, then each of `floats`' two halves.
+template <std::size_t Floats>
+std::array<std::uint32_t, 1 + 2 * Floats> floatWords(std::uint32_t tag, const std::array<float, Floats> &floats) {
+  std::array<std::uint32_t, Floats> bits{};
+  for (std::size_t i = 0; i < floats.size(); ++i) {
+    bits.at(i) = std::bit_cast<std::uint32_t>(floats.at(i));
+  }
+  return halfWords(tag, bits);
+}
+
 } // namespace
+
+std::array<std::uint32_t, HostEntryWords::kCoverSceneWords>
+HostEntryWords::coverScene(const present::CoverScene &scene) {
+  return halfWords(kCoverSceneTag, scene.words());
+}
+
+std::array<std::uint32_t, HostEntryWords::kCoverRunWords> HostEntryWords::coverRun(const present::CoverRun &run) {
+  return halfWords(kCoverRunTag, run.words());
+}
 
 std::array<std::uint32_t, HostEntryWords::kSurfaceSceneWords>
 HostEntryWords::surfaceScene(const present::SurfaceScene &scene) {

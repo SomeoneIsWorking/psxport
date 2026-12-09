@@ -56,6 +56,7 @@ SHADERS = (
     Shader("record.frag", "spv_g_record_fetch_sprite_frag", ("RECORD_FETCH", "RECORD_LEAN", "RECORD_SPRITE")),
     Shader("record.frag", "spv_g_record_fetch_sky_frag", ("RECORD_FETCH", "RECORD_SKY")),
     Shader("shadow.vert", "spv_g_shadow_vert"),
+    Shader("cover.vert", "spv_g_cover_vert"),
     Shader("shadow.frag", "spv_g_shadow_frag"),
 )
 

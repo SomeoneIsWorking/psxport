@@ -208,6 +208,7 @@ private:
   std::vector<std::uint16_t> buildVram_;
   present::DepthTest buildDepth_;
   present::ShadowScenes buildShadows_;
+  present::CoverViews buildCovers_;
 
   int preseqLeft_ = 0;
   int preseqIndex_ = 0;

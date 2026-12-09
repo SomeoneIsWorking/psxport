@@ -1,0 +1,78 @@
+// ground_cover.h — ground cover: a title's triangles standing on its world (grass blades), built once and kept on the
+// GPU, projected there through each record's own camera and drawn where the record's CoverRun entries name.
+//
+// A title stores a CoverView for each draw (the camera it drew through, the cells it draws from), and links a
+// CoverScene, its texture groups' template polygons, then a CoverRun into each ordering-table bin it draws cover in:
+// the CPU's work a draw is its cells and runs, never its triangles (docs/presentation.md, Ground cover).
+#pragma once
+
+#include "frame_record.h"
+#include "scene_ring.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace psx::present {
+
+// A triangle of cover, as cover.vert reads it (std430). Each corner stands at base + rise * grown, where grown runs
+// from 1 at `whole` shares of the view's reach from the eye to the anchor, down to 0 at `gone` shares of it; at 0 the
+// triangle is not drawn.
+struct CoverCorner {
+  std::array<float, 3> base{}; // world
+  std::uint32_t colour = 0;    // 0xBBGGRR, 0x80 the texel as is
+  std::array<float, 3> rise{}; // world
+  std::uint32_t texel = 0;     // v << 8 | u in its group's texture page
+};
+
+struct CoverTriangle {
+  std::array<float, 3> anchor{}; // world
+  float whole = 0.0F;
+  float gone = 1.0F;
+  std::uint32_t group = 0; // its texture group (CoverScene)
+  std::array<std::uint32_t, 2> unused{};
+  std::array<CoverCorner, 3> corners{};
+};
+static_assert(sizeof(CoverTriangle) == 128, "cover.vert's Triangle layout");
+
+struct GroundCover {
+  std::vector<CoverTriangle> triangles;
+};
+
+// A run of the cover's triangles a view draws from: [first, first + count) of GroundCover::triangles.
+struct CoverCell {
+  std::uint32_t first = 0;
+  std::uint32_t count = 0;
+};
+
+// What one draw of a title shows of its cover: the camera, and the cells it draws from, in the order a CoverRun draws
+// them (farthest first).
+struct CoverView {
+  std::shared_ptr<const GroundCover> cover;
+  SceneCamera camera;         // its centre in drawing coordinates, the draw offset added when planned
+  std::array<float, 3> eye{}; // world
+  float reach = 1.0F;         // world units the triangles' whole and gone shares are of
+  float nearest = 1.0F;       // view depth each corner of a drawn triangle lies at or past
+  std::vector<CoverCell> cells;
+};
+
+class CoverViews {
+public:
+  // Views older than this many are dropped; a record naming one draws no cover.
+  static constexpr std::size_t kKept = 16;
+
+  std::uint32_t add(CoverView view) {
+    return ring_.add(std::make_shared<CoverView>(std::move(view)));
+  }
+  [[nodiscard]] std::shared_ptr<const CoverView> find(std::uint32_t id) const {
+    return ring_.find(id);
+  }
+
+private:
+  SceneRing<CoverView, kKept> ring_;
+};
+
+} // namespace psx::present

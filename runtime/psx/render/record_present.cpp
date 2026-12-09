@@ -174,6 +174,7 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
 void RenderState::snapshotDepth() {
   buildDepth_ = game_.core.depthTest;
   buildShadows_ = game_.core.shadowScenes;
+  buildCovers_ = game_.core.coverViews;
 }
 
 void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs &inputs) {
@@ -193,7 +194,8 @@ void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs
                                           view,
                                           gpu::RecordDepth{.test = build.depth ? &buildDepth_ : nullptr,
                                                            .perspective = build.perspective,
-                                                           .shadows = &buildShadows_});
+                                                           .shadows = &buildShadows_,
+                                                           .covers = &buildCovers_});
   builtWork_ = record_->work();
   built_ = true;
   // The display, or its wide canvas's view, at the 4:3 display's aspect per column.

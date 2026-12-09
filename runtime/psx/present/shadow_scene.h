@@ -9,6 +9,7 @@
 #pragma once
 
 #include "frame_record.h"
+#include "scene_ring.h"
 
 #include <array>
 #include <cstddef>
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 class Core;
@@ -77,8 +79,12 @@ public:
   static constexpr std::size_t kKept = 16;
 
   // `scene` stored, its id (never 0).
-  std::uint32_t add(ShadowScene scene);
-  [[nodiscard]] std::shared_ptr<const ShadowScene> find(std::uint32_t id) const;
+  std::uint32_t add(ShadowScene scene) {
+    return ring_.add(std::make_shared<ShadowScene>(std::move(scene)));
+  }
+  [[nodiscard]] std::shared_ptr<const ShadowScene> find(std::uint32_t id) const {
+    return ring_.find(id);
+  }
 
   // `placement` added to the current scene, cast from as the draw about to run shades against it; nothing without one.
   void place(ShadowPlacement placement);
@@ -114,12 +120,7 @@ public:
   }
 
 private:
-  struct Stored {
-    std::uint32_t id = 0;
-    std::shared_ptr<ShadowScene> scene;
-  };
-  std::array<Stored, kKept> stored_{};
-  std::uint32_t next_ = 1;
+  SceneRing<ShadowScene, kKept> ring_;
   std::optional<std::uint32_t> current_;
   bool lighting_ = false;
 };

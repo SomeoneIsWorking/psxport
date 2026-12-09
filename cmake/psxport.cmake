@@ -215,6 +215,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_raster_setup.cpp # FrameRecord to record-raster quads and ops
   ${PSXPORT_ROOT}/runtime/psx/render/record_rasterizer.cpp # FrameRecord rasterized into one VRAM image
   ${PSXPORT_ROOT}/runtime/psx/render/record_shadow_map.cpp # shadow casters drawn into a map from the light
+  ${PSXPORT_ROOT}/runtime/psx/render/record_cover.cpp # ground cover meshes kept on the GPU, drawn by cover.vert
   ${PSXPORT_ROOT}/runtime/psx/render/record_present.cpp # RenderPath::Record present, shot and recordcheck
   ${PSXPORT_ROOT}/runtime/psx/render/render_window.cpp # the one window for the whole product run
   ${PSXPORT_ROOT}/runtime/psx/render/render_panes.cpp # a present image built from panes (the title selector)

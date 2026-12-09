@@ -5,6 +5,7 @@
 #include "gpu_work.h"
 #include "guest_widescreen_projection.h"
 #include "outline_text.h"
+#include "record_cover.h"
 #include "record_raster_setup.h"
 #include "record_shadow_map.h"
 #include "render_device.h"
@@ -14,6 +15,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
@@ -263,7 +265,8 @@ private:
                   std::uint32_t firstShape,
                   std::span<const std::uint32_t> syncs,
                   std::uint32_t planeVertexShape,
-                  bool depthTarget);
+                  bool depthTarget,
+                  const SDL_Rect &whole);
   // Copies the capture's canvas pixels into capture_, sized to them.
   void capture(const gpu::RecordCapture &capture);
   // `source` of `from` to (`toX`, `toY`) of `to`, both in native pixels of textures at `scale`.
@@ -323,6 +326,7 @@ private:
   }
   bool fetches_ = false;
   std::array<Pipelines, 2 * kRecordShaders> sets_;         // writing, then reading, each by RecordShader
+  std::unique_ptr<RecordCover> cover_;                     // ground cover's meshes and draws
   std::vector<std::pair<std::size_t, std::size_t>> marks_; // drawShapes' unmarked tested shapes [from, end)
   gpu::RecordDepth depth_;                                 // this present's
   gpu::RecordPlanner planner_;

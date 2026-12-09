@@ -391,6 +391,59 @@ struct SkyEntry {
   }
 };
 
+// Host-only (gpu::HostEntryWords): the next `groups` polygons are the texture groups of the ground cover view `view`
+// names (CoverViews): each one's draw state, texture page, CLUT and texels, drawn by no shape of their own.
+struct CoverScene {
+  std::uint32_t view = 0;
+  std::uint32_t groups = 0;
+
+  static constexpr std::size_t kWords = 2;
+  [[nodiscard]] std::array<std::uint32_t, kWords> words() const {
+    return {view, groups};
+  }
+  [[nodiscard]] static CoverScene fromWords(const std::array<std::uint32_t, kWords> &w) {
+    return {.view = w[0], .groups = w[1]};
+  }
+  bool operator==(const CoverScene &) const = default;
+};
+
+// Host-only (gpu::HostEntryWords): the cover triangles of cells [firstCell, firstCell + cells) of view `view` whose
+// first corner lies at a view depth in [nearDepth, farDepth), drawn here under the record's CoverScene. They lie inside
+// `bound` (drawing coordinates x0, y0, x1, y1, half open).
+struct CoverRun {
+  std::uint32_t view = 0;
+  std::uint32_t firstCell = 0;
+  std::uint32_t cells = 0;
+  float nearDepth = 0.0F;
+  float farDepth = 0.0F;
+  std::array<float, 4> bound{};
+
+  static constexpr std::size_t kWords = 9;
+  [[nodiscard]] std::array<std::uint32_t, kWords> words() const {
+    return {view,
+            firstCell,
+            cells,
+            std::bit_cast<std::uint32_t>(nearDepth),
+            std::bit_cast<std::uint32_t>(farDepth),
+            std::bit_cast<std::uint32_t>(bound[0]),
+            std::bit_cast<std::uint32_t>(bound[1]),
+            std::bit_cast<std::uint32_t>(bound[2]),
+            std::bit_cast<std::uint32_t>(bound[3])};
+  }
+  [[nodiscard]] static CoverRun fromWords(const std::array<std::uint32_t, kWords> &w) {
+    return {.view = w[0],
+            .firstCell = w[1],
+            .cells = w[2],
+            .nearDepth = std::bit_cast<float>(w[3]),
+            .farDepth = std::bit_cast<float>(w[4]),
+            .bound = {std::bit_cast<float>(w[5]),
+                      std::bit_cast<float>(w[6]),
+                      std::bit_cast<float>(w[7]),
+                      std::bit_cast<float>(w[8])}};
+  }
+  bool operator==(const CoverRun &) const = default;
+};
+
 using RecordEntry = std::variant<DrawPrimitive,
                                  VramFill,
                                  VramCopy,
@@ -400,7 +453,9 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  ShadowSceneRef,
                                  SurfaceScene,
                                  SurfacePolygon,
-                                 SkyEntry>;
+                                 SkyEntry,
+                                 CoverScene,
+                                 CoverRun>;
 // The moment `moments` (ascending by packet) names for `packet`, if any.
 std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
 // Each primitive of `entries` takes the moment `moments` names for its packet.
