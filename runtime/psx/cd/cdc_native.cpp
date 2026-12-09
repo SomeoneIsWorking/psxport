@@ -34,8 +34,10 @@ void CdController::reset() {
   Disc *const wiredDisc = disc;
   psx::audio::XaStream *const wiredXa = xa;
   const uint8_t wiredHold = head_holds_untaken;
+  const ReadTiming wiredStreamTiming = stream_timing;
   *this = CdController{};
   head_holds_untaken = wiredHold;
+  stream_timing = wiredStreamTiming;
   stat = kCdlStatStandby;
   // As the replaced BIOS CD initialisation leaves it.
   irq_en = kCdcIrqEnableAll;
@@ -295,16 +297,24 @@ void CdController::cancelDriveEvent() {
   drive_deadline_ticks = 0;
 }
 
-// The next sector is due one drive period after `origin`.
+// The next sector is due one drive period after `origin`, or at once under AtOnce (the head still holds a sector
+// the guest has not taken).
 void CdController::scheduleSectorEventAfter(uint64_t origin) {
   if (!reading || drive_event_armed || !tick_now) {
     return;
   }
-  drive_deadline_ticks = origin + driveSectorPeriodCpuTicks(mode);
+  drive_deadline_ticks = origin + (sectorsAtOnce() ? 0u : driveSectorPeriodCpuTicks(mode));
+  armSectorEvent();
+}
+
+bool CdController::sectorsAtOnce() const {
+  return stream_timing == ReadTiming::AtOnce && (mode & kModeXaAdpcm) == 0;
+}
+
+void CdController::armSectorEvent() {
   drive_event_armed = 1;
   lucent::debug("cdcpace",
-                "armed sector event origin={} deadline={} mode=0x{:02X} first={}",
-                origin,
+                "armed sector event deadline={} mode=0x{:02X} first={}",
                 drive_deadline_ticks,
                 mode,
                 first_sector_pending);
@@ -325,6 +335,7 @@ bool CdController::stopContinuousRead(ReadStop stop) {
   reading = 0;
   stat &= static_cast<uint8_t>(~kCdlStatRead);
   first_sector_pending = 0;
+  announced_untaken = 0;
   if (stop == ReadStop::GuestCommand) {
     // An announced sector stays in the drive buffer for the guest's BFRD.
     return 0;
@@ -345,6 +356,7 @@ void CdController::startContinuousRead() {
   reading = 1;
   stat |= kCdlStatRead;
   first_sector_pending = 1;
+  announced_untaken = 0;
   bfrd = 0;
   following_sector_ready = 0;
   data_n = 0;
@@ -382,13 +394,20 @@ bool CdController::serviceDueSector(uint64_t now_ticks) {
       return 0;
     }
     queueDataReady();
+    announced_untaken = 1;
     scheduleSectorEventAfter(due_ticks);
     return 1;
   }
 
   // The guest's INT1 service never makes the head wait: a sector it left untaken is read over (Beetle
   // PS_CDC_HandlePlayRead). A host-paced take re-arms the head instead.
-  if (following_sector_ready && head_holds_untaken) {
+  if (following_sector_ready && (head_holds_untaken || sectorsAtOnce())) {
+    return 0;
+  }
+  // The buffer holds one sector: the next is announced only once the guest has requested this one's data.
+  if (sectorsAtOnce() && announced_untaken) {
+    drive_event_armed = 1;
+    drive_deadline_ticks = due_ticks;
     return 0;
   }
   if (following_sector_ready) {
@@ -415,6 +434,7 @@ bool CdController::serviceDueSector(uint64_t now_ticks) {
   }
   following_sector_ready = 1;
   queueDataReady();
+  announced_untaken = 1;
   scheduleSectorEventAfter(due_ticks);
   return 1;
 }
@@ -433,8 +453,12 @@ bool CdController::serviceDriveEvent() {
   }
   const uint64_t now_ticks = tick_now(tick_context);
   while (drive_event_armed && now_ticks >= drive_deadline_ticks) {
+    const uint64_t due_before = drive_deadline_ticks;
     if (serviceDueSector(now_ticks) != 0) {
       return 1;
+    }
+    if (drive_event_armed && drive_deadline_ticks == due_before) {
+      break; // waiting on the guest
     }
   }
   return 0;
@@ -777,6 +801,7 @@ void CdController::writeRequestRegister(uint8_t value) {
 
   // Stock libcd writes the bit once per sector and never clears it (psxport issue 0002).
   bfrd = 1;
+  announced_untaken = 0;
   if (!reading && !following_sector_ready) {
     if (flushed) {
       data_rd = 0;
@@ -792,7 +817,7 @@ void CdController::writeRequestRegister(uint8_t value) {
       stopContinuousRead(ReadStop::DriveStopped);
       return;
     }
-    if (head_holds_untaken) {
+    if (head_holds_untaken || sectorsAtOnce()) {
       scheduleSectorEvent();
     }
   } else if (flushed) {

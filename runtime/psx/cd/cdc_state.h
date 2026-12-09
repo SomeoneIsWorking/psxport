@@ -115,6 +115,10 @@ public:
   uint8_t following_sector_ready = 0; // drive-side next-sector availability, independent of FIFO drain
   // The host stands in for libcd's INT1 service once per field, so the head holds a sector it has not taken.
   uint8_t head_holds_untaken = 0;
+  uint8_t announced_untaken = 0; // an INT1 sector the guest has not yet requested with BFRD (stream_timing AtOnce)
+  // Per title: Drive paces a guest-driven continuous read at the drive's rate; AtOnce makes each data sector due once
+  // the guest has taken the last (loads without a drive wait). Interleaved XA (STRSND) keeps the drive rate.
+  ReadTiming stream_timing = ReadTiming::Drive;
   uint8_t drive_event_armed = 0;
   uint64_t drive_deadline_ticks = 0; // absolute, in the injected guest-instruction domain
   uint8_t command_event_armed = 0;
@@ -159,6 +163,8 @@ private:
   void queueDataReady();
   bool serviceReadCompletions();
   void cancelDriveEvent();
+  void armSectorEvent();
+  bool sectorsAtOnce() const;
   void scheduleSectorEventAfter(uint64_t origin);
   void scheduleSectorEvent();
   bool stopContinuousRead(ReadStop stop);
