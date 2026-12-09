@@ -6,7 +6,9 @@
 
 #include <lucent/log.h>
 
+#include <algorithm>
 #include <array>
+#include <cstring>
 #include <fstream>
 #include <system_error>
 #include <utility>
@@ -132,7 +134,7 @@ bool CardAutosave::keep(const Copy &copy) {
   return true;
 }
 
-bool CardAutosave::kept(const char *fileName, std::uint32_t bytes) {
+bool CardAutosave::kept(const char *fileName, std::uint32_t bytes, bool showIcon) {
   const int block = card_.dirFind(fileName);
   if (block < 0 || bytes > kMaxBytes) {
     lucent::error("autosave", "the card holds no {} of {} bytes to keep", fileName, bytes);
@@ -142,9 +144,58 @@ bool CardAutosave::kept(const char *fileName, std::uint32_t bytes) {
   if (!card_.readFile(block, 0, copy.bytes) || !keep(copy)) {
     return false;
   }
-  overlay_.showAutosaveIcon();
+  if (showIcon) {
+    overlay_.showAutosaveIcon();
+  }
   lucent::info("autosave", "{} kept as {}", fileName, copyPath(0).string());
   return true;
+}
+
+bool CardAutosave::keptThrough(const std::function<bool()> &save, bool showIcon) {
+  card_.init();
+  // The card as it was; a file the save creates takes a free directory entry and its block.
+  std::vector<std::uint8_t> before(Memcard::kSize);
+  std::vector<std::uint8_t> after(Memcard::kSize);
+  const auto transfer = [this](std::vector<std::uint8_t> &image, bool write) {
+    for (std::uint32_t frame = 0; frame < Memcard::kFrames; ++frame) {
+      std::uint8_t *data = image.data() + frame * Memcard::kFrameSize;
+      if (write ? !card_.writeFrame(frame, data) : !card_.readFrame(frame, data)) {
+        lucent::error("autosave", "card frame {} not {}", frame, write ? "put back" : "read");
+        return false;
+      }
+    }
+    return true;
+  };
+  if (!transfer(before, false)) {
+    return false;
+  }
+  const bool saved = save();
+  const bool imaged = transfer(after, false);
+  const bool putBack = transfer(before, true);
+  if (!saved || !imaged || !putBack) {
+    lucent::warn("autosave", "the title's save routine {}", saved ? "left the card unread or unrestored" : "failed");
+    return false;
+  }
+  for (std::uint32_t block = 1; block < Memcard::kBlocks; ++block) {
+    const std::uint8_t *was = before.data() + block * Memcard::kFrameSize;
+    const std::uint8_t *now = after.data() + block * Memcard::kFrameSize;
+    if (was[0] == Memcard::kDirUsedFirst || now[0] != Memcard::kDirUsedFirst) {
+      continue;
+    }
+    // Directory frame: state, size, next block, then the file name.
+    const char *name = reinterpret_cast<const char *>(now + 10);
+    std::string fileName(name, strnlen(name, Memcard::kDirEntNameLen));
+    // File data starts at the block's second frame (Memcard::readFile).
+    constexpr std::uint32_t kFileBytes = kMaxBytes - Memcard::kFrameSize;
+    std::vector<std::uint8_t> bytes(kFileBytes);
+    std::copy_n(after.begin() + static_cast<std::ptrdiff_t>(block * Memcard::kBlockFrames * Memcard::kFrameSize +
+                                                            Memcard::kFrameSize),
+                kFileBytes,
+                bytes.begin());
+    return keptBytes(fileName.c_str(), bytes, showIcon);
+  }
+  lucent::warn("autosave", "the title's save routine took no directory entry");
+  return false;
 }
 
 bool CardAutosave::keptBytes(const char *fileName, std::span<const std::uint8_t> bytes, bool showIcon) {

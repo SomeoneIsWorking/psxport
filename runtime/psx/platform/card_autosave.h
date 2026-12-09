@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -28,7 +29,11 @@ public:
   [[nodiscard]] bool owns(const char *fileName) const;
   // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
   // copies before it move back one (the oldest goes) and the autosave icon shows. False when the card has no such file.
-  bool kept(const char *fileName, std::uint32_t bytes);
+  bool kept(const char *fileName, std::uint32_t bytes, bool showIcon = true);
+  // The title's own save routine `save` runs and creates a card file; that file, the directory entry `save` took, becomes
+  // the newest copy and the card is put back as it was, so a title that autosaves into host copies only never touches
+  // a card file of the player's. The icon shows unless `showIcon` is false.
+  bool keptThrough(const std::function<bool()> &save, bool showIcon = true);
   // A title that keeps its saves only as these host files, never as a card file of its own: `restore` then only makes
   // the backup the newest copy, and the title writes copies with `keptBytes`.
   void setHostOnly(bool hostOnly) {
