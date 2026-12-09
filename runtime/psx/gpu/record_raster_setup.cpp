@@ -1568,6 +1568,40 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
   if (!frame || !withinVramSpan(native, 1)) {
     return std::nullopt;
   }
+  RecordOp op = polygon.op;
+  if (const std::optional<present::DepthMark> &mark = polygon.mark) {
+    op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
+                                    : mark->order == present::DepthOrder::Model ? kOpDepthModel
+                                                                                : 0u);
+    if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
+      op[kOpFlags] |= kOpShadow;
+    }
+    if (mark->order == present::DepthOrder::Model) {
+      modelRun_ = modelId(mark->model);
+    }
+  }
+  // psx-spx: vertex positions are signed 11-bit, so the triangle draws moved by the wrap of its top-left corner. A
+  // margin canvas continues the picture past VRAM's columns instead.
+  const std::int64_t half = static_cast<std::int64_t>(kVramWidth) * s;
+  const std::int32_t minX = std::min({scaled[0].x, scaled[1].x, scaled[2].x});
+  const std::int32_t minY = std::min({scaled[0].y, scaled[1].y, scaled[2].y});
+  const std::int32_t maxX = std::max({scaled[0].x, scaled[1].x, scaled[2].x});
+  const std::int32_t maxY = std::max({scaled[0].y, scaled[1].y, scaled[2].y});
+  const std::int64_t wrapY = wrapSigned(minY, half) - minY;
+  const auto wrapXOn = [&](const PlaneClip &planeClip) {
+    return unwraps(planeClip.plane) ? 0 : wrapSigned(minX, half) - minX;
+  };
+  // Wholly past one side of a clip, it leaves nothing there.
+  const auto reaches = [&](const PlaneClip &planeClip) {
+    const Clip &clip = planeClip.clip;
+    const std::int64_t wrapX = wrapXOn(planeClip);
+    return maxX + wrapX >= std::int64_t{clip.x0} * s && minX + wrapX <= std::int64_t{clip.x1 + 1} * s &&
+           maxY + wrapY >= std::int64_t{clip.y0} * s && minY + wrapY <= std::int64_t{clip.y1 + 1} * s;
+  };
+  // Most triangles a title sends past the draw area reach no plane; they need no interpolants.
+  if (std::none_of(polygon.clips.begin(), polygon.clips.end(), reaches)) {
+    return std::nullopt;
+  }
   const std::size_t readsFrom = opReads_.size();
   const TriVertex &anchor = frame->anchor;
   std::int32_t TriVertex::*const channels[5] = {
@@ -1626,14 +1660,6 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
                       setup.dy[c] * static_cast<std::uint32_t>(anchor.y);
   }
 
-  // psx-spx: vertex positions are signed 11-bit, so the triangle draws moved by the wrap of its top-left corner. A
-  // margin canvas continues the picture past VRAM's columns instead.
-  const std::int64_t half = static_cast<std::int64_t>(kVramWidth) * s;
-  const std::int32_t minX = std::min({scaled[0].x, scaled[1].x, scaled[2].x});
-  const std::int32_t minY = std::min({scaled[0].y, scaled[1].y, scaled[2].y});
-  const std::int32_t maxX = std::max({scaled[0].x, scaled[1].x, scaled[2].x});
-  const std::int32_t maxY = std::max({scaled[0].y, scaled[1].y, scaled[2].y});
-  const std::int64_t wrapY = wrapSigned(minY, half) - minY;
   const auto shiftY = static_cast<double>(wrapY);
   // The texels the polygon samples: from its vertices' lowest to one short of their highest, as DuckStation limits
   // them, so an edge pixel the hardware covers past the console's walk repeats the polygon's own texel.
@@ -1648,31 +1674,17 @@ std::optional<RecordOp> RecordPlanner::Builder::addTriangle(const TriVertex scal
   };
   const std::uint32_t texels =
       texelLimits(&TriVertex::u, &TriVertex::fu) | (texelLimits(&TriVertex::v, &TriVertex::fv) << 16);
-  const bool sky = skyPolygons_ > 0;
-  RecordOp op = polygon.op;
   std::optional<DepthPlane> plane;
-  if (const std::optional<present::DepthMark> &mark = polygon.mark) {
-    op[kOpFlags] |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
-                                    : mark->order == present::DepthOrder::Model ? kOpDepthModel
-                                                                                : 0u);
-    if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
-      op[kOpFlags] |= kOpShadow;
-    }
-    plane = depthPlane(primitive, firstVertex, *mark);
-    if (mark->order == present::DepthOrder::Model) {
-      modelRun_ = modelId(mark->model);
-    }
+  if (polygon.mark) {
+    plane = depthPlane(primitive, firstVertex, *polygon.mark);
   }
   for (const PlaneClip &planeClip : polygon.clips) {
-    const Clip &clip = planeClip.clip;
-    const std::int64_t wrapX = unwraps(planeClip.plane) ? 0 : wrapSigned(minX, half) - minX;
-    // Wholly past one side of the clip, it leaves nothing there.
-    if (maxX + wrapX < std::int64_t{clip.x0} * s || minX + wrapX > std::int64_t{clip.x1 + 1} * s ||
-        maxY + wrapY < std::int64_t{clip.y0} * s || minY + wrapY > std::int64_t{clip.y1 + 1} * s) {
+    if (!reaches(planeClip)) {
       continue;
     }
+    const Clip &clip = planeClip.clip;
     target(planeClip.plane);
-    const auto shiftX = static_cast<double>(wrapX);
+    const auto shiftX = static_cast<double>(wrapXOn(planeClip));
     ClipPolygon polygon{};
     for (std::size_t v = 0; v < 3; v++) {
       polygon.at(v) = {scaled[v].x + shiftX, scaled[v].y + shiftY};
@@ -1882,10 +1894,13 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
 }
 
 void RecordPlanner::Builder::addCanvasMargins(const DrawPrimitive &primitive) {
-  const std::optional<AxisRectangle> flat = axisRectangle(primitive);
   // A flat colour, or the captured picture, which the margin holds too.
   const bool placeFree = !primitive.gouraud && (!primitive.textured || sampling_);
-  if (!flat || !placeFree || flat->subX0 != 0.0f || flat->subX1 != 0.0f) {
+  if (!placeFree || std::ranges::all_of(canvases_, &RecordCanvas::crop)) {
+    return;
+  }
+  const std::optional<AxisRectangle> flat = axisRectangle(primitive);
+  if (!flat || flat->subX0 != 0.0f || flat->subX1 != 0.0f) {
     return;
   }
   const RecordRect &rect = flat->rect;
@@ -1927,7 +1942,9 @@ void RecordPlanner::Builder::addCanvasMargins(const DrawPrimitive &primitive) {
     }
   }
   target(0);
-  commit(primitiveOp(primitive, RecordOpKind::Sprite), primitive.semiTransparent || primitive.state.maskCheck);
+  if (reaches_) {
+    commit(primitiveOp(primitive, RecordOpKind::Sprite), primitive.semiTransparent || primitive.state.maskCheck);
+  }
 }
 
 void RecordPlanner::Builder::addFill(const present::VramFill &fill) {

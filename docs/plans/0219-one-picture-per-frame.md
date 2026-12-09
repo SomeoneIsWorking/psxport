@@ -3,7 +3,7 @@ id: 0219
 title: One picture per frame
 status: in-progress
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # 0219 — One picture per frame
@@ -232,3 +232,22 @@ to 12.71, audio 0.82 to 0.42, frame 40.12 to 37.20, all threads 57.80 to 54.87. 
 to the interpreter build after 400 frames. Spyro 3 boot into its demo, 2400 logic frames, run totals: game-logic 15.48 to
 5.55 Ginsn, replay 66.1 to 44.9, frame 164.3 to 109.3; presents 1100 and 2000 (the demo) identical between the
 recompiler and `PSXPORT_EXEC_INTERPRET`, two runs each.
+Done 2026-12-09, the render thread's per-triangle cost, measured. Tomba! 2 pump state (Fedora, unpaced, ires 0 at
+8x, fps60, 3840x2160, the player's settings at aspect 3): 51.05 Minsn per logic frame, two plans a logic frame of
+about 2,700 polygons, 3,770 triangles and 4,100 shapes (2,400 on the image, 1,700 on a margin canvas), about 4,880
+host instructions per drawn triangle; the same at ires 1, so nothing on the thread scales with the scale. By
+instruction samples the planner is about 70% of the thread and spread over about ten steps, none dominant: the
+console's interpolant setup and corner fill about a third of it, the placed-triangle sets (depth groups, blend
+syncs) a fifth, shape and rect copies a tenth, the written and read maps the rest. SDL_GPU and RADV take about a
+quarter of the thread: 943 draws and 775 pipeline binds a present, and the SDL fork's Vulkan backend rewrites the
+descriptor sets after every pipeline bind, about 9% of the thread on its own.
+Two causes removed at their owners: a triangle's reach is decided before its interpolants are set up, and a
+primitive builds its margin op only when it drew a margin (`addTriangle`, `addCanvasMargins`); and `WrittenMap`
+answers an ask that meets none of its marked 16-pixel tiles without flushing its rects into the row bitmap and
+walking the ask's rows (one plan in two flushed on 2,297 of 3,001 texture-read asks, all answered "no"), its tiles
+marked only when the map is asked. Two runs a build against main, run totals per logic frame, spread 0.0%:
+Tomba! 2 render thread 51.05 to 48.99 Minsn (4,877 to 4,681 instructions a triangle); Spyro 3 boot 30.61 to 30.26
+(2,842 to 2,809). Presents byte-identical to main in all runs (Tomba! 2 300 and 301, Spyro 3 1200-1203), draws,
+syncs and triangles unchanged. Tried and dropped: colours set once for a flat triangle and no depth for an untested
+one (no gain). Left: the descriptor-set rewrite after each pipeline bind (the SDL fork's), one `Placed` store shared
+by both sets and placed from integers on the unclipped path, and shapes built in place in `plan_.shapes`.

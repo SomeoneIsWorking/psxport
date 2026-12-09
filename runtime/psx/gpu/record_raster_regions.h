@@ -64,18 +64,19 @@ private:
 };
 
 // Pixels of a plane (VRAM or a canvas, at most VRAM-sized) the open batch writes or the record reads, and the bounds
-// of every pixel they may change. Rects are kept as given and marked into bits only when an ask lands inside their
-// bounds, so a map asked little marks little.
+// of every pixel they may change. Rects are kept as given and marked into bits only when an ask lands on a tile one of
+// them covers, so an ask beside the marks (a texture page beside the drawn buffer) walks no rows.
 class WrittenMap {
 public:
   bool any(const RecordRect &rect) {
-    if (!overlaps(rect)) {
+    if (!overlaps(rect) || !meetsTiles(rect)) {
       return false;
     }
     for (const RecordRect &pending : pending_) {
       bits_.mark(pending.y0, pending.y1, {pending.x0, pending.x1});
     }
     pending_.clear();
+    tiled_ = 0;
     const int y0 = std::max(rect.y0, bounds_.y0);
     const int y1 = std::min(rect.y1, bounds_.y1);
     const int x0 = std::max(rect.x0, bounds_.x0);
@@ -126,12 +127,50 @@ public:
       return;
     }
     pending_.clear();
+    tiled_ = 0;
     bits_.clear();
+    tiles_.fill(0);
     empty_ = true;
   }
 
 private:
-  std::vector<RecordRect> pending_; // marked, not yet in bits_
+  static constexpr int kTileShift = 4; // 16-pixel tiles: 64 a row band
+  static constexpr int kBands = kVramHeight >> kTileShift;
+
+  // A rect's tile bands, inclusive, and its tile columns as a mask.
+  struct TileSpan {
+    int y0 = 0;
+    int y1 = -1;
+    std::uint64_t columns = 0;
+  };
+  static TileSpan tileSpan(const RecordRect &rect) {
+    const int x0 = std::clamp(rect.x0, 0, kVramWidth - 1) >> kTileShift;
+    const int x1 = std::clamp(rect.x1 - 1, 0, kVramWidth - 1) >> kTileShift;
+    const std::uint64_t below = x1 == 63 ? ~std::uint64_t{0} : (std::uint64_t{1} << (x1 + 1)) - 1u;
+    return {std::clamp(rect.y0, 0, kVramHeight - 1) >> kTileShift,
+            std::clamp(rect.y1 - 1, 0, kVramHeight - 1) >> kTileShift,
+            below & ~((std::uint64_t{1} << x0) - 1u)};
+  }
+  // Tiles are marked from pending_ when asked, so a map never asked marks none.
+  bool meetsTiles(const RecordRect &rect) {
+    for (; tiled_ < pending_.size(); tiled_++) {
+      const TileSpan marked = tileSpan(pending_[tiled_]);
+      for (int band = marked.y0; band <= marked.y1; band++) {
+        tiles_[static_cast<std::size_t>(band)] |= marked.columns;
+      }
+    }
+    const TileSpan span = tileSpan(rect);
+    for (int band = span.y0; band <= span.y1; band++) {
+      if ((tiles_[static_cast<std::size_t>(band)] & span.columns) != 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  std::array<std::uint64_t, kBands> tiles_{}; // per 16-row band, the 16-column tiles a marked rect covers
+  std::vector<RecordRect> pending_;           // marked, not yet in bits_
+  std::size_t tiled_ = 0;                     // pending_ rects already in tiles_
   VramBitmap bits_;
   RecordRect bounds_;
   bool empty_ = true;
