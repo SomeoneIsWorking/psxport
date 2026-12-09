@@ -313,3 +313,21 @@ on every command, so a camera change never answers from another camera. `EmitMem
 inline (host-memory reads stay out of line). Tomba! 2's ground and field-object leaves open the scope: two runs a
 build, game-logic 27.42 to 24.41 and replay 23.99 to 20.68 Minsn a logic frame on the pump state, presents 300/301
 byte-identical to main in every run. Opt-in, so no other title's GTE path changes.
+Done 2026-12-09, the guest store path. Every packet `EmitMemory::storeWords` wrote went through `Core::mem_write`, which
+called the executable-write owner without the code-word test single stores already took, so each packet reached the
+recompiler's `invalidateRam` (about 1,550 notices a logic frame on Tomba! 2's busy village, none dropping anything).
+`GuestExecutor::storeReachesCode` now takes a span (a masked test per 64 words of the recompiler's code-word bitmap,
+the same bits `invalidateRam` tests first) and `mem_write` asks it before notifying; `Core::bookStore` is inlined into
+each store, and `VertexPlaces::note` calls its allocator only before the first place. Invalidation stays exact: a
+frame-exact warp from the busy state to Coal-Mining Town (`pause`, `warp 3/0`, `step 900`) drops 27 translated
+blocks on both builds with RAM at frame 903 identical, while the module-load notices that reach the executor fall
+from 297 to 26. Fedora, unpaced, ires 0, fps60, 3840x2160, two runs a build against main (psxport 9166948f), mean
+Minsn per logic frame, spread under 0.01% on Tomba! 2:
+- Tomba! 2 pump: game-logic 24.41 to 23.28, replay 20.68 to 19.94, all threads 104.02 to 102.06;
+- Tomba! 2 open water: game-logic 10.26 to 9.99, replay 7.72 to 7.41, all threads 42.76 to 42.15;
+- Tomba! 2 busy: game-logic 24.36 to 23.22, replay 21.10 to 20.35, all threads 103.13 to 101.12;
+- Spyro 3 boot (824 metered frames): present 35.83 to 34.81, replay 26.78 to 25.45, frame 62.98 to 60.62.
+
+Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM at the run's last frame are byte-identical to main in every
+run; the render thread is unchanged. Crash 1 boots 3000 frames hidden clean on the change (psx-tomba
+`scratch/stores/`).

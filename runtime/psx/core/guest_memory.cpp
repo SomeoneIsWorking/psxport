@@ -99,7 +99,7 @@ void Core::mem_write(uint32_t a, std::span<const uint8_t> bytes, psx::cpu::Execu
   }
   const bool booked = bookStore(p, {a, size});
   memcpy(p, bytes.data(), size);
-  if (booked) {
+  if (booked && executor_->storeReachesCode(a, size)) {
     psx::cpu::notifyExecutableWrite(*this, {a, a + size}, source);
   }
 }
