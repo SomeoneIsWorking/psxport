@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -24,6 +25,13 @@ struct NotedPlace {
   GtePlace place{};
   std::uint32_t site = 0;
   GteTranslationDepth translation{};
+};
+
+// A noted word's vertex place, as the table keeps one per word; a translation's depth unit is kept beside it only for
+// the few words that carry one.
+struct PlacedWord {
+  GtePlace place{};
+  std::uint32_t site = 0;
 };
 
 // A drawer that buckets each face by summed depth less its face word's bias: `faceLoad` (an LW in `function`) reads
@@ -101,7 +109,7 @@ public:
   // The innermost armed run keeps the places of the words in `bytes` at `address` as it leaves them.
   void keepPlaces(std::uint32_t address, std::uint32_t bytes);
   // The place noted at `address` while it still holds `word`, or null; valid until the next change to the table.
-  [[nodiscard]] const NotedPlace *find(std::uint32_t address, std::uint32_t word) const {
+  [[nodiscard]] const PlacedWord *find(std::uint32_t address, std::uint32_t word) const {
     if (placed_.empty()) {
       return nullptr;
     }
@@ -110,12 +118,19 @@ public:
       return nullptr;
     }
     const Stored &stored = stored_[at];
-    return stored.word == word ? &stored.noted : nullptr;
+    return stored.word == word ? &stored.placed : nullptr;
   }
   // The place noted at `address` while it still holds `word`.
   [[nodiscard]] std::optional<NotedPlace> at(std::uint32_t address, std::uint32_t word) const {
-    const NotedPlace *noted = find(address, word);
-    return noted != nullptr ? std::optional(*noted) : std::nullopt;
+    const PlacedWord *placed = find(address, word);
+    if (placed == nullptr) {
+      return std::nullopt;
+    }
+    NotedPlace noted{.place = placed->place, .site = placed->site};
+    if (const std::uint32_t at = slot(address); translated(at)) {
+      noted.translation = translations_[at];
+    }
+    return noted;
   }
 
   // GPR `reg` was loaded with `word` from `address`.
@@ -150,6 +165,10 @@ public:
 private:
   struct Stored {
     std::uint32_t word = 0;
+    PlacedWord placed;
+  };
+  struct Carried {
+    std::uint32_t word = 0;
     NotedPlace noted;
   };
   static constexpr std::uint32_t kRamWords = kMainRamBytes / 4u;
@@ -170,6 +189,12 @@ private:
   [[nodiscard]] bool placed(std::uint32_t at) const {
     return ((placed_[at / 64u] >> (at % 64u)) & 1u) != 0;
   }
+  // Whether placed slot `at` keeps a translation's depth unit in translations_.
+  [[nodiscard]] bool translated(std::uint32_t at) const {
+    return !translated_.empty() && ((translated_[at / 64u] >> (at % 64u)) & 1u) != 0;
+  }
+  // Slot `at`, just noted, keeps `translation` when it was carried, and no other.
+  void noteTranslation(std::uint32_t at, const GteTranslationDepth &translation);
   [[nodiscard]] bool placedAt(std::uint32_t address) const {
     if (placed_.empty()) {
       return false;
@@ -215,10 +240,14 @@ private:
   std::vector<std::uint64_t> placed_;
   std::uint64_t *placedWords_ = nullptr; // placed_.data(), or null while it is empty
   std::vector<Stored> stored_;
+  // Per slot, the translation depth unit of a noted translation word (a set bit in translated_); allocated by the
+  // first, and only those entries are written.
+  std::vector<std::uint64_t> translated_;
+  std::unique_ptr<GteTranslationDepth[]> translations_;
   std::vector<std::uint32_t> keptRun_; // per placed_ word, the rollback run that last kept it
   std::uint32_t carriedMask_ = 0;      // the GPRs carrying a place
   std::uint32_t loadedMask_ = 0;       // those whose place a whole-word load gave
-  std::array<Stored, kGprCount> carried_{};
+  std::array<Carried, kGprCount> carried_{};
   std::uint32_t carriedKeptRun_ = 0;
   std::vector<FaceSort> faceSorts_;
   std::uint32_t faceLoadMask_ = 0;

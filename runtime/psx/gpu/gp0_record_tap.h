@@ -26,7 +26,7 @@ struct Gp0Origin {
   std::uint32_t sourceAddress = 0;
   std::uint32_t packet = 0; // guest address of the ordering-table packet carrying the word, 0 when none
   present::OwnerHandle owner = present::kNoOwner;
-  std::optional<cpu::NotedPlace> place; // where a draw site stored this word's vertex (VertexPlaces)
+  std::optional<cpu::PlacedWord> place; // where a draw site stored this word's vertex (VertexPlaces)
 };
 
 // A packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer, and
@@ -49,10 +49,10 @@ struct Gp0Packet {
     Gp0Origin origin{.sourceAddress = address(i), .packet = node, .owner = owner};
     if (!hostPlaces.empty()) {
       if (hostPlaces[i]) {
-        origin.place = cpu::NotedPlace{.place = *hostPlaces[i], .site = site};
+        origin.place = cpu::PlacedWord{.place = *hostPlaces[i], .site = site};
       }
     } else if (places != nullptr) {
-      if (const cpu::NotedPlace *noted = places->find(address(i), words[i])) {
+      if (const cpu::PlacedWord *noted = places->find(address(i), words[i])) {
         origin.place = *noted;
       }
     }
