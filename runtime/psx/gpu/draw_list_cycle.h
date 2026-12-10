@@ -1,10 +1,12 @@
-// draw_list_cycle.h — a linked draw list that revisits a node, which a console's walk never leaves: refused before
-// the GPU sees it, and the cycle check every linked draw-list walk uses.
+// draw_list_cycle.h — a linked draw list that revisits a node: refused before the GPU sees it when the console would
+// never leave it, and the cycle check every linked draw-list walk uses.
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class Core;
 
@@ -17,6 +19,27 @@ void refuseDrawListCycle(Core &core, std::uint32_t node, std::string_view refuse
 
 // The guest code that last stored the word at `address`, as a refusal's detail names it.
 std::string guestWriterOf(const Core &core, std::uint32_t address);
+
+// Where a DrawOTag walk met a node it had entered: `from` links back to `node` after `nodesEntered` nodes.
+struct DrawListCycle {
+  std::uint32_t from = 0;
+  std::uint32_t node = 0;
+  int nodesEntered = 0;
+};
+
+// The console's DMA2 loops on a cycle while the CPU runs on, and leaves it when the guest rewrites a link of the loop
+// (Tekken 3 draws a fighter's prelinked shadow template twice on its round-reset frame and rewrites the template's
+// first link two frames later). A cycle the guest never repairs hangs the console: the table's next walk meets one
+// again.
+class DrawListCycles {
+public:
+  // The walk of the table at `root` ended, at `cycle` when it ended at a revisit. True when that table's previous
+  // walk ended at a revisit too.
+  bool walked(std::uint32_t root, const std::optional<DrawListCycle> &cycle);
+
+private:
+  std::vector<std::uint32_t> cycledRoots_;
+};
 
 // Brent's check over one linked walk: a revisited node is reported within two laps of the cycle, with no memory.
 class LinkCycleCheck {

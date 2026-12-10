@@ -96,6 +96,8 @@ public:
   psx::present::OwnerLedger owners{*this};
   // The ordering tables the title named; the walk tags each recorded primitive with its bucket.
   psx::gpu::OtTables otTables;
+  // The tables whose last DrawOTag walk ended at a revisit.
+  psx::gpu::DrawListCycles drawListCycles;
   // Packets the title draws inside a walk without guest RAM.
   psx::gpu::HostPackets hostPackets;
   // The producers whose opaque polygons test depth against each other.

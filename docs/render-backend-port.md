@@ -19,10 +19,10 @@ product does not carry a second windowing or graphics stack.
   device failure and writes no marker. Every later process logs the record as a warning until the file is
   deleted, and starts normally: the kernel resets the ring, a lost device is reported to innocent contexts
   too, and the marker cannot tell which process hung the GPU (`journalctl -k` names it).
-- A guest draw list that revisits a node, which a console's walk never leaves, latches the same fault with cause
-  `DrawListCycle` the moment a walk sees the revisit (`gpu/draw_list_cycle.*`): the walk stops there, nothing of
-  that frame is submitted, and the session ends the same way with the player told the game's draw list never
-  ends.
+- A DrawOTag list that revisits a node in two walks of the same table in a row, which a console's DMA never
+  leaves, latches the same fault with cause `DrawListCycle` (`gpu/draw_list_cycle.*`): nothing of that frame is
+  submitted, and the session ends the same way with the player told the game's draw list never ends. A first
+  revisit ends that walk with a warning, since the guest may rewrite the loop while the console's DMA runs it.
 - `runtime/psx/shaders_gpu/` owns first-party GLSL sources. `tools/gen_gpu_shaders.py` compiles and
   embeds them in a consumer-owned build directory; no shader header is written to the source tree.
 - `docs/presentation.md` is the renderer's contract: what each render path presents and how.

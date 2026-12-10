@@ -43,24 +43,18 @@ OtNode readNode(Core &core, std::uint32_t mainRamOffset) {
 OrderingTableCursor::OrderingTableCursor(Core &core, std::uint32_t rootGuestAddress)
     : core_(core), node_(readNode(core, mainRamOffsetOf(rootGuestAddress))) {
   nodesEntered_ = 1;
-  cycle_.enter(node_.ramOffset());
+  check_.enter(node_.ramOffset());
 }
 
 bool OrderingTableCursor::advance() {
-  if (node_.endsChain()) {
+  if (node_.endsChain() || cycle_) {
     return false;
   }
   const OtNode from = node_;
   node_ = readNode(core_, from.nextRamOffset());
   nodesEntered_++;
-  if (!cycle_.enter(node_.ramOffset())) {
-    refuseDrawListCycle(core_,
-                        node_.guestAddress(),
-                        "gpu/ordering_table.cpp:OrderingTableCursor::advance",
-                        lucent::format("node 0x{:08X} links back to it after {} nodes; {}",
-                                       from.guestAddress(),
-                                       nodesEntered_,
-                                       guestWriterOf(core_, from.guestAddress())));
+  if (!check_.enter(node_.ramOffset())) {
+    cycle_ = DrawListCycle{from.guestAddress(), node_.guestAddress(), nodesEntered_};
     return false;
   }
   return true;
@@ -228,6 +222,29 @@ void submitOrderingTable(Core &core, GpuDevice &device, std::uint32_t rootGuestA
       device.enterSlot(empty, tables.descending(empty->table));
     }
   } while (walk.advance());
+  const std::optional<DrawListCycle> &cycle = walk.cycle();
+  const bool repeated = core.drawListCycles.walked(rootGuestAddress, cycle);
+  if (cycle) {
+    const std::string detail = lucent::format("node 0x{:08X} links back to it after {} nodes; {}",
+                                              cycle->from,
+                                              cycle->nodesEntered,
+                                              guestWriterOf(core, cycle->from));
+    if (repeated) {
+      refuseDrawListCycle(
+          core,
+          cycle->node,
+          "gpu/ordering_table.cpp:submitOrderingTable",
+          lucent::format("{}; the previous walk of table 0x{:08X} ended at a revisit too", detail, rootGuestAddress));
+    } else {
+      lucent::warn("gpu",
+                   "draw-list cycle at 0x{:08X} in table 0x{:08X} at field {}: {}; the console's DMA loops here until "
+                   "the guest rewrites a link of the loop, so this walk ends",
+                   cycle->node,
+                   rootGuestAddress,
+                   core.game->timing.displayField(),
+                   detail);
+    }
+  }
   device.endChain();
   device.enterSlot(std::nullopt, true);
   core.otTables.endWalk();
