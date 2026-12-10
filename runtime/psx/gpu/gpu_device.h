@@ -101,6 +101,7 @@ private:
 
   GpuRegisters mRegisters;
   GpuReadPort mReadPort;
+  std::uint32_t mReadPacket = 0; // the ordering-table packet that began the read, 0 when none
   VramMirror mMirror;
   Gp0RecordTap mTap{mMirror, mResolved};
   ResolvedVram mResolved{mMirror, mTap};

@@ -37,12 +37,18 @@ void GpuDevice::enterSlot(const std::optional<present::OtSlot> &slot, bool desce
 void GpuDevice::gp0(uint32_t word, const Gp0Origin &origin) {
   if (mReadPort.reading()) {
     // A GP0 word while a VRAM read still has words to send is not modelled.
-    lucent::error("gpu-device", "GP0 word {:#010x} behind an unfinished VRAM read", word);
+    lucent::error("gpu-device",
+                  "GP0 word {:#010x} at {:08X} (packet {:08X}) behind an unfinished VRAM read begun by packet {:08X}",
+                  word,
+                  origin.sourceAddress,
+                  origin.packet,
+                  mReadPacket);
     std::abort();
   }
   mTap.onGp0(word, origin);
   if (const std::optional<Gp0RectWords> request = mTap.takeReadRequest()) {
     mReadPort.begin(*request, mResolved);
+    mReadPacket = origin.packet;
   }
   if (mTap.takeInterruptRequest()) {
     mRegisters.requestInterrupt();
