@@ -1,11 +1,11 @@
 ---
-id: 0226
+id: 0228
 title: A card create of an existing file succeeded
 status: resolved
 created: 2026-12-10
 ---
 
-# 0226 — A card create of an existing file succeeded
+# 0228 — A card create of an existing file succeeded
 
 User, 2026-12-10, on the Ally: Tomba! 1's Save page shows "Save Error!" over three "New block." slots
 (psx-tomba `titles/tomba1/docs/issues/0013`).
