@@ -195,7 +195,7 @@ GPU device render of the same ordering table), `repro.pad`, `memcard.mcr`, `repo
 produced byte-identical `screen.png`, `psx.png` and `repro.pad`. Gaps: the windowed B key and the
 form's drawing over the window are unrun by an agent (agents do not run windowed). Since 2026-10-27 the form is
 filed only through injected input: hidden Spyro 1 from the selector, `key B`, `text injected chord check`,
-`key 224 down` (Left Ctrl), `key Return`, `key 224 up` saved `20261027-181213-injected-chord-check`
+`key 224 down` (Left Ctrl), `key Return`, `key 224 up` saved `20261027-181213`
 (`psx-spyro/scratch/input-injection/fix.log`). Since 2026-10-27 the
 device render is taken at `FramePresenter::commit` for every title and `motion.png` (the last second of
 presents, 640x360 APNG, PSXPORT_BUG_REPORT_CLIP) is attached: hidden unpaced reports from Toy Story 2 (Level 4 title card after a

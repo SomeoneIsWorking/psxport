@@ -11,7 +11,7 @@ updated: 2026-12-05
 Status: fixed
 
 ## Observed
-Mega Man X4, the user's pad recording to player select (bug report `20261112-153928-music-not-playing`),
+Mega Man X4, the user's pad recording to player select (bug report `20261112-153928`),
 `PSXPORT_DEBUG=xa,cdcpace`: the player-select BGM (file 1 channel 0, LBA 226570, mode 0xC8) decoded one audio
 sector and went silent; no sector event was armed after LBA 226572. The stream interleaves three audio channels
 with five Form 1 filler sectors (submode 0x00) that the guest never reads.

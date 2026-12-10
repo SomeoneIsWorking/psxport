@@ -8,7 +8,7 @@ updated: 2026-12-05
 
 # 0218 — Esc in the title picker's bug report starts a title's report
 
-User, 2026-10-23, Fedora (feedback report `20261023-181736-if-you-open-bug-report-during-title-select-then-p`, Spyro): opening the bug report in the title picker and pressing Esc also starts a bug report for a title.
+User, 2026-10-23, Fedora (feedback report `20261023-181736`, Spyro): opening the bug report in the title picker and pressing Esc also starts a bug report for a title.
 
 ## Reproduction
 

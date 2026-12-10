@@ -12,7 +12,7 @@ Status: closed (2026-10-27). Owners: `runtime/psx/host/panel_sessions.cpp` (`Pan
 `runtime/psx/host/title_session.cpp` (`TitleSession::step`, `showsTitlePicture`).
 
 ## Observed
-Spyro player report `20261023-181726-spyro-1-loads-very-late`: in the selector, the Spyro 1 panel (selected, panel 0)
+Spyro player report `20261023-181726`: in the selector, the Spyro 1 panel (selected, panel 0)
 stays black while Spyro 2 and 3 already show their Insomniac logos.
 
 ## Cause
@@ -59,7 +59,7 @@ and `picker-shots2`, contact sheets `spyro1_ready.png` and `flips.png`):
 - Spyro 1 turns ready on present 438, the first frame of its title flyover fading in from black (mean luma 0-2 at
   presents 436-439, 4 at 440, 7 at 441). It is the selected panel and keeps running, so the pane shows the live
   fade-in; with the deleted hold it showed its cover until a lit frame passed the probe.
-- Spyro 2 and Spyro 3 turn ready on their "[quote removed]" card (mean luma about 4), as in the original report.
+- Spyro 2 and Spyro 3 turn ready on their "Developed by Insomniac" card (mean luma about 4), as in the original report.
 - Not shown: a panel deselected in the middle of a fade. That needs a selector input injected while a panel fades;
   a deselected panel then holds whatever it last presented, black included.
 
