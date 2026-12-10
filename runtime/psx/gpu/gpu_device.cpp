@@ -15,7 +15,7 @@ void GpuDevice::advanceTo(frame::CpuTicks now) {
 }
 
 void GpuDevice::syncControl() {
-  mTap.setControl(mRegisters.texDisableAllowed(), mRegisters.skipParity());
+  mTap.setControl(mRegisters.texDisableAllowed());
 }
 
 void GpuDevice::noteDrawEntry(std::uint32_t field) {

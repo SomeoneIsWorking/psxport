@@ -274,7 +274,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
       (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {
     return RecordShader::Full;
   }
-  if ((flags & (gpu::kOpTextured | gpu::kOpMaskCheck | gpu::kOpSkipRows)) == 0u) {
+  if ((flags & (gpu::kOpTextured | gpu::kOpMaskCheck)) == 0u) {
     return RecordShader::Opaque;
   }
   return kind == gpu::RecordOpKind::Triangle ? RecordShader::Triangle
@@ -482,8 +482,6 @@ void RecordRasterizer::releaseImage() {
   }
   canvases_.clear();
   presented_ = {};
-  woven_ = {};
-  device_.release(field_);
   device_.release(capture_);
   captureWidth_ = 0;
   captureHeight_ = 0;
@@ -708,7 +706,6 @@ void RecordRasterizer::present(const RecordView &view, bool inBetween, const pre
   if (canvas != nullptr && canvas->shape.crop()) {
     const RecordRect whole{0, 0, canvas->plane.width, canvas->plane.height};
     presented_ = {inBetween ? canvas->plane.inBetween : canvas->plane.image, whole, whole, canvas->plane.scale, {}};
-    wovenOriginY_ = canvas->plane.originY;
   } else if (canvas != nullptr) {
     const present::RecordWindows shown =
         windows != nullptr ? *windows : present::RecordWindows{canvas->view, {canvas->shape.left, canvas->shape.right}};
@@ -717,59 +714,9 @@ void RecordRasterizer::present(const RecordView &view, bool inBetween, const pre
                   windowOf(canvas->shape, shown.drawn),
                   scale_,
                   gpu::VramPoint{canvas->plane.originX, canvas->plane.originY}};
-    wovenOriginY_ = canvas->plane.originY;
   } else {
     presented_ = {inBetween ? vram_.inBetween : vram_.image, view.display, view.display, scale_, gpu::VramPoint{0, 0}};
-    wovenOriginY_ = view.display.y0;
   }
-  woven_ = presented_;
-}
-
-void RecordRasterizer::selectField(const present::FrameRecord &record) {
-  const std::optional<int> undrawn = record.undrawnRowParity();
-  const RecordRect source = woven_.rect;
-  const int width = source.x1 - source.x0;
-  const int height = source.y1 - source.y0;
-  // A crop canvas draws every row of a record, so it holds one field already.
-  if (!undrawn || woven_.texture == nullptr || woven_.scale != scale_ || width <= 0 || height <= 0) {
-    return;
-  }
-  if (field_ == nullptr || fieldWidth_ != width || fieldHeight_ != height) {
-    device_.release(field_);
-    field_ = device_.makeTexture({width * scale_, height * scale_}, kVramFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    fieldWidth_ = width;
-    fieldHeight_ = height;
-  }
-  copyTexture({.from = woven_.texture, .source = source, .to = field_, .scale = scale_});
-  // Each undrawn row repeats the drawn row of its pair, so the picture is one field and never two moments.
-  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd_);
-  for (int row = 0; row < height; row++) {
-    const int vramRow = wovenOriginY_ + row;
-    const int partner = row + ((vramRow & 1) == 0 ? 1 : -1);
-    if ((vramRow & 1) != *undrawn || partner < 0 || partner >= height) {
-      continue;
-    }
-    SDL_GPUTextureLocation from = {};
-    from.texture = woven_.texture;
-    from.x = static_cast<Uint32>(source.x0 * scale_);
-    from.y = static_cast<Uint32>((source.y0 + partner) * scale_);
-    SDL_GPUTextureLocation to = {};
-    to.texture = field_;
-    to.y = static_cast<Uint32>(row * scale_);
-    SDL_CopyGPUTextureToTexture(
-        copy, &from, &to, static_cast<Uint32>(width * scale_), static_cast<Uint32>(scale_), 1, false);
-    ++work_.textureCopies;
-    work_.copyPixels += static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(scale_ * scale_);
-  }
-  SDL_EndGPUCopyPass(copy);
-  const std::optional<gpu::VramPoint> origin =
-      woven_.origin ? std::optional{gpu::VramPoint{woven_.origin->x + source.x0, woven_.origin->y + source.y0}}
-                    : std::nullopt;
-  presented_ = {field_,
-                {0, 0, width, height},
-                {woven_.drawn.x0 - source.x0, 0, woven_.drawn.x1 - source.x0, height},
-                scale_,
-                origin};
 }
 
 void RecordRasterizer::update(const present::FrameRecord &record,
@@ -780,7 +727,6 @@ void RecordRasterizer::update(const present::FrameRecord &record,
   showCanvas(view, record.windows());
   advance(record, vram);
   present(view, false, nullptr);
-  selectField(record);
 }
 
 RecordRasterizer::ChainStep RecordRasterizer::stepTo(const present::FrameRecord &record) const {
@@ -946,7 +892,6 @@ bool RecordRasterizer::drawInBetween(const present::FrameRecord &record, int sca
   const Canvas *shown = canvasFor(view);
   const bool drewShown = shown != nullptr && drewCanvas(plan, static_cast<std::size_t>(shown - canvases_.data()));
   present(view, true, drewShown ? &windows : nullptr);
-  selectField(record);
   return true;
 }
 

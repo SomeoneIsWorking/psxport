@@ -176,7 +176,7 @@ void applyTexPageAttribute(present::RecordDrawState &state, std::uint16_t attrib
   state.texMode = static_cast<int>(page.depth);
 }
 
-present::VramFill decodeFill(std::span<const std::uint32_t> words, const present::RecordDrawState &state) {
+present::VramFill decodeFill(std::span<const std::uint32_t> words) {
   const Gp0VramRect rect = Gp0Command::fillRectRegion({words[1], words[2]});
   const Gp0Colour colour = Gp0Command(words[0]).colour();
   present::VramFill fill;
@@ -185,7 +185,6 @@ present::VramFill decodeFill(std::span<const std::uint32_t> words, const present
   fill.width = rect.width;
   fill.height = rect.height;
   fill.value = toVram555(colour.red, colour.green, colour.blue);
-  fill.skipRowParity = state.skipRowParity;
   return fill;
 }
 

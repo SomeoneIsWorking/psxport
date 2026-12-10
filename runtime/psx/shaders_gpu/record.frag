@@ -786,11 +786,6 @@ void main() {
     // so a marked pixel this shape covers is its own: the texel, blend and mask work that decided it is not repeated.
     return;
 #endif
-    // A crop canvas shows every row; a transfer's op carries the image's field weave.
-    if ((flags & kOpSkipRows) != 0u && v_info.z == kMappingPlane &&
-        uint(native(p).y & 1) == ((flags & kOpSkipParity) != 0u ? 1u : 0u)) {
-        discard;
-    }
     bool maskCheck = (flags & kOpMaskCheck) != 0u;
     // Only a blend or a mask test reads the target (RecordRasterizer runs every other op through pipelines that never
     // fetch it, so on Metal they keep the GPU's free ordering and hidden-surface removal).

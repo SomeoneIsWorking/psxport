@@ -73,7 +73,7 @@ bool decodePacket(const CapturedPacket &packet,
       primitive->site = packet.site;
       into.emplace_back(*primitive);
     } else if (head.opcode() == Gp0Opcode::FillRect) {
-      into.emplace_back(decodeFill(command, state.state()));
+      into.emplace_back(decodeFill(command));
     } else if (head.isVramCopy()) {
       into.emplace_back(decodeCopy({.words = command, .places = restPlaces.first(std::min(count, restPlaces.size()))},
                                    state.state()));
@@ -90,7 +90,7 @@ bool decodePacket(const CapturedPacket &packet,
 std::string describe(const Gp0DrawRegisters &registers) {
   const present::RecordDrawState &s = registers.state;
   return lucent::format("area ({},{})-({},{}) offset ({},{}) page ({},{}) mode {} blend {} window {}/{} {}/{} "
-                        "mask set {} check {} skip {} texDisable {}/{} flip {}{} dfe {} displaySkip {}",
+                        "mask set {} check {} texDisable {}/{} flip {}{} dfe {}",
                         s.clipX0,
                         s.clipY0,
                         s.clipX1,
@@ -107,20 +107,17 @@ std::string describe(const Gp0DrawRegisters &registers) {
                         s.windowOffsetY,
                         s.maskSet,
                         s.maskCheck,
-                        s.skipRowParity,
                         registers.texDisable,
                         registers.texDisableAllowed,
                         registers.spriteFlipX ? "x" : "-",
                         registers.spriteFlipY ? "y" : "-",
-                        registers.drawToDisplay,
-                        registers.displaySkipParity);
+                        registers.drawToDisplay);
 }
 
 Gp0DrawState::Gp0DrawState(const Gp0DrawRegisters &seed) : registers_(seed) {}
 
 Gp0DrawState::Gp0DrawState(const present::RecordDrawState &atStart) {
   registers_.state = atStart;
-  registers_.displaySkipParity = atStart.skipRowParity;
 }
 
 void Gp0DrawState::execute(std::span<const std::uint32_t> command) {
@@ -136,7 +133,6 @@ void Gp0DrawState::execute(std::span<const std::uint32_t> command) {
     registers_.spriteFlipY = (command[0] & kSpriteFlipYBit) != 0;
     registers_.drawToDisplay = (command[0] & kDrawToDisplayBit) != 0;
     registers_.dither = (command[0] & kDitherBit) != 0;
-    updateSkipParity();
     return;
   case Gp0Opcode::SetTextureWindow: {
     const Gp0TextureWindow window = head.textureWindow();
@@ -204,24 +200,22 @@ std::array<std::uint32_t, 6> environmentWords(const Gp0DrawRegisters &registers)
   };
 }
 
-void Gp0DrawState::restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed, int displaySkipParity) {
+void Gp0DrawState::restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed) {
   registers_ = Gp0DrawRegisters{};
   // E1's texture-disable bit was kept whatever GP1(09) says now.
-  setControl(true, displaySkipParity);
+  setControl(true);
   for (const std::uint32_t word : words) {
     execute(std::span(&word, 1));
   }
-  setControl(texDisableAllowed, displaySkipParity);
+  setControl(texDisableAllowed);
 }
 
 void Gp0DrawState::softReset() {
   registers_ = Gp0DrawRegisters{};
 }
 
-void Gp0DrawState::setControl(bool texDisableAllowed, int displaySkipParity) {
+void Gp0DrawState::setControl(bool texDisableAllowed) {
   registers_.texDisableAllowed = texDisableAllowed;
-  registers_.displaySkipParity = displaySkipParity;
-  updateSkipParity();
 }
 
 void Gp0DrawState::offset(present::RecordVertex &vertex) const {
@@ -253,10 +247,6 @@ void Gp0DrawState::setTexPage(std::uint16_t attribute) {
   if (registers_.texDisableAllowed) {
     registers_.texDisable = (attribute & kTexDisableBit) != 0;
   }
-}
-
-void Gp0DrawState::updateSkipParity() {
-  registers_.state.skipRowParity = registers_.drawToDisplay ? -1 : registers_.displaySkipParity;
 }
 
 bool decodePackets(std::span<const std::uint32_t> words,

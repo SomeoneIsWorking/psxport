@@ -88,7 +88,7 @@ PAL, 262/263 and 312/313 interlaced), its field turning as vblank begins, run to
 GPUSTAT read; `GpuReadPort` answers GPUREAD: a GP0(C0) read takes its rect from `ResolvedVram` when it starts, an
 odd count's last word padded with 0, and GPUREAD otherwise gives the last word sent or GP1(10) answer. A new record image is
 seeded from the mirror as written (`GpuDevice::writtenVram`). Picker art (`present/art_scene.cpp`) draws its raw
-sprites on the CPU. A machine state carries the registers, the clock and the GPUREAD latch (GPU layout 14) and the
+sprites on the CPU. A machine state carries the registers, the clock and the GPUREAD latch (GPU layout 15) and the
 tap's draw environment as its E1-E6 words; a save while a GP0 command is partly sent or a VRAM read is unfinished
 is refused by name.
 
@@ -96,8 +96,8 @@ is refused by name.
 
 - **Tap.** `GpuDevice::gp0` gives each word to `Gp0RecordTap`, which frames packets by each command's word count;
   a word behind an unfinished VRAM read is a named fault in the device. Draw state and sprite flip come from the
-  tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage decoded from the words; GP1(09) and the
-  interlaced field are pushed from the registers after each GP1 write and GPUSTAT read). The tap keeps the GPU's CLUT cache itself
+  tap's own `Gp0DrawState` (E1-E6 and a textured polygon's texpage decoded from the words; GP1(09) is pushed
+  from the registers after each GP1 write and GPUSTAT read). The tap keeps the GPU's CLUT cache itself
   (`(clut & 0x7FFF) | mode << 16`, reloaded through `GpuDevice::vram()` on a tag change, so a drawn CLUT resolves
   from the image; emptied by GP0(01) and GP1(00/01), kept across seals and in save states).
   `VramMirror` (`gpu/vram_mirror.*`) holds VRAM as uploads, fills and VRAM copies write it, with the GPU's mask
@@ -155,12 +155,10 @@ is refused by name.
   planner starts a new batch where an op samples what its batch wrote).
 - **Known differences from `gpu.c`.** A draw area below row 511 is clipped at 511 (the device wraps it). Texel
   rows are fetched `& 511`.
-- **Interlace.** With 480-line interlace and E1 bit 10 clear the device rasterizes one field per frame: the rows of the
-  displayed field are skipped (`skipRowParity`), so the VRAM holds this frame's rows beside the previous frame's. A display
-  shows one field at a time, so `RecordRasterizer::selectField` presents the field the shown record drew
-  (`FrameRecord::undrawnRowParity`), each undrawn row repeating the drawn row of its pair. The weave stays in the VRAM
-  image and in `woven()`. A record that draws every row (E1 bit 10 set,
-  or no interlace) is presented as drawn. A static scene loses the second field's vertical detail.
+- **Interlace.** Drawing is progressive, as DuckStation's "disable interlacing": with 480-line interlace and E1 bit 10
+  clear a console draws only the field it is not showing, but the record path draws every row, so a 480i screen
+  is presented as a whole 480-line frame from the latest draw (Tekken 3's intro scenes and fights). The scanline
+  clock still turns fields, so GPUSTAT bits 13 and 31 read as on a console.
 - **Capture.** `RecordRasterizer::presented()` is the picture the last present showed (the VRAM
   image's display rect, a canvas, or an in-between copy). `shot`, `preseq` and the fps60 dump all go
   through `record_shot`, which downloads it and applies the present fade; nothing else reads it.

@@ -46,8 +46,6 @@ struct RecordDrawState {
   int windowOffsetY = 0;
   bool maskSet = false;
   bool maskCheck = false;
-  // Interlaced drawing: -1 draws every row
-  int skipRowParity = -1;
 
   bool operator==(const RecordDrawState &) const = default;
 };
@@ -128,7 +126,6 @@ struct VramFill {
   int width = 0;
   int height = 0;
   std::uint16_t value = 0;
-  int skipRowParity = -1;
 
   bool operator==(const VramFill &) const = default;
 };
@@ -578,11 +575,6 @@ public:
   void markSectionEntry(std::uint32_t field) {
     drawEntryField_ = field;
   }
-
-  // The row parity (of VRAM y) the record's last drawing entry leaves undrawn, set when the device
-  // rasterizes one field per frame (480-line interlace, E1 bit 10 clear); the other parity is the field
-  // just drawn. Empty when it draws every row or draws nothing.
-  std::optional<int> undrawnRowParity() const;
 
   // Built in place: `entry` is one of RecordEntry's kinds or a RecordEntry.
   template <class Entry> void append(Entry &&entry) {

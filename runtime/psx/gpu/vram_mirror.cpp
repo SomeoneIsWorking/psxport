@@ -56,9 +56,6 @@ void VramMirror::upload(const present::VramUpload &upload, std::span<const std::
 void VramMirror::fill(const present::VramFill &fill) {
   for (int row = 0; row < fill.height; ++row) {
     const int y = wrapY(fill.y + row);
-    if (fill.skipRowParity >= 0 && y % 2 == fill.skipRowParity) {
-      continue;
-    }
     for (int column = 0; column < fill.width; ++column) {
       at(fill.x + column, y) = fill.value;
     }

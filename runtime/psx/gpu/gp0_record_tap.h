@@ -100,9 +100,9 @@ public:
   [[nodiscard]] const Gp0DrawRegisters &drawRegisters() const {
     return drawState_.registers();
   }
-  // The GP1 side of the draw environment: GP1(09) and the display's undrawn row parity.
-  void setControl(bool texDisableAllowed, int displaySkipParity) {
-    drawState_.setControl(texDisableAllowed, displaySkipParity);
+  // The GP1 side of the draw environment: GP1(09).
+  void setControl(bool texDisableAllowed) {
+    drawState_.setControl(texDisableAllowed);
   }
   void noteDrawEntry(std::uint32_t field) {
     record_.markDrawEntry(field);
@@ -135,7 +135,7 @@ public:
   static bool read(psx::platform::BlobReader &in, TapResume &resume, std::string &error);
   // After onStateReplaced and the mirror's seed: the saved sequences and draw environment under the GP1 side given,
   // and the saved record in progress, its writes replayed into the mirror.
-  void resume(TapResume &&resume, bool texDisableAllowed, int displaySkipParity);
+  void resume(TapResume &&resume, bool texDisableAllowed);
 
   // The record being built since the last seal.
   [[nodiscard]] const present::FrameRecord &inProgress() const {

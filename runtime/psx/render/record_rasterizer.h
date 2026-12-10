@@ -141,14 +141,9 @@ public:
   SDL_GPUTexture *image() const {
     return vram_.image;
   }
-  // What the last update or drawInBetween put on screen. A record that draws one field per frame is
-  // shown as that field, each row doubled over its pair, as a display shows it.
+  // What the last update or drawInBetween put on screen.
   RecordPicture presented() const {
     return presented_;
-  }
-  // The same picture with both fields woven, as the device holds it.
-  RecordPicture woven() const {
-    return woven_;
   }
   int scale() const {
     return scale_;
@@ -255,8 +250,6 @@ private:
   Plane &plane(int index);
   // Shows the canvas's windows, or `windows` for an in-between that drew the canvas.
   void present(const RecordView &view, bool inBetween, const present::RecordWindows *windows);
-  // Replaces the presented picture by the field `record` drew, when it draws one field per frame.
-  void selectField(const present::FrameRecord &record);
   void execute(const gpu::RecordRasterPlan &plan, bool inBetween);
   // Shapes [first, end) of a pass, each run of depth-tested shapes through its depth pipelines.
   void drawShapes(SDL_GPURenderPass *pass,
@@ -340,12 +333,7 @@ private:
   std::vector<present::FrameRecord> restoredRecords_;
   std::vector<std::uint16_t> restoredVram_;
   RecordPicture presented_;
-  RecordPicture woven_;
-  SDL_GPUTexture *field_ = nullptr;
-  int fieldWidth_ = 0; // native pixels, at scale_
-  int fieldHeight_ = 0;
   int scale_ = 0;
-  int wovenOriginY_ = 0; // VRAM row of the woven picture's first row
   // The read-back texture records sample (gpu::RecordReadBack) and the canvas pixels captured for it.
   std::optional<gpu::RecordReadBack> readBack_;
   SDL_GPUTexture *capture_ = nullptr;

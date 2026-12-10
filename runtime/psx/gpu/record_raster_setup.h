@@ -110,8 +110,6 @@ enum RecordOpFlag : std::uint32_t {
   kOpMaskSet = 1u << 14,
   kOpBlendShift = 16,   // two bits
   kOpTexModeShift = 18, // two bits
-  kOpSkipRows = 1u << 20,
-  kOpSkipParity = 1u << 21,
   kOpFlipX = 1u << 22,
   kOpFlipY = 1u << 23,
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM
