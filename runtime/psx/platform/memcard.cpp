@@ -7,6 +7,7 @@
 #include "core.h"
 #include "fs_util.h"
 #include "game.h" // c->game->hle.deliverEvent — Hle subsystem lives on Game
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <lucent/content.h>
@@ -91,6 +92,40 @@ void Memcard::init() {
     }
   }
   lucent::info("card", "{} ({} frames / 128 KB)", mPath, kFrames);
+  adoptFileLayout();
+}
+
+void Memcard::adoptFileLayout() {
+  constexpr uint32_t kOldBlockBytes = (kBlockFrames - 1u) * kFrameSize;
+  for (uint32_t blk = 1; blk < kBlocks; blk++) {
+    uint8_t e[kFrameSize];
+    if (!readFrame(blk, e) || e[0] != kDirUsedFirst) {
+      continue;
+    }
+    const uint32_t size = static_cast<uint32_t>(e[4]) | (static_cast<uint32_t>(e[5]) << 8) |
+                          (static_cast<uint32_t>(e[6]) << 16) | (static_cast<uint32_t>(e[7]) << 24);
+    if (size == 0u || size % kOldBlockBytes != 0u || size % kBlockBytes == 0u) {
+      continue;
+    }
+    // The old layout's frames run on from the block's second frame; each moves down one, the last is cleared.
+    const uint32_t blocks = size / kOldBlockBytes;
+    const uint32_t first = blk * kBlockFrames;
+    const uint32_t frames = std::min(blocks * kBlockFrames, kFrames - first);
+    uint8_t fr[kFrameSize];
+    for (uint32_t frame = first; frame + 1u < first + frames; frame++) {
+      readFrame(frame + 1u, fr);
+      writeFrame(frame, fr);
+    }
+    memset(fr, 0, sizeof fr);
+    writeFrame(first + frames - 1u, fr);
+    const uint32_t adopted = blocks * kBlockBytes;
+    for (uint32_t i = 0; i < 4u; i++) {
+      e[4 + i] = static_cast<uint8_t>(adopted >> (8u * i));
+    }
+    sealFrame(e);
+    writeFrame(blk, e);
+    lucent::info("card", "block {}: moved a {}-block file to its block's first frame", blk, blocks);
+  }
 }
 
 // Standard PSX layout for a blank card: frame 0 = "MC" magic, frames 1..15 = free directory entries,
@@ -381,22 +416,13 @@ int Memcard::fdAlloc(int block, bool async) {
 
 // ---- BIOS dispatch handlers ----------------------------------------------------------------------
 
-namespace {
-
-// Frame 0 of each block is reserved by convention; data starts at frame 1 of the block.
-inline uint32_t mc_data_frame(int block, uint32_t off) {
-  return (uint32_t)block * Memcard::kBlockFrames + 1u + (off / Memcard::kFrameSize);
-}
-
-} // namespace
-
 bool Memcard::readFile(int block, uint32_t offset, std::span<uint8_t> out) {
   uint8_t fr[kFrameSize];
   uint32_t loaded = 0xFFFFFFFFu;
   bool ok = true;
   for (size_t i = 0; i < out.size(); i++) {
     const uint32_t off = offset + static_cast<uint32_t>(i);
-    const uint32_t frame = mc_data_frame(block, off);
+    const uint32_t frame = Memcard::dataFrame(block, off);
     if (frame != loaded) {
       ok = readFrame(frame, fr) && ok;
       loaded = frame;
@@ -412,7 +438,7 @@ bool Memcard::writeFile(int block, uint32_t offset, std::span<const uint8_t> in)
   std::size_t i = 0;
   while (i < in.size()) {
     const uint32_t off = offset + static_cast<uint32_t>(i);
-    const uint32_t frame = mc_data_frame(block, off);
+    const uint32_t frame = Memcard::dataFrame(block, off);
     ok = readFrame(frame, fr) && ok;
     for (uint32_t at = off % kFrameSize; at < kFrameSize && i < in.size(); ++at, ++i) {
       fr[at] = in[i];
@@ -438,7 +464,7 @@ void Memcard::deliverComplete(Core *c) {
   //   TestEvent(0x2000) -> status 4
   //
   // so a later match OVERWRITES an earlier one. Delivering 0x0004 and 0x8000 together set success and
-  // then immediately replaced it with error, and the game sat on "[quote removed]" forever.
+  // then immediately replaced it with error, and the game sat on "CHECKING MEMORY CARD" forever.
   //   python3 external/psxport/tools/disasm.py <ram.bin> 0x80015300 0x80015370
   //
   // A caller that needs to report a genuine FAILURE should deliver 0x8000 explicitly at that point,
@@ -528,18 +554,25 @@ void card_status(Core *c) {
 }
 
 // B0:0x32 open(name, mode). mode bit 0x0200 = create; block count = (mode >> 16) (Tomba uses 1).
+// A create of a name the card already holds fails, the BIOS's "file already exists" (0x11): Tomba! 1's save
+// (DSPSUB2 0x800E7B98) creates, closes, and writes only once a second create fails.
 void file_open(Core *c) {
   Memcard &m = c->game->memcard;
   char name[0x100];
   c->readCString(c->r[psx::cpu::kA0], name, sizeof name);
   uint32_t mode = c->r[psx::cpu::kA1];
   int blk = m.dirFind(name);
+  if (blk >= 0 && (mode & 0x0200u)) {
+    c->r[psx::cpu::kV0] = 0xFFFFFFFFu;
+    lucent::debug("card", "open '{}' mode={:X} -> FAIL, the file exists", name, mode);
+    return;
+  }
   if (blk < 0 && (mode & 0x0200u)) {
     uint32_t nblocks = (mode >> 16) & 0xFFFFu;
     if (!nblocks) {
       nblocks = 1;
     }
-    blk = m.dirCreate(name, nblocks * (Memcard::kBlockFrames - 1) * Memcard::kFrameSize);
+    blk = m.dirCreate(name, nblocks * Memcard::kBlockBytes);
   }
   if (blk < 0) {
     c->r[psx::cpu::kV0] = 0xFFFFFFFFu;
@@ -637,7 +670,7 @@ void file_write(Core *c) {
   bool ok = true;
   for (uint32_t i = 0; i < len; i++) {
     uint32_t off = f->pos + i;
-    uint32_t gframe = mc_data_frame(f->block, off), boff = off % Memcard::kFrameSize;
+    uint32_t gframe = Memcard::dataFrame(f->block, off), boff = off % Memcard::kFrameSize;
     if (gframe != cur_frame) { // read-modify-write frames
       if (cur_frame != 0xFFFFFFFFu) {
         ok = m.writeFrame(cur_frame, fr) && ok;
@@ -707,7 +740,7 @@ void file_erase(Core *c) {
 // B0:0x42 firstfile(name, dirent) / B0:0x43 nextfile(dirent) — DIRECTORY ENUMERATION.
 //
 // This is how a save/load browser finds out what is on the card: it cannot open a slot by name until
-// it knows the names. B0:0x43 used to be wired to a stub that answered "[quote removed]" — and it was
+// it knows the names. B0:0x43 used to be wired to a stub that answered "no more files" — and it was
 // wired under the wrong number as well (0x42 is firstfile, 0x43 is nextfile), so firstfile was not
 // handled AT ALL: the BIOS-miss path returns without writing $v0 and the guest read a stale register
 // as its DIRENTRY pointer. Tomba!2's browser reaches both through FUN_80080940 / FUN_80080900.
