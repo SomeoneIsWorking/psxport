@@ -12,7 +12,7 @@ Status: fixed
 
 ## Observed
 Mega Man X4 (`SLUS_005.61`), the user's pad recording of the opening movie (bug report
-`20261112-153842-fmv-stutter`), `PSXPORT_DEBUG=cdcpace`: the movie picture changed every 8-9 pad frames (about
+`20261112-153842`), `PSXPORT_DEBUG=cdcpace`: the movie picture changed every 8-9 pad frames (about
 7 fps against the stream's 15), and sector events were serviced about 566,000 ticks apart, one per display field,
 although each was armed 225,792 ticks (one double-speed sector period) after the last.
 

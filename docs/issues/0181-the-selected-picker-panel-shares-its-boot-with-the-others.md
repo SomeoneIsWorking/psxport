@@ -12,7 +12,7 @@ Status: closed (2026-10-27). Owners: `runtime/psx/host/panel_sessions.cpp` (`Pan
 `runtime/psx/host/title_session.cpp` (`TitleSession::step`, `showsTitlePicture`).
 
 ## Observed
-Spyro player report `20261023-181726-spyro-1-loads-very-late`: in the selector, the Spyro 1 panel (selected, panel 0)
+Spyro player report `20261023-181726`: in the selector, the Spyro 1 panel (selected, panel 0)
 stays black while Spyro 2 and 3 already show their Insomniac logos.
 
 ## Cause

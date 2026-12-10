@@ -8,11 +8,11 @@ updated: 2026-12-05
 
 # 0218 — Esc in the title picker's bug report starts a title's report
 
-User, 2026-10-23, Fedora (feedback report `20261023-181736-if-you-open-bug-report-during-title-select-then-p`, Spyro): opening the bug report in the title picker and pressing Esc also starts a bug report for a title.
+User, 2026-10-23, Fedora (feedback report `20261023-181736`, Spyro): opening the bug report in the title picker and pressing Esc also starts a bug report for a title.
 
 ## Reproduction
 
-The report folders (`~/.config/psxport/bug-reports/20261023-181736-if-you-open-bug-report-during-title-select-then-p` and the others named) hold the screenshot the user marked (`screen.png`),
+The report folders (`~/.config/psxport/bug-reports/20261023-181736` and the others named) hold the screenshot the user marked (`screen.png`),
 the machine state at the report (`state.bin`, loaded with `PSXPORT_LOAD_STATE`) and the input up to it.
 
 Status: resolved. Owner: `runtime/psx/debug/bug_report_session.cpp` (`BugReportSession::report`).
