@@ -8,10 +8,8 @@ updated: 2026-12-08
 
 # 0204 — Visual mods: replacement textures and models, with HTTP-driven editors
 
-User, 2026-11-13: "[quote removed]"
-
-… "[quote removed]"
-… "[quote removed]".
+User, 2026-11-13: mod visuals in the games, for example a higher-quality Tomba model in Tomba 2, which needs
+tools: our own model and texture editors that an agent drives over HTTP.
 
 ## Shape
 
@@ -45,8 +43,8 @@ User, 2026-11-13: "[quote removed]"
 
 ## Progress
 
-User, 2026-12-01 (Fedora): "[quote removed]"
-. Started 2026-12-01 with phase 1 on Tomba 2.
+User, 2026-12-01 (Fedora): start the Tomba! 2 model and texture editor work, along with the sea and sky
+mod. Started 2026-12-01 with phase 1 on Tomba 2.
 
 Phase 1, Tomba 2 (2026-12-02), tomba2-decomp 4adcdea `tomba-model.md`: Tomba is 17 rigid parts (render records with a
 parent index and a composed world rotation and position), each with a geometry block of GT3/GT4 records in
@@ -97,15 +95,15 @@ in-between, real; off above, on below). Cost on: CPU frame p50 43.5 to 75.5 Mins
 emitter's GTE record body over host memory one record at a time (batching a part's records in one body run is the
 next step); the corner colours keep retail's nibbles.
 
-User, 2026-12-08, after seeing `stand_pair.png`: "[quote removed]"
-. Subdivision adds no detail: the next pack builds new geometry per
+User, 2026-12-08, after seeing `stand_pair.png`: no visible difference in the model; make the body
+parts, hands, feet, hair and head more detailed. Subdivision adds no detail: the next pack builds new geometry per
 part (hands with fingers and thumb, feet with toes and heel, tapered layered hair spikes, a rounded head with ears,
 nose, brow, eyes and mouth, rounded limbs with elbow, knee and shoulder, a torso and the shorts' cloth edge), each
 inside its part's frame and pivot, textured from his own art in his CLUTs.
 
 User, 2026-12-08, with three reference images of official Tomba art (an FMV still, a waving render and a full-body
-render; copyrighted, kept out of every repo and pack): "[quote removed]"
-. The next pass rebuilds those three to
+render; copyrighted, kept out of every repo and pack), noting the first is an FMV still: he needs ears, hair and
+hands. The next pass rebuilds those three to
 match: thick, chunky hair locks sweeping back and up, layered, with a tall crest and long locks down the back; large
 round ears standing out sideways with an inner bowl; hands with four fingers, knuckles, an opposed thumb and a palm,
 curled into a real fist; the painted eyes and mouth unchanged.

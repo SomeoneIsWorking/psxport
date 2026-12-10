@@ -127,9 +127,9 @@ class Picture:
     # blank one does, and `uniform` misses it because a fade is not a single colour -- it is one
     # colour plus faint tints. Measured on Spyro 1, 2026-09-20: at f180 of the played route the two
     # cores were mid-WHITEOUT with every decisive range equal, the reference 56.76% one colour and
-    # the product 87.76%, and the comparison reported 23.94% "[quote removed]" -- a number about
+    # the product 87.76%, and the comparison reported 23.94% "a different COLOUR" -- a number about
     # two flashes, not about rendering. Real Artisans scenes in the same run measured 6.67% to
-    # 14.82%, the 6.67% being the letterbox bar, so "[quote removed]" separates
+    # 14.82%, the 6.67% being the letterbox bar, so "over half the frame is one colour" separates
     # them by a factor of three and is a statement rather than a fitted threshold.
     WASHED_OUT = 0.5
 
@@ -204,8 +204,8 @@ class PictureDiff:
 
 
 # How the magnitude map paints each pixel. A percentage says how much of the frame differs; only the
-# map says WHERE and HOW BADLY, and that is the difference between "[quote removed]" and
-# "[quote removed]", which is the question Spyro's issue 0120 asks of every scene.
+# map says WHERE and HOW BADLY, and that is the difference between "edges and dither everywhere" and
+# "one object is in the wrong place", which is the question Spyro's issue 0120 asks of every scene.
 MAGNITUDE_BANDS = (
     (SIGNIFICANT, (0, 0, 0)),             # rounding: a step or less, invisible to a player
     (4 * COLOUR_STEP, (0, 0, 160)),       # a shade out
@@ -373,7 +373,7 @@ class PictureRun:
 
         The native render path deliberately presents more rows than the console showed — the port
         declares the real count and the framework keeps drawing the rest (psxport
-        GameRuntime::displayHeight, USER 2026-08-19: "PC is fine, oracle isn't"). Comparing the raw frames therefore measures a
+        GameRuntime::displayHeight; the user, 2026-08-19: the port is right, the oracle is not). Comparing the raw frames therefore measures a
         difference nobody considers a defect, and on Tomba! 2 that alone accounted for a 92% pixel
         difference and an apparent 7-pixel vertical offset that was not one.
 

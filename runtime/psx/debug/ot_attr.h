@@ -1,6 +1,6 @@
 // class OtAttr — OT/GTE SUBMISSION ATTRIBUTION tool (`debug otattr`).
 //
-// MOTIVATION (USER 2026-07-14, serves bug #45 + general render investigations): trace every guest-
+// MOTIVATION (user request 2026-07-14, serves bug #45 + general render investigations): trace every guest-
 // submitted primitive (packet-pool store) and every GTE RTPS/RTPT execution back to the guest
 // FUNCTION that submitted it.
 //
@@ -30,17 +30,17 @@
 // read-only (no gpu_gp0 side effects) and looks up each packet's pool address in table 1, printing the
 // GTE histogram from table 2 alongside.
 //
-// LAST-WRITER PROVENANCE extension (USER 2026-07-14, follow-up to the census's open question: call-path
+// LAST-WRITER PROVENANCE extension (user request 2026-07-14, follow-up to the census's open question: call-path
 // attribution alone names only the BATCHER when a game copies many objects' quads through one shared
-// staging buffer before emission — the object identity is lost at the RAM copy). Answers "[quote removed]"
-, independent of call-flow:
+// staging buffer before emission — the object identity is lost at the RAM copy). Answers "who wrote this
+// WORD", independent of call-flow:
 //
 //   3. Watched-region registry (`otattr watch <addr> <len>`, up to WATCH_SLOTS regions, WATCH_CAP_WORDS
 //      words total across all regions) — a per-WORD (4-byte) last-writer table {fn = otattr shadow-stack
 //      top at store time, caller, frame}. Any address, not just the packet pool — this is what lets it
 //      watch scratchpad (GTE staging) or a game-specific staging buffer once one is suspected. Fed from
 //      the SAME store-interception point as table 1 (Core::mem_w8/16/32 -> pkt_track -> trackStore), so
-//      it inherits the same "[quote removed]" guarantee and the same scratchpad/native-code caveats
+//      it inherits the same "off costs one branch" guarantee and the same scratchpad/native-code caveats
 //      documented at trackStore's definition.
 //
 //   4. Per-fn store-count stat for the current frame (`mFnStat`, fed unconditionally alongside the watch
@@ -208,10 +208,10 @@ public:
   }
   void reportFrameContract(const char *context) const;
 
-  // The idle value of every frame field below: "[quote removed]" for the table clocks,
-  // and "[quote removed]" for a watch record. Named because two of the three used to be a
+  // The idle value of every frame field below: "no frame has been declared yet" for the table clocks,
+  // and "this word was never written" for a watch record. Named because two of the three used to be a
   // bare 0xFFFFFFFF literal and a reader could not tell whether a report showing it meant "nothing
-  // happened" or "[quote removed]".
+  // happened" or "the clock was never set".
   static constexpr uint32_t NO_FRAME = 0xFFFFFFFFu;
 
   // The logic frame every table stamps with, or 0 before the frame loop declared one (warned at run end).

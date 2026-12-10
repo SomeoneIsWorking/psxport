@@ -14,9 +14,9 @@ game's virtual pad) and 1a4a04a5 (that pad is the port's only pad, in slot 0). O
 `RmlOverlay::event`.
 
 ## Reported
-Launched from openSU on the Ally, the ports get no controller, and openSU keeps Guide for its own menu. The user:
-"[quote removed]"
-
+Launched from openSU on the Ally, the ports get no controller, and openSU keeps Guide for its own menu. The user
+asked that the PSX agent be told, since psxport also opens RmlUi with Guide, and suggested a Guide passthrough
+chord such as Guide + Y.
 
 ## Contract
 psxport's menu toggles on the pad's Guide button or the Esc key, nothing else. openSU passes a Guide press through

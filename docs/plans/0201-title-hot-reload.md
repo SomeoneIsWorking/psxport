@@ -9,9 +9,8 @@ created: 2026-11-12
 
 ## Request
 
-The user, 2026-11-12: "[quote removed]"
-. Offered hot reload instead, they asked "[quote removed]", then "[quote removed]"
-, and wanted both a plan for all C++ projects and one for psxport.
+The user, 2026-11-12, had considered a C++ interpreter to cut build cost. Offered hot reload instead,
+they asked whether it is feasible, then asked for a plan without starting the work, and wanted both a plan for all C++ projects and one for psxport.
 
 The shared mechanism (Lucent `lucent::reload`, the CMake split, the layout guard, host rules) is
 re-harness `docs/plans/0001-cpp-hot-reload.md`. This plan is psxport's part: its safe point, what a

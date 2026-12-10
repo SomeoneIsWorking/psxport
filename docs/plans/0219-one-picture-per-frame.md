@@ -8,9 +8,9 @@ updated: 2026-12-09
 
 # 0219 — One picture per frame
 
-User, 2026-12-04, Fedora, on Tomba! 2 (psx-tomba issue 0105): "[quote removed]"
-. Earlier the same day: "[quote removed]"
-
+User, 2026-12-04, Fedora, on Tomba! 2 (psx-tomba issue 0105): tweaking knobs and remeasuring is not working on
+the fundamental problem. Earlier the same day: whatever it takes is in scope, with no time limit, up to porting
+the entire game.
 
 ## The fundamental issue
 
@@ -39,9 +39,9 @@ replay repeats it all under the journal. The order follows the cost.
    something needs its pixels (StoreImage, texture feedback, a resync upload), flushing at the seal otherwise.
    Invariants: the OT walker reads hosted packets; CLUTs come from the pending words or a flush; guest code that
    reads its packets sees the hosted words; no device reader ever sees a stale device.
-   User, 2026-12-05, on Tomba! 2 (issue 0105): "[quote removed]"
-(asked first whether Beetle's hardware renderer could replace it), then: "[quote removed]"
-. A direction to weigh on its cost and risk,
+   User, 2026-12-05, on Tomba! 2 (issue 0105): maybe the software rasterizer should go
+   altogether (asked first whether Beetle's hardware renderer could replace it), then: the user is not the expert
+   and this is not definitive. A direction to weigh on its cost and risk,
    not a decision. As weighed: Beetle's software rasterizer goes. The device's VRAM holds what the CPU side writes itself (uploads, fills, VRAM copies,
    all cheap), every draw goes to the host GPU only, and a guest or record read of drawn pixels (StoreImage, a CLUT
    or texture page drawn into) reads them back from the record rasterizer's native-scale target.

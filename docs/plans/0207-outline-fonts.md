@@ -136,7 +136,7 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
 - Colours stay the guest's: the index texture holds per glyph row the CLUT index most of the row's glyph
   texels use (R) and its shadow's (G), so the glyph shades down its rectangle as the bitmap does; a `padArt` glyph drawn as another
   family's takes the one index most of its ink uses, since its rings are no gradient (keyboard "L" over Tomba 2's
-  Circle was striped red and white, bug report 2026-11-20 "[quote removed]"); the packet's CLUT,
+  Circle was striped red and white, bug report 2026-11-20 on prompt graphics); the packet's CLUT,
   modulation and blending apply as for any texel. A button glyph's B names its button's slot in `OutlineAtlas::buttons` (four buttons across all fonts);
   at draw time `buttonFaceColours` asks `GlyphSet::faceColour` per slot and the glyph takes that colour, keeping
   its CLUT texel's semi-transparency bit: Xbox prints A green, B red, X blue, Y yellow; PlayStation, Nintendo

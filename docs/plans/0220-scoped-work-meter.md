@@ -9,7 +9,7 @@ updated: 2026-12-05
 # 0220 — Scoped work meter
 
 User, 2026-12-05 (device not named), on psx-tomba issue 0105, after the Ally refused perf call graphs without root:
-"[quote removed]"
+asked whether the framework could report those itself.
 
 ## What it is
 

@@ -8,8 +8,8 @@ updated: 2026-12-05
 
 # 0205 — Hybrid crop + extend widescreen
 
-User, 2026-11-13: "[quote removed]"
-.
+User, 2026-11-13: crop alone fails at wider aspect ratios, so add hybrids that combine cropping and
+extending.
 
 ## Shape
 

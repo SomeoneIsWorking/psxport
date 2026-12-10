@@ -12,8 +12,8 @@ Status: fixed 2026-12-01 (A starts editing a row; only the edited row takes Left
 `MenuDocument::step_sideways`.
 
 ## Reported
-"[quote removed]"
-
+The user: psxport has a worse form of the same problem. Tab switching and left/right option changes share inputs,
+so tabs cannot change when a page holds only switch options.
 
 The rule the user wants, shared with openSU: an option or slider row takes Left/Right only after it is activated
 with A; otherwise Left/Right navigate.

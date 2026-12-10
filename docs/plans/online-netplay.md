@@ -8,8 +8,8 @@ updated: 2026-12-05
 
 # Online netplay
 
-The user, 2026-11-11: "[quote removed]"
-.
+The user, 2026-11-11: ZeroTier support for the multiplayer games (OpenSU, Little Fighter, X-Men, Crash Bash and
+any other multiplayer title).
 
 The PSX titles with more than one pad (Crash Bash, CTR, Tekken 3 and the others) are local multiplayer only: the
 guest has no network code to point at ZeroTier. They get input netplay, written once in psxport for every title:
@@ -44,8 +44,8 @@ each player's pad on their own machine, pads exchanged per guest frame, every pe
   1.4.4) is BSL 1.1 with Change Date 2025-01-01 to Apache 2.0, so both are Apache 2.0 now; lwIP is BSD. Apache 2.0
   ships beside MIT with its NOTICE and license text in the distribution. A newer revision can carry a later Change
   Date, so the pin stays at a revision whose Change Date has passed. Mega Man X4's LAN co-op uses the same path.
-- **Rollback, in Lucent.** The user, 2026-11-11: "[quote removed]"
-. So the rollback engine is title-neutral and
+- **Rollback, in Lucent.** The user, 2026-11-11: LF2 needs new rollback netcode, and every
+  title without its own multiplayer also gets rollback netcode. So the rollback engine is title-neutral and
   lives in Lucent as one implementation: input exchange, prediction (the last pad received), rewind and resimulate,
   an input-delay setting, per-frame state-hash desync detection, and spectating if cheap. A runtime supplies four
   hooks: save state, load state, advance one frame, set the pads. psxport implements them over whole-machine
