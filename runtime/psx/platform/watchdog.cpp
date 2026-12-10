@@ -33,8 +33,10 @@ struct {
   const uint32_t *volatile registers;
 } s_guest;
 
-// Set while a crash report is armed; called last, after the stderr report.
+// Set while a crash report is armed; called last, after the stderr report: the writer on a crash, the discard on an
+// interrupt.
 void (*volatile s_crashWriter)(const char *report, std::size_t length) = nullptr;
+void (*volatile s_crashDiscard)() = nullptr;
 
 // One emergency report in a fixed buffer, the same text for stderr and the crash report.
 struct ReportText {
@@ -73,9 +75,14 @@ void addGuestPosition(ReportText &report) {
 void emit(const ReportText &report, bool crashed) {
   watchdog_host::writeError(report.text, report.length);
   watchdog_host::writeBacktrace();
-  if (auto *writer = s_crashWriter; crashed && writer != nullptr) {
-    s_crashWriter = nullptr;
+  auto *writer = s_crashWriter;
+  auto *discard = s_crashDiscard;
+  s_crashWriter = nullptr;
+  s_crashDiscard = nullptr;
+  if (crashed && writer != nullptr) {
     writer(report.text, report.length);
+  } else if (!crashed && discard != nullptr) {
+    discard();
   }
 }
 
@@ -130,6 +137,7 @@ void spinFault(unsigned anchor_pc, unsigned last_pc, unsigned long long instruct
     report.add("[watchdog] SPIN: the guest burned instruction time without yielding to the host\n");
     addGuestPosition(report);
     s_crashWriter = nullptr;
+    s_crashDiscard = nullptr;
     writer(report.text, report.length);
   }
   std::_Exit(137);
@@ -249,8 +257,9 @@ void Watchdog::watchGuest(const volatile std::uint32_t *pc, const std::uint32_t 
   s_guest.pc = pc;
 }
 
-void Watchdog::recordCrashes(void (*writer)(const char *report, std::size_t length)) {
+void Watchdog::recordCrashes(void (*writer)(const char *report, std::size_t length), void (*discard)()) {
   s_crashWriter = writer;
+  s_crashDiscard = discard;
 }
 
 void Watchdog::forgetGuest(const volatile std::uint32_t *pc) {

@@ -32,5 +32,7 @@ bool writeReport(const PathChar *path, const char *text, std::size_t length);
 bool copyTail(const PathChar *from, const PathChar *to, std::uint64_t limit);
 bool moveFile(const PathChar *from, const PathChar *to);
 void removeFile(const PathChar *path);
+// An empty directory only.
+void removeDirectory(const PathChar *path);
 
 } // namespace psx::platform::watchdog_host

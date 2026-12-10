@@ -32,9 +32,10 @@ public:
   // the executor until it forgets them.
   static void watchGuest(const volatile std::uint32_t *pc, const std::uint32_t *registers);
   static void forgetGuest(const volatile std::uint32_t *pc);
-  // A fault, timeout or spin hands `writer` its report text last, from the handler; nullptr stops it. The writer
-  // may use only handler-safe calls (watchdog_host's).
-  static void recordCrashes(void (*writer)(const char *report, std::size_t length));
+  // A fault, timeout or spin hands `writer` its report text last, from the handler; an interrupt (the player or a
+  // launcher ending the run) calls `discard` instead. nullptrs stop both. Both may use only handler-safe calls
+  // (watchdog_host's).
+  static void recordCrashes(void (*writer)(const char *report, std::size_t length), void (*discard)());
 };
 
 // The guest burned instruction time without yielding: report the region and exit 137.
