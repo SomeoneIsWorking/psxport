@@ -143,4 +143,8 @@ void removeFile(const PathChar *path) {
   DeleteFileW(path);
 }
 
+void removeDirectory(const PathChar *path) {
+  RemoveDirectoryW(path);
+}
+
 } // namespace psx::platform::watchdog_host

@@ -48,7 +48,7 @@ bool writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_
 
 CrashReport::~CrashReport() {
   if (s_armed == this) {
-    psx::platform::Watchdog::recordCrashes(nullptr);
+    psx::platform::Watchdog::recordCrashes(nullptr, nullptr);
     s_armed = nullptr;
   }
 }
@@ -116,9 +116,14 @@ void CrashReport::arm(Core &core, const std::filesystem::path &root, std::string
   mDirectory = draft->directory();
   mBacktrace = mDirectory / kBacktraceFile;
   mCommit = std::move(*commit);
+  mDraftFiles = {mDirectory / kSettingsFile,
+                 mDirectory / kCardFile,
+                 mDirectory / lucent::bug_report::kReportFileName,
+                 mDirectory / lucent::bug_report::kReadmeFileName,
+                 mDirectory / mCommit.marker.filename()};
   mDraft = std::move(draft);
   s_armed = this;
-  psx::platform::Watchdog::recordCrashes(&CrashReport::write);
+  psx::platform::Watchdog::recordCrashes(&CrashReport::write, &CrashReport::discard);
   lucent::info("crashreport", "a crash leaves its report in {}", mCommit.folder.string());
 }
 
@@ -138,6 +143,18 @@ void CrashReport::write(const char *report, std::size_t length) {
   if (watchdog_host::moveFile(armed->mDirectory.c_str(), armed->mCommit.folder.c_str())) {
     watchdog_host::removeFile(armed->mCommit.marker.c_str());
   }
+}
+
+// An interrupted run did not crash; a folder something else wrote into stays for the next start's prune.
+void CrashReport::discard() {
+  const CrashReport *armed = s_armed;
+  if (armed == nullptr) {
+    return;
+  }
+  for (const std::filesystem::path &file : armed->mDraftFiles) {
+    watchdog_host::removeFile(file.c_str());
+  }
+  watchdog_host::removeDirectory(armed->mDirectory.c_str());
 }
 
 } // namespace psx::debug

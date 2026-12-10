@@ -135,4 +135,8 @@ void removeFile(const PathChar *path) {
   unlink(path);
 }
 
+void removeDirectory(const PathChar *path) {
+  rmdir(path);
+}
+
 } // namespace psx::platform::watchdog_host
