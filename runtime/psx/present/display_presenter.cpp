@@ -53,16 +53,27 @@ DisplayPresenter::DisplayPresenter(Core &core)
   parseDumpDir(psx::config::gpu_dump_dir(), displayDumpDir_, displayDumpEvery_);
 }
 
+namespace {
+
+// The title's declared scanlines as rows: two a line at 480-line interlace (Tomba! 1's 640x480 SCEA card).
+int declaredRows(const gpu::DisplayArea &area, int declared) {
+  const int fieldLines = area.pal ? gpu::kPalWindowLines : gpu::kNtscWindowLines;
+  return declared * (area.windowLines / fieldLines);
+}
+
+} // namespace
+
 gpu::VramRect DisplayPresenter::presentedRect(Core &core) {
   const gpu::DisplayArea area = core.gpuDevice().displayArea();
   const int declared = core.runtime.displayHeight();
-  return {area.x, area.y, area.width, declared > 0 ? declared : area.height};
+  return {area.x, area.y, area.width, declared > 0 ? declaredRows(area, declared) : area.height};
 }
 
 ScanoutWindow DisplayPresenter::scanoutWindow(Core &core) {
   const gpu::DisplayArea area = core.gpuDevice().displayArea();
   const int declared = core.runtime.displayHeight();
-  return declared > 0 ? ScanoutWindow{declared, 0} : ScanoutWindow{area.windowLines, area.windowTop};
+  return declared > 0 ? ScanoutWindow{declaredRows(area, declared), 0}
+                      : ScanoutWindow{area.windowLines, area.windowTop};
 }
 
 void DisplayPresenter::buildDisplay() {
