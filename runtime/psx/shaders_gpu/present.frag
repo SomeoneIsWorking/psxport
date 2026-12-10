@@ -6,11 +6,14 @@ layout(location = 0) in vec2 v_uv;
 layout(location = 0) out vec4 o_col;
 // RG8 holds each halfword's low and high byte: SDL_GPU cannot sample an integer format.
 layout(set = 2, binding = 0) uniform sampler2D u_vram;
+// A margin canvas's buffer columns: the VRAM image the canvas leaves them in.
+layout(set = 2, binding = 1) uniform sampler2D u_inner;
 layout(set = 3, binding = 0) uniform PC {
     ivec4 disp;   // x, y, w, h — VRAM display/FB region to sample; x is a byte at 24bpp
     ivec4 fade;   // mode (0 none / 1 additive-white / 2 subtractive-black), r, g, b (0..255)
     ivec4 fmt;    // x = display colour depth: 0 = 15-bit (1555), 1 = 24-bit (packed RGB888); y..z = rows scanned out
     ivec4 cols;   // x..y = columns holding picture; the rest is pillarbox
+    ivec4 inner;  // x..y = columns read from u_inner, at the texel plus zw; x == y for none
 } pc;
 // VRAM byte bx of row y, as a 0..1 channel.
 float vram_byte(int bx, int y) {
@@ -31,7 +34,8 @@ vec3 texel(ivec2 l) {
         int bx = pc.disp.x + lx * 3;
         rgb = vec3(vram_byte(bx, t.y), vram_byte(bx + 1, t.y), vram_byte(bx + 2, t.y));
     } else {
-    vec2 rg = texelFetch(u_vram, t, 0).rg;
+    vec2 rg = t.x >= pc.inner.x && t.x < pc.inner.y ? texelFetch(u_inner, t + pc.inner.zw, 0).rg
+                                                     : texelFetch(u_vram, t, 0).rg;
     uint p = uint(rg.r * 255.0 + 0.5) | (uint(rg.g * 255.0 + 0.5) << 8);
     rgb = vec3(float(p & 31u) / 31.0, float((p >> 5) & 31u) / 31.0, float((p >> 10) & 31u) / 31.0);
     }

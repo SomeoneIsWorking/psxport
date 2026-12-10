@@ -543,6 +543,9 @@ public:
     for (RectRegion &reads : batchReads_) {
       reads.clear();
     }
+    for (RectRegion &writes : batchWrites_) {
+      writes.clear();
+    }
     lines_ = 0;
     depthGroups_ = 0;
     models_.clear();
@@ -767,8 +770,9 @@ private:
   std::array<PlacedTriangles, kRecordPlanes> grouped_; // the open depth group's triangles
   // Triangles drawn since a blending read last saw the plane: since the batch began, or since a sync in-pass.
   std::array<PlacedTriangles, kRecordPlanes> unseen_;
-  std::array<WrittenMap, kRecordPlanes> read_;       // pixels the record read so far (RecordRasterPlan::overwritten)
-  std::array<RectRegion, kRecordPlanes> batchReads_; // RecordPlaneBatch::reads of the open batch
+  std::array<WrittenMap, kRecordPlanes> read_;        // pixels the record read so far (RecordRasterPlan::overwritten)
+  std::array<RectRegion, kRecordPlanes> batchReads_;  // RecordPlaneBatch::reads of the open batch
+  std::array<RectRegion, kRecordPlanes> batchWrites_; // RecordPlaneBatch::dirty of the open batch
   bool groupOpen_ = false;
   int depthGroups_ = 0;
   std::vector<std::uint32_t> models_; // the record's Model models, by first appearance
@@ -813,8 +817,8 @@ private:
   std::vector<RecordOp> coverOps_;
   std::vector<RecordRect> coverReads_;
   RecordDrawState coverState_;
-  std::optional<ReadBackShift> sampling_;          // the primitive being planned's
-  bool canvasReads_ = false; // no capture was held when the record began, so none of its ops samples one
+  std::optional<ReadBackShift> sampling_; // the primitive being planned's
+  bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
 };
 
 PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) const {
@@ -1318,13 +1322,16 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
     committed_[plane]++;
     // A plane's pixels per native pixel of its written map.
     const int s = cropPlane(pending.plane) ? canvases_[plane - 1].worldScale : plan_.scale;
-    written_[plane].extend({quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s});
+    const RecordRect reach{quad.x0 / s, quad.y0 / s, (quad.x1 + s - 1) / s, (quad.y1 + s - 1) / s};
+    written_[plane].extend(reach);
+    batchWrites_[plane].add(reach);
     if (!ordered) {
       unseen_.at(plane).add(pending.triangles);
     }
   }
   for (const PlaneRect &write : opWrites_) {
     written_[static_cast<std::size_t>(write.plane)].mark(write.rect);
+    batchWrites_[static_cast<std::size_t>(write.plane)].add(write.rect);
     if (readBack_ && write.plane == 0 && rectsOverlap(write.rect, readBack_->pageVram)) {
       readBack_.reset();
     }
@@ -1405,13 +1412,13 @@ void RecordPlanner::Builder::closeBatch() {
   bool any = false;
   for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
     const std::uint32_t end = committed_[plane];
-    batch.planes[plane] = RecordPlaneBatch{
-        batchStart_[plane], end, written_[plane].empty() ? RecordRect{} : written_[plane].bounds(), batchReads_[plane]};
+    batch.planes[plane] = RecordPlaneBatch{batchStart_[plane], end, batchWrites_[plane], batchReads_[plane]};
     any = any || end > batchStart_[plane];
     batchStart_[plane] = end;
     written_[plane].clear();
     unseen_.at(plane).clear();
     batchReads_[plane].clear();
+    batchWrites_[plane].clear();
   }
   if (any) {
     plan_.batches.push_back(batch);

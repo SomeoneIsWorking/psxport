@@ -35,7 +35,7 @@ public:
   // (`viewport`) in a `size` picture, letterboxed into the clip on opaque black.
   void recordDrawn(SDL_GPUCommandBuffer *cmd,
                    SDL_GPUGraphicsPipeline *pipeline,
-                   SDL_GPUTextureSamplerBinding source,
+                   std::span<const SDL_GPUTextureSamplerBinding> sources,
                    std::span<const std::byte> uniform,
                    present::PaneRect viewport,
                    PixelSize size);

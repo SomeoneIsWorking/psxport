@@ -65,11 +65,12 @@ inline SDL_GPURenderPass *beginClearedPass(SDL_GPUCommandBuffer *cmd, SDL_GPUTex
   return SDL_BeginGPURenderPass(cmd, &colour, 1, nullptr);
 }
 
-// One fullscreen-triangle draw of `source` into `viewport` of an open pass, scissored to `target`.
+// One fullscreen-triangle draw of `sources` (the pipeline's fragment samplers) into `viewport` of an open pass,
+// scissored to `target`.
 inline void drawFullscreen(SDL_GPUCommandBuffer *cmd,
                            SDL_GPURenderPass *pass,
                            SDL_GPUGraphicsPipeline *pipeline,
-                           SDL_GPUTextureSamplerBinding source,
+                           std::span<const SDL_GPUTextureSamplerBinding> sources,
                            std::span<const std::byte> uniform,
                            present::PaneRect viewport,
                            present::PixelSize target) {
@@ -84,7 +85,7 @@ inline void drawFullscreen(SDL_GPUCommandBuffer *cmd,
   SDL_BindGPUGraphicsPipeline(pass, pipeline);
   SDL_SetGPUViewport(pass, &area);
   SDL_SetGPUScissor(pass, &scissor);
-  SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
+  SDL_BindGPUFragmentSamplers(pass, 0, sources.data(), static_cast<Uint32>(sources.size()));
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 

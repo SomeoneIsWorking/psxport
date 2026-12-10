@@ -206,6 +206,12 @@ void RectRegion::add(RecordRect rect) {
   if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0) {
     return;
   }
+  // Inside a kept rect it changes nothing; most of a batch's shapes land in the one rect of its buffer.
+  for (const RecordRect &kept : rects_) {
+    if (kept.x0 <= rect.x0 && kept.y0 <= rect.y0 && rect.x1 <= kept.x1 && rect.y1 <= kept.y1) {
+      return;
+    }
+  }
   for (bool grew = true; grew;) {
     grew = false;
     for (std::size_t i = 0; i < rects_.size(); i++) {

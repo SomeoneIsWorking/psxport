@@ -35,6 +35,12 @@ struct PresentInputs {
   // The picture's shape, width to height, when it is not 4:3 widened by disp_w / native_w (a crop's band). 0 = that.
   int picture_w = 0;
   int picture_h = 0;
+  // Columns of disp_w, from sx + inner_x, sampled from the interior source rather than the picture: a margin canvas's
+  // buffer columns, which the VRAM image holds at the source point plus (inner_dx, inner_dy). 0 = none.
+  int inner_x = 0;
+  int inner_w = 0;
+  int inner_dx = 0;
+  int inner_dy = 0;
 };
 
 struct PresentPlan {
@@ -45,6 +51,7 @@ struct PresentPlan {
   int fade[4];        // fragment uniform: mode, r, g, b
   int fmt[4];         // fragment uniform: fmt[0] = 24bpp flag; sampled rows outside [fmt[1], fmt[2]) are black
   int cols[4];        // fragment uniform: sampled columns outside [cols[0], cols[1]) are black
+  int inner[4];       // fragment uniform: columns [inner[0], inner[1]) read the interior source, offset by [2], [3]
   int src_ires;       // 0 = sample the native target, >1 = sample the ires target
 };
 
@@ -126,6 +133,12 @@ inline PresentPlan planPresent(const PresentInputs &in) {
   } else {
     p.cols[0] = p.disp[0];
     p.cols[1] = p.disp[0] + p.disp[2];
+  }
+  if (in.inner_w > 0 && p.fmt[0] == 0) {
+    p.inner[0] = (in.sx + in.inner_x) * scale;
+    p.inner[1] = (in.sx + in.inner_x + in.inner_w) * scale;
+    p.inner[2] = in.inner_dx * scale;
+    p.inner[3] = in.inner_dy * scale;
   }
   return p;
 }

@@ -210,6 +210,12 @@ void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs
   inputs.drawn_w = presented.drawn.x1 - presented.drawn.x0;
   inputs.content_w = 0;
   inputs.present_ires = presented.scale > 1 ? presented.scale : 0;
+  if (presented.interior != nullptr && presented.origin) {
+    inputs.inner_x = presented.interiorRect.x0 - shown.x0;
+    inputs.inner_w = presented.interiorRect.x1 - presented.interiorRect.x0;
+    inputs.inner_dx = presented.origin->x;
+    inputs.inner_dy = presented.origin->y;
+  }
   // A crop canvas has its own scale, never the image's.
   if (view.crop.active() && presented.scale != build.scale) {
     // The band of the 4:3 display: its full width over its share of the rows, the scanout window being the band.
