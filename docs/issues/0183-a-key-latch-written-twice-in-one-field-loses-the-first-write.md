@@ -79,4 +79,4 @@ both cores as heard by nobody (`tools/oracle/spu_state.py`, docs/oracle.md), and
 across cores (`psx-tomba/scratch/player-bugs-3/oracle-b.log`).
 
 ## Session transcripts (2026-12-05)
-Transcripts: the 2026-10-27 Tomba agent landed the timed SPU and latch rule; it was found on the trace of the user's 2026-10-27 Tomba report ("[quote removed]"); no session closes the native-override gap above.
+Transcripts: the 2026-10-27 Tomba agent landed the timed SPU and latch rule; it was found on the trace of the user's 2026-10-27 Tomba report (the fisherman cutscene's dialog tone leaked into gameplay); no session closes the native-override gap above.

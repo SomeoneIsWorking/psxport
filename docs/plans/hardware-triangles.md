@@ -8,7 +8,7 @@ updated: 2026-12-05
 
 # Hardware triangles and fixed-function blending
 
-User, 2026-11-16: "[quote removed]".
+User, 2026-11-16: hardware triangles and hardware blending are wanted; pixel-exact output is not a constraint.
 
 ## Why
 

@@ -5,7 +5,7 @@ library executes non-native guest code on its own interpreter (`runtime/cpu/gues
 reference emulator is built into separate test/diagnostic targets that the gameplay library and
 consumers do not link and cannot select through configuration, CLI, or UI.
 
-USER, 2026-07-01: *"[quote removed]"*.
+User, 2026-07-01: a real oracle is needed for interleaved divergence comparison.
 
 That requirement remains: comparison must align meaningful game state, report the first observable
 divergence, and state each instrument's blind spot. No product configuration selects an oracle.

@@ -7,7 +7,7 @@ created: 2026-12-06
 
 # 0222 — The overlay menu lags
 
-User, 2026-12-06, on the Ally (1920x1080 sink, Tomba! 2, fps60, ires 0): "[quote removed]".
+User, 2026-12-06, on the Ally (1920x1080 sink, Tomba! 2, fps60, ires 0): the RmlUi overlay menu lags.
 
 The overlay menu (ESC, Guide or L3 + R3) is `runtime/ui/` on RmlUi, updated by `RmlOverlay::newFrame` once per
 present from `DisplayPresenter` and drawn by `RmlOverlay::recordGpu` into the sink pass (`RenderState::recordScreen`).

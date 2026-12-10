@@ -9,7 +9,7 @@ created: 2026-12-10
 
 ## Observed
 
-The user, 2026-12-10: "[quote removed]". Every Tekken 3 screen past the boot card
+The user, 2026-12-10, Fedora: Tekken 3 has widescreen and interlacing problems. Every Tekken 3 screen past the boot card
 and the movie is 368x480 interlaced with E1 bit 10 clear: attract, title menu, character select, load, stage
 intro and fight (`disp` at each mode change). The device skipped the displayed field's rows (`skipRowParity`) and
 `RecordRasterizer::selectField` showed the field just drawn, each row doubled over its pair, so every edge stepped

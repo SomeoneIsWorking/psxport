@@ -8,7 +8,7 @@ updated: 2026-12-05
 
 # 0206 — Controller glyphs (Xbox and PlayStation)
 
-User, 2026-11-13: "[quote removed]".
+User, 2026-11-13: add Xbox glyphs and SVG fonts.
 
 ## What
 

@@ -31,7 +31,7 @@ User, 2026-11-13: "[quote removed]"
 - Daemeous's rood-boi fork (CC0) loads HD texture packs for Vagrant Story: its loader may be copied.
 - VS Reimagined's 4K texture pack forbids use with other ports or emulators without written permission
   from HDRcade.
-- Existing online packs (user, 2026-11-13: "[quote removed]"): none found for
+- Existing online packs (user, 2026-11-13: most are upscales, so probably not): none found for
   Spyro 1 or Tomba 2 (searched 2026-11-13); the Emulation General list has no Tomba entry, and most PS1
   packs target Beetle PSX HW. Whether to load third-party packs at all is open; the loader's keying
   decides which existing packs could load.
@@ -78,7 +78,7 @@ names it by packet address as its draw runs (`GameRuntime::artMoments`), the sea
 in-between copy it to their primitives, so an animation that holds a frame across logic frames, each node on its own
 count, shows its own progress (psx-tomba's A06 flames hold each frame two ticks).
 
-User, 2026-12-08: "[quote removed]". The plan's goal case: a higher-quality Tomba in Tomba 2, behind a default-off
+User, 2026-12-08: asked for a better Tomba model. The plan's goal case: a higher-quality Tomba in Tomba 2, behind a default-off
 setting, made without a hand artist.
 
 Steps 3-6 built (2026-12-08): `VisualPack` (`runtime/psx/mods/`) loads `<user data>/mods/*/pack.json` (art and
@@ -173,7 +173,7 @@ and a six-sided palm, so the set is 2,070 triangles (2,118 with the mouth-open h
 third pass's. Cost on, same replay: CPU frame p50 43.5 to 49.8 Minsn per logic frame, replay 14.7 to 15.7, render
 thread 18.9 to 25.4, GPU triangles 2.24 to 2.98 k per present. The render thread is still 3 M over the second pass.
 
-User, 2026-12-08, after the fourth pass's sheets: "[quote removed]" Yes: in all three references
+User, 2026-12-08, after the fourth pass's sheets, asked whether Tomba's hair should be spiky. Yes: in all three references
 every lock is thick at its root and tapers to a sharp point, as the game's own hair does, and the fourth pass's blunt
 curled tips read as a mop. Fifth pass: each lock is a spike, as wide as the lock's LOCKS width at its root and
 narrowing evenly to a sharp tip one more stretch of its spine beyond the spine's end, curving back and up; the crest
@@ -182,8 +182,8 @@ entries (6 to 8, the least blue of the ramp) instead of 7 to 9, and the silhouet
 Triangles and cost are unchanged from the fourth pass (2,070 in the set; render thread p50 25.4 Minsn on). Crops
 `p5_*.png`, `p5_views.png` beside `1.png`.
 
-User, 2026-12-08, after the fifth pass: "[quote removed]", then: "[quote removed]"
-. Sixth pass, from the game's model: every part keeps its own triangles,
+User, 2026-12-08, after the fifth pass: too much was wrong with the model; go back to the
+game's model and only add small details. Sixth pass, from the game's model: every part keeps its own triangles,
 silhouette, proportions, art and corner colours, and the pass 3 to 5 hair locks, ear cups and rebuilt hands are gone.
 What stays on top: each hair spike's tip drawn out 6% along itself so it ends sharper, the shins rounded and the knee
 balls, his page at 4x. Tried and left out, each looking worse somewhere: rounding the hair (a crack along the crest

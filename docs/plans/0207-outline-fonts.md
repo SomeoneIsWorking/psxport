@@ -8,7 +8,7 @@ updated: 2026-12-06
 
 # 0207 — Outline ("SVG") fonts for game text
 
-User, 2026-11-13: "[quote removed]". An "SVG font" is an outline
+User, 2026-11-13: add Xbox glyphs and SVG fonts. An "SVG font" is an outline
 font rendered crisp at any size (TTF/OTF through SDF or MSDF), not the SVG file format.
 
 ## What

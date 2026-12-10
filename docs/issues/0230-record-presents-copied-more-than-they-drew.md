@@ -7,7 +7,7 @@ created: 2026-12-10
 
 # 0230 — Record presents copied more pixels than they drew
 
-User, 2026-12-10, playing Tomba! 2 on the Ally: "[quote removed]" (psx-tomba issue 0105). The GPU meter
+User, 2026-12-10, playing Tomba! 2 on the Ally: performance is poor (psx-tomba issue 0105). The GPU meter
 (`[perf] gpu`, per record present) showed about 20 Mpx copied against 11-15 Mpx drawn. The Ally is most likely
 GPU-bound, so the copies were the big waste.
 
