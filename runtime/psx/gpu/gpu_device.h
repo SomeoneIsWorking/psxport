@@ -87,7 +87,7 @@ public:
     mMirror.seed(vram);
   }
   void resumeRecord(TapResume &&resume) {
-    mTap.resume(std::move(resume), mRegisters.texDisableAllowed(), mRegisters.skipParity());
+    mTap.resume(std::move(resume), mRegisters.texDisableAllowed());
   }
 
   // The GP0 work executed since the previous call, in execution order, into `into`, whose storage the next

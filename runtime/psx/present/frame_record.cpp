@@ -50,21 +50,6 @@ void FrameRecord::refuseFull() const {
   std::abort();
 }
 
-std::optional<int> FrameRecord::undrawnRowParity() const {
-  for (auto entry = entries_.rbegin(); entry != entries_.rend(); ++entry) {
-    int parity = -1;
-    if (const auto *primitive = std::get_if<DrawPrimitive>(&*entry)) {
-      parity = primitive->state.skipRowParity;
-    } else if (const auto *fill = std::get_if<VramFill>(&*entry)) {
-      parity = fill->skipRowParity;
-    } else {
-      continue;
-    }
-    return parity >= 0 ? std::optional<int>(parity) : std::nullopt;
-  }
-  return std::nullopt;
-}
-
 RecordEntry *FrameRecord::last() {
   return entries_.empty() ? nullptr : &entries_.back();
 }
@@ -246,8 +231,7 @@ void writeState(BlobWriter &out, const RecordDrawState &state) {
                           state.windowMaskX,
                           state.windowMaskY,
                           state.windowOffsetX,
-                          state.windowOffsetY,
-                          state.skipRowParity}) {
+                          state.windowOffsetY}) {
     out.i32(value);
   }
   out.boolean(state.maskSet);
@@ -269,8 +253,7 @@ RecordDrawState readState(BlobReader &in) {
                      &state.windowMaskX,
                      &state.windowMaskY,
                      &state.windowOffsetX,
-                     &state.windowOffsetY,
-                     &state.skipRowParity}) {
+                     &state.windowOffsetY}) {
     *value = in.i32();
   }
   state.maskSet = in.boolean();
@@ -368,7 +351,7 @@ DrawPrimitive readPrimitive(BlobReader &in) {
 }
 
 void writeEntry(BlobWriter &out, const VramFill &fill) {
-  for (const int value : {fill.x, fill.y, fill.width, fill.height, fill.skipRowParity}) {
+  for (const int value : {fill.x, fill.y, fill.width, fill.height}) {
     out.i32(value);
   }
   out.u16(fill.value);
@@ -376,7 +359,7 @@ void writeEntry(BlobWriter &out, const VramFill &fill) {
 
 VramFill readFill(BlobReader &in) {
   VramFill fill;
-  for (int *value : {&fill.x, &fill.y, &fill.width, &fill.height, &fill.skipRowParity}) {
+  for (int *value : {&fill.x, &fill.y, &fill.width, &fill.height}) {
     *value = in.i32();
   }
   fill.value = in.u16();

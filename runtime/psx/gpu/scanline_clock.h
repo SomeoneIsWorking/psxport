@@ -1,4 +1,4 @@
-// scanline_clock.h — the video clock's scanline and field: what GPUSTAT bits 13 and 31 and the interlaced draw skip
+// scanline_clock.h — the video clock's scanline and field: what GPUSTAT bits 13 and 31
 // read. Written from psx-spx "GPU Timings" and "GPU Status Register".
 #pragma once
 
@@ -25,8 +25,7 @@ public:
   [[nodiscard]] bool oddField() const {
     return oddField_;
   }
-  // The VRAM row parity a 480-line display reads this field, which drawing with E1 bit 10 clear leaves alone; -1 at
-  // 240 lines.
+  // The VRAM row parity a 480-line display reads this field; -1 at 240 lines.
   [[nodiscard]] int skipParity(const DisplayRegisters &display) const;
 
   void save(psx::platform::BlobWriter &out) const;

@@ -66,10 +66,6 @@ Clip nativeClip(const RecordDrawState &state) {
   return Clip{state.clipX0, state.clipY0, state.clipX1, std::min(state.clipY1, kVramHeight - 1)};
 }
 
-bool skipsRow(const RecordDrawState &state, int nativeY) {
-  return state.skipRowParity >= 0 && (nativeY & 1) == state.skipRowParity;
-}
-
 // An inclusive texel coordinate range, or the whole axis.
 struct TexelRange {
   int low = 256;
@@ -900,10 +896,6 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   flags |= state.maskSet ? kOpMaskSet : 0u;
   flags |= static_cast<std::uint32_t>(state.blendMode & 3) << kOpBlendShift;
   flags |= static_cast<std::uint32_t>(state.texMode & 3) << kOpTexModeShift;
-  // A crop canvas shows the record's picture whole; the field weave stays in the image.
-  if (state.skipRowParity >= 0 && pass_ == Pass::Main) {
-    flags |= kOpSkipRows | (state.skipRowParity != 0 ? kOpSkipParity : 0u);
-  }
   flags |= primitive.flipX ? kOpFlipX : 0u;
   flags |= primitive.flipY ? kOpFlipY : 0u;
   // At native scale a font's own bitmap is exact; lettering's is not its text.
@@ -2018,29 +2010,27 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
     const int px = static_cast<int>((x >> 32) & 2047u);
     const auto unwrappedX = static_cast<int>(static_cast<std::int64_t>(x) >> 32);
     const int py = static_cast<int>((y >> 32) & 2047u);
-    if (pass_ == Pass::Crop || !skipsRow(primitive.state, py)) {
-      const std::uint32_t cr = primitive.gouraud ? red(i) : p0.r;
-      const std::uint32_t cg = primitive.gouraud ? green(i) : p0.g;
-      const std::uint32_t cb = primitive.gouraud ? blue(i) : p0.b;
-      const std::uint32_t colour = cr | (cg << 8) | (cb << 16);
-      for (const PlaneClip &planeClip : clips) {
-        // A canvas continues the picture past VRAM's columns, where the 11-bit position would wrap.
-        const int nx = unwraps(planeClip.plane) ? unwrappedX : px;
-        const int ny = unwraps(planeClip.plane) ? ((py ^ 1024) - 1024) : py;
-        const Clip &clip = planeClip.clip;
-        if (nx >= clip.x0 && nx <= clip.x1 && ny >= clip.y0 && ny <= clip.y1) {
-          target(planeClip.plane);
-          const RecordShape quad{.x0 = std::max(nx * s + shiftX, clip.x0 * s),
-                                 .y0 = std::max(ny * s + shiftY, clip.y0 * s),
-                                 .x1 = std::min((nx + 1) * s + shiftX, (clip.x1 + 1) * s),
-                                 .y1 = std::min((ny + 1) * s + shiftY, (clip.y1 + 1) * s),
-                                 .param = colour};
-          if (quad.x0 < quad.x1 && quad.y0 < quad.y1) {
-            place(quad);
-          }
-          markWritten({nx, ny, nx + 1, ny + 1});
-          reaches_ = true;
+    const std::uint32_t cr = primitive.gouraud ? red(i) : p0.r;
+    const std::uint32_t cg = primitive.gouraud ? green(i) : p0.g;
+    const std::uint32_t cb = primitive.gouraud ? blue(i) : p0.b;
+    const std::uint32_t colour = cr | (cg << 8) | (cb << 16);
+    for (const PlaneClip &planeClip : clips) {
+      // A canvas continues the picture past VRAM's columns, where the 11-bit position would wrap.
+      const int nx = unwraps(planeClip.plane) ? unwrappedX : px;
+      const int ny = unwraps(planeClip.plane) ? ((py ^ 1024) - 1024) : py;
+      const Clip &clip = planeClip.clip;
+      if (nx >= clip.x0 && nx <= clip.x1 && ny >= clip.y0 && ny <= clip.y1) {
+        target(planeClip.plane);
+        const RecordShape quad{.x0 = std::max(nx * s + shiftX, clip.x0 * s),
+                               .y0 = std::max(ny * s + shiftY, clip.y0 * s),
+                               .x1 = std::min((nx + 1) * s + shiftX, (clip.x1 + 1) * s),
+                               .y1 = std::min((ny + 1) * s + shiftY, (clip.y1 + 1) * s),
+                               .param = colour};
+        if (quad.x0 < quad.x1 && quad.y0 < quad.y1) {
+          place(quad);
         }
+        markWritten({nx, ny, nx + 1, ny + 1});
+        reaches_ = true;
       }
     }
   }
@@ -2125,9 +2115,6 @@ void RecordPlanner::Builder::addFill(const present::VramFill &fill) {
   target(0);
   RecordOp op{};
   op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Fill);
-  if (fill.skipRowParity >= 0) {
-    op[kOpFlags] |= kOpSkipRows | (fill.skipRowParity != 0 ? kOpSkipParity : 0u);
-  }
   op[kOpColour] = fill.value;
   commit(op, false);
 }

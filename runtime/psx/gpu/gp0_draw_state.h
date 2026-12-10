@@ -23,9 +23,6 @@ struct Gp0DrawRegisters {
   bool drawToDisplay = false;     // E1 bit 10
   bool dither = false;            // E1 bit 9: GPUSTAT shows it; no record op dithers
   std::uint16_t texPage = 0;      // the last texpage's bits 0-8 (page, blend, raw colour mode) as GPUSTAT shows them
-  // The row parity a 480-line interlaced display reads this field, left undrawn while E1 bit 10 is clear; -1 when
-  // every row draws.
-  int displaySkipParity = -1;
 
   bool operator==(const Gp0DrawRegisters &) const = default;
 };
@@ -49,7 +46,7 @@ public:
   // GP1(00): as GP0(E1-E6) 0.
   void softReset();
   // The GP1 side: GP1(09) and the display's interlaced field.
-  void setControl(bool texDisableAllowed, int displaySkipParity);
+  void setControl(bool texDisableAllowed);
 
   [[nodiscard]] const Gp0DrawRegisters &registers() const {
     return registers_;
@@ -59,7 +56,7 @@ public:
     return gpu::environmentWords(registers_);
   }
   // The environment environmentWords() gave, under the GP1 side given.
-  void restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed, int displaySkipParity);
+  void restore(const std::array<std::uint32_t, 6> &words, bool texDisableAllowed);
   [[nodiscard]] const present::RecordDrawState &state() const {
     return registers_.state;
   }
@@ -71,7 +68,6 @@ public:
 
 private:
   void setTexPage(std::uint16_t attribute);
-  void updateSkipParity();
 
   Gp0DrawRegisters registers_;
 };

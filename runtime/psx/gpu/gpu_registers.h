@@ -45,10 +45,6 @@ public:
   [[nodiscard]] bool texDisableAllowed() const {
     return texDisableAllowed_;
   }
-  // The row parity an interlaced display leaves undrawn now, -1 when it draws both.
-  [[nodiscard]] int skipParity() const {
-    return clock_.skipParity(display_);
-  }
 
   void save(psx::platform::BlobWriter &out) const;
   // False when the registers read do not decode.

@@ -293,9 +293,9 @@ bool Gp0RecordTap::read(psx::platform::BlobReader &in, TapResume &resume, std::s
   return true;
 }
 
-void Gp0RecordTap::resume(TapResume &&resume, bool texDisableAllowed, int displaySkipParity) {
+void Gp0RecordTap::resume(TapResume &&resume, bool texDisableAllowed) {
   nextSequence_ = resume.nextSequence;
-  drawState_.restore(resume.environment, texDisableAllowed, displaySkipParity);
+  drawState_.restore(resume.environment, texDisableAllowed);
   clutCacheTag_ = resume.clutCacheTag;
   clutCache_ = resume.clutCache;
   if (resume.record) {
@@ -467,7 +467,7 @@ void Gp0RecordTap::executeCommand() {
     return;
   }
   if (command.opcodeByte() == static_cast<std::uint8_t>(Gp0Opcode::FillRect)) {
-    const present::VramFill fill = decodeFill(words_, drawState_.state());
+    const present::VramFill fill = decodeFill(words_);
     mirror_.fill(fill);
     record_.append(fill);
     words_.clear();
