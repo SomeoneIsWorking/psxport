@@ -11,7 +11,7 @@ updated: 2026-12-05
 Asked 2026-12-05 (Fedora) by the user: a test program for this kind of work instead of driving the games each
 time, like a benchmark tool.
 
-"[quote removed]" is the plan 0219 work: checking that the record path draws, reads back and restores VRAM
+The work meant is the plan 0219 work: checking that the record path draws, reads back and restores VRAM
 right, and measuring what it costs, which until now meant booting Tomba 2 and Spyro, loading bug-report states and
 shooting presents.
 
