@@ -32,6 +32,10 @@ struct RecordPicture {
   int scale = 1;
   // The VRAM point at the texture's (0, 0); none for a crop band, whose world and UI have their own scales.
   std::optional<gpu::VramPoint> origin;
+  // A margin canvas's buffer columns (`interiorRect`, in the texture's pixels) are left in the VRAM image they are
+  // drawn on, `interior`, at the same VRAM point; none for any other picture.
+  SDL_GPUTexture *interior = nullptr;
+  gpu::RecordRect interiorRect;
 };
 
 // A margin canvas's buffer and the windows of the record that last drew it, as a machine state carries it.
@@ -126,7 +130,8 @@ public:
     return work_;
   }
 
-  // `picture` at the image scale as row-major halfwords, after everything submitted before it.
+  // `picture` at the image scale as row-major halfwords, after everything submitted before it; a margin canvas's
+  // buffer columns are first copied in from its interior.
   MappedTransfer download(const RecordPicture &picture);
 
   // Each margin canvas's buffer and windows.
@@ -221,8 +226,9 @@ private:
   void releasePlane(Plane &plane);
   // Keeps a canvas for `view`'s display, created from the image with empty margins and `windows`.
   void showCanvas(const RecordView &view, const present::RecordWindows &windows);
-  // The buffer's columns from the image; a new canvas is cleared first, a kept one keeps its margins.
-  void seedCanvas(Canvas &canvas, bool fresh);
+  // A new margin canvas's image and before, black: only its margins are ever drawn or read, its buffer's columns
+  // stay in the VRAM image (RecordPicture::interior).
+  void clearCanvas(Canvas &canvas);
   // A new canvas of `shape` and `windows`, seeded from the image; the least recently shown goes when all are taken.
   Canvas &addCanvas(const gpu::RecordCanvas &shape, const present::RecordWindows &windows);
   // `record` rasterized on top of the image and canvases, the state before it kept.
@@ -238,14 +244,12 @@ private:
   std::span<const gpu::RecordCanvas> canvasShapes(present::HorizontalMargins margins);
   // Whether `plan` changed canvas `index`: drew into it, or into the image inside a margin canvas's buffer.
   bool drewCanvas(const gpu::RecordRasterPlan &plan, std::size_t index) const;
-  // A margin canvas draws only its margins (RecordPlanner); its buffer's columns take the image's pixels `written`.
-  void copyInteriors(const gpu::RecordRect &written, bool inBetween);
   // A canvas `plan` drew into takes its windows.
   void adoptWindows(const gpu::RecordRasterPlan &plan, const present::RecordWindows &windows);
   // The part of plane `index` a record of `margins` can change or show: the canvas windows before and after it.
   gpu::RecordRect copiedRect(int index, present::HorizontalMargins margins);
   // copiedRect less a margin canvas's buffer columns, which its before, in-between and snapshot copies never read:
-  // only its margins are drawn, and its buffer's columns come from the image's own copies (copyInteriors).
+  // only its margins are drawn, and its buffer's columns are the image's (RecordPicture::interior).
   std::array<gpu::RecordRect, 2> copiedStrips(int index, present::HorizontalMargins margins);
   Plane &plane(int index);
   // Shows the canvas's windows, or `windows` for an in-between that drew the canvas.
@@ -261,7 +265,7 @@ private:
                   std::uint32_t planeVertexShape,
                   bool depthTarget,
                   const SDL_Rect &whole);
-  // Copies the capture's canvas pixels into capture_, sized to them.
+  // Copies the capture's canvas pixels into capture_, sized to them: a margin canvas's buffer columns from the image.
   void capture(const gpu::RecordCapture &capture);
   // `source` of `from` to (`toX`, `toY`) of `to`, both in native pixels of textures at `scale`.
   struct TextureCopy {

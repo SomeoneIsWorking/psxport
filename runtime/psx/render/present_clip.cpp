@@ -71,11 +71,12 @@ void PresentClip::record(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *image, Pixel
 
 void PresentClip::recordDrawn(SDL_GPUCommandBuffer *cmd,
                               SDL_GPUGraphicsPipeline *pipeline,
-                              SDL_GPUTextureSamplerBinding source,
+                              std::span<const SDL_GPUTextureSamplerBinding> sources,
                               std::span<const std::byte> uniform,
                               present::PaneRect viewport,
                               PixelSize size) {
-  if (!enabled_ || source.texture == nullptr || size.width <= 0 || size.height <= 0 || !ensureFrames()) {
+  if (!enabled_ || sources.empty() || sources.front().texture == nullptr || size.width <= 0 || size.height <= 0 ||
+      !ensureFrames()) {
     return;
   }
   const present::PaneRect fit = present::letterbox(size.width, size.height, kSize.width, kSize.height);
@@ -99,7 +100,7 @@ void PresentClip::recordDrawn(SDL_GPUCommandBuffer *cmd,
   SDL_BindGPUGraphicsPipeline(pass, pipeline);
   SDL_SetGPUViewport(pass, &area);
   SDL_SetGPUScissor(pass, &scissor);
-  SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
+  SDL_BindGPUFragmentSamplers(pass, 0, sources.data(), static_cast<Uint32>(sources.size()));
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
   SDL_EndGPURenderPass(pass);
   advance();

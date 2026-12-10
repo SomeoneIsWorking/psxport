@@ -22,6 +22,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <optional>
@@ -35,6 +36,7 @@ struct PresentUniform {
   std::int32_t fade[4];
   std::int32_t fmt[4];
   std::int32_t cols[4];
+  std::int32_t inner[4];
 };
 
 // image.frag's `PC { vec4 fade; vec4 source; }`: brightness in fade[0], 1 when the picture's own fade was applied
@@ -55,8 +57,20 @@ PresentUniform presentUniform(const present::PresentPlan &plan) {
     uniform.fade[i] = plan.fade[i];
     uniform.fmt[i] = plan.fmt[i];
     uniform.cols[i] = plan.cols[i];
+    uniform.inner[i] = plan.inner[i];
   }
   return uniform;
+}
+
+// present.frag's samplers: the picture, and the VRAM image holding a margin canvas's buffer columns (the picture again
+// when it has none).
+std::array<SDL_GPUTextureSamplerBinding, 2>
+presentSamplers(SDL_GPUTexture *source, SDL_GPUTexture *interior, SDL_GPUSampler *nearest) {
+  return {{{source, nearest}, {interior != nullptr ? interior : source, nearest}}};
+}
+
+std::array<SDL_GPUTextureSamplerBinding, 1> imageSampler(SDL_GPUTexture *image, SDL_GPUSampler *sampler) {
+  return {{{image, sampler}}};
 }
 
 } // namespace
@@ -221,11 +235,12 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
   if (plan.build) {
     ensureVramTexture();
     SDL_GPUTexture *source = presentsRecord_ ? record_->presented().texture : vramTexture_;
-    direct_ = DirectPicture{plan, source};
+    SDL_GPUTexture *interior = presentsRecord_ ? record_->presented().interior : nullptr;
+    direct_ = DirectPicture{plan, source, interior};
     const PresentUniform uniform = presentUniform(plan);
     clip_.recordDrawn(cmd,
                       device_.presentBoxPipeline(),
-                      {source, device_.nearestSampler()},
+                      presentSamplers(source, interior, device_.nearestSampler()),
                       bytesOf(uniform),
                       plan.viewport,
                       {plan.sink_w, plan.sink_h});
@@ -275,14 +290,15 @@ void RenderState::show() {
 
 void RenderState::drawPresentImage(SDL_GPUCommandBuffer *cmd,
                                    const present::PresentPlan &plan,
-                                   SDL_GPUTexture *source) {
+                                   SDL_GPUTexture *source,
+                                   SDL_GPUTexture *interior) {
   ensurePresentImage({plan.sink_w, plan.sink_h});
   const PresentUniform uniform = presentUniform(plan);
   SDL_GPURenderPass *pass = beginClearedPass(cmd, presentImage_);
   drawFullscreen(cmd,
                  pass,
                  device_.presentPipeline(),
-                 {source, device_.nearestSampler()},
+                 presentSamplers(source, interior, device_.nearestSampler()),
                  bytesOf(uniform),
                  plan.viewport,
                  presentImageSize_);
@@ -299,7 +315,7 @@ void RenderState::buildDirectImage() {
     return;
   }
   SDL_GPUCommandBuffer *cmd = device_.acquire();
-  drawPresentImage(cmd, picture.plan, picture.source);
+  drawPresentImage(cmd, picture.plan, picture.source, picture.interior);
   device_.submit(cmd, "present image");
 }
 
@@ -350,7 +366,7 @@ void RenderState::recordScreen(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target
     drawFullscreen(cmd,
                    pass,
                    device_.sinkPresentPipeline(),
-                   {direct_->source, device_.nearestSampler()},
+                   presentSamplers(direct_->source, direct_->interior, device_.nearestSampler()),
                    bytesOf(uniform),
                    direct_->plan.viewport,
                    size);
@@ -359,7 +375,7 @@ void RenderState::recordScreen(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target
     drawFullscreen(cmd,
                    pass,
                    device_.sinkPipeline(),
-                   {presentImage_, device_.nearestSampler()},
+                   imageSampler(presentImage_, device_.nearestSampler()),
                    bytesOf(ImageUniform{{1.0f, 0.0f, 0.0f, 0.0f}}),
                    present::letterbox(presentImageSize_.width, presentImageSize_.height, size.width, size.height),
                    size);
@@ -395,7 +411,7 @@ void RenderState::buildHostImage(SDL_GPUCommandBuffer *cmd, float fade) {
   drawFullscreen(cmd,
                  pass,
                  device_.imagePipeline(),
-                 {hostImage_, device_.linearSampler()},
+                 imageSampler(hostImage_, device_.linearSampler()),
                  bytesOf(ImageUniform{{fade, 0.0f, 0.0f, 0.0f},
                                       {static_cast<float>(fit.source.x) / width,
                                        static_cast<float>(fit.source.y) / height,

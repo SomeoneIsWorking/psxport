@@ -129,7 +129,10 @@ private:
   // The record view of `display` under this frame's guest display plan.
   RecordView recordView(const gpu::RecordRect &display) const;
   bool recordShot(const char *path);
-  void drawPresentImage(SDL_GPUCommandBuffer *cmd, const present::PresentPlan &plan, SDL_GPUTexture *source);
+  void drawPresentImage(SDL_GPUCommandBuffer *cmd,
+                        const present::PresentPlan &plan,
+                        SDL_GPUTexture *source,
+                        SDL_GPUTexture *interior);
   // The pending direct picture into the present image, in its own submit; nothing when none is pending.
   void buildDirectImage();
   // Counts the present and marks it for show().
@@ -161,6 +164,7 @@ private:
   struct DirectPicture {
     present::PresentPlan plan;
     SDL_GPUTexture *source = nullptr;
+    SDL_GPUTexture *interior = nullptr; // RecordPicture::interior
   };
   std::optional<DirectPicture> direct_;
   SinkIdleState sink_;

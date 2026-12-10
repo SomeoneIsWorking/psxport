@@ -140,7 +140,9 @@ is refused by name.
   lands inside their bounds, so work nothing asks about is never done. A triangle
   whose stored places give it area where its words give none, such as a sliver a clip cut between two crossings
   that round to one word, draws and counts like any other. A batch's snapshot refresh covers every scaled pixel its
-  shapes can reach. A line plans as one rect per pixel.
+  shapes can reach. What a batch writes is kept as a few rects (`RecordPlaneBatch::dirty`), so a texture page written
+  beside the drawn buffer never makes the before, in-between and snapshot copies span the VRAM between them. A line
+  plans as one rect per pixel.
 - **Scale.** S is the internal-resolution setting (`setires`, `mods.ires`). Vertices and the draw
   area scale; texels and CLUTs stay on the native grid; sprites, lines and fills cover
   S×S blocks; uploads replicate, copies run at full resolution. A texel reads the pixel of its S×S block
@@ -687,9 +689,11 @@ be filled is therefore pillarboxed in place: the picture moves on the sink only 
 the drawn windows before and after the record (Mega Man X4 at a camera bound and at a far layer's map end,
 psx-mega-man-x4 issue 0044). Each record entry is planned once per plane:
 
-- A canvas is shaded only in its margins. Its buffer's columns are the image's: `RecordRasterizer::copyInteriors` copies
-  the image's written pixels in after each record and before a capture of the canvas, and the canvas's before,
-  in-between and snapshot copies take only its margin strips (`copiedStrips`). So each pixel is shaded once.
+- A canvas is shaded only in its margins. Its buffer's columns stay in the image and are never copied in: the present
+  reads them there (`RecordPicture::interior`, `PresentPlan::inner`, `present.frag` `u_inner`), a capture of the canvas
+  takes them from the image, and a record shot copies them in first (`RecordRasterizer::download`). The canvas's
+  before, in-between and snapshot copies take only its margin strips (`copiedStrips`). So each pixel is shaded once and
+  copied only where a later read needs it (psxport issue 0230).
 - A primitive whose draw area spans the buffer's columns (x range equal, rows inside the buffer; a title may inset its rows) draws into the
   canvas's margins, its x clip widened to the record's window (`planeClips`, two clips, one a side). Any other
   primitive reaches the canvas only through the image.

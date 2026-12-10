@@ -21,9 +21,9 @@ namespace {
 
 constexpr ShaderCode kFullscreenVertex{
     spv_g_fullscreen_vert, spv_g_fullscreen_vert_len, {0, 0, 0}, PSXPORT_MSL(fullscreen_vert)};
-constexpr ShaderCode kPresentFragment{spv_g_present_frag, spv_g_present_frag_len, {1, 1, 0}, PSXPORT_MSL(present_frag)};
+constexpr ShaderCode kPresentFragment{spv_g_present_frag, spv_g_present_frag_len, {2, 1, 0}, PSXPORT_MSL(present_frag)};
 constexpr ShaderCode kPresentBoxFragment{
-    spv_g_present_box_frag, spv_g_present_box_frag_len, {1, 1, 0}, PSXPORT_MSL(present_box_frag)};
+    spv_g_present_box_frag, spv_g_present_box_frag_len, {2, 1, 0}, PSXPORT_MSL(present_box_frag)};
 constexpr ShaderCode kImageFragment{spv_g_image_frag, spv_g_image_frag_len, {1, 1, 0}, PSXPORT_MSL(image_frag)};
 constexpr ShaderCode kPaneVertex{spv_g_pane_vert, spv_g_pane_vert_len, {0, 1, 0}, PSXPORT_MSL(pane_vert)};
 constexpr ShaderCode kPaneFragment{spv_g_pane_frag, spv_g_pane_frag_len, {1, 1, 0}, PSXPORT_MSL(pane_frag)};

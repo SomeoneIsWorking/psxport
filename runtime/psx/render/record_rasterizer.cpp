@@ -564,29 +564,11 @@ bool RecordRasterizer::drewCanvas(const gpu::RecordRasterPlan &plan, std::size_t
   }
   const Canvas &canvas = canvases_[index];
   return !canvas.shape.crop() && std::ranges::any_of(plan.batches, [&](const gpu::RecordBatch &batch) {
-    const RecordRect &dirty = batch.planes[0].dirty;
     const RecordRect &buffer = canvas.shape.buffer;
-    return dirty.x0 < buffer.x1 && buffer.x0 < dirty.x1 && dirty.y0 < buffer.y1 && buffer.y0 < dirty.y1;
+    return std::ranges::any_of(batch.planes[0].dirty.rects(), [&](const RecordRect &dirty) {
+      return dirty.x0 < buffer.x1 && buffer.x0 < dirty.x1 && dirty.y0 < buffer.y1 && buffer.y0 < dirty.y1;
+    });
   });
-}
-
-void RecordRasterizer::copyInteriors(const RecordRect &written, bool inBetween) {
-  for (Canvas &canvas : canvases_) {
-    if (canvas.shape.crop()) {
-      continue;
-    }
-    const RecordRect &buffer = canvas.shape.buffer;
-    const RecordRect inside{std::max(written.x0, buffer.x0),
-                            std::max(written.y0, buffer.y0),
-                            std::min(written.x1, buffer.x1),
-                            std::min(written.y1, buffer.y1)};
-    copyTexture({.from = inBetween ? vram_.inBetween : vram_.image,
-                 .source = inside,
-                 .to = inBetween ? canvas.plane.inBetween : canvas.plane.image,
-                 .toX = inside.x0 - canvas.plane.originX,
-                 .toY = inside.y0 - canvas.plane.originY,
-                 .scale = scale_});
-  }
 }
 
 void RecordRasterizer::adoptWindows(const gpu::RecordRasterPlan &plan, const present::RecordWindows &windows) {
@@ -673,22 +655,19 @@ RecordRasterizer::Canvas &RecordRasterizer::addCanvas(const RecordCanvas &shape,
   if (crop) {
     seedCrop(canvas);
   } else {
-    seedCanvas(canvas, true);
+    clearCanvas(canvas);
   }
   return canvas;
 }
 
-void RecordRasterizer::seedCanvas(Canvas &canvas, bool fresh) {
-  for (auto [from, to] : {std::pair{vram_.image, canvas.plane.image}, std::pair{vram_.before, canvas.plane.before}}) {
-    if (fresh) {
-      SDL_GPUColorTargetInfo clear = {};
-      clear.texture = to;
-      clear.load_op = SDL_GPU_LOADOP_CLEAR;
-      clear.store_op = SDL_GPU_STOREOP_STORE;
-      SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd_, &clear, 1, nullptr));
-      ++work_.renderPasses;
-    }
-    copyTexture({.from = from, .source = canvas.shape.buffer, .to = to, .toX = canvas.shape.reach, .scale = scale_});
+void RecordRasterizer::clearCanvas(Canvas &canvas) {
+  for (SDL_GPUTexture *texture : {canvas.plane.image, canvas.plane.before}) {
+    SDL_GPUColorTargetInfo clear = {};
+    clear.texture = texture;
+    clear.load_op = SDL_GPU_LOADOP_CLEAR;
+    clear.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd_, &clear, 1, nullptr));
+    ++work_.renderPasses;
   }
 }
 
@@ -709,11 +688,17 @@ void RecordRasterizer::present(const RecordView &view, bool inBetween, const pre
   } else if (canvas != nullptr) {
     const present::RecordWindows shown =
         windows != nullptr ? *windows : present::RecordWindows{canvas->view, {canvas->shape.left, canvas->shape.right}};
+    const RecordRect &buffer = canvas->shape.buffer;
     presented_ = {inBetween ? canvas->plane.inBetween : canvas->plane.image,
                   windowOf(canvas->shape, shown.view),
                   windowOf(canvas->shape, shown.drawn),
                   scale_,
-                  gpu::VramPoint{canvas->plane.originX, canvas->plane.originY}};
+                  gpu::VramPoint{canvas->plane.originX, canvas->plane.originY},
+                  inBetween ? vram_.inBetween : vram_.image,
+                  {buffer.x0 - canvas->plane.originX,
+                   buffer.y0 - canvas->plane.originY,
+                   buffer.x1 - canvas->plane.originX,
+                   buffer.y1 - canvas->plane.originY}};
   } else {
     presented_ = {inBetween ? vram_.inBetween : vram_.image, view.display, view.display, scale_, gpu::VramPoint{0, 0}};
   }
@@ -791,14 +776,10 @@ void RecordRasterizer::advance(const present::FrameRecord &record, std::span<con
   const bool crops = !canvases_.empty() && canvases_.front().shape.crop();
   execute(planner_.planVramUpload(vram, scale_, crops ? canvasShapes({}) : std::span<const RecordCanvas>{}), false);
   readBack_.reset();
-  for (Canvas &canvas : canvases_) {
-    if (crops) {
-      const RecordRect whole{0, 0, canvas.plane.width, canvas.plane.height};
-      copyTexture(
-          {.from = canvas.plane.image, .source = whole, .to = canvas.plane.before, .scale = canvas.plane.scale});
-    } else {
-      seedCanvas(canvas, false);
-    }
+  // A margin canvas keeps its margins; its buffer's columns are the image's.
+  for (Canvas &canvas : crops ? std::span(canvases_) : std::span<Canvas>{}) {
+    const RecordRect whole{0, 0, canvas.plane.width, canvas.plane.height};
+    copyTexture({.from = canvas.plane.image, .source = whole, .to = canvas.plane.before, .scale = canvas.plane.scale});
   }
   applied_ = record.sequence();
   beforeHeld_ = false;
@@ -1045,15 +1026,26 @@ void RecordRasterizer::capture(const gpu::RecordCapture &capture) {
                           rect.y1 - source.originY},
                .to = capture_,
                .scale = source.scale});
+  if (capture.plane == 0 || canvases_[static_cast<std::size_t>(capture.plane - 1)].shape.crop()) {
+    return;
+  }
+  const RecordRect &buffer = canvases_[static_cast<std::size_t>(capture.plane - 1)].shape.buffer;
+  const RecordRect inside{std::max(rect.x0, buffer.x0),
+                          std::max(rect.y0, buffer.y0),
+                          std::min(rect.x1, buffer.x1),
+                          std::min(rect.y1, buffer.y1)};
+  copyTexture({.from = vram_.image,
+               .source = inside,
+               .to = capture_,
+               .toX = inside.x0 - rect.x0,
+               .toY = inside.y0 - rect.y0,
+               .scale = scale_});
 }
 
 void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween) {
-  // The image's pixels the plan wrote so far, which margin canvases take into their buffer columns.
-  RecordRect written{gpu::kVramWidth, gpu::kVramHeight, 0, 0};
   // Only a plan that advances the image declares, so a capture never sees an in-between.
   const auto captureBefore = [&](std::size_t batch) {
     if (plan.capture && plan.capture->beforeBatch == batch) {
-      copyInteriors(written, false);
       capture(*plan.capture);
     }
   };
@@ -1294,15 +1286,13 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
     for (int p = 0; p < planes; p++) {
       const gpu::RecordPlaneBatch &range = batch.planes[static_cast<std::size_t>(p)];
       Plane &target = plane(p);
-      if (range.dirty.x0 >= range.dirty.x1 || range.dirty.y0 >= range.dirty.y1) {
+      if (range.dirty.empty()) {
         continue;
       }
-      stale[static_cast<std::size_t>(p)].push_back(range.dirty);
+      for (const RecordRect &dirty : range.dirty.rects()) {
+        stale[static_cast<std::size_t>(p)].push_back(dirty);
+      }
       if (p == 0) {
-        written = {std::min(written.x0, range.dirty.x0),
-                   std::min(written.y0, range.dirty.y0),
-                   std::max(written.x1, range.dirty.x1),
-                   std::max(written.y1, range.dirty.y1)};
         if (!inBetween) {
           target.beforeDiffers.add(range.dirty);
         }
@@ -1320,8 +1310,6 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
     vram_.snapshotDiffers.add(vram_.inBetweenDiffers);
   }
   captureBefore(plan.batches.size());
-  // An in-between canvas is seeded in its margins alone, so it takes the whole of its buffer's columns.
-  copyInteriors(inBetween ? RecordRect{0, 0, gpu::kVramWidth, gpu::kVramHeight} : written, inBetween);
 }
 
 void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
@@ -1455,6 +1443,21 @@ MappedTransfer RecordRasterizer::download(const RecordPicture &picture) {
   const SDL_Rect region{rect.x0 * s, rect.y0 * s, (rect.x1 - rect.x0) * s, (rect.y1 - rect.y0) * s};
   if (picture.texture == nullptr || region.w <= 0 || region.h <= 0) {
     return {};
+  }
+  if (picture.interior != nullptr) {
+    cmd_ = device_.acquire();
+    const RecordRect &inside = picture.interiorRect;
+    copyTexture({.from = picture.interior,
+                 .source = {inside.x0 + picture.origin->x,
+                            inside.y0 + picture.origin->y,
+                            inside.x1 + picture.origin->x,
+                            inside.y1 + picture.origin->y},
+                 .to = picture.texture,
+                 .toX = inside.x0,
+                 .toY = inside.y0,
+                 .scale = s});
+    device_.submit(cmd_, "record interior");
+    cmd_ = nullptr;
   }
   ensureTransfer(readback_,
                  readbackSize_,
