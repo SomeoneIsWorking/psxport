@@ -47,6 +47,11 @@ void patchLinkHost(CodeMemory &memory, void *site, const void *linkedEntry) {
 void unpatchLinkHost(CodeMemory &memory, void *site) {
   unpatchLinkX86_64(memory, site);
 }
+#else
+// No backend: create() refuses, so nothing is ever translated.
+LinkedCode translateHost(const ScannedBlock &, CodeMemory &) {
+  return {};
+}
 #endif
 
 } // namespace
