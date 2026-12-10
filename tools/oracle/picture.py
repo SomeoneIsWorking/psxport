@@ -373,7 +373,7 @@ class PictureRun:
 
         The native render path deliberately presents more rows than the console showed — the port
         declares the real count and the framework keeps drawing the rest (psxport
-        GameRuntime::displayHeight, USER 2026-08-19: "PC is fine, oracle isn't"). Comparing the raw frames therefore measures a
+        GameRuntime::displayHeight; the user, 2026-08-19: the port is right, the oracle is not). Comparing the raw frames therefore measures a
         difference nobody considers a defect, and on Tomba! 2 that alone accounted for a 92% pixel
         difference and an apparent 7-pixel vertical offset that was not one.
 

@@ -7,7 +7,7 @@ created: 2026-12-10
 
 # 0228 — A card create of an existing file succeeded
 
-User, 2026-12-10, on the Ally: Tomba! 1's Save page shows "Save Error!" over three "New block." slots
+User, 2026-12-10, on the Ally: Tomba! 1's Save page shows Save Error! over three New block. slots
 (psx-tomba `titles/tomba1/docs/issues/0013`).
 
 Cause: `file_open` (`runtime/psx/platform/memcard.cpp`) answered B0:0x32 with the create bit (0x200) by opening the

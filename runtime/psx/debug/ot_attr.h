@@ -1,6 +1,6 @@
 // class OtAttr — OT/GTE SUBMISSION ATTRIBUTION tool (`debug otattr`).
 //
-// MOTIVATION (USER 2026-07-14, serves bug #45 + general render investigations): trace every guest-
+// MOTIVATION (user request 2026-07-14, serves bug #45 + general render investigations): trace every guest-
 // submitted primitive (packet-pool store) and every GTE RTPS/RTPT execution back to the guest
 // FUNCTION that submitted it.
 //
@@ -30,7 +30,7 @@
 // read-only (no gpu_gp0 side effects) and looks up each packet's pool address in table 1, printing the
 // GTE histogram from table 2 alongside.
 //
-// LAST-WRITER PROVENANCE extension (USER 2026-07-14, follow-up to the census's open question: call-path
+// LAST-WRITER PROVENANCE extension (user request 2026-07-14, follow-up to the census's open question: call-path
 // attribution alone names only the BATCHER when a game copies many objects' quads through one shared
 // staging buffer before emission — the object identity is lost at the RAM copy). Answers "who wrote this
 // WORD", independent of call-flow:
