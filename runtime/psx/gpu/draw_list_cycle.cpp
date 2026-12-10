@@ -7,6 +7,8 @@
 
 #include <lucent/log.h>
 
+#include <algorithm>
+
 namespace psx::gpu {
 
 void refuseDrawListCycle(Core &core, std::uint32_t node, std::string_view refuser, std::string_view detail) {
@@ -30,6 +32,17 @@ std::string guestWriterOf(const Core &core, std::uint32_t address) {
                         writer->function,
                         writer->blockPc,
                         address);
+}
+
+bool DrawListCycles::walked(std::uint32_t root, const std::optional<DrawListCycle> &cycle) {
+  const auto last = std::find(cycledRoots_.begin(), cycledRoots_.end(), root);
+  const bool repeated = last != cycledRoots_.end();
+  if (cycle && !repeated) {
+    cycledRoots_.push_back(root);
+  } else if (!cycle && repeated) {
+    cycledRoots_.erase(last);
+  }
+  return cycle.has_value() && repeated;
 }
 
 } // namespace psx::gpu

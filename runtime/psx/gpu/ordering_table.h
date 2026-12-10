@@ -84,8 +84,7 @@ private:
   std::uint32_t header_ = 0;
 };
 
-// One DrawOTag walked through guest RAM to the chain's end, or to a revisited node, which it refuses
-// (refuseDrawListCycle).
+// One DrawOTag walked through guest RAM to the chain's end, or to a revisited node, where it stops.
 class OrderingTableCursor {
 public:
   explicit OrderingTableCursor(Core &core, std::uint32_t rootGuestAddress);
@@ -96,14 +95,19 @@ public:
   int nodesEntered() const {
     return nodesEntered_;
   }
-  // False at the end of the chain and at a refused cycle.
+  // False at the end of the chain and at a revisit.
   bool advance();
+  // The revisit the walk stopped at.
+  const std::optional<DrawListCycle> &cycle() const {
+    return cycle_;
+  }
 
 private:
   Core &core_;
   OtNode node_;
   int nodesEntered_ = 0;
-  LinkCycleCheck cycle_;
+  LinkCycleCheck check_;
+  std::optional<DrawListCycle> cycle_;
 };
 
 // The one walk of a table as the GPU draws it: each node of the chain from the root, the host packets drawn
@@ -131,8 +135,11 @@ public:
   int movedX() const {
     return movedX_;
   }
-  // False at the end of the chain and at a refused cycle.
+  // False at the end of the chain and at a revisit.
   bool advance();
+  const std::optional<DrawListCycle> &cycle() const {
+    return cursor_.cycle();
+  }
 
 private:
   void readNode();
@@ -199,7 +206,8 @@ private:
 // replacement if it has one and are moved by its move, which is returned (0 for none).
 int drawnPacket(Core &core, const HostPackets &hostPackets, const OtNode &node, std::span<std::uint32_t> words);
 
-// DMA2 linked-list mode: every node's GP0 words into the device, in link order.
+// DMA2 linked-list mode: every node's GP0 words into the device, in link order, to the chain's end or a revisit. A
+// revisit ends the walk; when the table's previous walk ended at one too it is refused (DrawListCycles).
 void submitOrderingTable(Core &core, GpuDevice &device, std::uint32_t rootGuestAddress);
 
 } // namespace psx::gpu
