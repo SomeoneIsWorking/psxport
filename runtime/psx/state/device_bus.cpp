@@ -492,6 +492,7 @@ bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &err
       return false;
     }
   }
+  game.memcard.adoptFileLayout();
   for (int fd = 0; fd < Memcard::kFdMax; ++fd) {
     const bool used = in.boolean();
     const std::int32_t block = in.i32();

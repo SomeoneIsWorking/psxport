@@ -19,7 +19,7 @@ namespace {
 
 // A copy file: the magic, the file name's length and bytes, the save's length and bytes, each length a u32 LE.
 constexpr std::array<char, 4> kMagic{'P', 'S', 'X', 'A'};
-constexpr std::uint32_t kMaxBytes = Memcard::kBlockFrames * Memcard::kFrameSize;
+constexpr std::uint32_t kMaxBytes = Memcard::kBlockBytes;
 
 void putU32(std::ofstream &out, std::uint32_t value) {
   const std::array<char, 4> bytes{static_cast<char>(value),
@@ -209,12 +209,10 @@ bool CardAutosave::keptThrough(const std::function<bool()> &save, bool showIcon)
     // Directory frame: state, size, next block, then the file name.
     const char *name = reinterpret_cast<const char *>(now + 10);
     std::string fileName(name, strnlen(name, Memcard::kDirEntNameLen));
-    // File data starts at the block's second frame (Memcard::readFile).
-    constexpr std::uint32_t kFileBytes = kMaxBytes - Memcard::kFrameSize;
-    std::vector<std::uint8_t> bytes(kFileBytes);
-    std::copy_n(after.begin() + static_cast<std::ptrdiff_t>(block * Memcard::kBlockFrames * Memcard::kFrameSize +
+    std::vector<std::uint8_t> bytes(kMaxBytes);
+    std::copy_n(after.begin() + static_cast<std::ptrdiff_t>(Memcard::dataFrame(static_cast<int>(block), 0) *
                                                             Memcard::kFrameSize),
-                kFileBytes,
+                kMaxBytes,
                 bytes.begin());
     return keptBytes(fileName.c_str(), bytes, showIcon);
   }

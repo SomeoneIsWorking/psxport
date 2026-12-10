@@ -63,6 +63,14 @@ public:
   // above it announced I/O-END for a save that never landed.
   bool readFrame(uint32_t frame, uint8_t *out128);
   bool writeFrame(uint32_t frame, const uint8_t *in128);
+  // A file's data is every frame of its block, its byte 0 (the "SC" title frame) at the block's frame 0.
+  static constexpr uint32_t kBlockBytes = kBlockFrames * kFrameSize;
+  static constexpr uint32_t dataFrame(int block, uint32_t offset) {
+    return static_cast<uint32_t>(block) * kBlockFrames + offset / kFrameSize;
+  }
+  // Moves the files an older port wrote one frame into their blocks, with 63 frames a block in their directory
+  // entries, to the card's layout; run on every image the card takes in (its file, a save state's card).
+  void adoptFileLayout();
   // Bytes of the file whose directory entry is `block`, from `offset`; false if a frame did not move.
   bool readFile(int block, uint32_t offset, std::span<uint8_t> out);
   // `in` into the file whose directory entry is `block`, from `offset`; false if a frame did not move.
