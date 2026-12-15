@@ -25,6 +25,11 @@ typedef struct GtePlace {
   // A host packet's vertex only: nonzero when a title placed it in screen space for good, so no other vertex shares
   // its place (PlaceWeld leaves it); never set by the GTE, and not kept by a machine state.
   uint32_t placed;
+  // The projection that made it: H and the screen offset (OFX, OFY), so its view position is ((x, y) - centre) / focal
+  // times its view depth. Focal 0 for a point no projection made; not kept by a machine state.
+  float focal;
+  float centreX;
+  float centreY;
 } GtePlace;
 
 // The depth unit of the translation the guest last loaded: a draw site tagged the TRZ word it was loaded from

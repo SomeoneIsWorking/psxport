@@ -14,6 +14,7 @@ struct GpuWork {
   std::uint64_t textureCopies = 0;
   std::uint64_t triangles = 0;
   std::uint64_t replacedTriangles = 0; // those sampling replacement art (plan 0204)
+  std::uint64_t smoothTriangles = 0;   // those of smooth patches (plan 0223), each patch's level squared
   std::uint64_t pixels = 0; // covered by the draws' shapes at the internal resolution, once per draw
   // The same through the full texel, blend and mask shader: every draw but a depth or Model mark.
   std::uint64_t shadedPixels = 0;

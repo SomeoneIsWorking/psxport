@@ -221,6 +221,8 @@ void Gp0DrawState::setControl(bool texDisableAllowed) {
 void Gp0DrawState::offset(present::RecordVertex &vertex) const {
   vertex.x += registers_.state.offsetX;
   vertex.y += registers_.state.offsetY;
+  vertex.centreX += static_cast<float>(registers_.state.offsetX);
+  vertex.centreY += static_cast<float>(registers_.state.offsetY);
 }
 
 void Gp0DrawState::apply(present::DrawPrimitive &primitive) const {

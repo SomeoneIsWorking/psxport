@@ -72,6 +72,13 @@ const ToggleRow kToggleRows[] = {
      kOnOff,
      2,
      0},
+    {"smooth_geometry",
+     [](Mods &m) {
+       return &m.smoothGeometry;
+     },
+     kOnOff,
+     2,
+     0},
     {"visual_packs",
      [](Mods &m) {
        return &m.visualPacks;

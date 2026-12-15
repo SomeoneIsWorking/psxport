@@ -193,7 +193,18 @@ private:
     pushScreenFifo();
     regs_.places[0] = regs_.places[1];
     regs_.places[1] = regs_.places[2];
-    regs_.places[2] = GtePlace{place[0], place[1], place[2], 0.0f, 0, 0.0f, 0};
+    regs_.places[2] = projectedPlace(place);
+  }
+  // A projection's place under the loaded H and screen offset.
+  [[nodiscard]] GtePlace projectedPlace(const std::array<float, 3> &place) const {
+    const std::uint32_t *control = regs_.REG + 32;
+    constexpr float kOffsetUnit = 1.0f / static_cast<float>(1 << 16);
+    return GtePlace{.x = place[0],
+                    .y = place[1],
+                    .z = place[2],
+                    .focal = static_cast<float>(static_cast<std::uint16_t>(control[gte::kH])),
+                    .centreX = static_cast<float>(static_cast<std::int32_t>(control[gte::kOfx])) * kOffsetUnit,
+                    .centreY = static_cast<float>(static_cast<std::int32_t>(control[gte::kOfy])) * kOffsetUnit};
   }
   void pushScreenFifo() {
     std::uint32_t *data = dr();

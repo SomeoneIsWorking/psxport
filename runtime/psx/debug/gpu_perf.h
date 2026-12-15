@@ -149,7 +149,7 @@ private:
   lucent::perf::CountHistogram mThreadsWork; // the guest thread's frame and the render thread's
   std::uint64_t mMeteredFrames = 0;
 
-  static constexpr std::size_t kGpuCounts = 11;
+  static constexpr std::size_t kGpuCounts = 13; // kGpuCountNames
   std::array<lucent::perf::CountHistogram, kGpuCounts> mGpuWork;
   lucent::perf::CountHistogram mGpuTime; // ns per present
   bool mGpuTimeStamped = false;

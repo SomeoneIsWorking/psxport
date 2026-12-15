@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -491,6 +492,9 @@ public:
     cropUi_ = false;
     depthTest_ = depth.test;
     perspective_ = depth.perspective;
+    smooth_ = depth.smooth;
+    plan_.patches.clear();
+    plan_.patchScissors.clear();
     shadows_ = depth.shadows;
     covers_ = depth.covers;
     plan_.covers.clear();
@@ -712,6 +716,14 @@ private:
                            std::uint32_t texels,
                            const DepthPlane *depth,
                            bool whole);
+  // The triangle through `scaled` drawn as `patch` on the current target plane, which `clip` scissors: its interpolants
+  // and depth as placeTriangle's uncut, and its bounds there; nothing when the patch is flat at this scale.
+  std::optional<RecordRect> placePatch(const TriVertex scaled[3],
+                                       const ChannelSetup *channels,
+                                       std::uint32_t texels,
+                                       const DepthPlane *depth,
+                                       const SmoothPatch &patch,
+                                       const Clip &clip);
   // `rect`, VRAM-space native pixels, in the current target plane's written-map pixels.
   PlaneRect planeRect(const RecordRect &rect) const;
   // VRAM-space native pixels the op writes on the current target plane.
@@ -796,6 +808,11 @@ public:
   std::uint32_t letteredFonts = 0;                            // RecordPlanner::setLetteredFonts
   const present::TextureReplacements *replacements = nullptr; // RecordPlanner::setReplacements
   float moment = 1.0f;                                        // the planned record's (FrameRecord::moment)
+  std::size_t entry = 0;                                      // the planned entry's index in its record
+  // The record's patches, before its entries are planned.
+  void smooth(std::span<const present::RecordEntry> entries) {
+    smoothing_.build(entries, smooth_);
+  }
 
 private:
   std::optional<RecordReadBack> readBack_; // what primitives sample
@@ -804,6 +821,8 @@ private:
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
   const present::ShadowScenes *shadows_ = nullptr;
   bool perspective_ = false;             // depth-tested triangles' texels perspective-correct
+  RecordSmooth smooth_;
+  RecordSmoothing smoothing_;
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
   std::uint32_t skyPolygons_ = 0;
   std::optional<present::SurfacePolygon> surface_; // the next polygon's
@@ -1203,6 +1222,75 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
   shape.y0 = bounds.y0 - scaledOriginY_;
   shape.x1 = bounds.x1 - scaledOriginX_;
   shape.y1 = bounds.y1 - scaledOriginY_;
+  return bounds;
+}
+
+std::optional<RecordRect> RecordPlanner::Builder::placePatch(const TriVertex scaled[3],
+                                                             const ChannelSetup *channels,
+                                                             std::uint32_t texels,
+                                                             const DepthPlane *depth,
+                                                             const SmoothPatch &patch,
+                                                             const Clip &clip) {
+  const int s = scale_;
+  RecordPatch drawn;
+  std::uint32_t level = 1;
+  for (std::size_t e = 0; e < 3; e++) {
+    // A cubic cut into n chords strays about its bulge over n squared from them.
+    const float bulge = patch.bulge.at(e) * static_cast<float>(s);
+    const auto segments = static_cast<std::uint32_t>(
+        std::clamp(std::ceil(std::sqrt(bulge / kSmoothChordError)), 1.0F, static_cast<float>(kSmoothMaxLevel)));
+    drawn.edges.at(e) = segments | (patch.reversed.at(e) ? 1u << 16u : 0u);
+    level = std::max(level, segments);
+  }
+  if (level == 1) {
+    return std::nullopt;
+  }
+  drawn.edges[3] = level;
+  const double focal = static_cast<double>(patch.focal) * s;
+  const double centreX = static_cast<double>(patch.centreX) * s;
+  const double centreY = static_cast<double>(patch.centreY) * s;
+  drawn.projection = {static_cast<float>(focal),
+                      static_cast<float>(centreX - scaledOriginX_),
+                      static_cast<float>(centreY - scaledOriginY_),
+                      0.0F};
+  std::array<ClipPoint, 3> corners{};
+  constexpr double kFar = std::numeric_limits<double>::infinity();
+  double x0 = kFar;
+  double y0 = kFar;
+  double x1 = -kFar;
+  double y1 = -kFar;
+  const auto cover = [&](double x, double y) {
+    x0 = std::min(x0, x);
+    y0 = std::min(y0, y);
+    x1 = std::max(x1, x);
+    y1 = std::max(y1, y);
+  };
+  for (std::size_t v = 0; v < 3; v++) {
+    corners.at(v) = {static_cast<double>(scaled[v].x), static_cast<double>(scaled[v].y)};
+    cover(corners.at(v).x, corners.at(v).y);
+  }
+  // The patch lies inside its control points' hull, all in front of the eye, so on screen inside their projections'.
+  for (std::size_t i = 0; i < drawn.points.size(); i++) {
+    const SmoothPatch::Point &point = patch.points.at(i);
+    drawn.points.at(i) = {point[0], point[1], point[2], i < 3 ? patch.nearer.at(i) : 0.0F};
+    cover(centreX + (focal * point[0] / point[2]), centreY + (focal * point[1] / point[2]));
+  }
+  const RecordRect area{clip.x0 * s, clip.y0 * s, (clip.x1 + 1) * s, (clip.y1 + 1) * s};
+  const RecordRect bounds{std::max(area.x0, static_cast<int>(floorWhole(x0)) - 1),
+                          std::max(area.y0, static_cast<int>(floorWhole(y0)) - 1),
+                          std::min(area.x1, static_cast<int>(ceilWhole(x1)) + 1),
+                          std::min(area.y1, static_cast<int>(ceilWhole(y1)) + 1)};
+  placeTriangle(corners.data(), corners.data(), channels, 0.0, 0.0, texels, depth, true);
+  RecordShape &shape = plan_.shapes[static_cast<std::size_t>(plane_)].back();
+  shape.kind = kShapeSmooth;
+  shape.perspective |= static_cast<std::uint32_t>(plan_.patches.size()) << 1u;
+  shape.x0 = bounds.x0 - scaledOriginX_;
+  shape.y0 = bounds.y0 - scaledOriginY_;
+  shape.x1 = bounds.x1 - scaledOriginX_;
+  shape.y1 = bounds.y1 - scaledOriginY_;
+  plan_.patches.push_back(drawn);
+  plan_.patchScissors.push_back(
+      {area.x0 - scaledOriginX_, area.y0 - scaledOriginY_, area.x1 - scaledOriginX_, area.y1 - scaledOriginY_});
   return bounds;
 }
 
@@ -1826,6 +1914,8 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
   if (polygon.mark) {
     plane = depthPlane(primitive, firstVertex, *polygon.mark);
   }
+  // A smoothed model's triangle in place, unwrapped: sky and crop canvases draw flat.
+  const SmoothPatch *patch = wrapY == 0 && skyPolygons_ == 0 ? smoothing_.patch(entry, firstVertex) : nullptr;
   for (const PlaneClip &planeClip : polygon.clips) {
     if (!reaches(planeClip)) {
       continue;
@@ -1833,6 +1923,14 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
     const Clip &clip = planeClip.clip;
     target(planeClip.plane);
     const std::int64_t wrapX = wrapXOn(planeClip);
+    if (patch != nullptr && wrapX == 0 && mapping_ == kMappingPlane) {
+      if (const std::optional<RecordRect> bounds =
+              placePatch(scaled, channels, texels, plane ? &*plane : nullptr, *patch, clip)) {
+        markWritten(nativeReach(*bounds, s));
+        reaches_ = true;
+        continue;
+      }
+    }
     const auto shiftX = static_cast<double>(wrapX);
     ClipPolygon polygon{};
     for (std::size_t v = 0; v < 3; v++) {
@@ -2313,6 +2411,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
                                             const RecordDepth &depth) {
   builder_->begin(std::max(scale, 1), record.clutPool(), record.uploadPixels(), canvases, readBack, declares, depth);
   builder_->moment = record.moment();
+  builder_->smooth(record.entries());
+  builder_->entry = 0;
   for (const present::RecordEntry &entry : record.entries()) {
     if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       builder_->addPrimitive(*primitive);
@@ -2339,6 +2439,7 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
     } else if (const auto *run = std::get_if<present::CoverRun>(&entry)) {
       builder_->addCoverRun(*run);
     }
+    ++builder_->entry;
   }
   return builder_->finish(record.sequence());
 }

@@ -345,7 +345,7 @@ void GteEngine::projectTriple(const Fields &fields, ProjectionMemo &memo) {
     const ProjectionMemo::Corner &corner = *corners[i];
     data[gte::kSz1 + i] = corner.sz3;
     data[gte::kSxy0 + i] = corner.sxy;
-    regs_.places[i] = GtePlace{corner.place[0], corner.place[1], corner.place[2], 0.0f, 0, 0.0f, 0};
+    regs_.places[i] = projectedPlace(corner.place);
     flags_ |= corner.flags;
   }
   data[gte::kSxyP] = last.sxy;

@@ -358,6 +358,7 @@ private:
   Buffer ops_;
   Buffer cluts_;
   Buffer pixels_;
+  Buffer patches_; // gpu::RecordRasterPlan::patches
   SDL_GPUTransferBuffer *upload_ = nullptr;
   SDL_GPUTransferBuffer *readback_ = nullptr;
   std::uint32_t uploadSize_ = 0;

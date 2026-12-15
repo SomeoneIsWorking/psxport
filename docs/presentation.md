@@ -619,6 +619,49 @@ second time from that light.
   `real_shadows` on: Spyro and the fences cast long shadows on the grass and Spyro's lands on a fence beside him.
   Off draws nothing new: no scene entry, no `kOpShadow`.
 
+## Smooth geometry
+
+The `smooth_geometry` setting (Mods, Graphics menu "Smooth Geometry", `PSXPORT_SMOOTH_GEOMETRY`, default off; plan
+0223) draws the faceted low-poly models as curved PN-AEN triangles, in the one record path, for every title with no
+title code.
+
+- **Inputs.** Each projection's place keeps the projection that made it (`GtePlace::focal`, `centreX`, `centreY`: H
+  and OFX, OFY at the RTPS/RTPT), and the tap gives it to the vertex in VRAM space (`RecordVertex::focal`, centre
+  moved by the draw offset). A vertex's view position is its unrounded place less the centre, over focal, times its
+  true depth (`depth + nearer`); a draw site's depth unit scales all three alike, which the curve does not see.
+- **Mesh.** `gpu::RecordSmoothing` (`record_smooth.*`) welds a record's opaque 3D polygons by model and vertex word
+  (as `PlaceWeld` does, depths within 2% of each other, the same projection), across draw sites (a title's quad and
+  triangle loops draw one model) and texture seams (PN-AEN: an edge's texels may differ, its curve is the faces'
+  shared one), faces oriented to the eye. A corner's normal is its faces' within the crease angle (`smooth_crease`,
+  degrees, default 65); an edge whose two faces turn further, or that three faces share, is straight. A smooth edge's
+  two control points are its faces' tangent thirds averaged (PN-AEN), computed once for both faces. An open edge (one
+  face) curves only outward on screen: it may meet a face that did not weld (another model, a T-junction), and an
+  inward curve would open a crack there. Excluded: 2D, semi-transparent and mask-tested draws, UI and outline text,
+  title-placed vertices, vertices with no projection. Ground meshes round too (their hills become curves); collision
+  stays the guest's flat mesh, so a foot may stand a little into a convex patch.
+- **Plan.** `RecordPlanner` asks each triangle's patch. Each edge is cut into `ceil(sqrt(bulge / 0.25))` segments (its
+  control points' projected distance off the chord at the plan's scale, at most `kSmoothMaxLevel` 6), so the chord
+  error stays under a quarter target pixel; a straight edge is never cut. A triangle with no cut edge draws as it
+  always did (crates, walls, terrain on its plane). Otherwise it is a `kShapeSmooth` shape with a `RecordPatch`
+  (view-space control points, projection to the plane's target pixels, segments): uncut and unclipped, its
+  interpolants and depth set up as the uncut triangle's, its bounds the hull of its projected control points, clipped
+  to its draw area, which its draw scissors (`RecordRasterPlan::patchScissors`). Depth groups and blend tests place
+  it as its flat triangle.
+- **Draw.** A run of smooth shapes is one draw at the run's highest level L, `3 L^2` vertices a shape
+  (`TargetUniform::smoothVertices`); `record.vert` puts each grid point on the cubic and projects it. A point on an
+  edge lands on one of that edge's own segments and is evaluated from its lower welded vertex, so both faces of a
+  welded edge place it bit for bit and the edge has no T-junction or crack. Colour and texels at a point are the flat
+  triangle's at the point it rose from (corners weighted by share over depth), so a flat patch draws the triangle's
+  own interpolants; depth is the curved point's, less its corners' sort bias.
+- **Depth, shadows, in-betweens.** Depth-tested patches test and write the curved depth. A receiver (`kOpShadow`)
+  shades from the curved point's true depth; casters stay the flat meshes (`ShadowScenes`, the light draw).
+  In-betweens plan their replayed records through the same path, so they are smoothed alike.
+- **Cost.** `[perf] gpu smooth triangles` counts each patch's L^2 per present: Tomba! 2's town goes from 2.1k
+  triangles a present to 21k (20k smooth), Spyro's Artisans from 4.2k to 58k; draws go 283 to 439 and 371 to 943 (a
+  smooth run draws apart, per scissor). The CPU builds the mesh once a plan, linear in the record's polygons and never
+  in ires: about 1.8k polygons a plan, the render thread's instructions a logic frame rise 7M on Tomba! 2 (one plan)
+  and 18M on Spyro (two, its in-between too), mostly the weld, the edge sort and placing the patches.
+
 ## Ground cover
 
 A title's static triangles standing on its world (Spyro's added grass, psx-spyro plan more-vegetation) are built once

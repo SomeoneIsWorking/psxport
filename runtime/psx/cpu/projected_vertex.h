@@ -38,8 +38,18 @@ public:
   [[nodiscard]] constexpr ProjectedVertex steppedTo(std::uint32_t word) const {
     const GtePlace from = whole(word_).place_;
     const GtePlace to = whole(word).place_;
+    const float dx = to.x - from.x;
+    const float dy = to.y - from.y;
     return {word,
-            {place_.x + to.x - from.x, place_.y + to.y - from.y, place_.z, place_.back, place_.model, place_.nearer}};
+            {.x = place_.x + dx,
+             .y = place_.y + dy,
+             .z = place_.z,
+             .back = place_.back,
+             .model = place_.model,
+             .nearer = place_.nearer,
+             .focal = place_.focal,
+             .centreX = place_.centreX + dx,
+             .centreY = place_.centreY + dy}};
   }
 
   [[nodiscard]] constexpr std::uint32_t word() const {

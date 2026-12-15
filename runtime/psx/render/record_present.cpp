@@ -14,6 +14,8 @@
 
 #include <lucent/log.h>
 
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -150,8 +152,11 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
   build.advances = game_.presentation.composedAdvances();
   build.depth = game_.mods.depth != 0;
   build.perspective = game_.mods.perspective != 0;
-  // Vertex places are kept only while presents draw them: above native scale or testing depth.
-  core.vertexPlaces.track(build.depth || build.scale > 1);
+  build.smooth = {.on = game_.mods.smoothGeometry != 0,
+                  .creaseCos = static_cast<float>(
+                      std::cos(static_cast<double>(game_.mods.smoothCrease) * std::numbers::pi / 180.0))};
+  // Vertex places are kept only while presents draw them: above native scale, testing depth or smoothing.
+  core.vertexPlaces.track(build.depth || build.scale > 1 || build.smooth.on);
   build.outline = game_.outlineText.atlas();
   if (build.outline != nullptr) {
     build.faces = present::buttonFaceColours(*build.outline, game_.hostInput.glyphs());
@@ -196,7 +201,8 @@ void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs
                                           gpu::RecordDepth{.test = build.depth ? &buildDepth_ : nullptr,
                                                            .perspective = build.perspective,
                                                            .shadows = &buildShadows_,
-                                                           .covers = &buildCovers_});
+                                                           .covers = &buildCovers_,
+                                                           .smooth = build.smooth});
   builtWork_ = record_->work();
   built_ = true;
   // The display, or its wide canvas's view, at the 4:3 display's aspect per column.

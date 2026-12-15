@@ -73,6 +73,11 @@ struct RecordVertex {
   float nearer = 0.0f;
   // Polygons: a title placed it in screen space for good (GtePlace::placed); PlaceWeld leaves its place. Not saved.
   bool placed = false;
+  // Polygons: the projection of its place (GtePlace::focal), its centre in VRAM space like x and y; focal 0 when its
+  // place is not drawn or no projection made it. Not saved.
+  float focal = 0.0f;
+  float centreX = 0.0f;
+  float centreY = 0.0f;
 
   bool operator==(const RecordVertex &) const = default;
 };

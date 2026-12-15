@@ -197,10 +197,11 @@ public:
     std::uint32_t count = 0;
   };
 
-  // `shape`'s triangles. `whole`: its corners lie on whole target pixels, so they place without rounding.
+  // `shape`'s triangles. `whole`: its corners lie on whole target pixels, so they place without rounding. A smooth
+  // patch places as its flat triangle: welded neighbours' curves meet as their flat edges do.
   Range place(const RecordShape &shape, bool whole) {
     const auto first = static_cast<std::uint32_t>(triangles_.size());
-    if (shape.kind == kShapeTriangle) {
+    if (shape.kind == kShapeTriangle || shape.kind == kShapeSmooth) {
       std::array<std::int64_t, 6> xy{};
       for (std::size_t i = 0; i < 3; i++) {
         xy.at(2 * i) =

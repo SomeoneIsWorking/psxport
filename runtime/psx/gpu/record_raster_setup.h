@@ -13,6 +13,7 @@
 #include "frame_record.h"
 #include "ground_cover.h"
 #include "record_geometry.h"
+#include "record_smooth.h"
 #include "shadow_scene.h"
 #include "texture_replacements.h"
 
@@ -159,6 +160,7 @@ struct RecordDepth {
   bool perspective = false;                 // their texels perspective-correct instead of the hardware's affine walk
   const present::ShadowScenes *shadows = nullptr; // the scenes a record's ShadowSceneRef names; null: no shadows
   const present::CoverViews *covers = nullptr;    // the views a record's CoverScene names; null: no cover
+  RecordSmooth smooth;                            // its models' triangles as curved patches (plan 0223)
 };
 
 // How a RecordShape covers its pixels.
@@ -169,6 +171,9 @@ enum RecordShapeKind : std::uint32_t {
   // record.vert collapses it.
   // corners[0] maps a drawing-coordinate point to the plane's target pixels: (x * c.x + c.y, y * c.x + c.u).
   kShapeCover = 2,
+  // A triangle drawn as its patch (RecordRasterPlan::patches[perspective >> 1]): record.vert, in a draw of
+  // RecordPatch::edges[3] squared sub-triangles a shape, places each sub-triangle's corners on the curved surface.
+  kShapeSmooth = 3,
 };
 // The 16-byte words of each cover shape's draw cover.vert reads (render::RecordCover::Draw).
 inline constexpr int kCoverDrawWords = 18;
@@ -208,12 +213,30 @@ struct RecordShape {
   // A textured triangle's texels: u low | u high << 8 | v low << 16 | v high << 24, inclusive. The hardware covers edge
   // pixels the console's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
-  std::uint32_t perspective = 0; // 1: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z
+  // Bit 0: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z; a kShapeSmooth's patch above it.
+  std::uint32_t perspective = 0;
   // A depth-tested triangle's 1/z at each corner, which the hardware interpolates and tests; then how much nearer than
   // its vertices that depth lies, which all three share when it is shaded against a shadow map.
   std::array<float, 4> depths{};
 };
 static_assert(sizeof(RecordShape) == 128, "record.vert's Shape layout");
+
+// The most segments a curved edge is cut into, and the chord error that picks how many: under a quarter target pixel.
+inline constexpr int kSmoothMaxLevel = 6;
+inline constexpr float kSmoothChordError = 0.25F;
+
+// A kShapeSmooth's cubic patch (SmoothPatch) as one plane draws it; record.vert reads it as std430.
+struct RecordPatch {
+  // View space: corners 0, 1, 2 (w: each one's RecordVertex::nearer), edge 0-1's control points near 0 then 1, edge
+  // 1-2's, edge 2-0's, then the centre.
+  std::array<std::array<float, 4>, 10> points{};
+  // Target x = view x / view z * [0] + [1]; target y = view y / view z * [0] + [2].
+  std::array<float, 4> projection{};
+  // Edges 0-1, 1-2, 2-0: segments | 1 << 16 when it runs from its far end (SmoothPatch::reversed); then the level, the
+  // most segments of the three.
+  std::array<std::uint32_t, 4> edges{};
+};
+static_assert(sizeof(RecordPatch) == 192, "record.vert's Patch layout");
 
 // A quad's mapping: the plane's own scale and origin, or a crop canvas's world or UI layer (RecordCanvas).
 enum RecordMapping : std::uint32_t {
@@ -348,6 +371,9 @@ struct RecordRasterPlan {
   // The cover views its kShapeCover shapes draw from, and their runs.
   std::vector<std::shared_ptr<const present::CoverView>> covers;
   std::vector<RecordCoverRun> coverRuns;
+  // The kShapeSmooth shapes' patches, and each one's draw area in its plane's target pixels, which its draw scissors.
+  std::vector<RecordPatch> patches;
+  std::vector<RecordRect> patchScissors;
 };
 
 // Plans records into reused buffers; a plan stays valid until the next call.

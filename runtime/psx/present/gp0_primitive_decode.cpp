@@ -53,6 +53,9 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
   }
   vertex.subX = place.x - static_cast<float>(vertex.x);
   vertex.subY = place.y - static_cast<float>(vertex.y);
+  vertex.focal = place.focal;
+  vertex.centreX = place.centreX;
+  vertex.centreY = place.centreY;
 }
 
 present::RecordVertex colourVertex(std::uint32_t colourWord) {

@@ -116,6 +116,7 @@ private:
     bool countPixels = false;
     bool depth = false;
     bool perspective = false;
+    gpu::RecordSmooth smooth;
   };
   // Nothing when the display is not presented from the record picture.
   std::optional<RecordBuild> recordBuild(const present::PresentInputs &inputs);

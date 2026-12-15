@@ -17,7 +17,7 @@ using gpu::RecordCanvas;
 using gpu::RecordRect;
 
 constexpr SDL_GPUTextureFormat kVramFormat = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
-constexpr ShaderCode kRecordVertex{spv_g_record_vert, spv_g_record_vert_len, {0, 1, 2}, PSXPORT_MSL(record_vert)};
+constexpr ShaderCode kRecordVertex{spv_g_record_vert, spv_g_record_vert_len, {0, 1, 3}, PSXPORT_MSL(record_vert)};
 constexpr ShaderCode kRecordFragment{spv_g_record_frag, spv_g_record_frag_len, {7, 1, 3}, PSXPORT_MSL(record_frag)};
 constexpr ShaderCode kRecordLeanFragment{
     spv_g_record_lean_frag, spv_g_record_lean_frag_len, {7, 1, 3}, PSXPORT_MSL(record_lean_frag)};
@@ -101,7 +101,8 @@ struct TargetUniform {
   float width = 0;
   float height = 0;
   std::uint32_t coverDraws = 0; // RecordCover::draws, cover.vert's
-  std::uint32_t unused = 0;
+  // Vertices a shape in a draw of kShapeSmooth shapes (three a sub-triangle of the draw's highest level); 0 for six.
+  std::uint32_t smoothVertices = 0;
 };
 
 // record.frag Params.
@@ -191,7 +192,7 @@ std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
     if (shape.kind == gpu::kShapeCover) {
       continue;
     }
-    if (shape.kind == gpu::kShapeTriangle) {
+    if (shape.kind == gpu::kShapeTriangle || shape.kind == gpu::kShapeSmooth) {
       const gpu::RecordCorner &a = shape.corners[0];
       const gpu::RecordCorner &b = shape.corners[1];
       const gpu::RecordCorner &c = shape.corners[2];
@@ -204,8 +205,12 @@ std::uint64_t coveredPixels(std::span<const gpu::RecordShape> shapes) {
   return static_cast<std::uint64_t>(pixels);
 }
 
-// Hardware triangles a shape draws; a cover shape's are its own draw's (RecordCover).
-std::uint64_t shapeTriangles(const gpu::RecordShape &shape) {
+// Hardware triangles a shape draws; a cover shape's are its own draw's (RecordCover), a smooth one's its level squared.
+std::uint64_t shapeTriangles(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
+  if (shape.kind == gpu::kShapeSmooth) {
+    const std::uint64_t level = plan.patches[shape.perspective >> 1u].edges[3];
+    return level * level;
+  }
   return shape.kind == gpu::kShapeTriangle ? 1 : shape.kind == gpu::kShapeCover ? 0 : 2;
 }
 
@@ -403,7 +408,7 @@ RecordRasterizer::~RecordRasterizer() {
   device_.release(outlineFields_);
   device_.release(outlineIndices_);
   device_.release(replaceAtlas_);
-  for (Buffer *buffer : {&shapeBuffer_, &ops_, &cluts_, &pixels_}) {
+  for (Buffer *buffer : {&shapeBuffer_, &ops_, &cluts_, &pixels_, &patches_}) {
     device_.release(buffer->buffer);
   }
   device_.release(upload_);
@@ -1063,12 +1068,16 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   const std::uint32_t opBytes = paddedBytes(plan.ops.size() * sizeof(gpu::RecordOp));
   const std::uint32_t clutBytes = paddedBytes(plan.clutPool.size() * sizeof(std::uint16_t));
   const std::uint32_t pixelBytes = paddedBytes(plan.uploadPool.size() * sizeof(std::uint16_t));
+  const std::uint32_t patchBytes = paddedBytes(plan.patches.size() * sizeof(gpu::RecordPatch));
   ensureBuffer(shapeBuffer_, shapeBytes);
   ensureBuffer(ops_, opBytes);
   ensureBuffer(cluts_, clutBytes);
   ensureBuffer(pixels_, pixelBytes);
-  ensureTransfer(
-      upload_, uploadSize_, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, shapeBytes + opBytes + clutBytes + pixelBytes);
+  ensureBuffer(patches_, patchBytes);
+  ensureTransfer(upload_,
+                 uploadSize_,
+                 SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                 shapeBytes + opBytes + clutBytes + pixelBytes + patchBytes);
 
   auto *staging = static_cast<std::uint8_t *>(SDL_MapGPUTransferBuffer(device_.handle(), upload_, true));
   GPUCHK(staging, "record upload map");
@@ -1083,6 +1092,9 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   std::memcpy(staging + shapeBytes + opBytes + clutBytes,
               plan.uploadPool.data(),
               plan.uploadPool.size() * sizeof(std::uint16_t));
+  std::memcpy(staging + shapeBytes + opBytes + clutBytes + pixelBytes,
+              plan.patches.data(),
+              plan.patches.size() * sizeof(gpu::RecordPatch));
   SDL_UnmapGPUTransferBuffer(device_.handle(), upload_);
 
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd_);
@@ -1090,14 +1102,15 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
   for (auto [buffer, bytes] : {std::pair{shapeBuffer_.buffer, shapeBytes},
                                std::pair{ops_.buffer, opBytes},
                                std::pair{cluts_.buffer, clutBytes},
-                               std::pair{pixels_.buffer, pixelBytes}}) {
+                               std::pair{pixels_.buffer, pixelBytes},
+                               std::pair{patches_.buffer, patchBytes}}) {
     SDL_GPUTransferBufferLocation source = {upload_, offset};
     SDL_GPUBufferRegion destination = {buffer, 0, bytes};
     SDL_UploadToGPUBuffer(copy, &source, &destination, true);
     offset += bytes;
   }
   SDL_EndGPUCopyPass(copy);
-  work_.uploadBytes += shapeBytes + opBytes + clutBytes + pixelBytes;
+  work_.uploadBytes += shapeBytes + opBytes + clutBytes + pixelBytes + patchBytes;
   stage("record upload");
   cover_->prepare(cmd_, plan, work_);
   if (plan.shadow != nullptr) {
@@ -1245,8 +1258,8 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       }
       SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd_, &colour, 1, depth ? &depthInfo : nullptr);
       ++work_.renderPasses;
-      SDL_GPUBuffer *vertexBuffers[2] = {shapeBuffer_.buffer, ops_.buffer};
-      SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 2);
+      SDL_GPUBuffer *vertexBuffers[3] = {shapeBuffer_.buffer, ops_.buffer, patches_.buffer};
+      SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 3);
       SDL_GPUSampler *nearest = device_.nearestSampler();
       // A record samples a canvas or the capture, never both; with neither the binding is never sampled.
       SDL_GPUTexture *readBack = plan.sampledCanvas != 0 ? plane(plan.sampledCanvas).snapshot
@@ -1326,19 +1339,63 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
   const auto vertexOf = [&](std::size_t shape) {
     return (planeVertexShape + firstShape + static_cast<std::uint32_t>(shape)) * 6;
   };
-  // Shapes [from, end) through `pipeline`; `marks` draws depth and stencil alone.
+  // The pass's Target uniform with `vertices` a smooth shape (0: six a shape), pushed only when that changes.
+  std::uint32_t smoothVertices = 0;
+  const auto smoothDraw = [&](std::uint32_t vertices) {
+    if (vertices != smoothVertices) {
+      smoothVertices = vertices;
+      const TargetUniform extent{
+          static_cast<float>(whole.w), static_cast<float>(whole.h), cover_->draws(), smoothVertices};
+      SDL_PushGPUVertexUniformData(cmd_, 0, &extent, sizeof(extent));
+    }
+  };
+  const auto patchOf = [&](std::size_t shape) -> const gpu::RecordPatch & {
+    return plan.patches[shapes[shape].perspective >> 1u];
+  };
+  // Shapes [from, end) through `pipeline`; `marks` draws depth and stencil alone. Smooth shapes draw apart, each run
+  // of them at its highest level inside its draw area.
   const auto draw = [&](SDL_GPUGraphicsPipeline *pipeline, std::size_t from, std::size_t end, bool marks) {
     if (pipeline != bound) {
       SDL_BindGPUGraphicsPipeline(pass, pipeline);
       bound = pipeline;
       ++work_.pipelineBinds;
     }
-    SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(end - from) * 6, 1, vertexOf(from), 0);
-    ++work_.draws;
+    for (std::size_t at = from; at < end;) {
+      const bool smooth = shapes[at].kind == gpu::kShapeSmooth;
+      std::size_t stop = at + 1;
+      if (!smooth) {
+        while (stop < end && shapes[stop].kind != gpu::kShapeSmooth) {
+          stop++;
+        }
+        smoothDraw(0);
+        SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(stop - at) * 6, 1, vertexOf(at), 0);
+      } else {
+        const gpu::RecordRect &area = plan.patchScissors[shapes[at].perspective >> 1u];
+        std::uint32_t level = patchOf(at).edges[3];
+        while (stop < end && shapes[stop].kind == gpu::kShapeSmooth &&
+               plan.patchScissors[shapes[stop].perspective >> 1u] == area) {
+          level = std::max(level, patchOf(stop).edges[3]);
+          stop++;
+        }
+        const std::uint32_t vertices = 3 * level * level;
+        smoothDraw(vertices);
+        const SDL_Rect scissor{area.x0, area.y0, area.x1 - area.x0, area.y1 - area.y0};
+        SDL_SetGPUScissor(pass, &scissor);
+        SDL_DrawGPUPrimitives(pass,
+                              static_cast<Uint32>(stop - at) * vertices,
+                              1,
+                              (planeVertexShape + firstShape + static_cast<std::uint32_t>(at)) * vertices,
+                              0);
+        SDL_SetGPUScissor(pass, &whole);
+      }
+      ++work_.draws;
+      at = stop;
+    }
     const std::span<const gpu::RecordShape> drawn = shapes.subspan(from, end - from);
     for (const gpu::RecordShape &shape : drawn) {
-      const std::uint64_t triangles = shapeTriangles(shape);
+      const std::uint64_t triangles = shapeTriangles(plan, shape);
       work_.triangles += triangles;
+      work_.smoothTriangles += shape.kind == gpu::kShapeSmooth ? triangles : 0u;
       work_.replacedTriangles += (plan.ops[shape.op][gpu::kOpFlags] & gpu::kOpReplace) != 0u ? triangles : 0u;
     }
     const std::uint64_t pixels = countPixels_ ? coveredPixels(drawn) : 0;
@@ -1396,8 +1453,8 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
                        ops_.buffer,
                        whole,
                        work_)) {
-        SDL_GPUBuffer *vertexBuffers[2] = {shapeBuffer_.buffer, ops_.buffer};
-        SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 2);
+        SDL_GPUBuffer *vertexBuffers[3] = {shapeBuffer_.buffer, ops_.buffer, patches_.buffer};
+        SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 3);
         bound = nullptr;
       }
       if (!marks_.empty() && marks_.back().second == run) {
