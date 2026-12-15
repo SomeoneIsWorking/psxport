@@ -4,6 +4,7 @@
 #include "title_catalog.h"
 #include "title_disc.h"
 #include "title_selection.h"
+#include "ui_assets.h"
 #include "watchdog.h"
 
 #include <SDL3/SDL.h>
@@ -155,6 +156,13 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
   setup_ui::ViewOptions options;
   options.window_title = config.title;
   options.offscreen = !shown;
+  // The shipped face; the library's system-font list has no Windows entry.
+  psx::ui::AssetSet assets;
+  assets.open();
+  std::string font;
+  if (assets.require("FiraSans-Regular.ttf", font)) {
+    options.font_path = font;
+  }
   setup_ui::View view(session, options);
   if (!view.open()) {
     lucent::error("setup", "the {} setup screen could not open: {}", name, view.last_error());
