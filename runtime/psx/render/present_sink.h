@@ -42,15 +42,19 @@ acquireSink(SinkIdleState &state, SDL_GPUCommandBuffer *cmd, SDL_Window *window,
   SDL_GPUTexture *texture = nullptr;
   const bool available = SDL_AcquireGPUSwapchainTexture(cmd, window, &texture, w, h) && texture != nullptr;
   if (state.observe(available)) {
-    if (available) {
-      lucent::info("sinkidle", "sink resumed (skipped {} field(s), presented {})", state.skipped, state.presented);
-    } else {
+    // A window nobody maps gets an image only now and then, so after the first idle the flips are debug lines.
+    if (!available && state.skipped == 1) {
       lucent::info("sinkidle",
-                   "sink idle, no swapchain image (skipped {}, presented {}); the guest keeps running; SDL: {}",
-                   state.skipped,
+                   "sink idle, no swapchain image (presented {}); the guest keeps running; later idle and resume "
+                   "transitions are on the sinkidle debug channel; SDL: {}",
                    state.presented,
                    SDL_GetError());
     }
+    lucent::debug("sinkidle",
+                  "sink {} (skipped {}, presented {})",
+                  available ? "resumed" : "idle",
+                  state.skipped,
+                  state.presented);
   }
   return available ? texture : nullptr;
 }
