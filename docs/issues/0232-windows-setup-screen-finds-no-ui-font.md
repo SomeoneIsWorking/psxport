@@ -1,7 +1,7 @@
 ---
 id: 0232
 title: The first-run setup screen finds no UI font on Windows
-status: fixed
+status: resolved
 created: 2026-12-15
 updated: 2026-12-15
 ---
