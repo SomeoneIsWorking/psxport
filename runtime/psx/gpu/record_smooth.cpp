@@ -50,9 +50,9 @@ constexpr float kWeldDepthShare = 0.02F;
 constexpr lucent::Channel kSmoothChannel{"smooth"};
 
 // Why a polygon is not welded, for the `smooth` channel's line.
-enum class Refusal : std::uint8_t { None, Blended, Flat, NoSite, NoProjection, Placed, Count };
+enum class Refusal : std::uint8_t { None, Blended, Flat, NoSite, NoProjection, Placed, World, Count };
 
-Refusal refusal(const present::DrawPrimitive &primitive) {
+Refusal refusal(const present::DrawPrimitive &primitive, const present::DepthTest *world) {
   if (primitive.semiTransparent || primitive.state.maskCheck) {
     return Refusal::Blended;
   }
@@ -61,6 +61,10 @@ Refusal refusal(const present::DrawPrimitive &primitive) {
   }
   if (primitive.site == 0) {
     return Refusal::NoSite;
+  }
+  // The game's characters stand on its world mesh's flat polygons; a curve there would sink them into it.
+  if (world != nullptr && world->drawsWorld(primitive.site)) {
+    return Refusal::World;
   }
   for (int v = 0; v < primitive.vertexCount; v++) {
     const present::RecordVertex &vertex = primitive.vertices[static_cast<std::size_t>(v)];
@@ -239,12 +243,13 @@ void RecordSmoothing::build(std::span<const present::RecordEntry> entries, const
   }
   entries_ = entries;
   creaseCos_ = settings.creaseCos;
+  world_ = settings.world;
   patchOf_.assign(entries.size() * 2, -1);
   std::array<std::size_t, static_cast<std::size_t>(Refusal::Count)> refused{};
   for (const present::RecordEntry &entry : entries) {
     const auto *primitive = std::get_if<present::DrawPrimitive>(&entry);
     if (primitive != nullptr && primitive->kind == present::PrimitiveKind::Polygon) {
-      refused.at(static_cast<std::size_t>(refusal(*primitive)))++;
+      refused.at(static_cast<std::size_t>(refusal(*primitive, world_)))++;
     }
   }
   const std::size_t candidates = refused[0];
@@ -257,7 +262,7 @@ void RecordSmoothing::build(std::span<const present::RecordEntry> entries, const
   for (std::size_t e = 0; e < entries.size(); e++) {
     const auto *primitive = std::get_if<present::DrawPrimitive>(&entries[e]);
     if (primitive == nullptr || primitive->kind != present::PrimitiveKind::Polygon ||
-        refusal(*primitive) != Refusal::None) {
+        refusal(*primitive, world_) != Refusal::None) {
       continue;
     }
     std::array<std::uint32_t, 4> welded{};
@@ -389,7 +394,8 @@ void RecordSmoothing::build(std::span<const present::RecordEntry> entries, const
   }
   lucent::debug(
       "smooth",
-      "polygons welded {} (refused: blended {}, flat {}, no site {}, no projection {}, placed {}); {} vertices, "
+      "polygons welded {} (refused: blended {}, flat {}, no site {}, no projection {}, placed {}, world {}); {} "
+      "vertices, "
       "{} faces, {} edges ({} curved), {} patches",
       candidates,
       refused[1],
@@ -397,6 +403,7 @@ void RecordSmoothing::build(std::span<const present::RecordEntry> entries, const
       refused[3],
       refused[4],
       refused[5],
+      refused[6],
       vertices_.size(),
       faces_.size(),
       edgeCount,

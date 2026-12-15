@@ -5,6 +5,7 @@
 // cubic both its faces share, so welded edges meet without cracks. A crease or a mesh with no curve stays as drawn.
 #pragma once
 
+#include "depth_test.h"
 #include "frame_record.h"
 
 #include <array>
@@ -18,6 +19,8 @@ namespace psx::gpu {
 struct RecordSmooth {
   bool on = false;
   float creaseCos = 0.0F; // an edge whose faces turn further than this cosine apart stays hard
+  // The title's depth marks: a draw of its world mesh keeps its facets, the surface its collision stands on.
+  const present::DepthTest *world = nullptr;
 };
 
 // One triangle's cubic Bezier patch in view space, before a plane places it.
@@ -89,6 +92,7 @@ private:
 
   std::span<const present::RecordEntry> entries_;
   float creaseCos_ = 1.0F;
+  const present::DepthTest *world_ = nullptr;
   std::vector<Vertex> vertices_;
   std::vector<std::uint32_t> slots_; // open-addressed weld table: vertex + 1, 0 empty
   std::vector<Face> faces_;

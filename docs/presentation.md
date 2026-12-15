@@ -637,8 +637,11 @@ title code.
   two control points are its faces' tangent thirds averaged (PN-AEN), computed once for both faces. An open edge (one
   face) curves only outward on screen: it may meet a face that did not weld (another model, a T-junction), and an
   inward curve would open a crack there. Excluded: 2D, semi-transparent and mask-tested draws, UI and outline text,
-  title-placed vertices, vertices with no projection. Ground meshes round too (their hills become curves); collision
-  stays the guest's flat mesh, so a foot may stand a little into a convex patch.
+  title-placed vertices, vertices with no projection, and the title's world mesh: a draw it marks
+  `DepthOrder::Polygon` for native depth (Tomba! 2's ground loop and world objects, Spyro's terrain). The game's
+  collision is that mesh's flat polygons, so a curve there sank feet and shadows into the ground and opened the sky
+  through Tomba! 2's leaf canopies (psxport issue 0234); its characters and props (`Model`, `Object` or unmarked
+  draws) still round.
 - **Plan.** `RecordPlanner` asks each triangle's patch. Each edge is cut into `ceil(sqrt(bulge / 0.25))` segments (its
   control points' projected distance off the chord at the plan's scale, at most `kSmoothMaxLevel` 6), so the chord
   error stays under a quarter target pixel; a straight edge is never cut. A triangle with no cut edge draws as it
@@ -661,6 +664,9 @@ title code.
   smooth run draws apart, per scissor). The CPU builds the mesh once a plan, linear in the record's polygons and never
   in ires: about 1.8k polygons a plan, the render thread's instructions a logic frame rise 7M on Tomba! 2 (one plan)
   and 18M on Spyro (two, its in-between too), mostly the weld, the edge sort and placing the patches.
+- **Off.** With the setting off the planner asks no patch, `smoothVertices` is 0 and a triangle shape keeps its six
+  vertices and arithmetic, so the picture is the flat path's: checked 2026-12-15 on Tomba! 2's town and Spyro's
+  Artisans (ires 0, fps60, 3840x2160, frame 90), three runs each byte-identical, before and after issue 0234's rule.
 
 ## Ground cover
 
@@ -942,7 +948,8 @@ line 16 for 240 lines and PAL from line 20 for 288, doubled at 480i (`GpuDevice:
 `DisplayArea::windowLines/windowTop`). `planPresent` fits `ScanoutWindow::lines` and places the GP1(07) rows at
 their offset inside it; `present.frag` draws the window's unscanned rows black. With GP1(03) off
 (`PresentInputs::blanked`) no row is scanned out and the present is black, as the console's screen is (psx-c12
-issue 0012). A title that alternates 240- and
+issue 0012). Checked 2026-12-15 on Tomba! 2 and Spyro 1-3 (`gp1` channel logs each change): none turns the display off after
+its boot, through logos, movies, the title, demos, warps and fades, so none of their screens goes black on it. A title that alternates 240- and
 239-line ranges between its two buffers (Mega Man X4's title) keeps one scale. A presenter that declares
 `displayHeight()` fits that many lines from row 0 instead, two rows a line at 480i (Tomba! 1's and 2's 224; Tomba! 1's
 640x480 SCEA card fits 448 rows). Check: consecutive presents of a static

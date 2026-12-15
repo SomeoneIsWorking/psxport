@@ -154,7 +154,8 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
   build.perspective = game_.mods.perspective != 0;
   build.smooth = {.on = game_.mods.smoothGeometry != 0,
                   .creaseCos = static_cast<float>(
-                      std::cos(static_cast<double>(game_.mods.smoothCrease) * std::numbers::pi / 180.0))};
+                      std::cos(static_cast<double>(game_.mods.smoothCrease) * std::numbers::pi / 180.0)),
+                  .world = &buildDepth_};
   // Vertex places are kept only while presents draw them: above native scale, testing depth or smoothing.
   core.vertexPlaces.track(build.depth || build.scale > 1 || build.smooth.on);
   build.outline = game_.outlineText.atlas();
