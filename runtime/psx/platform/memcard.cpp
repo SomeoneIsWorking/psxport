@@ -737,6 +737,30 @@ void file_erase(Core *c) {
   lucent::debug("card", "erase '{}' (block {}) -> ok", name, blk);
 }
 
+// B0:0x44 rename(old, new): 1 on success; 0 when `old` is missing, `new` exists or does not fit the entry.
+void file_rename(Core *c) {
+  Memcard &m = c->game->memcard;
+  char from[0x100];
+  char to[0x100];
+  c->readCString(c->r[psx::cpu::kA0], from, sizeof from);
+  c->readCString(c->r[psx::cpu::kA1], to, sizeof to);
+  const char *bare = mc_strip_dev(to);
+  const size_t len = strlen(bare);
+  const int blk = m.dirFind(from);
+  uint8_t e[Memcard::kFrameSize];
+  if (blk < 0 || len == 0 || len > Memcard::kDirEntNameLen || m.dirFind(to) >= 0 || !m.readFrame((uint32_t)blk, e)) {
+    c->r[psx::cpu::kV0] = 0;
+    lucent::debug("card", "rename '{}' -> '{}' refused", from, to);
+    return;
+  }
+  memset(e + 0x0A, 0, Memcard::kDirWrittenAt - 0x0A);
+  memcpy(e + 0x0A, bare, len);
+  Memcard::sealFrame(e);
+  m.writeFrame((uint32_t)blk, e);
+  c->r[psx::cpu::kV0] = 1;
+  lucent::debug("card", "rename '{}' -> '{}' (block {}) -> ok", from, to, blk);
+}
+
 // B0:0x42 firstfile(name, dirent) / B0:0x43 nextfile(dirent) — DIRECTORY ENUMERATION.
 //
 // This is how a save/load browser finds out what is on the card: it cannot open a slot by name until
@@ -839,6 +863,9 @@ int card_dispatch_b0(uint32_t fn, Core *c) {
   case 0x43u:
     file_nextfile(c);
     return 1; // nextfile(dirent)
+  case 0x44u:
+    file_rename(c);
+    return 1; // rename(old, new)
   case 0x45u:
     file_erase(c);
     return 1; // erase(name)
