@@ -276,9 +276,9 @@ void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft)
 
   if (stated) {
     draft.set_reproduction(lucent::bug_report::Reproduction{
-        .summary = "Load the machine state saved at the reported frame and run on from it without input. The pad "
-                   "recording replays the same session from boot only on the build that recorded it (pad frame " +
-                   std::to_string(reportedFrame) + ").",
+        .summary = "Load the machine state saved at the reported frame and run on from it without input; later "
+                   "builds keep loading it. The pad recording replays the same session from boot (pad frame " +
+                   std::to_string(reportedFrame) + ") while the boot path is unchanged.",
         .steps =
             {
                 "Copy memcard.mcr to a writable place outside the report: the state restores the card it "

@@ -77,6 +77,8 @@ public:
   // The live uploads, for a machine state: what VRAM holds is machine state, and art is the player's.
   void save(platform::BlobWriter &out) const;
   bool load(platform::BlobReader &in, std::string &error);
+  // No upload is live, as after power-on.
+  void forgetUploads();
   // The art `primitive` of a record at `moment` samples, none when its texels are not wholly inside the part of one
   // live upload that art covers.
   [[nodiscard]] std::optional<Stamp>

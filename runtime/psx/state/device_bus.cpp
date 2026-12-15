@@ -23,6 +23,13 @@ namespace psx::state {
 namespace {
 
 constexpr std::uint8_t kBusLayoutVersion = 10;
+// 9: sio carries no DualShock state; it loads as a digital pad out of configuration mode.
+// 8: card descriptors carry no async flag; every open file was synchronous.
+constexpr std::uint8_t kBusOldestLayout = 8;
+
+std::optional<std::uint8_t> busLayout(psx::platform::BlobReader &in, std::string_view section, std::string &error) {
+  return in.layout(section, kBusOldestLayout, kBusLayoutVersion, error);
+}
 
 // psx::cd::CdController's queue, verbatim. `psx::cd::CdcIrqEnt` is a plain-C struct so it is written field by field
 // rather than memcpy'd: a memcpy would put the struct's padding in the file, and padding is not a contract.
@@ -91,7 +98,7 @@ void writeCdcSection(Game &game, psx::platform::BlobWriter &out) {
 }
 
 bool readCdcSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("cdc", kBusLayoutVersion, error)) {
+  if (!busLayout(in, "cdc", error)) {
     return false;
   }
   psx::cd::CdController &cdc = game.cdc;
@@ -164,7 +171,7 @@ void writeTimingSection(Game &game, psx::platform::BlobWriter &out) {
 }
 
 bool readTimingSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("timing", kBusLayoutVersion, error)) {
+  if (!busLayout(in, "timing", error)) {
     return false;
   }
   psx::frame::Timing &timing = game.timing;
@@ -222,7 +229,7 @@ void writeDmaSection(Core &core, psx::platform::BlobWriter &out) {
 }
 
 bool readDmaSection(Core &core, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("dma", kBusLayoutVersion, error)) {
+  if (!busLayout(in, "dma", error)) {
     return false;
   }
   psx::dma::DmaRegisters dma;
@@ -288,7 +295,7 @@ void writeHleSection(Game &game, psx::platform::BlobWriter &out) {
 }
 
 bool readHleSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("hle", kBusLayoutVersion, error)) {
+  if (!busLayout(in, "hle", error)) {
     return false;
   }
   Hle &hle = game.hle;
@@ -395,7 +402,8 @@ void writeSioSection(Game &game, psx::platform::BlobWriter &out) {
 }
 
 bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("sio", kBusLayoutVersion, error)) {
+  const std::optional<std::uint8_t> layout = busLayout(in, "sio", error);
+  if (!layout) {
     return false;
   }
   Sio0 &sio = game.sio;
@@ -408,16 +416,21 @@ bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   const std::uint64_t rxReady = in.u64();
   const std::uint64_t ack = in.u64();
   const std::uint64_t ackPulseEnd = in.u64();
-  const bool padAnalog = in.boolean();
-  const bool padConfig = in.boolean();
-  const std::uint8_t padCommand = in.u8();
+  bool padAnalog = false;
+  bool padConfig = false;
+  std::uint8_t padCommand = 0;
   std::array<std::uint8_t, 6> padParams{};
-  for (std::uint8_t &byte : padParams) {
-    byte = in.u8();
-  }
-  std::array<std::uint8_t, 6> rumbleMap{};
-  for (std::uint8_t &byte : rumbleMap) {
-    byte = in.u8();
+  std::array<std::uint8_t, 6> rumbleMap = Sio0::kRumbleMapOff;
+  if (*layout >= 10) {
+    padAnalog = in.boolean();
+    padConfig = in.boolean();
+    padCommand = in.u8();
+    for (std::uint8_t &byte : padParams) {
+      byte = in.u8();
+    }
+    for (std::uint8_t &byte : rumbleMap) {
+      byte = in.u8();
+    }
   }
   Pad &pad = game.pad;
   const std::uint16_t buttons = in.u16();
@@ -485,7 +498,8 @@ void writeCardSection(Game &game, psx::platform::BlobWriter &out, std::string &e
 }
 
 bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("card", kBusLayoutVersion, error)) {
+  const std::optional<std::uint8_t> layout = busLayout(in, "card", error);
+  if (!layout) {
     return false;
   }
   game.memcard.init();
@@ -523,7 +537,7 @@ bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &err
     const std::int32_t block = in.i32();
     const std::uint32_t pos = in.u32();
     const std::uint32_t size = in.u32();
-    const bool async = in.boolean();
+    const bool async = *layout >= 9 && in.boolean();
     if (!in.ok()) {
       error = "the card section's descriptor table did not decode";
       return false;
@@ -567,7 +581,7 @@ void writeCdSection(Game &game, psx::platform::BlobWriter &out) {
 }
 
 bool readCdSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("cd", kBusLayoutVersion, error)) {
+  if (!busLayout(in, "cd", error)) {
     return false;
   }
   Cd &cd = game.cd;

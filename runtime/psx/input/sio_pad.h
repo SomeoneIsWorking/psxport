@@ -47,7 +47,9 @@ public:
   bool padConfig = false;
   uint8_t padCommand = 0;
   std::array<uint8_t, 6> padParams{};
-  std::array<uint8_t, 6> rumbleMap{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  // Power-on: no motor mapped to any byte.
+  static constexpr std::array<uint8_t, 6> kRumbleMapOff{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  std::array<uint8_t, 6> rumbleMap = kRumbleMapOff;
 
   // The device answers with the Game's pad buttons, at the Game's emulated CPU clock.
   void dataWrite(uint32_t byte);

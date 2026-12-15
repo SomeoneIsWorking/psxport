@@ -1,6 +1,9 @@
 // psx::state::MachineState: one resumable whole-machine state. Sections are captured in
 // section::kRequired order and restored in reverse with nothing mutated before every check passes;
 // a title with native owners adds its section through NativeStatePort, and a mismatch either way refuses.
+// Old files keep loading: a layout or version change reads the one before it (BlobReader::layout,
+// NativeStatePort::oldestVersion), and a new section restores its power-on state from a file without it. Bug reports
+// carry these files, so a format change never leaves one unloadable.
 #pragma once
 
 #include "blob_codec.h"
@@ -23,9 +26,18 @@ public:
   virtual ~NativeStatePort() = default;
   [[nodiscard]] virtual const char *sectionName() const = 0;
   [[nodiscard]] virtual std::uint32_t version() const = 0;
+  // The oldest version load(in, version, error) still reads; a version change keeps reading the one before it.
+  [[nodiscard]] virtual std::uint32_t oldestVersion() const {
+    return version();
+  }
   // False with `error` set; a failed load restores nothing of the title's.
   virtual bool save(psx::platform::BlobWriter &out, std::string &error) const = 0;
   virtual bool load(psx::platform::BlobReader &in, std::string &error) = 0;
+  // A file at `fileVersion`, oldestVersion() to version(); a title reading older versions overrides this, not load().
+  virtual bool loadVersion(psx::platform::BlobReader &in, std::uint32_t fileVersion, std::string &error) {
+    (void)fileVersion;
+    return load(in, error);
+  }
   // After every section is restored; `load` runs before RAM, so state tied to guest bytes is staged there and adopted
   // here.
   virtual void restored(Core &) {}

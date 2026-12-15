@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -142,15 +143,20 @@ public:
     return v;
   }
 
-  // Reads the section's layout byte; false with `error` set when it is not `version`.
-  bool expectLayout(std::string_view section, std::uint8_t version, std::string &error) {
-    const std::uint8_t layout = u8();
-    if (mOk && layout == version) {
-      return true;
+  // Reads the section's layout byte: the layout when this build still reads it (`oldest` to `current`), else nullopt
+  // with `error` set. A layout change keeps reading the one before it, so an old bug report still loads.
+  std::optional<std::uint8_t>
+  layout(std::string_view section, std::uint8_t oldest, std::uint8_t current, std::string &error) {
+    const std::uint8_t found = u8();
+    if (mOk && found >= oldest && found <= current) {
+      return found;
     }
-    error = std::string(section) + " section layout " + std::to_string(layout) + ", this build writes " +
-            std::to_string(version);
-    return false;
+    error = std::string(section) + " section layout " + std::to_string(found) + ", this build reads " +
+            std::to_string(oldest) + " to " + std::to_string(current);
+    return std::nullopt;
+  }
+  bool expectLayout(std::string_view section, std::uint8_t version, std::string &error) {
+    return layout(section, version, version, error).has_value();
   }
   // False with `error` set when a read ran short.
   bool decoded(std::string_view section, std::string &error) const {

@@ -31,6 +31,8 @@ struct SectionCodec {
   std::string_view name;
   bool (*write)(Game &, BlobWriter &, std::string &);
   bool (*read)(Game &, BlobReader &, std::string &);
+  // A file written before the section existed restores it this way; null when every file carries it.
+  void (*absent)(Game &) = nullptr;
 };
 
 bool writeBeetle(Game &game, BeetleDevice device, BlobWriter &out, std::string &error) {
@@ -185,6 +187,10 @@ constexpr SectionCodec kSections[] = {
      },
      [](Game &g, BlobReader &in, std::string &error) {
        return g.textureReplacements.load(in, error);
+     },
+     // States before it hold no live uploads; art applies again from the next upload.
+     [](Game &g) {
+       g.textureReplacements.forgetUploads();
      }},
 };
 
@@ -269,15 +275,15 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
   }
 
   // Every required section present, and the title envelope accepted, before anything mutates.
-  std::array<std::span<const std::uint8_t>, std::size(kSections)> payloads{};
+  std::array<std::optional<std::span<const std::uint8_t>>, std::size(kSections)> payloads{};
   for (std::size_t i = 0; i < std::size(kSections); i++) {
     const std::optional<std::span<const std::uint8_t>> found = file->section(kSections[i].name);
-    if (!found.has_value()) {
+    if (!found.has_value() && kSections[i].absent == nullptr) {
       error = "the file carries " + std::to_string(outcome.sections.size()) + " sections and none of them is '" +
               std::string(kSections[i].name) + "', which this machine needs";
       return std::nullopt;
     }
-    payloads[i] = *found;
+    payloads[i] = found;
   }
   // The checks above leave a title payload exactly when the title has a port.
   if (titlePayload.has_value()) {
@@ -289,18 +295,23 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
               std::to_string(kTitleEnvelopeVersion);
       return std::nullopt;
     }
-    if (version != port->version()) {
+    if (version < port->oldestVersion() || version > port->version()) {
       error = std::string("the file's title state is section '") + port->sectionName() + "' version " +
-              std::to_string(version) + "; this title writes version " + std::to_string(port->version());
+              std::to_string(version) + "; this title reads versions " + std::to_string(port->oldestVersion()) +
+              " to " + std::to_string(port->version());
       return std::nullopt;
     }
-    if (!port->load(title, error)) {
+    if (!port->loadVersion(title, version, error)) {
       error = "the title's native state refused to load: " + error;
       return std::nullopt;
     }
   }
   for (std::size_t i = std::size(kSections); i-- > 0;) {
-    BlobReader in(payloads[i]);
+    if (!payloads[i].has_value()) {
+      kSections[i].absent(mGame);
+      continue;
+    }
+    BlobReader in(*payloads[i]);
     if (!kSections[i].read(mGame, in, error)) {
       return std::nullopt;
     }

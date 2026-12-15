@@ -115,7 +115,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/audio/audio_queue_policy.h`, `wav_writer.*` — host queue buffering targets, WAV capture
 - `runtime/psx/movie/mdec_device.*` — MDEC (Beetle mdec.c) device: ports, DMA in/out
 - `runtime/psx/movie/fmv_decode.*`, `native_fmv.*`, `movie_clock.h` — STR frame assembly, BS decode, MDEC tables once per movie, macroblocks tiled to RGB24 or RGBA32, native movie playback and its sector clock
-- `runtime/psx/state/` — save states / machine state: state file container, device sections, Beetle device streams, native title section, load-state
+- `runtime/psx/state/` — save states / machine state: state file container, device sections, Beetle device streams, native title section, load-state; a layout or title-version change keeps reading the one before it, so bug-report states load on later builds
 - `runtime/psx/config/config*`, `typed_config.*`, `number_text.*` — PSXPORT_* knobs / CVars, environment and .env, typed immutable launch config, strict number parsing
 - `runtime/psx/config/diagnostic_*`, `enhancement_gate.*`, `stepped_range.h` — diagnostic knobs, comparison run mode, pc_enh enhancement gates, stepped setting ranges
 - `runtime/psx/debug/debug_commands.*`, `command_args.*`, `control_surface_limits.h` — debug verbs table shared by transports, command words, reply caps

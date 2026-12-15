@@ -96,6 +96,11 @@ bool TextureReplacements::load(platform::BlobReader &in, std::string &error) {
   return true;
 }
 
+void TextureReplacements::forgetUploads() {
+  uploads_.clear();
+  relink();
+}
+
 std::uint64_t TextureReplacements::clutHash(std::span<const std::uint16_t> entries) {
   return platform::ContentHash::of(bytesOf(entries));
 }
