@@ -27,7 +27,7 @@ version the title writes. Each bump therefore stranded every report filed before
 - The bug-report README no longer says the state loads only on the recording build.
 
 Proof: Tomba! 2, a state saved on this build and the same state rewritten to bus layout 9 without the `textures`
-section both load (`state load`) and the guest runs on after each (`scratch/statecompat/` in psx-tomba).
+section both load (`state load`) and the guest runs on after each (`scratch/statecompat/` in psx-tomba). Rechecked 2026-12-15: a Tomba! 2 bug report made on HEAD from the field (`key b`) loads on HEAD (17 sections) and Tomba walks on after it (psx-tomba `scratch/fwcheck/rep4`, `rep5`).
 
 Not covered: GPU layouts before 15 (before `3cef0b7f`, 2026-12-10) carry Beetle's gpu.c state or a per-entry row
 parity, so those reports are reached through the title's warps.

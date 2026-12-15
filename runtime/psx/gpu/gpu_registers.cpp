@@ -2,6 +2,8 @@
 // "GPU Status Register".
 #include "gpu_registers.h"
 
+#include <lucent/log.h>
+
 namespace psx::gpu {
 namespace {
 
@@ -45,9 +47,14 @@ std::uint32_t GpuRegisters::gp1(std::uint32_t word) {
   case kGp1AckInterrupt:
     interruptPending_ = false;
     break;
-  case kGp1DisplayEnable:
-    display_.off = (operand & 1u) != 0;
+  case kGp1DisplayEnable: {
+    const bool off = (operand & 1u) != 0;
+    if (off != display_.off) {
+      lucent::debug("gp1", "GP1(03) display {}", off ? "off" : "on");
+    }
+    display_.off = off;
     break;
+  }
   case kGp1DmaDirection:
     dmaDirection_ = operand & 3u;
     break;
