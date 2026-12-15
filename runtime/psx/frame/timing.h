@@ -55,6 +55,11 @@ public:
   // A guest VSync(n) a frame driver replaces: n counts from the previous wait's return, so the fields earlier steps
   // already delivered since then come off it.
   void noteVSyncWait(uint32_t requested);
+  // The fields a guest spin until its field counter is n past its value now spans: the edges the clock already
+  // crossed, then n more.
+  [[nodiscard]] uint32_t fieldSpinFields(uint32_t requested) const;
+  // A guest field spin a frame driver replaces, counted from the call.
+  void noteFieldSpin(uint32_t requested);
   // The fields a frame driver step delivers: the noted wait's, or, for a turn that ended without one, every field edge
   // its clock crossed (at least one); the clock keeps the part field it ran into.
   [[nodiscard]] uint32_t takeStepFields();

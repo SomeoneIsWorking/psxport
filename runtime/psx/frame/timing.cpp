@@ -143,6 +143,14 @@ void Timing::noteVSyncWait(uint32_t requested) {
   mVSyncWaitFields = vsyncFields(requested > mFieldsSinceVSyncWait ? requested - mFieldsSinceVSyncWait : 0u);
 }
 
+uint32_t Timing::fieldSpinFields(uint32_t requested) const {
+  return vsyncFields(1u) + std::max(requested, 1u) - 1u;
+}
+
+void Timing::noteFieldSpin(uint32_t requested) {
+  mVSyncWaitFields = fieldSpinFields(requested);
+}
+
 uint32_t Timing::takeStepFields() {
   if (mVSyncWaitFields != 0) {
     mFieldsSinceVSyncWait = 0;
