@@ -49,7 +49,7 @@ layout(std430, set = 2, binding = 9) readonly buffer Pixels { uint pixels[]; };
 layout(set = 3, binding = 0) uniform Params {
     ivec4 plane; ivec4 ui; ivec4 outline; ivec4 faces; ivec4 fontPlaces[kRecordOutlineFonts];
     ivec4 fontSizes[kRecordOutlineFonts];
-    vec4 shadowView; vec4 shadowRows[3]; vec4 shadowMap;
+    vec4 shadowView; vec4 shadowRows[3]; vec4 shadowMap; vec4 shadowFar; vec4 shadowBias;
     // A kOpSurface op's pixel (present::SurfaceScene): surfaceRows[i].xyz . ray is its view ray's world direction and
     // surfaceRows[i].w the eye; surfaceView focal, centre in VRAM, full shade; surfaceWaves amplitude, kx, kz, shift;
     // surfaceLight heading x and z, slope light, caustic fade pixels; surfaceOrigin the caustic's x and z and its tile;
@@ -346,44 +346,60 @@ void write(uint value) {
 const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 #ifndef RECORD_SKY
-// How much nearer the light than a receiver its shadow map's caster must stand to shade it, as a share of its depth: a
-// receiver's own surface is no caster of itself.
-const float kShadowBias = 1.012;
 
 // `fore` at VRAM-space target pixel `p` of a kOpShadow triangle, darkened by the part of a 3x3 texel patch around it
 // on the shadow map whose casters stand nearer the light; dithered to 15 bits.
 uint shadowed(uint fore, ivec2 p) {
     float inverse = v_trueDepth;
-    if (inverse <= 0.0) {
-        return fore;
-    }
-    float z = 1.0 / inverse;
+    float z = inverse > 0.0 ? 1.0 / inverse : 1.0;
     vec2 screen = (vec2(p) + 0.5) / float(params.plane.x) - params.shadowView.yz;
     vec3 view = vec3(screen / params.shadowView.x * z, z);
     vec3 light = vec3(dot(params.shadowRows[0].xyz, view) + params.shadowRows[0].w,
                       dot(params.shadowRows[1].xyz, view) + params.shadowRows[1].w,
                       dot(params.shadowRows[2].xyz, view) + params.shadowRows[2].w);
-    if (light.z <= 1.0) {
+    // The receiver's depth along the light across the map, from its neighbours' pixels.
+    vec3 across = dFdx(light);
+    vec3 down = dFdy(light);
+    if (inverse <= 0.0 || light.z <= 1.0) {
         return fore;
     }
+    float det = across.x * down.y - across.y * down.x;
+    vec2 slope = abs(det) > 1.0e-9 ? vec2(across.z * down.y - down.z * across.y, down.z * across.x - across.z * down.x) / det
+                                    : vec2(params.shadowBias.z);
+    float tilt = min(abs(slope.x) + abs(slope.y), params.shadowBias.z);
+    // The near cascade where the filter's footprint lies inside it, else the far one below it.
+    ivec2 half_ = ivec2(textureSize(u_shadow, 0).x, int(params.shadowFar.w));
     vec2 place = (light.xy - params.shadowMap.xy) * params.shadowMap.z;
+    float texels = params.shadowMap.z;
+    if (any(lessThan(place, vec2(3.0))) || any(greaterThanEqual(place, vec2(half_) - 3.0))) {
+        place = (light.xy - params.shadowFar.xy) * params.shadowFar.z + vec2(0.0, params.shadowFar.w);
+        texels = params.shadowFar.z;
+    }
+    // A receiver's own surface is no caster of itself: a share of its depth, and the depth a surface gains across the
+    // texels the filter reads.
+    float receiver = light.z - params.shadowBias.x * light.z - params.shadowBias.y * tilt / texels;
     ivec2 size = textureSize(u_shadow, 0);
-    ivec2 centre = ivec2(floor(place));
-    float receiver = light.z / kShadowBias;
+    vec2 grid = place - 0.5;
+    ivec2 centre = ivec2(floor(grid));
+    vec2 f = grid - vec2(centre);
+    // A 3x3 texel box filter slid by the fraction: the share of it whose casters stand nearer the light.
+    float wx[4] = float[](1.0 - f.x, 1.0, 1.0, f.x);
+    float wy[4] = float[](1.0 - f.y, 1.0, 1.0, f.y);
     float covered = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            ivec2 at = centre + ivec2(x, y);
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            ivec2 at = centre + ivec2(x - 1, y - 1);
             if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size)) &&
                 texelFetch(u_shadow, at, 0).r < receiver) {
-                covered += 1.0;
+                covered += wx[x] * wy[y];
             }
         }
     }
+    covered /= 3.0;
     if (covered == 0.0) {
         return fore;
     }
-    float keep = 1.0 - params.shadowView.w * covered / 9.0;
+    float keep = 1.0 - params.shadowView.w * covered / 3.0;
     vec3 c = vec3(uvec3(fore, fore >> 5, fore >> 10) & 0x1Fu) * keep;
     ivec2 t = ivec2(gl_FragCoord.xy);
     uvec3 d = uvec3(min(floor(c + (kBayer[(t.y & 3) * 4 + (t.x & 3)] + 0.5) / 16.0), vec3(31.0)));

@@ -17,7 +17,16 @@ constexpr ShaderCode kShadowVertex{spv_g_shadow_vert, spv_g_shadow_vert_len, {0,
 constexpr ShaderCode kShadowFragment{spv_g_shadow_frag, spv_g_shadow_frag_len, {0, 0, 0}, PSXPORT_MSL(shadow_frag)};
 constexpr SDL_GPUTextureFormat kMapFormat = SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
 constexpr int kMapWidth = 2048;
-constexpr int kMapHeight = 1536;
+constexpr int kMapHeight = 1536; // each cascade's; the near one above the far one
+// The near cascade spans this half width across the light, in world units: Spyro-sized things stay sharp whatever
+// reach the far cascade is given.
+constexpr double kNearReach = 2560.0;
+constexpr int kCascades = 2;
+// A receiver counts as its own caster's shadow unless the caster is nearer the light by this share of its depth, plus
+// this many texels of the depth its surface gains across a texel (capped at this slope).
+constexpr float kDepthBias = 0.004F;
+constexpr float kSlopeTexels = 3.0F;
+constexpr float kSlopeCap = 4.0F;
 // What a texel without a caster holds: deeper than any receiver.
 constexpr float kNoCaster = 1.0e30F;
 
@@ -37,8 +46,9 @@ struct MapFrame {
 
 // The light's rotation is fixed, so view x and y less the camera's translation are world places; the map's corner sits
 // on whole texels of them, nearest the camera's axis less half the map.
-MapFrame frame(const present::ShadowLight &light) {
-  const double texel = 2.0 * static_cast<double>(light.reach) / kMapWidth;
+MapFrame frame(const present::ShadowLight &light, bool near) {
+  const double reach = near ? std::min<double>(kNearReach, light.reach) : light.reach;
+  const double texel = 2.0 * reach / kMapWidth;
   const auto corner = [texel](float translation, int halfTexels) {
     const double axis = std::round(-static_cast<double>(translation) / texel) - halfTexels;
     return static_cast<float>((axis * texel) + translation);
@@ -67,8 +77,8 @@ RecordShadowMap::RecordShadowMap(RenderDevice &device) : device_(device) {
   nearest.state.compare_op = SDL_GPU_COMPAREOP_GREATER;
   pipeline_ = device_.makePipeline(kShadowVertex, kShadowFragment, kMapFormat, nullptr, nullptr, &nearest);
   map_ = device_.makeTexture(
-      {kMapWidth, kMapHeight}, kMapFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
-  depth_ = device_.makeTexture({kMapWidth, kMapHeight}, depth, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+      {kMapWidth, kCascades * kMapHeight}, kMapFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+  depth_ = device_.makeTexture({kMapWidth, kCascades * kMapHeight}, depth, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
 }
 
 RecordShadowMap::~RecordShadowMap() {
@@ -185,17 +195,13 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
   depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
   SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &colour, 1, &depth);
   if (!scene->placed.empty() || !scene->casters.empty()) {
-    const MapFrame map = frame(scene->light);
     Placement uniform;
-    uniform.area = {map.originX,
-                    map.originY,
-                    static_cast<float>(kMapWidth) / map.texels,
-                    static_cast<float>(kMapHeight) / map.texels};
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
     SDL_BindGPUVertexStorageBuffers(pass, 0, &corners_, 1);
     ++work.pipelineBinds;
+    std::uint32_t cascade = 0;
     const auto drawCorners = [&](std::uint32_t first, std::uint32_t count) {
-      uniform.first = {first, 0, 0, 0};
+      uniform.first = {first, cascade, 0, 0};
       SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
       SDL_DrawGPUPrimitives(pass, count, 1, 0, 0);
       ++work.draws;
@@ -203,6 +209,14 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
     };
     // The light's view position of a world point: Rl world + Tl; of a placed corner, Rl (R corner + t) + Tl.
     const present::SceneCamera &light = scene->light.camera;
+    for (cascade = 0; cascade < kCascades; ++cascade) {
+    const MapFrame map = frame(scene->light, cascade == 0);
+    uniform.area = {map.originX,
+                    map.originY,
+                    static_cast<float>(kMapWidth) / map.texels,
+                    static_cast<float>(kMapHeight) / map.texels};
+    const SDL_Rect scissor = {0, static_cast<int>(cascade) * kMapHeight, kMapWidth, kMapHeight};
+    SDL_SetGPUScissor(pass, &scissor);
     for (const present::ShadowPlacement &placement : scene->placed) {
       for (std::size_t r = 0; r < 3; ++r) {
         float offset = light.translation.at(r);
@@ -224,6 +238,7 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
     if (!scene->casters.empty()) {
       uniform.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
       drawCorners(casters, static_cast<std::uint32_t>(3 * scene->casters.size()));
+    }
     }
   }
   SDL_EndGPURenderPass(pass);
@@ -255,8 +270,11 @@ ShadowUniform RecordShadowMap::uniform(const present::SceneCamera &view, const p
     }
     u.rows.at(r).at(3) = offset;
   }
-  const MapFrame map = frame(light);
-  u.map = {map.originX, map.originY, map.texels, 0.0F};
+  const MapFrame near = frame(light, true);
+  const MapFrame far = frame(light, false);
+  u.map = {near.originX, near.originY, near.texels, 0.0F};
+  u.far = {far.originX, far.originY, far.texels, static_cast<float>(kMapHeight)};
+  u.bias = {kDepthBias, kSlopeTexels, kSlopeCap, 0.0F};
   return u;
 }
 

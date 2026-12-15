@@ -2,7 +2,8 @@
 // kOpShadow triangles against it with (present::ShadowScene, RecordRasterPlan::shadow).
 //
 // The map looks along the light's view axis with parallel rays: a texel is a fixed stretch of the world across the
-// light (ShadowLight::reach over the map's width), on a grid that stays put as the light's camera moves. Each texel
+// light, on a grid that stays put as the light's camera moves. Two cascades share the texture, one above the other: the
+// far one spans ShadowLight::reach either side of the camera's axis, the near one a fixed 2560 world units either side. Each texel
 // holds the nearest caster's depth along the axis, kNoCaster where none stands. Placed meshes stay in one storage
 // buffer while a scene holds them and are drawn one placement a draw; a light draw's casters follow them for the scene.
 #pragma once
@@ -25,7 +26,9 @@ namespace psx::render {
 struct ShadowUniform {
   std::array<float, 4> view{};                // focal, centre (VRAM), strength
   std::array<std::array<float, 4>, 3> rows{}; // the light's view position of a view position: rows . view + w
-  std::array<float, 4> map{};                 // the map's origin across the light, texels a world unit
+  std::array<float, 4> map{};                 // the near cascade's origin across the light, texels a world unit
+  std::array<float, 4> far{};                 // the far cascade's, the far half's first row
+  std::array<float, 4> bias{};                // a share of depth, texels of slope, the slope cap
 };
 
 class RecordShadowMap {
