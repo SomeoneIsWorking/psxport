@@ -37,8 +37,8 @@ from port import desktop_shortcut, launcher
 STAGE = Path("scratch") / "remote_install"
 # Libraries here are expected on the host too; copy_tree adds the ones it lacks.
 SYSTEM_LIBRARIES = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
-# Set by play.sh from its own location or the remote user's state directory, never carried over.
-HOST_KEYS = frozenset({"PSXPORT_ASSET_DIR", "PSXPORT_LOG_FILE", launcher.RUN_BUILT})
+# Set by play.sh from its own location or the remote user's state directory, or build-only; never carried over.
+HOST_KEYS = frozenset({"PSXPORT_ASSET_DIR", "PSXPORT_DIR", "PSXPORT_LOG_FILE", launcher.RUN_BUILT})
 # The product's runtime-provisioned files beside play.sh, kept across reinstalls.
 KEPT = "/scratch/"
 STEAM_SHORTCUT = launcher.FRAMEWORK.parent.parent / "shared" / "re-harness" / "tools" / "steam_shortcut.py"
