@@ -21,6 +21,7 @@
 #include "input_injection.h"
 #include "pad_delivery.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -64,6 +65,19 @@ struct StickAxes {
   std::int16_t x = 0;
   std::int16_t y = 0;
 };
+
+// One stick axis for a camera: 0 inside SDL's suggested resting dead zone, then -1..1 from its edge to full travel.
+inline double stickDeflection(std::int16_t axis) {
+  constexpr int kDeadZone = 8000;
+  constexpr int kAxisMax = 32767;
+  const int value = std::max(static_cast<int>(axis), -kAxisMax);
+  const int magnitude = value < 0 ? -value : value;
+  if (magnitude <= kDeadZone) {
+    return 0.0;
+  }
+  const double past = static_cast<double>(magnitude - kDeadZone) / static_cast<double>(kAxisMax - kDeadZone);
+  return value < 0 ? -past : past;
+}
 
 // The analog packet's bytes for a pair of host sticks: the axis's top byte, offset so zero lands on 0x80.
 inline AnalogSticks analogSticks(StickAxes left, StickAxes right) {

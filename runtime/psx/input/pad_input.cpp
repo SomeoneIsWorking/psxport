@@ -22,6 +22,11 @@ void Pad::pollHostInput() {
   buttons = pads.masks[0] | stickDirections[0];
   mPort2Buttons = pads.masks[1] | stickDirections[1];
   sticks = mAnalog ? psx::input::analogSticks(pads.leftSticks[0], pads.rightSticks[0]) : psx::input::AnalogSticks{};
+  if (game->core.runtime.hostOwnsRightStick()) {
+    const psx::input::AnalogSticks centred;
+    sticks.rightX = centred.rightX;
+    sticks.rightY = centred.rightY;
+  }
   mPort2Sticks =
       mAnalog ? psx::input::analogSticks(pads.leftSticks[1], pads.rightSticks[1]) : psx::input::AnalogSticks{};
   mPort2Present = pads.port2Present;

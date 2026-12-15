@@ -135,6 +135,11 @@ public:
   virtual bool analogPad() const {
     return false;
   }
+  // A title feature (a camera) reads port 1's right stick through Pad::rightStick(); the analog packet then carries
+  // it centred, so the guest does not act on it too.
+  virtual bool hostOwnsRightStick() const {
+    return false;
+  }
   // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
   // instead of adding into port 1.
   virtual std::uint32_t padPorts() const {
