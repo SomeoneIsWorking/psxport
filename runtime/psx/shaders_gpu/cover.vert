@@ -87,8 +87,35 @@ void main() {
     float grown = clamp((t.gone * reach - distance(t.anchor, eye.xyz)) / ((t.gone - t.whole) * reach), 0.0, 1.0);
     vec3 v[3];
     bool drawn = grown > 0.0;
+    vec4 wind = coverVec(draw + 8u);
+    vec4 bend = coverVec(draw + 9u);
+    // A foot parts the blades near it: the strongest foot's lean away from it and sink, by distance across the ground.
+    vec2 lean = vec2(0.0);
+    float sink = 0.0;
+    float strongest = 0.0;
+    for (int f = 0; f < kCoverFeet; f++) {
+        vec4 foot = coverVec(draw + 10u + uint(f));
+        vec2 away = t.anchor.xz - foot.xz;
+        // A foot well above the lawn parts nothing.
+        float near = foot.w * clamp(1.0 - length(away) / bend.x, 0.0, 1.0) *
+                     clamp(1.0 - abs(foot.y - t.anchor.y) / bend.x, 0.0, 1.0);
+        if (near > strongest) {
+            strongest = near;
+            lean = normalize(away + vec2(1.0e-4)) * near;
+        }
+    }
+    sink = strongest * bend.z;
+    // The sway: two waves across the lawn, along its x and z.
+    vec2 sway = vec2(sin(wind.x + t.anchor.x * 0.011 + t.anchor.z * 0.007),
+                     sin(wind.x * 0.8 + t.anchor.z * 0.013 - t.anchor.x * 0.005 + 1.7)) * wind.y;
     for (int c = 0; c < 3; c++) {
-        vec4 world = vec4(t.corners[c].base + t.corners[c].rise * grown, 1.0);
+        vec3 rise = t.corners[c].rise * grown;
+        // Only a tip moves: its height decides how far.
+        float height = rise.y;
+        vec3 push = vec3(sway.x + lean.x * bend.y, 0.0, sway.y + lean.y * bend.y) * height;
+        rise += push;
+        rise.y *= 1.0 - sink;
+        vec4 world = vec4(t.corners[c].base + rise, 1.0);
         v[c] = vec3(dot(coverVec(draw), world), dot(coverVec(draw + 1u), world), dot(coverVec(draw + 2u), world));
         drawn = drawn && v[c].z >= view.w;
     }

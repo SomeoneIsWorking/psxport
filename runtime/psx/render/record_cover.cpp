@@ -138,6 +138,9 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
       draw.op = shape.op;
       draw.mapping = shape.mapping;
       draw.first = candidates;
+      draw.wind = view.wind;
+      draw.bend = view.bend;
+      draw.feet = view.feet;
       drawWords_.push_back(draw);
       candidates += count;
     }

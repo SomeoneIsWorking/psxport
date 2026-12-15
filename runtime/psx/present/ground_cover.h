@@ -50,6 +50,8 @@ struct CoverCell {
 
 // What one draw of a title shows of its cover: the camera, and the cells it draws from, in the order a CoverRun draws
 // them (farthest first).
+// The feet a view bends its cover under: each a world point and how hard it presses, 0 to 1.
+inline constexpr std::size_t kCoverFeet = 8;
 struct CoverView {
   std::shared_ptr<const GroundCover> cover;
   SceneCamera camera;         // its centre in drawing coordinates, the draw offset added when planned
@@ -57,6 +59,11 @@ struct CoverView {
   float reach = 1.0F;         // world units the triangles' whole and gone shares are of
   float nearest = 1.0F;       // view depth each corner of a drawn triangle lies at or past
   std::vector<CoverCell> cells;
+  // Motion: the sway's phase (radians), its amplitude and a blade's reach to a foot, all in world units shares of a
+  // tip's height; and the feet a blade within `bend` world units of leans away from and sinks under.
+  std::array<float, 4> wind{}; // phase, sway amplitude (a share of a tip's height), unused, unused
+  std::array<float, 4> bend{}; // radius a foot parts the cover to, lean share, sink share, unused
+  std::array<std::array<float, 4>, kCoverFeet> feet{};
 };
 
 class CoverViews {

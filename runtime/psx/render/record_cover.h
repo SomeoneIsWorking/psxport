@@ -72,6 +72,9 @@ public:
     std::uint32_t mapping = 0;
     std::uint32_t first = 0; // its first candidate triangle, cover-wide
     std::uint32_t unused = 0;
+    std::array<float, 4> wind{};
+    std::array<float, 4> bend{};
+    std::array<std::array<float, 4>, present::kCoverFeet> feet{};
   };
   static_assert(sizeof(Draw) == static_cast<std::size_t>(gpu::kCoverDrawWords) * 16, "cover.vert's CoverDraws");
 

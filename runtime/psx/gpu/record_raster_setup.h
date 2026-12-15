@@ -171,7 +171,10 @@ enum RecordShapeKind : std::uint32_t {
   kShapeCover = 2,
 };
 // The 16-byte words of each cover shape's draw cover.vert reads (render::RecordCover::Draw).
-inline constexpr int kCoverDrawWords = 8;
+inline constexpr int kCoverDrawWords = 18;
+// The feet a cover draw bends its cover under (present::kCoverFeet).
+inline constexpr int kCoverFeet = 8;
+static_assert(present::kCoverFeet == kCoverFeet, "cover.vert's feet");
 
 // A triangle corner in its plane's target pixels, with its texel interpolants: at a pixel centre the hardware's
 // interpolation gives the console's value at that pixel (bias and flip offsets included).
