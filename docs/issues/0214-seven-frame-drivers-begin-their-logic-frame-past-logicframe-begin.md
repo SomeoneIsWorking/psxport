@@ -17,3 +17,5 @@ its OT spans after its commit).
 
 ## Session transcripts (2026-12-05)
 Transcripts: recorded 2026-12-02 in `f5c4ff41` with steady vertices wired at the commit point instead; no session has moved the seven drivers onto `LogicFrame::begin`.
+
+Vagrant Story calls the entry since psx-vagrant-story 391866f (2026-12-16); six drivers remain.
