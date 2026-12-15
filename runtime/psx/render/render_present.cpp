@@ -166,7 +166,9 @@ RenderState::presentInputs(gpu::VramRect display, int nativeWidth, present::Scan
   if (game_.runtime.guestPictureIsNativeWidth(game_)) {
     in.content_w = in.native_w;
   }
-  in.disp_rgb24 = game_.core.gpuDevice().displayArea().depth24 ? 1 : 0;
+  const gpu::DisplayArea area = game_.core.gpuDevice().displayArea();
+  in.disp_rgb24 = area.depth24 ? 1 : 0;
+  in.blanked = area.enabled ? 0 : 1;
   in.window_h = window.lines;
   in.window_top = window.top;
   return in;

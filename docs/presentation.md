@@ -897,7 +897,9 @@ pane image, which the selector draws only once the panel is ready (a boot prefix
 The vertical fit is the television's scanout window, not the guest's GP1(07) range: Beetle `gpu.c` scans NTSC from
 line 16 for 240 lines and PAL from line 20 for 288, doubled at 480i (`GpuDevice::displayArea` sets
 `DisplayArea::windowLines/windowTop`). `planPresent` fits `ScanoutWindow::lines` and places the GP1(07) rows at
-their offset inside it; `present.frag` draws the window's unscanned rows black. A title that alternates 240- and
+their offset inside it; `present.frag` draws the window's unscanned rows black. With GP1(03) off
+(`PresentInputs::blanked`) no row is scanned out and the present is black, as the console's screen is (psx-c12
+issue 0012). A title that alternates 240- and
 239-line ranges between its two buffers (Mega Man X4's title) keeps one scale. A presenter that declares
 `displayHeight()` fits that many lines from row 0 instead, two rows a line at 480i (Tomba! 1's and 2's 224; Tomba! 1's
 640x480 SCEA card fits 448 rows). Check: consecutive presents of a static

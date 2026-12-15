@@ -161,6 +161,7 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
   recordFade_[1] = inputs.fade_r;
   recordFade_[2] = inputs.fade_g;
   recordFade_[3] = inputs.fade_b;
+  recordBlanked_ = inputs.blanked != 0;
   // The device's VRAM only for a build that seeds the image: the next logic frame writes it while the build runs.
   buildVram_.clear();
   if (!record_->reaches(*build.record)) {
@@ -255,7 +256,7 @@ bool RenderState::recordShot(const char *path) {
   std::vector<std::uint8_t> rgb(pixels * 3);
   for (std::size_t i = 0; i < pixels; i++) {
     const int column = static_cast<int>(i % static_cast<std::size_t>(width));
-    if (column < drawnFirst || column >= drawnEnd) {
+    if (recordBlanked_ || column < drawnFirst || column >= drawnEnd) {
       continue;
     }
     const gpu::VramPixel pixel = gpu::decodeVramPixel(words[i]);

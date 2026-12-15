@@ -41,6 +41,8 @@ struct PresentInputs {
   int inner_w = 0;
   int inner_dx = 0;
   int inner_dy = 0;
+  // GP1(03) display off: the screen scans out black.
+  int blanked = 0;
 };
 
 struct PresentPlan {
@@ -126,7 +128,7 @@ inline PresentPlan planPresent(const PresentInputs &in) {
   p.disp[2] = fit.source.w * scale;
   p.disp[3] = fit.source.h * scale;
   p.fmt[1] = in.sy * scale;
-  p.fmt[2] = (in.sy + in.disp_h) * scale;
+  p.fmt[2] = in.blanked != 0 ? p.fmt[1] : (in.sy + in.disp_h) * scale;
   if (in.drawn_w > 0) {
     p.cols[0] = (in.sx + in.drawn_x) * scale;
     p.cols[1] = (in.sx + in.drawn_x + in.drawn_w) * scale;

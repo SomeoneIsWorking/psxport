@@ -194,7 +194,8 @@ private:
   bool dropsInBetween();
   // `gputime` (with `perf`): every submit waits for the GPU and the wait is charged per present (RenderDevice).
   lucent::Channel gpuTime_{"gputime"};
-  int recordFade_[4] = {}; // mode, r, g, b
+  int recordFade_[4] = {};     // mode, r, g, b
+  bool recordBlanked_ = false; // the display was off at the present: the shot is black
   // The last present's display rect in VRAM, for a Device-path shot.
   gpu::VramRect lastDisplay_{0, 0, 320, 240};
   // The VRAM point at the present source's (0, 0), and where the last display present placed VRAM.
