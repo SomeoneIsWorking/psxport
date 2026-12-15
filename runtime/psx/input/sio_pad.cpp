@@ -44,11 +44,85 @@ uint64_t Sio0::byteTicks() const {
   return 8u * bitTicks;
 }
 
-// One DATA write clocks one byte both ways. The sequence of RESPONSES is the standard digital-pad
-// one; what a driver really keys on is which bytes are ACKNOWLEDGED, which is every byte of the
-// response except its last.
+bool Sio0::sendsAnalog() const {
+  return padAnalog || game->core.runtime.analogPad();
+}
+
+uint32_t Sio0::replyLength() const {
+  if (padConfig) {
+    return 8u;
+  }
+  return sendsAnalog() ? 8u : 4u;
+}
+
+uint8_t Sio0::replyByte(uint32_t step) const {
+  if (step == 0) {
+    return padConfig ? 0xF3u : sendsAnalog() ? 0x73u : 0x41u;
+  }
+  if (step == 1) {
+    return 0x5Au;
+  }
+  const uint32_t data = step - 2u;
+  if (!padConfig || padCommand == 0x42u) {
+    const psx::input::PadPacket packet = psx::input::PadPacket::analog(game->pad.buttons, game->pad.sticks);
+    return packet.bytes[step];
+  }
+  // Replies in configuration mode; a parameter sent with the first data byte is known from the second on.
+  static constexpr std::array<uint8_t, 6> kStatus{0x01, 0x02, 0x00, 0x02, 0x01, 0x00};
+  static constexpr std::array<uint8_t, 6> kActuators0{0x00, 0x00, 0x01, 0x02, 0x00, 0x0A};
+  static constexpr std::array<uint8_t, 6> kActuators1{0x00, 0x00, 0x01, 0x01, 0x01, 0x14};
+  static constexpr std::array<uint8_t, 6> kCombinations{0x00, 0x00, 0x02, 0x00, 0x01, 0x00};
+  static constexpr std::array<uint8_t, 6> kModes0{0x00, 0x00, 0x00, 0x04, 0x00, 0x00};
+  static constexpr std::array<uint8_t, 6> kModes1{0x00, 0x00, 0x00, 0x07, 0x00, 0x00};
+  const uint8_t param = padParams[0];
+  switch (padCommand) {
+  case 0x45u:
+    return data == 2u ? (padAnalog ? 0x01u : 0x00u) : kStatus[data];
+  case 0x46u:
+    return param == 0u ? kActuators0[data] : param == 1u ? kActuators1[data] : 0x00u;
+  case 0x47u:
+    return param == 0u ? kCombinations[data] : 0x00u;
+  case 0x4Cu:
+    return param == 0u ? kModes0[data] : param == 1u ? kModes1[data] : 0x00u;
+  case 0x4Du:
+    return rumbleMap[data];
+  default:
+    return 0x00u;
+  }
+}
+
+void Sio0::finishCommand() {
+  switch (padCommand) {
+  case 0x43u:
+    if (padParams[0] <= 1u) {
+      padConfig = padParams[0] == 1u;
+    }
+    break;
+  case 0x44u:
+    if (padConfig && padParams[0] <= 1u) {
+      padAnalog = padParams[0] == 1u;
+    }
+    break;
+  case 0x4Du:
+    if (padConfig) {
+      rumbleMap = padParams;
+    }
+    break;
+  default:
+    break;
+  }
+  lucent::debug("sio",
+                "pad command {:02X} {:02X} {:02X}: {} mode{}",
+                padCommand,
+                padParams[0],
+                padParams[1],
+                padAnalog ? "analog" : "digital",
+                padConfig ? ", configuring" : "");
+}
+
+// One DATA write clocks one byte both ways. What a driver really keys on is which bytes are
+// ACKNOWLEDGED, which is every byte of the reply except its last.
 void Sio0::dataWrite(uint32_t byte) {
-  const uint16_t buttons = game->pad.buttons;
   const uint64_t now = this->now();
   const uint32_t tx = byte & 0xFFu;
   int resp = 0xFF; // an unaddressed / absent device leaves the bus floating high
@@ -62,33 +136,26 @@ void Sio0::dataWrite(uint32_t byte) {
         ack = true;
       }
     } else {
-      const int step = pos++;
-      switch (step) {
-      case 0:
-        // The pad ID is shifted out WHILE the command byte is shifted in. Whether the command is
-        // accepted controls the following ACK/continuation, not the response already on the wire.
-        resp = 0x41;       // device id: digital pad, one halfword of data
-        if (tx == 0x42u) { // read buttons; a digital pad answers no other command
-          ack = true;
-        } else {
-          pos = -1;
+      // The ID is shifted out WHILE the command byte is shifted in, so it cannot depend on the command;
+      // whether the command is accepted controls the ACK that follows.
+      const auto step = static_cast<uint32_t>(pos++);
+      if (step == 0) {
+        padCommand = static_cast<uint8_t>(tx);
+        padParams.fill(0);
+      } else if (step >= 2 && step - 2u < padParams.size()) {
+        padParams[step - 2u] = static_cast<uint8_t>(tx);
+      }
+      const bool accepted = padConfig ? (padCommand & 0xF0u) == 0x40u : padCommand == 0x42u || padCommand == 0x43u;
+      const uint32_t length = replyLength();
+      if (step < length) {
+        resp = replyByte(step);
+        ack = accepted && step + 1 < length;
+        if (accepted && step + 1 == length) {
+          finishCommand();
         }
-        break;
-      case 1:
-        resp = 0x5A; // data follows
-        ack = true;
-        break;
-      case 2:
-        resp = static_cast<int>(buttons & 0xFFu);
-        ack = true;
-        break;
-      case 3:
-        resp = static_cast<int>((buttons >> 8) & 0xFFu);
-        pos = -1; // last byte of the response: deliberately NOT acknowledged
-        break;
-      default:
-        pos = -1;
-        break;
+      }
+      if (!ack) {
+        pos = -1; // last byte of the reply, or a refused command: deliberately NOT acknowledged
       }
     }
   }

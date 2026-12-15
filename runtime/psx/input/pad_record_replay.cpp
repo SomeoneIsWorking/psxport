@@ -155,7 +155,7 @@ void PadRecordReplay::loadReplay(const std::string &path, const CardIdentity &ca
                        : "");
 }
 
-std::uint16_t PadRecordReplay::service(std::uint64_t phase, std::uint16_t live) {
+PadSample PadRecordReplay::service(std::uint64_t phase, PadSample live) {
   frames_++;
   if (replay_ && !phaseSourceChecked_) {
     phaseSourceChecked_ = true;
@@ -167,10 +167,10 @@ std::uint16_t PadRecordReplay::service(std::uint64_t phase, std::uint16_t live) 
       resume_ = false;
     }
   }
-  std::uint16_t mask = live;
+  PadSample sample = live;
   if (replay_) {
-    if (const std::optional<std::uint16_t> replayed = replay_->next(phase)) {
-      mask = *replayed;
+    if (const std::optional<PadSample> replayed = replay_->next(phase)) {
+      sample = *replayed;
     } else if (resume_ && !resumeAnnounced_) {
       resumeAnnounced_ = true;
       lucent::info("padrec",
@@ -179,12 +179,12 @@ std::uint16_t PadRecordReplay::service(std::uint64_t phase, std::uint16_t live) 
                    frameIndex());
     }
   }
-  const PadFrame frame{.phase = phase, .mask = mask};
+  const PadFrame frame{.phase = phase, .sample = sample};
   const PadAppend what = recording_.append(frame);
   if (sink_) {
     sink_->append(frame, what);
   }
-  return mask;
+  return sample;
 }
 
 bool PadRecordReplay::saveRecording(const char *path, std::size_t frameLimit) const {

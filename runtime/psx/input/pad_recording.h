@@ -1,13 +1,14 @@
 // The phase-keyed .pad recording: in-memory form, file format and streaming sink.
 //
-// FILE LAYOUT, version 1, all integers little-endian:
+// FILE LAYOUT, version 2, all integers little-endian:
 //
 //   header   char magic[8] = "PSXPADPH"
-//            u32 version   = 1
+//            u32 version   = 2 (a version 1 file is read too: it holds no 'A' records)
 //            u32 card      = 0 unknown | 1 no card image | 2 image digest follows
 //            u8  cardSha256[32]            (zero unless card == 2)
 //   records  'P' u64 phase                 a new phase was entered; the runs that follow belong to it
-//            'R' u16 mask  u32 frames      `frames` consecutive pad frames with one active-low mask
+//            'R' u16 mask  u32 frames      `frames` consecutive pad frames with one active-low mask, sticks centred
+//            'A' u16 mask  u8 rightX rightY leftX leftY  u32 frames   the same with the analog packet's sticks
 //
 // Malformed records and the pre-v1 raw format are refused by name; `tools/psx_pad.py migrate` converts raw files.
 #pragma once
@@ -49,15 +50,27 @@ struct CardSnapshot {
   std::vector<std::uint8_t> image;
 };
 
-struct PadRun {
+// What one pad frame delivers: the active-low mask and, for a title reading the analog packet, the sticks.
+struct PadSample {
   std::uint16_t mask = kNoButtons;
+  AnalogSticks sticks;
+
+  bool operator==(const PadSample &) const = default;
+  // Nothing pressed and the sticks centred.
+  bool neutral() const {
+    return *this == PadSample{};
+  }
+};
+
+struct PadRun {
+  PadSample sample;
   std::uint32_t frames = 0;
 };
 
-// One serviced pad frame: the phase the game was in and the active-low mask it received.
+// One serviced pad frame: the phase the game was in and what it received.
 struct PadFrame {
   std::uint64_t phase = kUnkeyedPhase;
-  std::uint16_t mask = kNoButtons;
+  PadSample sample;
 };
 
 // Every frame recorded while the game stayed in one phase, as run-length masks from phase entry.
@@ -66,9 +79,9 @@ struct PadSegment {
   std::vector<PadRun> runs;
 
   std::uint32_t frames() const;
-  // The mask `offset` frames after this phase was entered. `offset` must be below frames().
-  std::uint16_t maskAt(std::uint32_t offset) const;
-  // How many of the frames at or after `offset` hold any button. Zero means the rest is neutral.
+  // The sample `offset` frames after this phase was entered. `offset` must be below frames().
+  PadSample sampleAt(std::uint32_t offset) const;
+  // How many of the frames at or after `offset` hold any button or stick. Zero means the rest is neutral.
   std::uint32_t inputFramesFrom(std::uint32_t offset) const;
   // An unkeyed segment matches every phase.
   bool matches(std::uint64_t observedPhase) const {
@@ -84,17 +97,22 @@ struct DecodedPadRecording;
 class PadRecording {
 public:
   static constexpr std::array<char, 8> kMagic = {'P', 'S', 'X', 'P', 'A', 'D', 'P', 'H'};
-  static constexpr std::uint32_t kVersion = 1;
+  static constexpr std::uint32_t kVersion = 2;
   static constexpr std::size_t kHeaderBytes = 8 + 4 + 4 + 32;
   static constexpr std::uint8_t kPhaseTag = 'P';
   static constexpr std::uint8_t kRunTag = 'R';
+  static constexpr std::uint8_t kAnalogRunTag = 'A';
   static constexpr std::size_t kPhaseRecordBytes = 1 + 8;
   static constexpr std::size_t kRunRecordBytes = 1 + 2 + 4;
-  static constexpr std::size_t kRunFramesOffset = 1 + 2; // where a run record's frame count sits
+  static constexpr std::size_t kAnalogRunRecordBytes = 1 + 2 + 4 + 4;
+  // Where a run record's frame count sits: after the mask, and after the sticks in an 'A' record.
+  static constexpr std::size_t runFramesOffset(const PadRun &run) {
+    return run.sample.sticks == AnalogSticks{} ? 1 + 2 : 1 + 2 + 4;
+  }
 
   explicit PadRecording(CardIdentity card = {});
 
-  // A phase different from the previous frame's opens a new segment; a new mask opens a run.
+  // A phase different from the previous frame's opens a new segment; a new sample opens a run.
   PadAppend append(PadFrame frame);
 
   const CardIdentity &card() const {

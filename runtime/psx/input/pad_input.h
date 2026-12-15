@@ -1,5 +1,6 @@
 // class Pad: the controller as the guest sees it (c->game->pad). It resolves host, forced and
-// replayed input into one active-low mask per pad frame and delivers the digital packet; HostInput owns the host.
+// replayed input into one active-low mask (and, for a title reading the analog packet, the sticks) per pad frame
+// and delivers the packet; HostInput owns the host.
 #pragma once
 #include "active_low_edges.h"
 #include "diagnostic_config.h"
@@ -18,6 +19,17 @@ public:
 
   Game *game = nullptr;
   uint16_t buttons = psx::input::kNoButtons; // current effective mask, active-low (0 bit = pressed)
+  psx::input::AnalogSticks sticks;           // current effective sticks; centred unless the title reads analog
+
+  // The pad answers in analog mode: the title declares it reads the analog packet (GameRuntime::analogPad) or its
+  // driver switched the controller-port DualShock to analog. The guest gets ID 0x73 and the sticks.
+  bool analog() const {
+    return mAnalog;
+  }
+  // The packet a pad answering `mask` and `sticks` sends.
+  psx::input::PadPacket packet(uint16_t mask, psx::input::AnalogSticks padSticks) const {
+    return mAnalog ? psx::input::PadPacket::analog(mask, padSticks) : psx::input::PadPacket::digital(mask);
+  }
 
   void init(); // nothing pressed
 
@@ -37,8 +49,8 @@ public:
     return mPort2Buttons;
   }
 
-  // Port 1's right stick for a title's host feature (a camera), never delivered to the guest. Centred while a pad
-  // replay feeds the guest or another Game holds the player's input; the .pad recording does not carry it.
+  // Port 1's right stick for a title's host feature (a camera). Centred while a pad replay feeds the guest or another
+  // Game holds the player's input; the .pad recording carries it only as the analog packet's bytes.
   psx::input::StickAxes rightStick() const {
     return mRightStick;
   }
@@ -100,7 +112,9 @@ private:
   uint32_t mFc = 0; // pad frames serviced, the forced pulse's clock
   uint16_t mHostButtons = psx::input::kNoButtons;
   uint16_t mPort2Buttons = psx::input::kNoButtons;
+  psx::input::AnalogSticks mPort2Sticks;
   psx::input::StickAxes mRightStick;
+  bool mAnalog = false;
   bool mPort2Present = false;
   psx::input::PadRecordReplay mSession;
   bool mLiveInputOnly = false;

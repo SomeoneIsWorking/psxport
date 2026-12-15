@@ -59,16 +59,27 @@ std::uint16_t buttonNamed(std::string_view name);
 class QuitScope;
 class TouchPad;
 
-// A host controller's right stick, raw SDL axis values (-32768..32767, +x right, +y down); zero is centred.
-// The PSX digital pad has no such stick: it is host input for title features, never delivered to the guest.
+// A host controller stick, raw SDL axis values (-32768..32767, +x right, +y down); zero is centred.
 struct StickAxes {
   std::int16_t x = 0;
   std::int16_t y = 0;
 };
 
-// One poll's active-low mask and right stick per controller port, and whether any device sits on port 2.
+// The analog packet's bytes for a pair of host sticks: the axis's top byte, offset so zero lands on 0x80.
+inline AnalogSticks analogSticks(StickAxes left, StickAxes right) {
+  const auto byte = [](std::int16_t axis) {
+    return static_cast<std::uint8_t>((static_cast<std::int32_t>(axis) + 0x8000) >> 8);
+  };
+  return {.rightX = byte(right.x), .rightY = byte(right.y), .leftX = byte(left.x), .leftY = byte(left.y)};
+}
+
+// One poll per controller port: the active-low mask, the sticks, and the direction bits (active high) that only
+// the left stick pressed, which a title reading the analog packet gets as stick bytes instead. Also whether any
+// device sits on port 2.
 struct HostPads {
   std::uint16_t masks[kPadPorts] = {kNoButtons, kNoButtons};
+  std::uint16_t stickDirections[kPadPorts] = {};
+  StickAxes leftSticks[kPadPorts] = {};
   StickAxes rightSticks[kPadPorts] = {};
   bool port2Present = false;
 };

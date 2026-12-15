@@ -21,8 +21,9 @@ void StockPadBuffers::deliver(Core &core, const PadDelivery &delivery) const {
       continue;
     }
     const auto &packet = slot == 0 ? delivery.packet : delivery.slot1Packet;
-    for (std::uint32_t index = 0; index < packet.size(); ++index) {
-      core.mem_w8(buffer + index, packet[index]);
+    std::uint32_t at = buffer;
+    for (const std::uint8_t byte : packet.view()) {
+      core.mem_w8(at++, byte);
     }
   }
 }

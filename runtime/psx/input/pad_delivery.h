@@ -2,15 +2,51 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace psx::input {
 
+// A DualShock's sticks as its analog packet carries them: one byte an axis, 0x80 centred, +x right, +y down.
+struct AnalogSticks {
+  std::uint8_t rightX = 0x80;
+  std::uint8_t rightY = 0x80;
+  std::uint8_t leftX = 0x80;
+  std::uint8_t leftY = 0x80;
+
+  bool operator==(const AnalogSticks &) const = default;
+};
+
+// A controller's response after the address byte: ID, data marker, the active-low buttons, then in analog mode
+// (ID 0x73) the right and left sticks. A digital pad (ID 0x41) sends the first four bytes only.
+struct PadPacket {
+  std::array<std::uint8_t, 8> bytes{};
+  std::size_t size = 0;
+
+  static PadPacket digital(std::uint16_t mask) {
+    return {{0x00, 0x41, static_cast<std::uint8_t>(mask & 0xFFu), static_cast<std::uint8_t>(mask >> 8)}, 4};
+  }
+  static PadPacket analog(std::uint16_t mask, AnalogSticks sticks) {
+    return {{0x00,
+             0x73,
+             static_cast<std::uint8_t>(mask & 0xFFu),
+             static_cast<std::uint8_t>(mask >> 8),
+             sticks.rightX,
+             sticks.rightY,
+             sticks.leftX,
+             sticks.leftY},
+            8};
+  }
+  std::span<const std::uint8_t> view() const {
+    return {bytes.data(), size};
+  }
+};
+
 struct PadDelivery {
-  // The standard digital-pad response: ID, data marker, then the active-low button bytes.
-  std::array<std::uint8_t, 4> packet{};
+  PadPacket packet;
   // Port 2's packet; a disconnected port 2 answers nothing.
-  std::array<std::uint8_t, 4> slot1Packet{};
+  PadPacket slot1Packet;
   bool slot1Connected = false;
 };
 

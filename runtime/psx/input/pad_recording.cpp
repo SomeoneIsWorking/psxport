@@ -35,14 +35,14 @@ std::uint32_t PadSegment::frames() const {
   return total;
 }
 
-std::uint16_t PadSegment::maskAt(std::uint32_t offset) const {
+PadSample PadSegment::sampleAt(std::uint32_t offset) const {
   for (const PadRun &run : runs) {
     if (offset < run.frames) {
-      return run.mask;
+      return run.sample;
     }
     offset -= run.frames;
   }
-  return kNoButtons;
+  return {};
 }
 
 std::uint32_t PadSegment::inputFramesFrom(std::uint32_t offset) const {
@@ -50,7 +50,7 @@ std::uint32_t PadSegment::inputFramesFrom(std::uint32_t offset) const {
   std::uint32_t start = 0;
   for (const PadRun &run : runs) {
     const std::uint32_t end = start + run.frames;
-    if (run.mask != kNoButtons && end > offset) {
+    if (!run.sample.neutral() && end > offset) {
       pressed += end - std::max(start, offset);
     }
     start = end;
@@ -67,8 +67,8 @@ PadAppend PadRecording::append(PadFrame frame) {
     what = PadAppend::NewSegment;
   }
   std::vector<PadRun> &runs = segments_.back().runs;
-  if (runs.empty() || runs.back().mask != frame.mask) {
-    runs.push_back(PadRun{.mask = frame.mask, .frames = 0});
+  if (runs.empty() || runs.back().sample != frame.sample) {
+    runs.push_back(PadRun{.sample = frame.sample, .frames = 0});
     what = what == PadAppend::NewSegment ? what : PadAppend::NewRun;
   }
   runs.back().frames++;
@@ -100,8 +100,16 @@ void PadRecording::putPhase(psx::platform::BlobWriter &out, std::uint64_t phase)
 }
 
 void PadRecording::putRun(psx::platform::BlobWriter &out, PadRun run) {
-  out.u8(kRunTag);
-  out.u16(run.mask);
+  const AnalogSticks &sticks = run.sample.sticks;
+  const bool analog = sticks != AnalogSticks{};
+  out.u8(analog ? kAnalogRunTag : kRunTag);
+  out.u16(run.sample.mask);
+  if (analog) {
+    out.u8(sticks.rightX);
+    out.u8(sticks.rightY);
+    out.u8(sticks.leftX);
+    out.u8(sticks.leftY);
+  }
   out.u32(run.frames);
 }
 
@@ -119,7 +127,7 @@ std::vector<std::uint8_t> PadRecording::encode(std::size_t frameLimit) const {
         break;
       }
       const auto frames = static_cast<std::uint32_t>(std::min<std::size_t>(run.frames, remaining));
-      putRun(out, PadRun{.mask = run.mask, .frames = frames});
+      putRun(out, PadRun{.sample = run.sample, .frames = frames});
       remaining -= frames;
     }
   }
@@ -145,9 +153,9 @@ DecodedPadRecording PadRecording::decode(std::span<const std::uint8_t> bytes) {
     return psx::platform::BlobReader(bytes.subspan(at));
   };
   const auto version = field(8).u32();
-  if (version != kVersion) {
+  if (version != 1u && version != kVersion) {
     return refuse(lucent::format(
-        "pad recording format version {} is not supported; this build reads version {}", version, kVersion));
+        "pad recording format version {} is not supported; this build reads versions 1 and {}", version, kVersion));
   }
   const auto cardKind = field(12).u32();
   if (cardKind > static_cast<std::uint32_t>(CardIdentity::Kind::Image)) {
@@ -169,21 +177,26 @@ DecodedPadRecording PadRecording::decode(std::span<const std::uint8_t> bytes) {
       }
       recording.segments_.push_back(PadSegment{.phase = field(at + 1).u64(), .runs = {}});
       at += kPhaseRecordBytes;
-    } else if (tag == kRunTag) {
-      if (bytes.size() - at < kRunRecordBytes) {
+    } else if (tag == kRunTag || (tag == kAnalogRunTag && version >= 2u)) {
+      const bool analog = tag == kAnalogRunTag;
+      const std::size_t size = analog ? kAnalogRunRecordBytes : kRunRecordBytes;
+      if (bytes.size() - at < size) {
         return refuse(lucent::format("truncated run record at byte {}", at));
       }
       if (recording.segments_.empty()) {
         return refuse(lucent::format("run record at byte {} precedes any phase record", at));
       }
-      const auto mask = field(at + 1).u16();
-      const auto frames = field(at + kRunFramesOffset).u32();
+      PadSample sample{.mask = field(at + 1).u16(), .sticks = {}};
+      if (analog) {
+        sample.sticks = {.rightX = bytes[at + 3], .rightY = bytes[at + 4], .leftX = bytes[at + 5], .leftY = bytes[at + 6]};
+      }
+      const auto frames = field(at + size - 4).u32();
       if (!frames) {
         return refuse(lucent::format("zero-length run record at byte {}", at));
       }
-      recording.segments_.back().runs.push_back(PadRun{.mask = mask, .frames = frames});
+      recording.segments_.back().runs.push_back(PadRun{.sample = sample, .frames = frames});
       recording.totalFrames_ += frames;
-      at += kRunRecordBytes;
+      at += size;
     } else {
       return refuse(lucent::format("unknown record tag {:#04x} at byte {}", tag, at));
     }
@@ -255,8 +268,9 @@ bool PadRecordingWriter::append(PadFrame frame, PadAppend what) {
   if (end < 0) {
     return fail("position query");
   }
-  runFramesPos_ = end + static_cast<std::streamoff>(bytes.bytesOut().size() + PadRecording::kRunFramesOffset);
-  PadRecording::putRun(bytes, PadRun{.mask = frame.mask, .frames = 1});
+  const PadRun run{.sample = frame.sample, .frames = 1};
+  runFramesPos_ = end + static_cast<std::streamoff>(bytes.bytesOut().size() + PadRecording::runFramesOffset(run));
+  PadRecording::putRun(bytes, run);
   runFrames_ = 1;
   return write(bytes.bytesOut());
 }

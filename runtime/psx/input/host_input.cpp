@@ -183,6 +183,7 @@ namespace {
 // OR one controller's buttons and analog sticks into the active-low PSX mask.
 //
 // Buttons through kGamepadBindings, the analog triggers thresholded; the d-pad AND the left stick are directions.
+// The left stick's directions also go to `stickMask` alone, so a title reading the analog packet can drop them.
 //
 // Only a deliberate push registers; a resting or stale stick must not hold a direction.
 constexpr Sint16 kDirectionalDeflection = kDeliberateAxis;
@@ -192,12 +193,12 @@ std::int16_t fartherAxis(std::int16_t held, std::int16_t read) {
   return std::abs(static_cast<int>(read)) > std::abs(static_cast<int>(held)) ? read : held;
 }
 
-void applyRightStick(SDL_Gamepad *gamepad, psx::input::StickAxes &stick) {
-  stick.x = fartherAxis(stick.x, SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTX));
-  stick.y = fartherAxis(stick.y, SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY));
+void applyStick(SDL_Gamepad *gamepad, SDL_GamepadAxis x, SDL_GamepadAxis y, psx::input::StickAxes &stick) {
+  stick.x = fartherAxis(stick.x, SDL_GetGamepadAxis(gamepad, x));
+  stick.y = fartherAxis(stick.y, SDL_GetGamepadAxis(gamepad, y));
 }
 
-void applyGamepad(SDL_Gamepad *gamepad, std::uint16_t &mask) {
+void applyGamepad(SDL_Gamepad *gamepad, std::uint16_t &mask, std::uint16_t &stickMask) {
   for (const psx::input::GamepadBinding &binding : psx::input::kGamepadBindings) {
     const bool down = binding.button != SDL_GAMEPAD_BUTTON_INVALID
                           ? SDL_GetGamepadButton(gamepad, binding.button)
@@ -209,16 +210,16 @@ void applyGamepad(SDL_Gamepad *gamepad, std::uint16_t &mask) {
   const Sint16 lx = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
   const Sint16 ly = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
   if (ly < -kDirectionalDeflection) {
-    mask &= static_cast<std::uint16_t>(~psx::input::kButtonUp);
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonUp);
   }
   if (lx > kDirectionalDeflection) {
-    mask &= static_cast<std::uint16_t>(~psx::input::kButtonRight);
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonRight);
   }
   if (ly > kDirectionalDeflection) {
-    mask &= static_cast<std::uint16_t>(~psx::input::kButtonDown);
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonDown);
   }
   if (lx < -kDirectionalDeflection) {
-    mask &= static_cast<std::uint16_t>(~psx::input::kButtonLeft);
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonLeft);
   }
 }
 
@@ -330,6 +331,7 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
   const std::uint16_t keyboardMask = mask;
   HostPads pads;
   pads.masks[0] = mask;
+  std::uint16_t stickMasks[kPadPorts] = {kNoButtons, kNoButtons};
   std::uint32_t physical = 0;
   for (int slot = 0; slot < kMaxGamepads; slot++) {
     if (!mGamepads[slot]) {
@@ -342,10 +344,15 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
       port = virtualPort ? *virtualPort : std::min(physical++, ports - 1);
     }
     if (gameOwnsInput) {
-      applyGamepad(mGamepads[slot], pads.masks[port]);
-      applyRightStick(mGamepads[slot], pads.rightSticks[port]);
+      applyGamepad(mGamepads[slot], pads.masks[port], stickMasks[port]);
+      applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, pads.leftSticks[port]);
+      applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY, pads.rightSticks[port]);
     }
     pads.port2Present = pads.port2Present || port == 1;
+  }
+  for (std::uint32_t port = 0; port < kPadPorts; port++) {
+    pads.stickDirections[port] = static_cast<std::uint16_t>(~stickMasks[port] & pads.masks[port]);
+    pads.masks[port] &= stickMasks[port];
   }
   mask = pads.masks[0];
 

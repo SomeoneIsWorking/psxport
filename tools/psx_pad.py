@@ -14,8 +14,9 @@ the one the game boots into, and a suffix would start elsewhere."
 
 THERE ARE TWO FILE FORMATS, AND THIS MODULE REFUSES THE OLD ONE.
 
-    v1 (current)  phase-keyed. A versioned header (magic PSXPADPH, u32 version, u32 card kind,
-                  32-byte sha256), then 'P' u64 phase and 'R' u16 mask u32 frames records. Each
+    v1, v2        phase-keyed. A versioned header (magic PSXPADPH, u32 version, u32 card kind,
+                  32-byte sha256), then 'P' u64 phase and 'R' u16 mask u32 frames records, and in v2
+                  'A' u16 mask u8 rightX rightY leftX leftY u32 frames for the analog packet. Each
                   frame sits at an offset from the entry of the phase it was recorded in, so boot,
                   load and CD timing absorb at phase boundaries instead of shifting every press.
     pre-v1        one u16 LE mask per frame counted from boot, with no phase and no card identity.
@@ -69,14 +70,18 @@ def buttons_of(mask: int) -> frozenset[str]:
 # Mirrors runtime/psx/input/pad_recording.h. Kept as named constants so a change on either side that
 # forgets the other shows up as a refusal here rather than as a file that decodes to plausible junk.
 MAGIC = b"PSXPADPH"
-VERSION = 1
+VERSION = 2
+READS = (1, 2)
 HEADER_BYTES = 8 + 4 + 4 + 32
 CARD_KINDS = {0: "unknown", 1: "no card image", 2: "sha256"}
 PHASE_TAG = b"P"
 RUN_TAG = b"R"
+ANALOG_RUN_TAG = b"A"
 PHASE_RECORD_BYTES = 1 + 8
 RUN_RECORD_BYTES = 1 + 2 + 4
-RUN_FRAMES_OFFSET = 1 + 2
+ANALOG_RUN_RECORD_BYTES = 1 + 2 + 4 + 4
+# A run: (mask, frames, sticks); sticks is rightX rightY leftX leftY, or None when centred.
+Run = tuple[int, int, "bytes | None"]
 # The runtime's reserved "no phase" (input_phase.h). A migrated file's single segment carries it, so
 # it replays absolutely from boot and says so rather than pretending to be keyed.
 UNKEYED_PHASE = 0xFFFFFFFFFFFFFFFF
@@ -96,7 +101,7 @@ class Recording:
     """A decoded v1 recording: its card identity and its phase segments, in file order."""
 
     def __init__(self, card_kind: int, card_sha256: bytes,
-                 segments: list[tuple[int, list[tuple[int, int]]]]) -> None:
+                 segments: list[tuple[int, list[Run]]]) -> None:
         self.card_kind = card_kind
         self.card_sha256 = card_sha256
         self.segments = segments
@@ -113,13 +118,14 @@ class Recording:
 
     @property
     def frames(self) -> int:
-        return sum(frames for _, runs in self.segments for _, frames in runs)
+        return sum(frames for _, runs in self.segments for _, frames, _ in runs)
 
     def summary(self) -> str:
         """One line with every denominator: segments, frames, and the presses inside them."""
-        pressed = sum(frames for _, runs in self.segments for mask, frames in runs if mask != NEUTRAL)
-        phases = " ".join(f"{phase:#x}:{sum(f for _, f in runs)}" for phase, runs in self.segments)
-        return (f"{len(self.segments)} segment(s), {self.frames} frame(s), {pressed} holding a button, "
+        pressed = sum(frames for _, runs in self.segments for mask, frames, sticks in runs
+                      if mask != NEUTRAL or sticks is not None)
+        phases = " ".join(f"{phase:#x}:{sum(f for _, f, _ in runs)}" for phase, runs in self.segments)
+        return (f"{len(self.segments)} segment(s), {self.frames} frame(s), {pressed} holding a button or stick, "
                 f"card {self.card}, {'phase-keyed' if self.keyed else 'UNKEYED (absolute from boot)'}"
                 f"; segments {phases}")
 
@@ -139,15 +145,15 @@ def decode(data: bytes, source: str = "<bytes>") -> Recording:
     if len(data) < HEADER_BYTES:
         raise _refuse(f"{source}: truncated header, {len(data)} of {HEADER_BYTES} bytes")
     (version,) = struct.unpack_from("<I", data, len(MAGIC))
-    if version != VERSION:
+    if version not in READS:
         raise _refuse(f"{source}: pad recording format version {version} is not supported; "
-                      f"this build reads version {VERSION}")
+                      f"this build reads versions {READS}")
     (card_kind,) = struct.unpack_from("<I", data, len(MAGIC) + 4)
     if card_kind not in CARD_KINDS:
         raise _refuse(f"{source}: unknown card identity kind {card_kind} in the header")
     card_sha256 = data[len(MAGIC) + 8:HEADER_BYTES]
 
-    segments: list[tuple[int, list[tuple[int, int]]]] = []
+    segments: list[tuple[int, list[Run]]] = []
     at = HEADER_BYTES
     while at < len(data):
         tag = data[at:at + 1]
@@ -159,16 +165,20 @@ def decode(data: bytes, source: str = "<bytes>") -> Recording:
             (phase,) = struct.unpack_from("<Q", data, at + 1)
             segments.append((phase, []))
             at += PHASE_RECORD_BYTES
-        elif tag == RUN_TAG:
-            if len(data) - at < RUN_RECORD_BYTES:
+        elif tag == RUN_TAG or (tag == ANALOG_RUN_TAG and version >= 2):
+            analog = tag == ANALOG_RUN_TAG
+            size = ANALOG_RUN_RECORD_BYTES if analog else RUN_RECORD_BYTES
+            if len(data) - at < size:
                 raise _refuse(f"{source}: truncated run record at byte {at}")
             if not segments:
                 raise _refuse(f"{source}: run record at byte {at} precedes any phase record")
-            mask, frames = struct.unpack_from("<HI", data, at + 1)
+            (mask,) = struct.unpack_from("<H", data, at + 1)
+            sticks = bytes(data[at + 3:at + 7]) if analog else None
+            (frames,) = struct.unpack_from("<I", data, at + size - 4)
             if not frames:
                 raise _refuse(f"{source}: zero-length run record at byte {at}")
-            segments[-1][1].append((mask, frames))
-            at += RUN_RECORD_BYTES
+            segments[-1][1].append((mask, frames, sticks))
+            at += size
         else:
             raise _refuse(f"{source}: unknown record tag {data[at]:#04x} at byte {at}")
     if not segments or not segments[-1][1]:
@@ -185,17 +195,20 @@ def read(path: Path) -> Recording:
 
 
 def encode(card_kind: int, card_sha256: bytes,
-           segments: list[tuple[int, list[tuple[int, int]]]]) -> bytes:
+           segments: list[tuple[int, list[Run]]]) -> bytes:
     """The v1 bytes for `segments`. The mirror of `decode`, and used by `migrate`."""
     if len(card_sha256) != 32:
         raise _refuse(f"a card image identity is 32 bytes of sha256, not {len(card_sha256)}")
     out = bytearray(MAGIC + struct.pack("<II", VERSION, card_kind) + card_sha256)
     for phase, runs in segments:
         out += PHASE_TAG + struct.pack("<Q", phase)
-        for mask, frames in runs:
+        for mask, frames, sticks in runs:
             if not frames:
                 raise _refuse(f"a zero-length run cannot be written (phase {phase:#x})")
-            out += RUN_TAG + struct.pack("<HI", mask, frames)
+            if sticks is None:
+                out += RUN_TAG + struct.pack("<HI", mask, frames)
+            else:
+                out += ANALOG_RUN_TAG + struct.pack("<H", mask) + bytes(sticks) + struct.pack("<I", frames)
     return bytes(out)
 
 
@@ -253,12 +266,12 @@ def migrate(source: Path, out: Path) -> Recording:
     re-record: only the running product can say which phase each frame belonged to.
     """
     frames = _absolute_masks(source)
-    runs: list[tuple[int, int]] = []
+    runs: list[Run] = []
     for value in frames:
         if runs and runs[-1][0] == value:
-            runs[-1] = (value, runs[-1][1] + 1)
+            runs[-1] = (value, runs[-1][1] + 1, None)
         else:
-            runs.append((value, 1))
+            runs.append((value, 1, None))
     recording = Recording(0, bytes(32), [(UNKEYED_PHASE, runs)])
     Path(out).write_bytes(encode(0, bytes(32), recording.segments))
     return recording
@@ -278,8 +291,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.path}: {recording.summary()}")
         for index, (phase, runs) in enumerate(recording.segments):
             name = "unkeyed" if phase == UNKEYED_PHASE else f"{phase:#x}"
-            for mask, frames in runs:
+            for mask, frames, sticks in runs:
                 held = ", ".join(sorted(buttons_of(mask))) or "neutral"
+                if sticks is not None:
+                    held += " sticks " + " ".join(f"{b:02X}" for b in sticks)
                 print(f"  segment {index + 1} phase {name}: {frames} frame(s) {held}")
         return 0
     recording = migrate(args.source, args.out)

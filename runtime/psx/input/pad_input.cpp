@@ -1,4 +1,4 @@
-// The PSX controller the guest reads: the effective active-low mask and the per-frame digital packet.
+// The PSX controller the guest reads: the effective active-low mask, the sticks and the per-frame packet.
 #include "pad_input.h"
 #include "config_vars.h"
 #include "core.h"
@@ -9,13 +9,21 @@
 
 void Pad::init() {
   buttons = psx::input::kNoButtons;
+  sticks = {};
 }
 
 // A shown or unmapped window reads the same queue; forced and replayed masks are applied after this.
 void Pad::pollHostInput() {
   const psx::input::HostPads pads = mHost.poll(game->renderDevice.shown(), game->core.runtime.padPorts());
-  buttons = pads.masks[0];
-  mPort2Buttons = pads.masks[1];
+  mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
+  // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
+  const std::uint16_t stickDirections[psx::input::kPadPorts] = {
+      mAnalog ? pads.stickDirections[0] : std::uint16_t{0}, mAnalog ? pads.stickDirections[1] : std::uint16_t{0}};
+  buttons = pads.masks[0] | stickDirections[0];
+  mPort2Buttons = pads.masks[1] | stickDirections[1];
+  sticks = mAnalog ? psx::input::analogSticks(pads.leftSticks[0], pads.rightSticks[0]) : psx::input::AnalogSticks{};
+  mPort2Sticks =
+      mAnalog ? psx::input::analogSticks(pads.leftSticks[1], pads.rightSticks[1]) : psx::input::AnalogSticks{};
   mPort2Present = pads.port2Present;
   mRightStick = mPlayerInputSuppressed || replaying() ? psx::input::StickAxes{} : pads.rightSticks[0];
   // The debug keys act on the one Game the host gave the player's input.
@@ -85,6 +93,8 @@ void Pad::serviceFrame() {
   if (mPlayerInputSuppressed) {
     buttons = psx::input::kNoButtons;
     mPort2Buttons = psx::input::kNoButtons;
+    sticks = {};
+    mPort2Sticks = {};
   }
   const auto held = static_cast<uint16_t>(~buttons);
   if (mTakeHeldOver) {
@@ -107,7 +117,9 @@ void Pad::serviceFrame() {
             },
     });
   }
-  buttons = mSession.service(c->runtime.inputPhase(*c), buttons);
+  const psx::input::PadSample sample = mSession.service(c->runtime.inputPhase(*c), {.mask = buttons, .sticks = sticks});
+  buttons = sample.mask;
+  sticks = sample.sticks;
   // Guest-pad taps count the frames the guest is served, so a paused or stepped run holds them.
   mHost.injection().afterPadFrame();
   // Edges latch only once every source has resolved to the mask the guest receives.
@@ -119,9 +131,8 @@ void Pad::serviceFrame() {
     return;
   }
   psx::input::PadDelivery delivery;
-  delivery.packet = {0x00, 0x41, static_cast<uint8_t>(buttons & 0xFFu), static_cast<uint8_t>(buttons >> 8)};
+  delivery.packet = packet(buttons, sticks);
   delivery.slot1Connected = mPort2Present;
-  delivery.slot1Packet = {
-      0x00, 0x41, static_cast<uint8_t>(mPort2Buttons & 0xFFu), static_cast<uint8_t>(mPort2Buttons >> 8)};
+  delivery.slot1Packet = packet(mPort2Buttons, mPort2Sticks);
   c->runtime.deliverPad(*c, delivery);
 }

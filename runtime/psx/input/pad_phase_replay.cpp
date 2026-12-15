@@ -17,13 +17,13 @@ PhaseReplay::PhaseReplay(PadRecording recording, std::uint32_t phaseWaitLimit)
   }
 }
 
-std::optional<std::uint16_t> PhaseReplay::next(std::uint64_t observedPhase) {
+std::optional<PadSample> PhaseReplay::next(std::uint64_t observedPhase) {
   if (!playing()) {
     return std::nullopt;
   }
   const PadSegment &current = recording_.segments()[segment_];
   if (entered_ && current.matches(observedPhase)) {
-    return offset_ < current.frames() ? std::optional<std::uint16_t>(emit()) : wait(observedPhase);
+    return offset_ < current.frames() ? std::optional<PadSample>(emit()) : wait(observedPhase);
   }
   if (entered_) {
     // The game has left the phase this segment was recorded in. Close it; if it was the last one,
@@ -40,8 +40,8 @@ std::optional<std::uint16_t> PhaseReplay::next(std::uint64_t observedPhase) {
   return wait(observedPhase);
 }
 
-std::uint16_t PhaseReplay::emit() {
-  const std::uint16_t mask = recording_.segments()[segment_].maskAt(offset_);
+PadSample PhaseReplay::emit() {
+  const PadSample sample = recording_.segments()[segment_].sampleAt(offset_);
   offset_++;
   progress_.framesEmitted++;
   if (atLastFrame()) {
@@ -52,14 +52,14 @@ std::uint16_t PhaseReplay::emit() {
                  progress_.framesEmitted,
                  progress_.framesRecorded);
   }
-  return mask;
+  return sample;
 }
 
 bool PhaseReplay::atLastFrame() const {
   return segment_ + 1 == recording_.segments().size() && offset_ == recording_.segments()[segment_].frames();
 }
 
-std::optional<std::uint16_t> PhaseReplay::wait(std::uint64_t observedPhase) {
+std::optional<PadSample> PhaseReplay::wait(std::uint64_t observedPhase) {
   if (waitRun_ >= phaseWaitLimit_) {
     const PadSegment &awaited = recording_.segments()[segment_];
     progress_.status = ReplayStatus::Stalled;
@@ -82,7 +82,7 @@ std::optional<std::uint16_t> PhaseReplay::wait(std::uint64_t observedPhase) {
   }
   waitRun_++;
   progress_.framesWaited++;
-  return kNoButtons;
+  return PadSample{};
 }
 
 // Segments between the current one and `segment` were passed over unobserved.

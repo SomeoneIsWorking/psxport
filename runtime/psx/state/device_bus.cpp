@@ -22,7 +22,7 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 9;
+constexpr std::uint8_t kBusLayoutVersion = 10;
 
 // psx::cd::CdController's queue, verbatim. `psx::cd::CdcIrqEnt` is a plain-C struct so it is written field by field
 // rather than memcpy'd: a memcpy would put the struct's padding in the file, and padding is not a contract.
@@ -382,6 +382,15 @@ void writeSioSection(Game &game, psx::platform::BlobWriter &out) {
   out.u64(sio.rxReadyTicks);
   out.u64(sio.ackTicks);
   out.u64(sio.ackPulseEndTicks);
+  out.boolean(sio.padAnalog);
+  out.boolean(sio.padConfig);
+  out.u8(sio.padCommand);
+  for (const std::uint8_t byte : sio.padParams) {
+    out.u8(byte);
+  }
+  for (const std::uint8_t byte : sio.rumbleMap) {
+    out.u8(byte);
+  }
   out.u16(pad.buttons);
 }
 
@@ -399,6 +408,17 @@ bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   const std::uint64_t rxReady = in.u64();
   const std::uint64_t ack = in.u64();
   const std::uint64_t ackPulseEnd = in.u64();
+  const bool padAnalog = in.boolean();
+  const bool padConfig = in.boolean();
+  const std::uint8_t padCommand = in.u8();
+  std::array<std::uint8_t, 6> padParams{};
+  for (std::uint8_t &byte : padParams) {
+    byte = in.u8();
+  }
+  std::array<std::uint8_t, 6> rumbleMap{};
+  for (std::uint8_t &byte : rumbleMap) {
+    byte = in.u8();
+  }
   Pad &pad = game.pad;
   const std::uint16_t buttons = in.u16();
   if (!in.decoded("sio", error)) {
@@ -413,6 +433,11 @@ bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   sio.rxReadyTicks = rxReady;
   sio.ackTicks = ack;
   sio.ackPulseEndTicks = ackPulseEnd;
+  sio.padAnalog = padAnalog;
+  sio.padConfig = padConfig;
+  sio.padCommand = padCommand;
+  sio.padParams = padParams;
+  sio.rumbleMap = rumbleMap;
   pad.buttons = buttons;
   // The button EDGE sampler is re-seeded from the restored mask rather than carrying its own state
   // across: an edge is a CHANGE, and restoring a stale "pressed" bit would make the first frame of

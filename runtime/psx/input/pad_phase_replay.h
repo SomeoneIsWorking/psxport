@@ -61,9 +61,9 @@ class PhaseReplay {
 public:
   explicit PhaseReplay(PadRecording recording, std::uint32_t phaseWaitLimit = kDefaultPhaseWaitLimit);
 
-  // One pad frame. `observedPhase` is the title's phase this frame. Returns the mask to deliver, or
+  // One pad frame. `observedPhase` is the title's phase this frame. Returns the sample to deliver, or
   // nothing once the replay no longer drives the pad (complete or stalled).
-  std::optional<std::uint16_t> next(std::uint64_t observedPhase);
+  std::optional<PadSample> next(std::uint64_t observedPhase);
 
   bool playing() const {
     return progress_.status == ReplayStatus::Playing;
@@ -77,8 +77,8 @@ public:
 
 
 private:
-  std::uint16_t emit();
-  std::optional<std::uint16_t> wait(std::uint64_t observedPhase);
+  PadSample emit();
+  std::optional<PadSample> wait(std::uint64_t observedPhase);
   void enter(std::size_t segment);
   void closeCurrent();
   std::optional<std::size_t> findNeutralPath(std::uint64_t phase) const;

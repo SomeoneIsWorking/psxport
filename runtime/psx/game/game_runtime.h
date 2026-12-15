@@ -130,6 +130,11 @@ public:
     (void)core;
     (void)delivery;
   }
+  // The title's pad decoder reads a DualShock's analog packet (ID 0x73 and its stick bytes), found in its own pad
+  // code. The pad then answers in analog mode, and the left stick moves the stick bytes, not the d-pad.
+  virtual bool analogPad() const {
+    return false;
+  }
   // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
   // instead of adding into port 1.
   virtual std::uint32_t padPorts() const {

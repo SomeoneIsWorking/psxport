@@ -34,7 +34,7 @@ title answers there. A hop with no title entry runs on the framework alone.
 | 2 | `psx/input/pad_input.cpp:Pad::currentPhase` → `GameRuntime::inputPhase` — the phase a `.pad` replay matches on | `inputPhase` |
 | 3 | `psx/input/pad_record_replay.cpp:PadRecordReplay` — `.pad` record and replay; host input (keyboard, gamepads and the control channel's virtual gamepad), force/hold, host suppression and replay each win over the one before | |
 | 4 | `psx/input/host_input.cpp:HostInput` — the one SDL drain: key state, the overlay, a window close on the `QuitScope`; no window means no host buttons | |
-| 5 | `psx/input/sio_pad.cpp` — the 4-byte digital packet per VBlank | |
+| 5 | `psx/input/sio_pad.cpp` — the controller port's DualShock: digital at power-up, switched to analog by the guest's own configuration commands (0x43/0x44, libpad's PadSetMainMode); `Pad::analog` follows it or `GameRuntime::analogPad`, and an analog pad sends ID 0x73 and the sticks (`pad_delivery.h:PadPacket`) while the left stick stops pressing the d-pad; `.pad` v2 records the sticks (`'A'` runs) | `analogPad` |
 
 ## F-PICK — the in-window title picker
 
