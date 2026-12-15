@@ -55,14 +55,17 @@ RecordCover::~RecordCover() {
   device_.release(upload_);
 }
 
-std::uint32_t RecordCover::residentFirst(const present::GroundCover *cover) const {
-  for (const Resident &resident : residents_) {
-    const std::shared_ptr<const present::GroundCover> held = resident.cover.lock();
-    if (held.get() == cover) {
-      return resident.first;
+std::uint32_t RecordCover::claim(const gpu::RecordRasterPlan &plan) {
+  std::uint32_t triangles = 0;
+  for (const auto &view : plan.covers) {
+    for (const std::shared_ptr<const present::GroundCover> &cover : view->covers) {
+      if (residents_.try_emplace(cover.get(), Resident{.cover = cover, .first = kNotResident}).second) {
+        laid_.push_back(cover);
+        triangles += static_cast<std::uint32_t>(cover->triangles.size());
+      }
     }
   }
-  return kNotResident;
+  return triangles;
 }
 
 void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan &plan, GpuWork &work) {
@@ -75,30 +78,32 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
   if (plan.coverRuns.empty()) {
     return;
   }
-  // A mesh the buffer does not hold lays out every mesh the plan draws again.
-  const bool resident = std::ranges::all_of(plan.covers, [this](const auto &view) {
-    return residentFirst(view->cover.get()) != kNotResident;
+  // A piece no record holds leaves the buffer. New pieces go after the last laid; when they do not fit, every piece the
+  // plan draws is laid out again from the start (in a fresh buffer: nothing laid before is kept).
+  std::erase_if(residents_, [](const auto &entry) {
+    return entry.second.cover.expired();
   });
-  std::vector<std::shared_ptr<const present::GroundCover>> laid;
-  std::uint32_t triangles = 0;
-  if (!resident) {
+  laid_.clear();
+  constexpr auto kTriangleBytes = static_cast<std::uint32_t>(sizeof(present::CoverTriangle));
+  std::uint32_t triangles = claim(plan);
+  const bool relaid = triangles_ == nullptr || (laidEnd_ + triangles) * kTriangleBytes > triangleCapacity_;
+  if (relaid) {
     residents_.clear();
-    for (const auto &view : plan.covers) {
-      if (std::ranges::find(laid, view->cover) == laid.end()) {
-        residents_.push_back({.cover = view->cover, .first = triangles});
-        triangles += static_cast<std::uint32_t>(view->cover->triangles.size());
-        laid.push_back(view->cover);
-      }
-    }
-    triangles_ = storageBuffer(
-        device_, triangles_, triangleCapacity_, triangles * static_cast<std::uint32_t>(sizeof(present::CoverTriangle)));
+    laid_.clear();
+    laidEnd_ = 0;
+    triangles = claim(plan);
+    triangles_ = storageBuffer(device_, triangles_, triangleCapacity_, triangles * kTriangleBytes);
+  }
+  const std::uint32_t laidFrom = laidEnd_;
+  for (const auto &cover : laid_) {
+    residents_.at(cover.get()).first = laidEnd_;
+    laidEnd_ += static_cast<std::uint32_t>(cover->triangles.size());
   }
   for (const auto &view : plan.covers) {
     viewCells_.push_back(static_cast<std::uint32_t>(cellWords_.size()));
-    const std::uint32_t first = residentFirst(view->cover.get());
     std::uint32_t start = 0;
     for (const present::CoverCell &cell : view->cells) {
-      cellWords_.push_back({cell.first + first, start});
+      cellWords_.push_back({cell.first + residents_.at(view->covers.at(cell.cover).get()).first, start});
       start += cell.count;
     }
     cellWords_.push_back({0, start});
@@ -148,10 +153,11 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
   // cover.vert numbers its vertices in a signed index.
   constexpr auto kMaxCandidates = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max() / 3);
   if (candidates > kMaxCandidates) {
-    lucent::error("cover", "{} candidate cover triangles in one plan, past cover.vert's {}", candidates, kMaxCandidates);
+    lucent::error(
+        "cover", "{} candidate cover triangles in one plan, past cover.vert's {}", candidates, kMaxCandidates);
     std::abort();
   }
-  const auto triangleBytes = triangles * static_cast<std::uint32_t>(sizeof(present::CoverTriangle));
+  const std::uint32_t triangleBytes = triangles * kTriangleBytes;
   const auto drawBytes = static_cast<std::uint32_t>(drawWords_.size() * sizeof(Draw));
   // Two cells a 16-byte word.
   const auto cellBytes = static_cast<std::uint32_t>(((cellWords_.size() + 1) / 2) * 16);
@@ -165,7 +171,7 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
   auto *staging = static_cast<std::uint8_t *>(SDL_MapGPUTransferBuffer(device_.handle(), upload_, true));
   GPUCHK(staging, "cover upload map");
   std::uint8_t *at = staging;
-  for (const auto &cover : laid) {
+  for (const auto &cover : laid_) {
     const std::size_t size = cover->triangles.size() * sizeof(present::CoverTriangle);
     std::memcpy(at, cover->triangles.data(), size);
     at += size;
@@ -177,9 +183,10 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
   SDL_UnmapGPUTransferBuffer(device_.handle(), upload_);
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
   if (triangleBytes != 0) {
+    // Appended pieces keep the laid ones, so the buffer is cycled only when laid out again.
     const SDL_GPUTransferBufferLocation source = {upload_, 0};
-    const SDL_GPUBufferRegion destination = {triangles_, 0, triangleBytes};
-    SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+    const SDL_GPUBufferRegion destination = {triangles_, laidFrom * kTriangleBytes, triangleBytes};
+    SDL_UploadToGPUBuffer(copy, &source, &destination, relaid);
   }
   const SDL_GPUTransferBufferLocation source = {upload_, triangleBytes};
   const SDL_GPUBufferRegion destination = {draws_, 0, drawBytes + cellBytes};

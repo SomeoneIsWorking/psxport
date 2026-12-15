@@ -670,18 +670,20 @@ title code.
 
 ## Ground cover
 
-A title's static triangles standing on its world (Spyro's added grass, psx-spyro plan more-vegetation) are built once
-and kept on the GPU; each draw costs the CPU its cells and runs, never its triangles.
+A title's static triangles standing on its world (Spyro's added grass, psx-spyro plan more-vegetation) are built in
+immutable pieces and kept on the GPU; each draw costs the CPU its cells and runs, never its triangles.
 
-- **Mesh.** `present::GroundCover` holds `CoverTriangle`s (world corners, each a base and a rise, colour and texel, a
-  texture group and an anchor). A corner stands at `base + rise * grown`, `grown` running from 1 at the triangle's
+- **Mesh.** A `present::GroundCover` is one piece, never changed once shared; it holds `CoverTriangle`s (world
+  corners, each a base and a rise, colour and texel, a texture group and an anchor). A corner stands at `base + rise * grown`, `grown` running from 1 at the triangle's
   `whole` share of the view's reach (eye to anchor) to 0 at its `gone` share, where the triangle is not drawn.
-  `render::RecordCover` keeps every mesh a plan draws in one storage buffer while a plan holds it, laid out again only
-  when a plan draws one it does not hold (a level change uploads the level's once).
+  A title builds pieces as it needs them (Spyro: the cells newly within reach of a draw are one piece) and drops a piece
+  when no cell of it is needed. `render::RecordCover` keeps the pieces in one storage buffer until no record holds
+  them: a piece new to it is appended and uploaded alone, and only when the new ones do not fit is every piece the plan
+  draws laid out again from the start, so a level's cover is never uploaded whole.
 - **View.** Per draw the title stores a `CoverView` in `Core::coverViews` (`SceneRing`, the 16 newest kept, as
   `ShadowScenes`): the camera it drew through (a `SceneCamera` in drawing coordinates), the eye and reach, the nearest
-  view depth a corner may lie at, and the cells it draws from (ranges of the mesh), farthest first. In-betweens store
-  their own, so cover moves with the blended camera.
+  view depth a corner may lie at, and the cells it draws from (each a range of one of the pieces it names, `covers`), farthest
+  first. In-betweens store their own, so cover moves with the blended camera.
 - **Entries.** The title links a `CoverScene` (`gpu::HostEntryWords::coverScene`) where the walk meets its deepest run,
   followed by one template GT3 per texture group: a point (no area) carrying the group's texture page, CLUT and the
   texels its triangles span, so the record tap captures the CLUT and the planner makes the group's op from it; the

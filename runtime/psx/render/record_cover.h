@@ -1,6 +1,7 @@
-// record_cover.h — ground cover on the GPU (present::GroundCover): each cover mesh a record draws kept in one storage
-// buffer while a plan holds it, the plan's views' cells and each kShapeCover shape's draw uploaded beside it, and each
-// run of consecutive kShapeCover shapes drawn by cover.vert inside its record pass.
+// record_cover.h — ground cover on the GPU (present::GroundCover): each cover piece a record draws kept in one storage
+// buffer until no record holds it, only the pieces new to it uploaded, the plan's views' cells and each kShapeCover
+// shape's draw uploaded beside it, and each run of consecutive kShapeCover shapes drawn by cover.vert inside its record
+// pass.
 #pragma once
 
 #include "gpu_work.h"
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace psx::render {
@@ -36,16 +38,16 @@ public:
   RecordCover(RecordCover &&) = delete;
   RecordCover &operator=(RecordCover &&) = delete;
 
-  // `plan`'s cover meshes resident and its kShapeCover shapes' draws uploaded in `cmd`, outside any pass.
+  // `plan`'s cover pieces resident and its kShapeCover shapes' draws uploaded in `cmd`, outside any pass.
   void prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan &plan, GpuWork &work);
   // The plan's draws, cover.vert's Target coverDraws.
   [[nodiscard]] std::uint32_t draws() const {
     return static_cast<std::uint32_t>(drawWords_.size());
   }
-  // Plane `plane`'s consecutive kShapeCover shapes [from, end) of plan.shapes, one draw scissored to their bounds' union
-  // (each bound holds every triangle its run draws), as an Object (`object`) or in slot order. `ops` is the plan's op
-  // buffer; the pass's scissor is `whole` again after it. Whether it drew: then its pipeline and vertex storage are
-  // left for the record shapes after it to bind again.
+  // Plane `plane`'s consecutive kShapeCover shapes [from, end) of plan.shapes, one draw scissored to their bounds'
+  // union (each bound holds every triangle its run draws), as an Object (`object`) or in slot order. `ops` is the
+  // plan's op buffer; the pass's scissor is `whole` again after it. Whether it drew: then its pipeline and vertex
+  // storage are left for the record shapes after it to bind again.
   bool draw(SDL_GPURenderPass *pass,
             const gpu::RecordRasterPlan &plan,
             std::size_t plane,
@@ -79,6 +81,7 @@ public:
   static_assert(sizeof(Draw) == static_cast<std::size_t>(gpu::kCoverDrawWords) * 16, "cover.vert's CoverDraws");
 
 private:
+  // A piece in the buffer: its triangles start at `first`.
   struct Resident {
     std::weak_ptr<const present::GroundCover> cover;
     std::uint32_t first = 0;
@@ -89,15 +92,18 @@ private:
     std::uint32_t first = 0;
     std::uint32_t count = 0;
   };
-  // The triangles' start of each resident cover the plan draws, or a fresh layout of them all.
-  [[nodiscard]] std::uint32_t residentFirst(const present::GroundCover *cover) const;
+  // The pieces of `plan` the buffer does not hold, keyed in residents_ and listed in laid_; their triangles.
+  std::uint32_t claim(const gpu::RecordRasterPlan &plan);
 
   RenderDevice &device_;
   // Without a depth target, as an Object, in slot order; each writing, then reading.
   std::array<SDL_GPUGraphicsPipeline *, 6> pipelines_{};
   SDL_GPUBuffer *triangles_ = nullptr;
   std::uint32_t triangleCapacity_ = 0;
-  std::vector<Resident> residents_;
+  // The pieces the buffer holds, by piece; triangles past `laidEnd_` are free.
+  std::unordered_map<const present::GroundCover *, Resident> residents_;
+  std::uint32_t laidEnd_ = 0;
+  std::vector<std::shared_ptr<const present::GroundCover>> laid_;
   SDL_GPUBuffer *draws_ = nullptr;
   std::uint32_t drawCapacity_ = 0;
   SDL_GPUTransferBuffer *upload_ = nullptr;
