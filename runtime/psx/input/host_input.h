@@ -214,6 +214,9 @@ private:
   static constexpr int kMaxGamepads = 4;
   SDL_Gamepad *mGamepads[kMaxGamepads] = {};
   int mGamepadInstance[kMaxGamepads] = {-1, -1, -1, -1}; // SDL_JoystickID per slot (-1 = empty)
+  // Physical controllers in the order they were first pressed; with two ports the first takes port 1. A device
+  // nobody presses (a duplicate or phantom pad) never takes a port.
+  std::vector<int> mPortClaims;
   bool mGamepadSubsystem = false;                        // this owner's reference on SDL_INIT_GAMEPAD
   bool mPadsChanged = true;                              // a gamepad was added or removed since the last scan
   bool mPhysicalPadsScanned = false;                     // whether the last scan admitted physical pads

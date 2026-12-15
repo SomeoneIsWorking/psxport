@@ -259,6 +259,7 @@ void psx::input::HostInput::rescanControllers(bool shown) {
     if (mGamepads[slot] && (!SDL_GamepadConnected(mGamepads[slot]) ||
                             (!physicalPads && !SDL_IsJoystickVirtual(SDL_GetGamepadID(mGamepads[slot]))))) {
       SDL_CloseGamepad(mGamepads[slot]);
+      std::erase(mPortClaims, mGamepadInstance[slot]);
       mGamepads[slot] = nullptr;
       mGamepadInstance[slot] = -1;
     }
@@ -332,7 +333,6 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
   HostPads pads;
   pads.masks[0] = mask;
   std::uint16_t stickMasks[kPadPorts] = {kNoButtons, kNoButtons};
-  std::uint32_t physical = 0;
   for (int slot = 0; slot < kMaxGamepads; slot++) {
     if (!mGamepads[slot]) {
       continue;
@@ -341,7 +341,23 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
     if (ports > 1) {
       const std::optional<std::uint32_t> virtualPort =
           mInjection.virtualPadPort(static_cast<std::uint32_t>(mGamepadInstance[slot]));
-      port = virtualPort ? *virtualPort : std::min(physical++, ports - 1);
+      if (virtualPort) {
+        port = *virtualPort;
+      } else {
+        auto claim = std::ranges::find(mPortClaims, mGamepadInstance[slot]);
+        if (claim == mPortClaims.end()) {
+          std::uint16_t pressed = kNoButtons;
+          std::uint16_t steered = kNoButtons;
+          applyGamepad(mGamepads[slot], pressed, steered);
+          if ((pressed & steered) == kNoButtons) {
+            continue;
+          }
+          claim = mPortClaims.insert(mPortClaims.end(), mGamepadInstance[slot]);
+          lucent::info("pad", "controller {} takes port {}", mGamepadInstance[slot],
+                       std::min<std::size_t>(mPortClaims.size(), ports));
+        }
+        port = std::min(static_cast<std::uint32_t>(claim - mPortClaims.begin()), ports - 1);
+      }
     }
     if (gameOwnsInput) {
       applyGamepad(mGamepads[slot], pads.masks[port], stickMasks[port]);
