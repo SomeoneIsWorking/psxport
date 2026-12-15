@@ -66,7 +66,9 @@ framework read these launch switches only there; they are not CVars and the runt
 
 A set variable resolves exactly as a `BoolVar`'s environment layer does (`lucent::config::flag`). A setting the player changes
 at runtime is not config: 60 fps lives in `Mods::fps60` (`game.mods`), seeded from the settings file's
-`fps60=` line and overridden for the run by `Config::fps60`, which is never saved. Native depth is `Mods::depth` (`depth=` line, `PSXPORT_DEPTH`, default on; `presentation.md` Depth). Perspective textures are `Mods::perspective` (`perspective=` line, `PSXPORT_PERSPECTIVE`, default off); steady vertices `Mods::steadyVertices` (`steady_vertices=` line, `PSXPORT_STEADY_VERTICES`, default off). The title selector's
+`fps60=` line and overridden for the run by `Config::fps60`, which is never saved. A shown window's run (the
+player's) defaults to `aspect=3` (match the sink) and `fps60` on, so a player with no settings file gets the widened,
+interpolated picture in the fullscreen window; a hidden run keeps 4:3 and fps60 off unless its settings name them. Native depth is `Mods::depth` (`depth=` line, `PSXPORT_DEPTH`, default on; `presentation.md` Depth). Perspective textures are `Mods::perspective` (`perspective=` line, `PSXPORT_PERSPECTIVE`, default off); steady vertices `Mods::steadyVertices` (`steady_vertices=` line, `PSXPORT_STEADY_VERTICES`, default off). The title selector's
 layout is also a settings-file value in `Mods`: `picker_selected_share` (the selected panel's fraction of
 the width, default 0.64; the other side takes the rest), `picker_slant` (seam slant as a fraction of
 the width, 0.1) and `picker_width_response` (fraction of the remaining width travel per frame, 0.25).

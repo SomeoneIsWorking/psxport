@@ -66,7 +66,8 @@ Var<std::string> cv_reach_report("PSXPORT_REACH_REPORT", "", kRunOnly);
 Var<std::string> cv_owners_dir("PSXPORT_OWNERS_DIR", "scratch/owners", kRunOnly);
 Var<std::string> cv_card("PSXPORT_CARD", "", kRunOnly);
 Var<bool> cv_bug_report_clip("PSXPORT_BUG_REPORT_CLIP", true, kSaved);
-Var<bool> cv_fullscreen("fullscreen", false, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
+// Only a shown window reads it, so the player's window opens fullscreen.
+Var<bool> cv_fullscreen("fullscreen", true, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
 Var<bool> cv_touch_controls("touch_controls", true, {lucent::cvar::Persistence::Saved, "PSXPORT_TOUCH_CONTROLS"});
 Var<std::string> cv_picker_titles("PSXPORT_PICKER_TITLES", "", kRunOnly);
 Var<bool> cv_nopace("PSXPORT_NOPACE", false, kRunOnly);
@@ -194,7 +195,6 @@ bool show_window() {
 
 void applyPackagedDefaults(const std::filesystem::path &assetParent) {
   cv_show_window.set(true, Layer::Default);
-  cv_fullscreen.set(true, Layer::Default);
   cv_asset_dir.set(assetParent.string(), Layer::Default);
 }
 

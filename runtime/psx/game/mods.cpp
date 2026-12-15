@@ -1,6 +1,7 @@
 #include "mods.h"
 
 #include "config.h"
+#include "config_vars.h"
 
 #include <lucent/log.h>
 
@@ -51,14 +52,22 @@ void Mods::init(bool interpolates) {
   inited_ = true;
   temporalInterpolationSupported_ = interpolates;
   psx::config::load_settings();
+  if (psx::config::show_window()) {
+    // The player's window opens on the widened, interpolated picture; the settings file still outranks it.
+    cv_aspect.set(ASPECT_AUTO, Layer::Default);
+    cv_fps60.set(true, Layer::Default);
+  }
   for (const psx::game::TitleIntSetting &setting : titleSettings_) {
     if (setting.var->has(Layer::Value)) {
       setting.var->set(setting.range.clamp(*setting.var->at(Layer::Value)), Layer::Value);
     }
   }
   reload();
-  const bool requested = cv_fps60.get();
-  const char *source = cv_fps60.has(Layer::Override) ? "PSXPORT_FPS60" : "settings";
+  // Only an explicit request is refused aloud; the player's default asks wherever a title can interpolate.
+  const bool requested = cv_fps60.get() && (cv_fps60.has(Layer::Value) || cv_fps60.has(Layer::Override));
+  const char *source = cv_fps60.has(Layer::Override) ? "PSXPORT_FPS60"
+                       : cv_fps60.has(Layer::Value)    ? "settings"
+                                                       : "player default";
   if (!temporalInterpolationSupported_ && requested) {
     lucent::warn(
         "fps60", "interpolated 60fps refused: this title declares no temporal interpolation (source: {})", source);

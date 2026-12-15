@@ -78,7 +78,7 @@ first-run screen in turn and opens when one was provided; with none it exits 0.
 
 A packaged run (`Config::package`: the AppImage's absolute `APPDIR` with assets under `usr/share/psxport`, a
 macOS `.app`, or a Windows executable with `assets/` beside it) applies `psx::config::applyPackagedDefaults` (a
-fullscreen window and those assets) and enters
+shown window and those assets) and enters
 `<user data>/<executable name>`, the settings directory, so the provisioning root is user data for a
 one-title product and the selector alike. The memory card is user data in every run, packaged or not:
 `<user data>/<userDataName>/card.mcr` (`Game::userDataDirectory`, `config.md`).
@@ -195,8 +195,8 @@ the event drain, so it reaches the run-end report like a client `quit`.
 ## Invariants
 
 - The window and its device are the product's and outlive every session.
-- Fullscreen is the player's saved choice (`fullscreen` in the settings file; `PSXPORT_FULLSCREEN` overrides one
-  run): the Display menu's Fullscreen row, F11 or Alt+Enter flip it, and `RenderWindow::followFullscreen` applies a
+- Fullscreen is the player's saved choice (`fullscreen` in the settings file, default on; `PSXPORT_FULLSCREEN`
+  overrides one run): the Display menu's Fullscreen row, F11 or Alt+Enter flip it, and `RenderWindow::followFullscreen` applies a
   change after each present's event drain.
 - A handheld's built-in controller reaches SDL without Steam: InputPlumber (Bazzite, SteamOS-likes) hides the
   device and offers a Steam Deck protocol HID target under a per-device Valve product id (0x12F0, 0x12FA-0x12FF),
