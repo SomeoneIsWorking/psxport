@@ -56,6 +56,11 @@ bool beginStockCommand(Core &core, StockCdCommand sent) {
       return false;
     }
     retained.set(response);
+  } else {
+    // Every other command answers with the drive status byte, which libcd callers test for non-zero.
+    Response response{};
+    response[0] = core.game->cdc.stat;
+    retained.set(response);
   }
   retained.publish(core, sent.result);
   return true;
