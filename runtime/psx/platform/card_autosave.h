@@ -27,6 +27,16 @@ public:
   [[nodiscard]] std::optional<std::vector<std::uint8_t>> newestBytes() const;
   // Whether the card's `fileName` still holds the newest copy's bytes: a save the player made over it does not.
   [[nodiscard]] bool owns(const char *fileName) const;
+  // The number of the card file an autosave writes, among a title's `files` save files named by `fileName`: the newest
+  // copy's file while the card still holds that save (or no file there), else the highest number with no file; none
+  // when the card holds all of them. A manual save is never chosen.
+  [[nodiscard]] std::optional<int> slot(int files, const std::function<std::string(int)> &fileName) const;
+  // The title save a Continue loads, among `files` save files named by `fileName`: the one the card stamped last
+  // (Memcard::writtenAt); a file written before stamping counts as older, and ties go to the larger `progress(block)`
+  // (play time, say). None when the card holds none of them.
+  [[nodiscard]] std::optional<int> newest(int files,
+                                          const std::function<std::string(int)> &fileName,
+                                          const std::function<std::uint64_t(int block)> &progress) const;
   // After the title's own save routine wrote `bytes` bytes of `fileName` on the card: they become the newest copy, the
   // copies before it move back one (the oldest goes) and the autosave icon shows. False when the card has no such file.
   bool kept(const char *fileName, std::uint32_t bytes, bool showIcon = true);

@@ -95,6 +95,43 @@ bool CardAutosave::owns(const char *fileName) const {
   return card_.readFile(block, 0, onCard) && onCard == newest->bytes;
 }
 
+std::optional<int> CardAutosave::slot(int files, const std::function<std::string(int)> &fileName) const {
+  if (const std::optional<std::string> last = this->fileName()) {
+    for (int number = 0; number < files; ++number) {
+      const std::string name = fileName(number);
+      if (*last == name && (card_.dirFind(name.c_str()) < 0 || owns(name.c_str()))) {
+        return number;
+      }
+    }
+  }
+  for (int number = files; number-- > 0;) {
+    if (card_.dirFind(fileName(number).c_str()) < 0) {
+      return number;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<int> CardAutosave::newest(int files,
+                                        const std::function<std::string(int)> &fileName,
+                                        const std::function<std::uint64_t(int block)> &progress) const {
+  card_.init();
+  std::optional<int> best;
+  std::pair<std::uint64_t, std::uint64_t> bestKey{};
+  for (int number = 0; number < files; ++number) {
+    const int block = card_.dirFind(fileName(number).c_str());
+    if (block < 0) {
+      continue;
+    }
+    const std::pair<std::uint64_t, std::uint64_t> key{card_.writtenAt(block).value_or(0u), progress(block)};
+    if (!best || key > bestKey) {
+      best = number;
+      bestKey = key;
+    }
+  }
+  return best;
+}
+
 bool CardAutosave::holds(int age) const {
   return age >= 1 && age <= kBackups && read(age).has_value();
 }
@@ -210,8 +247,8 @@ bool CardAutosave::keptThrough(const std::function<bool()> &save, bool showIcon)
     const char *name = reinterpret_cast<const char *>(now + 10);
     std::string fileName(name, strnlen(name, Memcard::kDirEntNameLen));
     std::vector<std::uint8_t> bytes(kMaxBytes);
-    std::copy_n(after.begin() + static_cast<std::ptrdiff_t>(Memcard::dataFrame(static_cast<int>(block), 0) *
-                                                            Memcard::kFrameSize),
+    std::copy_n(after.begin() +
+                    static_cast<std::ptrdiff_t>(Memcard::dataFrame(static_cast<int>(block), 0) * Memcard::kFrameSize),
                 kMaxBytes,
                 bytes.begin());
     return keptBytes(fileName.c_str(), bytes, showIcon);
