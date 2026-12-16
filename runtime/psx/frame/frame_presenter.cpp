@@ -102,6 +102,13 @@ void FramePresenter::commitUnpresented() {
 }
 
 void FramePresenter::commitUnpresented(Core &core, int guestFields) {
+  // The guest's draws still reach the image, one record a frame; a movie's walks would grow one record unbounded.
+  core.game->render().catchUp(*current_);
+  present::FrameRecord &slot = freeSlot();
+  core.gpuDevice().sealRecord(slot);
+  lastSequence_ = slot.sequence();
+  current_ = &slot;
+  pendingBreak_ = true;
   Timing &timing = core.game->timing;
   timing.advanceDisplayFields({guestFields, 1}, fieldRateMilliHz(timing.displayFieldRate()));
   commitUnpresented();

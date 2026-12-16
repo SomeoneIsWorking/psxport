@@ -128,6 +128,10 @@ private:
   void presentRecord(const RecordBuild &build, present::PresentInputs &inputs);
   // A state load's records drawn into the record image now (RecordRasterizer::redrawRestored).
   void redrawRestored();
+  // A state load's records become the record image's, before anything draws over them.
+  void takeRestored();
+  // redrawRestored() whatever the scanout depth.
+  void redrawLoaded();
   // The record view of `display` under this frame's guest display plan.
   RecordView recordView(const gpu::RecordRect &display) const;
   bool recordShot(const char *path);

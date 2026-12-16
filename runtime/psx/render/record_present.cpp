@@ -62,8 +62,23 @@ void RenderState::restoreRecords(std::vector<CanvasWindows> canvases,
   restored_ = RestoredPicture{std::move(canvases), std::move(records), std::move(vram)};
 }
 
+void RenderState::takeRestored() {
+  if (!record_) {
+    record_ = std::make_unique<RecordRasterizer>(device_);
+  }
+  if (restored_) {
+    record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
+    restored_.reset();
+  }
+}
+
 void RenderState::catchUp(const present::FrameRecord &record) {
   settle();
+  // Frames sealed unshown after a load (a movie, 24bpp included) follow the loaded records' redraw.
+  if ((restored_ || (record_ && record_->restorePending())) && device_.enabled() &&
+      game_.core.rsub.mode.path() == present::RenderPath::Record) {
+    redrawLoaded();
+  }
   if (!record_ || !device_.enabled() || !record_->behind(record)) {
     return;
   }
@@ -75,15 +90,14 @@ void RenderState::catchUp(const present::FrameRecord &record) {
 }
 
 void RenderState::redrawRestored() {
-  if (!device_.enabled() || !recordPresents()) {
-    return;
+  if (device_.enabled() && recordPresents()) {
+    redrawLoaded();
   }
+}
+
+void RenderState::redrawLoaded() {
   if (restored_) {
-    if (!record_) {
-      record_ = std::make_unique<RecordRasterizer>(device_);
-    }
-    record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
-    restored_.reset();
+    takeRestored();
   }
   if (!record_) {
     return;
@@ -137,13 +151,7 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
   if (!recordPresents()) {
     return std::nullopt;
   }
-  if (!record_) {
-    record_ = std::make_unique<RecordRasterizer>(device_);
-  }
-  if (restored_) {
-    record_->restore(std::move(restored_->canvases), std::move(restored_->records), std::move(restored_->vram));
-    restored_.reset();
-  }
+  takeRestored();
   RecordBuild build;
   build.scale = videoStatus(core).ires;
   build.view = recordView(gpu::clampedVramRect({inputs.sx, inputs.sy, inputs.native_w, inputs.disp_h}));

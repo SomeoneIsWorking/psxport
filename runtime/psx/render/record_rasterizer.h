@@ -94,6 +94,9 @@ public:
   // A state load's records drawn again at `scale` under `view` now, submitting through `cmd`, for a read that comes
   // before the next show() would draw them; nothing when no load is pending.
   void redrawRestored(SDL_GPUCommandBuffer *&cmd, int scale, const RecordView &view);
+  [[nodiscard]] bool restorePending() const {
+    return restorePending_;
+  }
   // Whether show() brings the image to `record` without the device's VRAM: the chain holds it or `record` follows it.
   [[nodiscard]] bool reaches(const present::FrameRecord &record) const {
     const ChainStep step = stepTo(record);
