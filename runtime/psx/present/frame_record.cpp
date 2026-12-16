@@ -456,6 +456,28 @@ ReadBackTexture readReadBack(BlobReader &in) {
   return texture;
 }
 
+void writeEntry(BlobWriter &out, const Recolour &recolour) {
+  for (const int value : {recolour.x, recolour.y, recolour.width, recolour.height}) {
+    out.i32(value);
+  }
+  for (const std::uint16_t weight : recolour.weights) {
+    out.u16(weight);
+  }
+  out.u8(recolour.shift);
+}
+
+Recolour readRecolour(BlobReader &in) {
+  Recolour recolour;
+  for (int *value : {&recolour.x, &recolour.y, &recolour.width, &recolour.height}) {
+    *value = in.i32();
+  }
+  for (std::uint16_t &weight : recolour.weights) {
+    weight = in.u16();
+  }
+  recolour.shift = in.u8();
+  return recolour;
+}
+
 void writeEntry(BlobWriter &out, const SkyShade &shade) {
   out.u32(shade.polygons);
   const gpu::RecordOp op = gpu::SkyShadeWords::op(shade);
@@ -543,6 +565,8 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     return readWords<CoverScene>(in);
   case 11:
     return readWords<CoverRun>(in);
+  case 12:
+    return readRecolour(in);
   default:
     return std::nullopt;
   }

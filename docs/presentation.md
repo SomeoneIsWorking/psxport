@@ -771,6 +771,14 @@ psx-mega-man-x4 issue 0044). Each record entry is planned once per plane:
   weights (`RecordReadBack`, `record.frag` `readBackTexel`) and continues into a margin it reaches. A
   write into the page, a resync or a scale change ends it; at 4:3 nothing is captured; an in-between
   samples but never captures. User: Spyro 1's pause backdrop (psx-spyro issue 0212).
+- **Recolour.** A guest that reads a displayed picture back, recolours it on the CPU and writes it back over
+  itself gets native rows over the scaled image and never reaches the margins. Its title skips the read and
+  the write and declares the map instead with `GpuDevice::recolour` (`present::Recolour`: rect, a 3x3 matrix
+  of weights on the 5-bit channels and one shift, the mask bit kept). The planner draws it as a `Recolour` op
+  over the rect in the image and, where the rect spans a margin canvas's buffer columns, over its margins on
+  those rows, as a fill does (`emitSpanningMargins`); `record.frag` `recoloured` maps the target pixel in
+  place, at every scale. The mirror counts the rect drawn. User: Spider-Man's level-exit tint
+  (psx-spider-man issue 0035).
 
 Internal-resolution pictures and margins exist only on the host, so the machine state's GPU section carries what
 draws them again: native VRAM as the record image holds it after the last sealed record (1 MiB, read back through

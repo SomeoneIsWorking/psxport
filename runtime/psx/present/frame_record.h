@@ -199,6 +199,21 @@ struct ReadBackTexture {
   bool operator==(const ReadBackTexture &) const = default;
 };
 
+// Host-only (GpuDevice::recolour): each pixel of the rect, a margin canvas's columns on its rows when it spans the
+// buffer's, becomes a linear map of its own 5-bit channels: channel c is (r*w[3c] + g*w[3c+1] + b*w[3c+2]) >> shift,
+// at most 31; the mask bit stays. A guest that reads the screen back, recolours it on the CPU and writes it over
+// itself declares the map instead.
+struct Recolour {
+  int x = 0;
+  int y = 0;
+  int width = 0;
+  int height = 0;
+  std::array<std::uint16_t, 9> weights{};
+  std::uint8_t shift = 0;
+
+  bool operator==(const Recolour &) const = default;
+};
+
 // Host-only (gpu::SkyShadeWords in a title's host packets): the next `polygons` polygons are sky, each pixel shaded
 // along its view ray by record.frag's RECORD_SKY, with the record's SkyScene clouds over it.
 struct SkyShade {
@@ -458,7 +473,8 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  SurfacePolygon,
                                  SkyEntry,
                                  CoverScene,
-                                 CoverRun>;
+                                 CoverRun,
+                                 Recolour>;
 // The moment `moments` (ascending by packet) names for `packet`, if any.
 std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
 // Each primitive of `entries` takes the moment `moments` names for its packet.

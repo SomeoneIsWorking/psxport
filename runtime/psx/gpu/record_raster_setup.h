@@ -37,6 +37,7 @@ enum class RecordOpKind : std::uint8_t {
   Fill = 3,
   Copy = 4,
   Upload = 5,
+  Recolour = 6,
   Sky = 7
 };
 
@@ -94,6 +95,12 @@ enum RecordSkyField : std::uint8_t {
   kSkySunColour = 21,
   kSkyZenithElevation = 22,
   kSkyHorizonDip = 23,
+};
+
+// A Recolour op's words (present::Recolour): its nine weights, then its shift.
+enum RecordRecolourField : std::uint8_t {
+  kRecolourWeights = 1,
+  kRecolourShift = 10,
 };
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.

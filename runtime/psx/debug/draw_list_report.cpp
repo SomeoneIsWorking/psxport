@@ -219,6 +219,9 @@ std::string entryJson(Core &core,
                                 index,
                                 e.planes[0].height,
                                 e.planes[1].height);
+        } else if constexpr (std::is_same_v<T, psx::present::Recolour>) {
+          return lucent::format(
+              "{{\"i\":{},\"type\":\"recolour\",\"rect\":[{},{},{},{}]}}", index, e.x, e.y, e.width, e.height);
         } else {
           return lucent::format("{{\"i\":{},\"type\":\"readback\",\"read\":[{},{},{},{}]}}",
                                 index,

@@ -126,6 +126,19 @@ uint readBackTexel(ivec2 p, uint flags) {
     return clutEntry(v_op.z + (index & 0xFFu));
 }
 
+// A Recolour op's map of the pixel `t` (present::Recolour): each 5-bit channel a weighed sum of t's, the mask bit kept.
+uint recoloured(uint t) {
+    uvec3 c = uvec3(t & 0x1Fu, (t >> 5) & 0x1Fu, (t >> 10) & 0x1Fu);
+    uint shift = word(kRecolourShift);
+    uvec3 mapped;
+    for (uint i = 0u; i < 3u; i++) {
+        uvec3 w = uvec3(word(kRecolourWeights + i * 3u), word(kRecolourWeights + i * 3u + 1u),
+                        word(kRecolourWeights + i * 3u + 2u));
+        mapped[i] = min((c.x * w.x + c.y * w.y + c.z * w.z) >> shift, 31u);
+    }
+    return (t & 0x8000u) | mapped.x | (mapped.y << 5) | (mapped.z << 10);
+}
+
 ivec2 unpackHalves(uint word) { return ivec2(int(word << 16) >> 16, int(word) >> 16); }
 
 // A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the art's
@@ -803,10 +816,10 @@ void main() {
     return;
 #endif
     bool maskCheck = (flags & kOpMaskCheck) != 0u;
-    // Only a blend or a mask test reads the target (RecordRasterizer runs every other op through pipelines that never
-    // fetch it, so on Metal they keep the GPU's free ordering and hidden-surface removal).
+    // Only a blend, a mask test or a recolour reads the target (RecordRasterizer runs every other op through pipelines
+    // that never fetch it, so on Metal they keep the GPU's free ordering and hidden-surface removal).
     uint dst = 0u;
-    if ((flags & (kOpSemi | kOpMaskCheck)) != 0u) {
+    if ((flags & (kOpSemi | kOpMaskCheck)) != 0u || kind == kRecordOpKindRecolour) {
 #ifdef RECORD_FETCH
         dst = halfword(subpassLoad(u_targetNow).rg);
 #else
@@ -845,6 +858,10 @@ void main() {
             discard;
         }
         write(poolPixel(word(kOpPool) + uint(ry) * word(kOpSourceX) + uint(rx)) | maskSet);
+        return;
+    }
+    if (kind == kRecordOpKindRecolour) {
+        write(recoloured(dst));
         return;
     }
 #endif

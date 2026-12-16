@@ -563,6 +563,7 @@ public:
   // Each crop canvas's band copied from the image.
   void addCropSeed();
   void addReadBack(const present::ReadBackTexture &texture);
+  void addRecolour(const present::Recolour &recolour);
   // The next `shade.polygons` polygons draw as Sky ops.
   void addSky(const present::SkyShade &shade) {
     sky_ = shade;
@@ -692,6 +693,8 @@ private:
   void addLine(const DrawPrimitive &primitive);
   // A flat rectangle spanning the buffer's columns fills the margins; a read-back one continues past either edge.
   void addCanvasMargins(const DrawPrimitive &primitive);
+  // A transfer's rects across a margin canvas's buffer columns reach its margins on those rows.
+  void emitSpanningMargins(const WrappedRects &rects);
   // How `primitive` samples readBack_, or else a displayed buffer's canvas, when it does (RecordReadBack).
   std::optional<ReadBackShift> readBackShift(const DrawPrimitive &primitive) const;
 
@@ -2202,6 +2205,26 @@ void RecordPlanner::Builder::addFill(const present::VramFill &fill) {
   emitTransferRects(rects);
   emitCropTransferRects(rects, false);
   // A fill across the buffer's columns clears the canvas's whole width on those rows.
+  emitSpanningMargins(rects);
+  RecordOp op{};
+  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Fill);
+  op[kOpColour] = fill.value;
+  commit(op, false);
+}
+
+void RecordPlanner::Builder::addRecolour(const present::Recolour &recolour) {
+  const WrappedRects rects = wrappedRects({recolour.x, recolour.y, recolour.width, recolour.height});
+  emitTransferRects(rects);
+  emitCropTransferRects(rects, false);
+  emitSpanningMargins(rects);
+  RecordOp op{};
+  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Recolour);
+  std::ranges::copy(recolour.weights, op.begin() + kRecolourWeights);
+  op[kRecolourShift] = recolour.shift;
+  commit(op, true);
+}
+
+void RecordPlanner::Builder::emitSpanningMargins(const WrappedRects &rects) {
   for (std::size_t i = 0; i < canvases_.size(); i++) {
     const RecordCanvas &canvas = canvases_[i];
     if (canvas.crop()) {
@@ -2218,10 +2241,6 @@ void RecordPlanner::Builder::addFill(const present::VramFill &fill) {
     }
   }
   target(0);
-  RecordOp op{};
-  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Fill);
-  op[kOpColour] = fill.value;
-  commit(op, false);
 }
 
 void RecordPlanner::Builder::addCopy(const present::VramCopy &copy) {
@@ -2438,6 +2457,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addCoverScene(*cover);
     } else if (const auto *run = std::get_if<present::CoverRun>(&entry)) {
       builder_->addCoverRun(*run);
+    } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
+      builder_->addRecolour(*recolour);
     }
     ++builder_->entry;
   }

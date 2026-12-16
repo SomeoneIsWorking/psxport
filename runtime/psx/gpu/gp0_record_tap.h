@@ -114,6 +114,8 @@ public:
   void declareReadBack(const present::ReadBackTexture &texture) {
     record_.append(texture);
   }
+  // Places a host recolour of displayed pixels at this point of the record; the pixels count as drawn.
+  void recolour(const present::Recolour &recolour);
   // The walk reached `slot` of a table walked high to low when `descending`, under `state`, or left
   // every named table (nullopt).
   void enterSlot(const std::optional<present::OtSlot> &slot, bool descending, const present::RecordDrawState &state);

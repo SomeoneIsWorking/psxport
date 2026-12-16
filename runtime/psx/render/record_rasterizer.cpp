@@ -260,22 +260,24 @@ RenderDevice::DepthTarget withStencil(RenderDevice::DepthTarget target,
 }
 
 // A shape's depth flags and, for a Model part, its model's stencil id: consecutive shapes with the same draw as one
-// run. Whether the op reads the target pixel: record.frag fetches it only for these.
+// run. Whether the op reads the target pixel: record.frag fetches it only for these and a recolour.
 bool readsTarget(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
-  return (plan.ops[shape.op][gpu::kOpFlags] & (gpu::kOpSemi | gpu::kOpMaskCheck)) != 0u;
+  const std::uint32_t flags = plan.ops[shape.op][gpu::kOpFlags];
+  return (flags & (gpu::kOpSemi | gpu::kOpMaskCheck)) != 0u ||
+         static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask) == gpu::RecordOpKind::Recolour;
 }
 
-// The record.frag variant the op needs: the sky one for a Sky op; the full one for a copy, an upload, a surface, or
-// texels from the read-back (a capture or, with kOpCanvasTexels, a canvas) or the outline atlas; the opaque one for an
-// op that can never discard (no texel that may be transparent, no mask test, no skipped rows); the triangle or sprite
-// one for the other triangles and sprites; the lean one for the rest.
+// The record.frag variant the op needs: the sky one for a Sky op; the full one for a copy, an upload, a recolour, a
+// surface, or texels from the read-back (a capture or, with kOpCanvasTexels, a canvas) or the outline atlas; the opaque
+// one for an op that can never discard (no texel that may be transparent, no mask test, no skipped rows); the triangle
+// or sprite one for the other triangles and sprites; the lean one for the rest.
 RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
   const std::uint32_t flags = plan.ops[shape.op][gpu::kOpFlags];
   const auto kind = static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask);
   if (kind == gpu::RecordOpKind::Sky) {
     return RecordShader::Sky;
   }
-  if (kind == gpu::RecordOpKind::Copy || kind == gpu::RecordOpKind::Upload ||
+  if (kind == gpu::RecordOpKind::Copy || kind == gpu::RecordOpKind::Upload || kind == gpu::RecordOpKind::Recolour ||
       (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {
     return RecordShader::Full;
   }

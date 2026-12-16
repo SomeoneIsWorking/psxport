@@ -42,6 +42,10 @@ public:
   void declareReadBack(const present::ReadBackTexture &texture) {
     mTap.declareReadBack(texture);
   }
+  // The guest recoloured displayed pixels in place (record_raster_setup.h); the record does it at scale, margins too.
+  void recolour(const present::Recolour &recolour) {
+    mTap.recolour(recolour);
+  }
   // The OT walk reached a named bucket, or left the named tables (nullopt).
   void enterSlot(const std::optional<present::OtSlot> &slot, bool descending);
   // A DrawOTag walk of the chain at `head` begins and ends: the record notes its entries as one chain run.

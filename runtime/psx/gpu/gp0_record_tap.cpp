@@ -316,8 +316,15 @@ void Gp0RecordTap::replayWrites() {
       mirror_.copy(*copy);
     } else if (const auto *upload = std::get_if<present::VramUpload>(&entry)) {
       mirror_.upload(*upload, record_.pixels(*upload));
+    } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
+      mirror_.drew(clampedVramRect({recolour->x, recolour->y, recolour->width, recolour->height}));
     }
   }
+}
+
+void Gp0RecordTap::recolour(const present::Recolour &recolour) {
+  record_.append(recolour);
+  mirror_.drew(clampedVramRect({recolour.x, recolour.y, recolour.width, recolour.height}));
 }
 
 void Gp0RecordTap::seal(present::FrameRecord &into) {
