@@ -67,8 +67,8 @@ Every autosave keeps the newest save plus three backups, rotated by one psxport 
 loads the newest, and the menu can restore a backup.
 
 Start skips the long stretches the player does not control (logos, movies, flybys, long non-interactive screens) in
-every title. Short in-game moments (room, door and warp fades, a second-long transition) play as retail plays them:
-no skips and no large work for small gains (user, 2026-12-16). Each skip is title-owned, one screen at a time, taken
+every title. Short in-game fades (room, door and warp fades) play as retail plays them, with no skip
+(user, 2026-12-16). Each skip is title-owned, one screen at a time, taken
 through that screen's own guest terminal transition and tested; no framework-wide skip hook. A long screen with no
 faithful terminal transition stays unskippable and is recorded as an issue.
 
