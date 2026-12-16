@@ -100,6 +100,10 @@ public:
                std::uint32_t rootGuestAddress,
                std::uint32_t nodeGuestAddress,
                std::span<const std::uint32_t> words);
+  // True while `packets` more inserts of `words` words in all fit the fixed storage, which refuses an insert past it.
+  [[nodiscard]] bool fits(std::size_t packets, std::size_t words) const {
+    return packets_.size() + packets <= kPacketCapacity && words_.size() + words <= kWordCapacity;
+  }
   // The table at `rootGuestAddress` is being rebuilt; what was inserted into or moved in it is gone.
   void discard(std::uint32_t rootGuestAddress);
   // Changes whenever inserts made before stop being seen: a redraw opens or closes, a table is rebuilt or a state is
