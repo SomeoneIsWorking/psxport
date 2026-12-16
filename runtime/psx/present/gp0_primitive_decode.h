@@ -85,10 +85,12 @@ struct PolygonTexture {
 PolygonTexture polygonTexture(std::span<const std::uint32_t> words);
 
 // A packet's words, and the place of the vertex stored into each: one per word, or none at all for words that
-// carry no place (the guest's GP0 stream).
+// carry no place (the guest's GP0 stream). `marginsOnly`: a host packet drawn only in a canvas's margins, never into
+// VRAM or a crop canvas, so it cannot change the guest's own picture.
 struct PacketView {
   std::span<const std::uint32_t> words;
   std::span<const gte::WordPlace> places;
+  bool marginsOnly = false;
 };
 
 // A packet a producer builds in its own storage, keeping the place of each vertex stored into it.

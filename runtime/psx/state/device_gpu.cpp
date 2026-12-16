@@ -17,7 +17,7 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kGpuLayoutVersion = 15;
+constexpr std::uint8_t kGpuLayoutVersion = 16;
 
 void writeMargins(psx::platform::BlobWriter &out, const present::HorizontalMargins &margins) {
   out.i32(margins.left);

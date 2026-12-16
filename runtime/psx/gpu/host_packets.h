@@ -133,7 +133,8 @@ public:
          ++at) {
       const Packet &packet = packets_[*at];
       visit(PacketView{std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
-                       std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount)},
+                       std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
+                       packet.marginsOnly},
             packet.site);
     }
   }
@@ -162,6 +163,7 @@ private:
     std::uint32_t site = 0;
     bool after = false;
     bool walked = false;
+    bool marginsOnly = false;
   };
   struct Move {
     std::uint32_t root = 0; // main-RAM offsets

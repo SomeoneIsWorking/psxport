@@ -109,6 +109,7 @@ struct DrawPrimitive {
   std::uint32_t owner = 0;         // OwnerLedger handle of the packet's first command word, or the port it came through
   std::uint8_t command = 0;        // the packet's GP0 command byte
   bool ui = false;                 // crop widescreen: shown at its 4:3 size and place (cropShowsUi)
+  bool marginsOnly = false;        // drawn only in the margin canvases' margins (PacketView::marginsOnly)
   std::optional<std::uint8_t> outlineFont; // the title's outline font whose glyph it draws (OutlineGlyphs)
   // The moment its replacement art's phase is picked by in place of the record's (ArtMoment), when the title names one;
   // not saved, as the record's own moment is not.
@@ -657,7 +658,8 @@ private:
 class PlaceWeld {
 public:
   // Each polygon vertex of a primitive one site placed takes the mean place of every such vertex with its site, model
-  // and word in `record`.
+  // and word in `record`. A margins-only primitive's vertices (DrawPrimitive::marginsOnly) take the mean of the others
+  // where there are any and add nothing to it, so the guest's own picture keeps its places.
   void weld(FrameRecord &record);
 
 private:
@@ -670,11 +672,16 @@ private:
     double subX = 0.0;
     double subY = 0.0;
     std::uint32_t count = 0;
+    // The margins-only vertices', apart.
+    double marginSubX = 0.0;
+    double marginSubY = 0.0;
+    std::uint32_t marginCount = 0;
     std::uint32_t weld = 0; // the weld that took the slot; any other's finds it empty
   };
   struct Member {
     RecordVertex *vertex = nullptr;
     std::uint32_t group = 0;
+    bool marginsOnly = false;
   };
   std::vector<Member> members_;
   std::vector<Group> groups_;

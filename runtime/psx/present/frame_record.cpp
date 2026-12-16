@@ -296,7 +296,8 @@ void writeEntry(BlobWriter &out, const DrawPrimitive &primitive) {
                           primitive.modulate,
                           primitive.flipX,
                           primitive.flipY,
-                          primitive.ui}) {
+                          primitive.ui,
+                          primitive.marginsOnly}) {
     out.boolean(flag);
   }
   out.i32(primitive.width);
@@ -327,7 +328,8 @@ DrawPrimitive readPrimitive(BlobReader &in) {
                      &primitive.modulate,
                      &primitive.flipX,
                      &primitive.flipY,
-                     &primitive.ui}) {
+                     &primitive.ui,
+                     &primitive.marginsOnly}) {
     *flag = in.boolean();
   }
   primitive.width = in.i32();
@@ -757,7 +759,7 @@ void PlaceWeld::weld(FrameRecord &record) {
     for (int v = 0; v < primitive->vertexCount; v++) {
       RecordVertex &vertex = primitive->vertices[static_cast<std::size_t>(v)];
       if (!vertex.placed) {
-        members_.push_back({.vertex = &vertex, .group = primitive->site});
+        members_.push_back({.vertex = &vertex, .group = primitive->site, .marginsOnly = primitive->marginsOnly});
       }
     }
   }
@@ -791,19 +793,29 @@ void PlaceWeld::weld(FrameRecord &record) {
       } else if (group.site != site || group.model != vertex.model || group.x != vertex.x || group.y != vertex.y) {
         continue;
       }
-      group.subX += vertex.subX;
-      group.subY += vertex.subY;
-      ++group.count;
+      if (member.marginsOnly) {
+        group.marginSubX += vertex.subX;
+        group.marginSubY += vertex.subY;
+        ++group.marginCount;
+      } else {
+        group.subX += vertex.subX;
+        group.subY += vertex.subY;
+        ++group.count;
+      }
       member.group = static_cast<std::uint32_t>(at);
       break;
     }
   }
   for (const Member &member : members_) {
     const Group &group = groups_[member.group];
-    if (group.count > 1) {
+    if (group.count > 1 || (member.marginsOnly && group.count == 1)) {
       const auto count = static_cast<double>(group.count);
       member.vertex->subX = static_cast<float>(group.subX / count);
       member.vertex->subY = static_cast<float>(group.subY / count);
+    } else if (member.marginsOnly && group.count == 0 && group.marginCount > 1) {
+      const auto count = static_cast<double>(group.marginCount);
+      member.vertex->subX = static_cast<float>(group.marginSubX / count);
+      member.vertex->subY = static_cast<float>(group.marginSubY / count);
     }
   }
 }

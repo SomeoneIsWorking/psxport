@@ -50,6 +50,7 @@ bool decodePacket(const CapturedPacket &packet,
         segment.sourceAddress = source;
         segment.packet = packet.address;
         segment.site = packet.site;
+        segment.marginsOnly = packet.marginsOnly;
         into.emplace_back(segment);
       });
     }
@@ -71,6 +72,7 @@ bool decodePacket(const CapturedPacket &packet,
       primitive->sourceAddress = source;
       primitive->packet = packet.address;
       primitive->site = packet.site;
+      primitive->marginsOnly = packet.marginsOnly;
       into.emplace_back(*primitive);
     } else if (head.opcode() == Gp0Opcode::FillRect) {
       into.emplace_back(decodeFill(command));

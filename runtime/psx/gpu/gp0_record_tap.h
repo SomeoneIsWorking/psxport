@@ -27,6 +27,7 @@ struct Gp0Origin {
   std::uint32_t packet = 0; // guest address of the ordering-table packet carrying the word, 0 when none
   present::OwnerHandle owner = present::kNoOwner;
   std::optional<cpu::PlacedWord> place; // where a draw site stored this word's vertex (VertexPlaces)
+  bool marginsOnly = false;             // its packet's (PacketView::marginsOnly)
 };
 
 // A packet as the OT walk sends it: its words as drawn, its first word's guest address, its node, its writer, and
@@ -40,13 +41,14 @@ struct Gp0Packet {
   const cpu::VertexPlaces *places = nullptr;
   std::span<const gte::WordPlace> hostPlaces;
   std::uint32_t site = 0;
+  bool marginsOnly = false;
 
   [[nodiscard]] std::uint32_t address(std::size_t i) const {
     return firstAddress != 0 ? firstAddress + (4u * static_cast<std::uint32_t>(i)) : 0u;
   }
   // Word `i` as onGp0 takes it. A moved vertex is no longer the word its draw site stored, so it keeps no place.
   [[nodiscard]] Gp0Origin origin(std::size_t i) const {
-    Gp0Origin origin{.sourceAddress = address(i), .packet = node, .owner = owner};
+    Gp0Origin origin{.sourceAddress = address(i), .packet = node, .owner = owner, .marginsOnly = marginsOnly};
     if (!hostPlaces.empty()) {
       if (hostPlaces[i]) {
         origin.place = cpu::PlacedWord{.place = *hostPlaces[i], .site = site};
@@ -205,6 +207,7 @@ private:
   std::uint32_t packetNode_ = 0;
   present::OwnerHandle packetOwner_ = present::kNoOwner;
   std::uint8_t packetCommand_ = 0;
+  bool packetMarginsOnly_ = false;
   std::optional<present::OtSlot> slot_;
   std::optional<Gp0RectWords> readRequest_;
   bool interruptRequest_ = false;
@@ -219,6 +222,7 @@ private:
   std::uint32_t polyLineSource_ = 0;
   present::OwnerHandle polyLineOwner_ = present::kNoOwner;
   std::uint32_t polyLineNode_ = 0;
+  bool polyLineMarginsOnly_ = false;
 
   present::VramUpload upload_{};
   std::uint32_t uploadRemaining_ = 0;

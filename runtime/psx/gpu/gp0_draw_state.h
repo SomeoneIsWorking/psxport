@@ -79,6 +79,7 @@ struct CapturedPacket {
   std::uint32_t offset = 0;
   std::uint32_t count = 0;
   std::uint32_t site = 0;
+  bool marginsOnly = false;
 };
 
 // Each command of each packet as the device runs it from `start`: environment commands set the state, and every

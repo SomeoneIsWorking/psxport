@@ -137,6 +137,7 @@ void Gp0RecordTap::onGp0(std::uint32_t word, const Gp0Origin &origin) {
     packetNode_ = origin.packet;
     packetOwner_ = origin.owner;
     packetCommand_ = static_cast<std::uint8_t>(word >> 24);
+    packetMarginsOnly_ = origin.marginsOnly;
     need_ = firstDispatchWords(word);
   }
   notePlace(origin);
@@ -171,6 +172,7 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
     packetNode_ = packet.node;
     packetOwner_ = packet.owner;
     packetCommand_ = static_cast<std::uint8_t>(words[at] >> 24);
+    packetMarginsOnly_ = packet.marginsOnly;
     const std::size_t first = firstDispatchWords(words[at]);
     const std::span<const std::uint32_t> commandWords = words.subspan(at, count);
     // Each word's place, looked up once for the whole command: a host packet's every word keeps its own, a guest
@@ -398,7 +400,10 @@ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
 }
 
 void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
-  mirror_.drew(drawBounds(primitive));
+  if (!packetMarginsOnly_) {
+    mirror_.drew(drawBounds(primitive));
+  }
+  primitive.marginsOnly = packetMarginsOnly_;
   primitive.slot = slot_;
   primitive.packet = packetNode_;
   primitive.owner = packetOwner_;
@@ -463,6 +468,7 @@ void Gp0RecordTap::executeCommand() {
       polyLineSource_ = packetSource_;
       polyLineOwner_ = packetOwner_;
       polyLineNode_ = packetNode_;
+      polyLineMarginsOnly_ = packetMarginsOnly_;
       need_ = gouraud ? 2u : 1u;
     }
     words_.clear();
@@ -599,6 +605,7 @@ void Gp0RecordTap::consumePolyLineWord(std::uint32_t word) {
   packetSource_ = polyLineSource_;
   packetOwner_ = polyLineOwner_;
   packetNode_ = polyLineNode_;
+  packetMarginsOnly_ = polyLineMarginsOnly_;
   packetCommand_ = static_cast<std::uint8_t>(polyLineOpcode_ >> 24);
   recordLineSegment(polyLinePoint_, to, gouraud, command.flags().semiTransparent);
   polyLinePoint_ = to;

@@ -72,7 +72,8 @@ void PacketChainWalker::capture(std::uint32_t link,
     packets.push_back({.address = packet,
                        .offset = static_cast<std::uint32_t>(words.size()),
                        .count = static_cast<std::uint32_t>(view.words.size()),
-                       .site = site});
+                       .site = site,
+                       .marginsOnly = view.marginsOnly});
     words.insert(words.end(), view.words.begin(), view.words.end());
     places.insert(places.end(), view.places.begin(), view.places.end());
   });

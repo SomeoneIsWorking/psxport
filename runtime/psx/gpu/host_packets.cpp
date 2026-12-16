@@ -61,7 +61,8 @@ void HostPackets::insert(
                       .firstWord = static_cast<std::uint32_t>(words_.size()),
                       .wordCount = static_cast<std::uint32_t>(packet.words.size()),
                       .site = site,
-                      .after = after});
+                      .after = after,
+                      .marginsOnly = packet.marginsOnly});
   words_.insert(words_.end(), packet.words.begin(), packet.words.end());
   if (packet.places.empty()) {
     places_.resize(words_.size());
@@ -204,6 +205,7 @@ void HostPackets::writePackets(platform::BlobWriter &out, std::span<const Packet
     out.u32(packet.site);
     out.boolean(packet.after);
     out.boolean(packet.walked);
+    out.boolean(packet.marginsOnly);
   }
 }
 
@@ -219,7 +221,8 @@ bool HostPackets::readPackets(platform::BlobReader &in, std::vector<Packet> &pac
               .wordCount = in.u32(),
               .site = in.u32(),
               .after = in.boolean(),
-              .walked = in.boolean()};
+              .walked = in.boolean(),
+              .marginsOnly = in.boolean()};
   }
   return true;
 }
@@ -423,7 +426,8 @@ void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool a
     device.gp0Packet({.words = std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
                       .node = nodeGuestAddress,
                       .hostPlaces = std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
-                      .site = packet.site});
+                      .site = packet.site,
+                      .marginsOnly = packet.marginsOnly});
     packet.walked = true;
     walkPending_--;
   }

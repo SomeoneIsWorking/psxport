@@ -699,6 +699,8 @@ private:
   std::optional<ReadBackShift> readBackShift(const DrawPrimitive &primitive) const;
 
   PlaneClips planeClips(const RecordDrawState &state) const;
+  // A primitive's: a margins-only one (DrawPrimitive::marginsOnly) keeps only the margin canvases' margins.
+  PlaneClips planeClips(const DrawPrimitive &primitive) const;
   void target(int plane);
   RecordOp primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const;
   // A Sky op of sky_ for `primitive`: every row, opaque, its centre moved by the draw offset.
@@ -883,6 +885,20 @@ PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) cons
     }
   }
   return clips;
+}
+
+PlaneClips RecordPlanner::Builder::planeClips(const DrawPrimitive &primitive) const {
+  const PlaneClips clips = planeClips(primitive.state);
+  if (!primitive.marginsOnly) {
+    return clips;
+  }
+  PlaneClips margins;
+  for (const PlaneClip &clip : clips) {
+    if (unwraps(clip.plane)) {
+      margins.push_back(clip);
+    }
+  }
+  return margins;
 }
 
 void RecordPlanner::Builder::target(int plane) {
@@ -1606,7 +1622,7 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   };
   const std::optional<present::DepthMark> mark = tested ? depthTest_->tests(primitive) : std::nullopt;
   const PolygonSetup setup{
-      .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive.state)};
+      .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive)};
   const PolygonSetup secondSetup{
       .op = surface ? surfaceOp(surface_->planes[1]) : polygonOp, .mark = mark, .clips = setup.clips};
   const bool readsDestination = !sky && (primitive.semiTransparent || primitive.state.maskCheck);
@@ -2030,7 +2046,7 @@ void RecordPlanner::Builder::addSprite(const DrawPrimitive &primitive) {
   const int s = scale_;
   const std::int32_t shiftX = placeOffset(vertex.subX, s);
   const std::int32_t shiftY = placeOffset(vertex.subY, s);
-  for (const PlaneClip &planeClip : planeClips(primitive.state)) {
+  for (const PlaneClip &planeClip : planeClips(primitive)) {
     const Clip &clip = planeClip.clip;
     // A canvas continues the picture past VRAM's columns, where the 11-bit position wrapped; u repeats every 256.
     const int unwrapped = vertex.x + 2 * kVramWidth;
@@ -2106,7 +2122,7 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
   const auto red = channel(p0.r, p1.r);
   const auto green = channel(p0.g, p1.g);
   const auto blue = channel(p0.b, p1.b);
-  const PlaneClips clips = planeClips(primitive.state);
+  const PlaneClips clips = planeClips(primitive);
   const int s = scale_;
   for (int i = 0; i <= steps; i++) {
     // Each native pixel of the walk drawn at the line's place there.
@@ -2158,7 +2174,7 @@ void RecordPlanner::Builder::addCanvasMargins(const DrawPrimitive &primitive) {
   }
   const RecordRect &rect = flat->rect;
   const int s = plan_.scale;
-  for (const PlaneClip &planeClip : planeClips(primitive.state)) {
+  for (const PlaneClip &planeClip : planeClips(primitive)) {
     if (planeClip.plane == 0 || cropPlane(planeClip.plane)) {
       continue;
     }

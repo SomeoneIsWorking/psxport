@@ -229,7 +229,10 @@ the `motion` debug channel counts each track's paired records.
   from `root` draws them, in insertion order, right before it enters `node`, in the slot the previous node left
   open, as a guest link there would be. `insertAfter(root, node, packet, site)` draws a placed packet right after
   `node`'s own, in its slot (Spyro's added grass after its bin's last terrain packet): its words keep their
-  vertex places and its draw site, so the record places and depth-tests it as that site's. Inserts, moves and
+  vertex places and its draw site, so the record places and depth-tests it as that site's. A packet whose
+  `PacketView::marginsOnly` is set draws only in the margin canvases' margins, never into VRAM or a crop canvas
+  (`DrawPrimitive::marginsOnly`, the planner's `planeClips`): Crash's added world polygons that cross the 4:3 edge
+  are cut there and leave the guest's picture as it drew it. Inserts, moves and
   replacements made inside a `GuestRedraw` are that redraw's own: lookups see only them, `PacketChainWalker::capture`
   draws the captured chain as the walk would (inserts around its nodes, each node's words through `drawnPacket`), and
   they go when the redraw ends (`HostPackets::open`/`close`), so a replayed section's host packets move with its
