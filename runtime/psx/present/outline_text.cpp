@@ -1007,7 +1007,7 @@ private:
     const BitmapGlyph &bitmap = state.bitmaps[i];
     const OutlineGlyph &glyph = font.glyphs[i];
     if (!glyph.text.empty()) {
-      return FieldKey{.x1 = glyph.width, .y1 = glyph.height, .text = std::u32string(glyph.text)};
+      return FieldKey{.face = glyph.face, .x1 = glyph.width, .y1 = glyph.height, .text = std::u32string(glyph.text)};
     }
     if (bitmap.empty() || state.codepoints[i] == psx::input::kNoGlyph) {
       return std::nullopt;

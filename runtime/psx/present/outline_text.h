@@ -48,7 +48,7 @@ struct OutlineGlyph {
   // The bitmap is the PlayStation button itself in colours one outline cannot carry: under a PlayStation pad it
   // draws as the bitmap.
   bool padArt = false;
-  // A word glyph: this text from the text face fills the rectangle as lettering, whatever the bitmap holds.
+  // A word glyph: this text from `face` fills the rectangle as lettering, whatever the bitmap holds.
   std::u32string_view text;
 };
 
