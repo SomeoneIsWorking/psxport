@@ -197,8 +197,9 @@ struct RecordCorner {
   float v = 0.0F;
 };
 
-// A colour interpolant as RecordShape stores it: channel units, 1/128 a step, from -64.
-inline constexpr int kColourStep = 128;
+// A colour channel as RecordShape stores it: 2^-12 channel units, the console's 8.24 colour with its fraction's low
+// 12 bits always zero, each field kColourPlaneBits wide and a value counted from kColourFloor.
+inline constexpr int kColourPlaneBits = 21;
 inline constexpr int kColourFloor = -64;
 
 // One rect or triangle of a plane's pixels belonging to an op, scaled. A triangle's x0..y1 bound it. Op origins are
@@ -215,7 +216,8 @@ struct RecordShape {
   std::uint32_t mapping = 0; // RecordMapping: how the plane's pixels map to the op's VRAM space
   std::uint32_t kind = kShapeRect;
   std::array<RecordCorner, 3> corners{};
-  // Each corner's colour interpolants (kColourStep): r | g << 16, then b.
+  // r, g, b: each channel's value at pixel (x0, y0) and its steps a pixel right and down, modulo 2^kColourPlaneBits,
+  // value | right << 21 then right >> 11 | down << 10 (record.frag's gouraud).
   std::array<std::array<std::uint32_t, 2>, 3> colours{};
   // A textured triangle's texels: u low | u high << 8 | v low << 16 | v high << 24, inclusive. The hardware covers edge
   // pixels the console's walk does not, whose interpolants lie just past the polygon's texels.

@@ -5,6 +5,7 @@
 // The target is a plane: the VRAM image or a display canvas, whose pixel p is VRAM-space pixel p + origin * scale.
 // A crop canvas's UI quads (kMappingCropUi) map instead at the UI scale from the UI origin.
 #include "record_op.glsl"
+#include "record_colour.glsl"
 // RECORD_OPAQUE: only ops that never discard (see its main).
 // RECORD_LEAN: only triangles, sprites, line pixels and fills, texturing from VRAM alone (no read-back or outline
 // text); the smaller shader keeps more pixels in flight, and RecordRasterizer runs every other op through the full one.
@@ -23,6 +24,8 @@ layout(location = 5) flat in uvec4 v_window; // its op's texture window: kOpWind
 layout(location = 6) flat in ivec4 v_sprite; // a sprite's texel base and place (record.vert)
 layout(location = 7) noperspective in float v_w; // 1/z of a perspective-correct triangle, else 1
 layout(location = 8) noperspective in float v_trueDepth; // a depth-tested triangle's 1/z without its sort bias
+layout(location = 9) flat in uvec4 v_colourRG; // its colour's r and g words (record_colour.glsl)
+layout(location = 10) flat in uvec4 v_colourB; // its b words, then its first pixel
 layout(location = 0) out vec4 o_col;
 layout(set = 2, binding = 0) uniform sampler2D u_target; // the target plane before this batch
 #ifdef RECORD_FETCH
@@ -230,8 +233,15 @@ uint packChannels(uvec3 c) { return c.r | (c.g << 5) | (c.b << 10); }
 
 uint pack(vec3 rgb) { return 0x8000u | packChannels(uvec3(rgb * 0.125)); }
 
-// The gouraud colour at this pixel: the whole part of each interpolant, clamped.
-vec3 gouraud() { return clamp(floor(v_colour), vec3(0.0), vec3(255.0)); }
+// The gouraud colour at this pixel: the whole part of the console's sum here, else of each interpolant; clamped.
+vec3 gouraud() {
+    if ((v_colourB.y & kColourSummed) == 0u) {
+        return clamp(floor(v_colour), vec3(0.0), vec3(255.0));
+    }
+    ivec2 d = ivec2(gl_FragCoord.xy) - ivec2(v_colourB.zw);
+    ivec3 sum = ivec3(colourAt(v_colourRG.xy, d), colourAt(v_colourRG.zw, d), colourAt(v_colourB.xy, d));
+    return vec3(clamp(sum >> 12, ivec3(0), ivec3(255)));
+}
 
 vec3 flatColour(uint colour) { return vec3(uvec3(colour, colour >> 8, colour >> 16) & 0xFFu); }
 

@@ -41,6 +41,8 @@ layout(location = 5) flat out uvec4 v_window;
 layout(location = 6) flat out ivec4 v_sprite;
 layout(location = 7) noperspective out float v_w;
 layout(location = 8) noperspective out float v_trueDepth;
+layout(location = 9) flat out uvec4 v_colourRG; // record.vert's, unused: a cover's colour is its corners'
+layout(location = 10) flat out uvec4 v_colourB;
 vec4 coverVec(uint word) {
     return uintBitsToFloat(coverWords[word]);
 }
@@ -125,6 +127,8 @@ void main() {
     v_op = uvec4(ops[op + kOpFlags], ops[op + kOpColour], ops[op + kOpClut], 0u);
     v_window = uvec4(ops[op + kOpWindowXAnd], ops[op + kOpWindowXAdd], ops[op + kOpWindowYAnd], ops[op + kOpWindowYAdd]);
     v_sprite = ivec4(0);
+    v_colourRG = uvec4(0u);
+    v_colourB = uvec4(0u);
     if (!drawn) {
         gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
         v_colour = vec3(0.0);

@@ -4,11 +4,12 @@
 // corners, its last three vertices collapsed onto the third so they cover nothing. A draw of smooth shapes takes
 // target.smoothVertices a shape: three a sub-triangle of its patch (RecordPatch).
 #include "record_op.glsl"
+#include "record_colour.glsl"
 struct Shape {
     ivec4 rect;        // x0, y0, x1, y1 in target pixels, half open; a triangle's bounds
     uvec4 info;        // op index, param, mapping (RecordMapping), kind (RecordShapeKind)
     vec4 corners[3];   // a triangle's corners: x, y in target pixels, u, v texel interpolants
-    uvec2 colours[3];  // their colour interpolants, kColourStep a step from kColourFloor: r | g << 16, b
+    uvec2 colours[3];  // r, g, b as the console steps them from the first pixel (record_colour.glsl)
     uvec2 texels;      // the texels a textured triangle samples (RecordShape::texels); bit 0 perspective-correct, a patch above
     vec4 depths;       // a depth-tested triangle's 1/z at its corners, then how much nearer than its vertices that lies
 };
@@ -42,10 +43,20 @@ layout(location = 6) flat out ivec4 v_sprite;
 layout(location = 7) noperspective out float v_w;
 // A depth-tested triangle's true 1/z, without its draw site's sort bias.
 layout(location = 8) noperspective out float v_trueDepth;
+// A triangle's RecordShape::colours r, g, then b and its first pixel (record_colour.glsl).
+layout(location = 9) flat out uvec4 v_colourRG;
+layout(location = 10) flat out uvec4 v_colourB;
+// The colour at corner c's place, channel units: the console's value at its pixel, stepped on to the place.
 vec3 cornerColour(Shape q, int c) {
-    uvec2 bits = q.colours[c];
-    return vec3(float(bits.x & 0xFFFFu), float(bits.x >> 16), float(bits.y & 0xFFFFu)) / float(kColourStep) +
-           float(kColourFloor);
+    vec2 p = q.corners[c].xy;
+    ivec2 pixel = ivec2(floor(p));
+    vec2 past = p - vec2(pixel) - 0.5;
+    vec3 colour;
+    for (int n = 0; n < 3; n++) {
+        vec2 steps = vec2(colourSteps(q.colours[n]));
+        colour[n] = (float(colourAt(q.colours[n], pixel - q.rect.xy)) + dot(steps, past)) / 4096.0;
+    }
+    return colour;
 }
 
 // Corner c's place, 1/z and interpolants.
@@ -170,7 +181,13 @@ void main() {
     v_uv = vec2(0.0);
     v_w = 1.0;
     v_trueDepth = 0.0;
+    v_colourRG = uvec4(0u);
+    v_colourB = uvec4(0u);
     if (q.info.w == kShapeTriangle || q.info.w == kShapeSmooth) {
+        // A flat triangle's every pixel takes the console's sum; a patch's sub-triangles their corners' colours.
+        bool summed = q.info.w == kShapeTriangle || target.smoothVertices == 0u;
+        v_colourRG = uvec4(q.colours[0], q.colours[1]);
+        v_colourB = uvec4(q.colours[2].x, q.colours[2].y | (summed ? kColourSummed : 0u), uvec2(q.rect.xy));
         if (q.info.w == kShapeSmooth && target.smoothVertices != 0u) {
             smoothCorner(q, uint(corner), p, depth);
         } else {

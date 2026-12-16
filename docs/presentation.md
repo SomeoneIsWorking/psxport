@@ -119,9 +119,12 @@ is refused by name.
   shown as the device picture, a dropped present) reaches the image at the next commit (`RenderState::catchUp`).
   A scale change carries the image over by a nearest-sample blit instead of a reseed. Sequence 0 is the presenter's empty record; the device's records start at 1. A polygon draws as real
   triangles through the hardware rasterizer (since 2026-11-17, `docs/plans/hardware-triangles.md`): coverage follows
-  the GPU's fill rule, not the console's edge walk, and the CPU sets each corner's colour and texel interpolants from
+  the GPU's fill rule, not the console's edge walk, and the CPU sets each corner's texel interpolants from
   the console's setup at S (start at the leftmost vertex, slopes truncated to 12 fraction bits) so the hardware's value
-  at a pixel centre is the console's at that pixel. The rasterizer's rules (setup, line walk, texture window, CLUT
+  at a pixel centre is the console's at that pixel. Colour comes from the same setup as integers (`record_colour.glsl`):
+  each channel's value at the shape's first pixel and its steps, which `record.frag` sums at the pixel as the console's
+  8.24 walk does, so a value on a whole step never lands one below it through float interpolation (psx-tekken-3 0029).
+  A curved patch's sub-triangles interpolate their corners' colours instead. The rasterizer's rules (setup, line walk, texture window, CLUT
   reads, blend, mask) are written from psx-spx's GPU chapter and checked against the device by `bench.py check`;
   none is taken from Beetle's GPL `gpu.c` (issue 0220). A triangle is clipped to
   the draw area on the CPU, and its texels are held to its vertices' UV range (low to one short of high, as
