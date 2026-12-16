@@ -36,11 +36,15 @@ struct SinkIdleState {
   }
 };
 
-// The swapchain image without waiting: a window nobody shows never becomes ready. Null skips this field's sink.
-inline SDL_GPUTexture *
-acquireSink(SinkIdleState &state, SDL_GPUCommandBuffer *cmd, SDL_Window *window, Uint32 *w, Uint32 *h) {
+// The swapchain image. A shown window waits for it: its compositor hands images back each refresh, and a show
+// skipped while it still holds one drops that picture. A hidden window never waits, since one nobody maps may never
+// get an image back (issue 0236). Null skips this field's sink.
+inline SDL_GPUTexture *acquireSink(
+    SinkIdleState &state, SDL_GPUCommandBuffer *cmd, SDL_Window *window, bool shown, Uint32 *w, Uint32 *h) {
   SDL_GPUTexture *texture = nullptr;
-  const bool available = SDL_AcquireGPUSwapchainTexture(cmd, window, &texture, w, h) && texture != nullptr;
+  const bool acquired = shown ? SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &texture, w, h)
+                              : SDL_AcquireGPUSwapchainTexture(cmd, window, &texture, w, h);
+  const bool available = acquired && texture != nullptr;
   if (state.observe(available)) {
     // A window nobody maps gets an image only now and then, so after the first idle the flips are debug lines.
     if (!available && state.skipped == 1) {

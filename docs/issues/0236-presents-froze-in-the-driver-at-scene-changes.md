@@ -54,3 +54,10 @@ A run at ires 8x and a 3840x2160 sink holds about 1.7 GB of VRAM. Ten parallel C
 card) all stalled for 40-76 s when they loaded scene 0x07 together, and five tripped the watchdog in buffer
 allocation and submit. That is the card evicting, not a wait in our code; agent runs should keep their summed VRAM
 under the card's.
+
+## Regression: shown windows dropped shows (fixed 2026-12-16)
+
+The zero-timeout acquire also applied to the player's shown window: on Wayland its compositor often still held the
+next image when a show came, so that show was skipped. The user reported poor performance and flicker in Spyro and
+Crash the same day. `acquireSink` (`runtime/psx/render/present_sink.h`) now waits for the image on a shown window
+(`SDL_WaitAndAcquireGPUSwapchainTexture`) and keeps the non-blocking acquire for a hidden one only.

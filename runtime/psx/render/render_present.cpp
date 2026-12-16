@@ -338,7 +338,8 @@ void RenderState::clipPresent(SDL_GPUCommandBuffer *cmd) {
 void RenderState::showPresentImage(SDL_GPUCommandBuffer *cmd) {
   Uint32 width = 0;
   Uint32 height = 0;
-  SDL_GPUTexture *swapchain = acquireSink(sink_, cmd, device_.window().window(), &width, &height);
+  SDL_GPUTexture *swapchain =
+      acquireSink(sink_, cmd, device_.window().window(), device_.window().shown(), &width, &height);
   if (swapchain != nullptr) {
     recordScreen(cmd, swapchain, {static_cast<int>(width), static_cast<int>(height)});
   }
