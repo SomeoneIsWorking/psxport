@@ -167,6 +167,8 @@ public:
   SDL_GPUFence *submitFenced(SDL_GPUCommandBuffer *cmd, const char *where);
   // Whether the GPU finished the work before `fence`; a null fence has.
   bool retired(SDL_GPUFence *fence) const;
+  // Waits for `fence` with a wall-clock bound; false (and latched) on timeout. A null fence has retired.
+  bool awaitRetired(SDL_GPUFence *fence, const char *where);
   // Diagnostic (the `gputime` channel): each submit label's GPU time, from GPU timestamps where the device has them
   // (GpuTimer), else by waiting on every submit, which serializes the CPU and the GPU so pacing under it is not the
   // player's.

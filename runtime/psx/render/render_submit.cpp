@@ -199,7 +199,6 @@ std::vector<GpuTimer::LabelTimes> RenderDevice::endPresentTimes() {
   return timer_->takeResolved();
 }
 
-// SDL_WaitForGPUFences has no timeout, so the bound is built from the non-blocking query.
 bool RenderDevice::submitAndWait(SDL_GPUCommandBuffer *cmd, const char *where) {
   if (cmd == nullptr) {
     return false;
@@ -210,16 +209,24 @@ bool RenderDevice::submitAndWait(SDL_GPUCommandBuffer *cmd, const char *where) {
     failDevice(where, SDL_GetError());
     return false;
   }
+  const bool done = awaitRetired(fence, where);
+  SDL_ReleaseGPUFence(device_, fence);
+  return done;
+}
+
+// SDL_WaitForGPUFences has no timeout, so the bound is built from the non-blocking query.
+bool RenderDevice::awaitRetired(SDL_GPUFence *fence, const char *where) {
+  if (fence == nullptr) {
+    return true;
+  }
   const Uint64 start = SDL_GetTicks();
   while (!SDL_QueryGPUFence(device_, fence)) {
     if (SDL_GetTicks() - start >= kFenceBudgetMs) {
-      SDL_ReleaseGPUFence(device_, fence);
       failDevice(where, "fence did not signal within the wall-clock budget");
       return false;
     }
     SDL_Delay(1);
   }
-  SDL_ReleaseGPUFence(device_, fence);
   return true;
 }
 

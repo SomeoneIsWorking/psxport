@@ -16,6 +16,7 @@
 #include <lucent/log.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -189,8 +190,13 @@ private:
   std::optional<RestoredPicture> restored_;
   bool presentsRecord_ = false;
   debug::RenderDocCapture renderDoc_;
-  // The GPU work of the last present ends at this fence; dropsInBetween() reads it.
-  SDL_GPUFence *lastPresentFence_ = nullptr;
+  // The fences of the last two presents' build and show submits, newest at `newestPresentFence_`; dropsInBetween()
+  // reads the newest. A window that gives no swapchain image (hidden, minimised, a GPU behind) puts no other bound on
+  // the work in flight, and the kernel then blocks a submit until work queued seconds earlier retires.
+  std::array<SDL_GPUFence *, 4> presentFences_{};
+  std::size_t newestPresentFence_ = 0;
+  // Submits a present's `cmd` once the GPU has finished the oldest present still in flight.
+  void submitPresent(SDL_GPUCommandBuffer *cmd, const char *where);
   std::uint64_t droppedInBetweens_ = 0;
   bool dropsInBetween();
   // `gputime` (with `perf`): every submit waits for the GPU and the wait is charged per present (RenderDevice).

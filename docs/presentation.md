@@ -909,7 +909,12 @@ building after the wait makes a present late by its build (issue 0161). The line
   build, which then letterboxes it as before. `pshot` draws the same screen into an
   off-screen image at the sink size and reads that back. `GpuPerf::presented` is stamped here. The swapchain is MAILBOX, so
   neither the acquire nor the submit waits for a vblank; a build left in flight on the GPU only delays
-  when the shown image is scanned out, not the call.
+  when the shown image is scanned out, not the call. The acquire never waits on the compositor either: our SDL
+  fork's non-blocking acquire asks for the next image with a zero timeout and skips the sink when the compositor
+  still holds every image (issue 0236). What bounds the GPU work in flight is `RenderState::submitPresent`: a
+  build or show submit first waits, with the 5 s fault bound, for the present two presents back, the depth a
+  swapchain gives a shown window; a hidden or minimised window has no other bound, and the kernel then blocks
+  the submit itself until work queued seconds earlier retires.
 
 A pane build with no host attached leaves nothing to show, and `show` does nothing.
 

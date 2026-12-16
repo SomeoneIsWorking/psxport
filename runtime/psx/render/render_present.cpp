@@ -84,7 +84,9 @@ RenderState::~RenderState() {
     return;
   }
   record_.reset();
-  device_.release(lastPresentFence_);
+  for (SDL_GPUFence *&fence : presentFences_) {
+    device_.release(fence);
+  }
   for (SDL_GPUTexture **texture : {&vramTexture_, &hostImage_, &presentImage_, &screenImage_}) {
     device_.release(*texture);
   }
@@ -247,8 +249,7 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
                       plan.viewport,
                       {plan.sink_w, plan.sink_h});
   }
-  device_.release(lastPresentFence_);
-  lastPresentFence_ = device_.submitFenced(cmd, "present build");
+  submitPresent(cmd, "present build");
   renderDoc_.end();
   finishBuild(plan.build);
 }
@@ -257,7 +258,7 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
 // pushes it further behind, so an in-between (drawn on copies, leaving the chain where it is) is dropped; a present
 // that brings the chain forward is always drawn. A tool's unmapped window drops nothing, so its captures stay exact.
 bool RenderState::dropsInBetween() {
-  if (!device_.window().shown() || device_.retired(lastPresentFence_) || !recordPresents()) {
+  if (!device_.window().shown() || device_.retired(presentFences_[newestPresentFence_]) || !recordPresents()) {
     return false;
   }
   if (game_.presentation.composedRecord() == nullptr || game_.presentation.composedAdvances()) {
@@ -266,6 +267,14 @@ bool RenderState::dropsInBetween() {
   ++droppedInBetweens_;
   lucent::debug("present", "in-between dropped: the GPU is still on the last present ({} so far)", droppedInBetweens_);
   return true;
+}
+
+void RenderState::submitPresent(SDL_GPUCommandBuffer *cmd, const char *where) {
+  const std::size_t slot = (newestPresentFence_ + 1) % presentFences_.size();
+  device_.awaitRetired(presentFences_[slot], where);
+  device_.release(presentFences_[slot]);
+  presentFences_[slot] = device_.submitFenced(cmd, where);
+  newestPresentFence_ = slot;
 }
 
 void RenderState::finishBuild(bool built) {
@@ -334,8 +343,7 @@ void RenderState::showPresentImage(SDL_GPUCommandBuffer *cmd) {
     recordScreen(cmd, swapchain, {static_cast<int>(width), static_cast<int>(height)});
   }
   // The present's GPU work ends here now that its picture is drawn at show (dropsInBetween()).
-  device_.release(lastPresentFence_);
-  lastPresentFence_ = device_.submitFenced(cmd, "show");
+  submitPresent(cmd, "show");
   // GPU time is charged whether or not the window gave an image: an unmapped window on macOS never does, and
   // agent meter runs are hidden, so returning early here left `gputime` silently empty there.
   if (device_.timingSubmits()) {
