@@ -149,6 +149,7 @@ public:
   layout(std::string_view section, std::uint8_t oldest, std::uint8_t current, std::string &error) {
     const std::uint8_t found = u8();
     if (mOk && found >= oldest && found <= current) {
+      mLayout = found;
       return found;
     }
     error = std::string(section) + " section layout " + std::to_string(found) + ", this build reads " +
@@ -157,6 +158,10 @@ public:
   }
   bool expectLayout(std::string_view section, std::uint8_t version, std::string &error) {
     return layout(section, version, version, error).has_value();
+  }
+  // The layout the section's layout() accepted, for readers nested below it; 0 before one was read.
+  [[nodiscard]] std::uint8_t sectionLayout() const {
+    return mLayout;
   }
   // False with `error` set when a read ran short.
   bool decoded(std::string_view section, std::string &error) const {
@@ -189,6 +194,7 @@ private:
   std::span<const std::uint8_t> mBytes;
   std::size_t mOffset = 0;
   bool mOk = true;
+  std::uint8_t mLayout = 0;
 };
 
 } // namespace psx::platform

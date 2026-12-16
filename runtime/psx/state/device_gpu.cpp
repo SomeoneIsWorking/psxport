@@ -6,18 +6,22 @@
 
 #include "core.h"
 #include "frame_presenter.h"
+#include "frame_record.h"
 #include "game.h"
 #include "gpu_device.h"
 #include "render_state.h"
 #include "vram_rect.h"
 
 #include <cstring>
+#include <optional>
 #include <vector>
 
 namespace psx::state {
 namespace {
 
 constexpr std::uint8_t kGpuLayoutVersion = 16;
+// Layout 15 lacks the host packets' margins-only flag; it loads with the flag clear.
+constexpr std::uint8_t kGpuOldestLayout = 15;
 
 void writeMargins(psx::platform::BlobWriter &out, const present::HorizontalMargins &margins) {
   out.i32(margins.left);
@@ -79,7 +83,8 @@ bool writeGpuSection(Game &game, psx::platform::BlobWriter &out, std::string &er
 }
 
 bool readGpuSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!in.expectLayout("gpu", kGpuLayoutVersion, error)) {
+  const std::optional<std::uint8_t> layout = in.layout("gpu", kGpuOldestLayout, kGpuLayoutVersion, error);
+  if (!layout) {
     return false;
   }
   if (!game.core.gpuDevice().load(in, error)) {
@@ -92,7 +97,7 @@ bool readGpuSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   }
   std::vector<std::uint16_t> vram(kVramWords);
   std::memcpy(vram.data(), vramBytes.data(), vramBytes.size());
-  if (!game.core.hostPackets.load(in, error)) {
+  if (!game.core.hostPackets.load(in, *layout >= present::kGpuLayoutMarginsOnly, error)) {
     return false;
   }
   gpu::TapResume tap;

@@ -86,6 +86,9 @@ enum class PrimitiveKind : std::uint8_t { Polygon, Line, Sprite };
 
 inline constexpr std::uint32_t kNoClut = 0xFFFFFFFFu;
 
+// The gpu state layout that first saves the margins-only flag (DrawPrimitive, host packets); older layouts load it clear.
+inline constexpr std::uint8_t kGpuLayoutMarginsOnly = 16;
+
 struct DrawPrimitive {
   PrimitiveKind kind = PrimitiveKind::Polygon;
   int vertexCount = 0; // polygon 3 or 4, line 2, sprite 1

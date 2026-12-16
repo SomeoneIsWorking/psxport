@@ -328,10 +328,10 @@ DrawPrimitive readPrimitive(BlobReader &in) {
                      &primitive.modulate,
                      &primitive.flipX,
                      &primitive.flipY,
-                     &primitive.ui,
-                     &primitive.marginsOnly}) {
+                     &primitive.ui}) {
     *flag = in.boolean();
   }
+  primitive.marginsOnly = in.sectionLayout() >= kGpuLayoutMarginsOnly && in.boolean();
   primitive.width = in.i32();
   primitive.height = in.i32();
   for (RecordVertex &vertex : primitive.vertices) {

@@ -112,7 +112,7 @@ public:
   // guest byte records it.
   void save(platform::BlobWriter &out) const;
   // False with `error` set and nothing changed when the stream does not fit the fixed storage.
-  bool load(platform::BlobReader &in, std::string &error);
+  bool load(platform::BlobReader &in, bool marginsOnly, std::string &error);
 
   // The table later lookups answer for (OrderingTableWalk).
   void select(std::uint32_t rootGuestAddress);
@@ -174,7 +174,8 @@ private:
   static std::uint32_t ramOffset(std::uint32_t guestAddress);
   static void writePackets(platform::BlobWriter &out, std::span<const Packet> packets);
   // False when the stream holds more than kPacketCapacity.
-  static bool readPackets(platform::BlobReader &in, std::vector<Packet> &packets);
+  // `marginsOnly`: the stream carries each packet's margins-only flag (gpu layout 16 and later).
+  static bool readPackets(platform::BlobReader &in, std::vector<Packet> &packets, bool marginsOnly);
   // Whether the selected table has a packet, move or replacement at `node` (a main-RAM offset).
   [[nodiscard]] bool holds(std::uint32_t node) const {
     const std::uint32_t word = node >> 2;

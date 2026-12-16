@@ -209,7 +209,7 @@ void HostPackets::writePackets(platform::BlobWriter &out, std::span<const Packet
   }
 }
 
-bool HostPackets::readPackets(platform::BlobReader &in, std::vector<Packet> &packets) {
+bool HostPackets::readPackets(platform::BlobReader &in, std::vector<Packet> &packets, bool marginsOnly) {
   packets.resize(std::min<std::size_t>(in.u32(), kPacketCapacity + 1));
   if (packets.size() > kPacketCapacity) {
     return false;
@@ -222,7 +222,7 @@ bool HostPackets::readPackets(platform::BlobReader &in, std::vector<Packet> &pac
               .site = in.u32(),
               .after = in.boolean(),
               .walked = in.boolean(),
-              .marginsOnly = in.boolean()};
+              .marginsOnly = marginsOnly && in.boolean()};
   }
   return true;
 }
@@ -253,10 +253,10 @@ void HostPackets::save(platform::BlobWriter &out) const {
   }
 }
 
-bool HostPackets::load(platform::BlobReader &in, std::string &error) {
+bool HostPackets::load(platform::BlobReader &in, bool marginsOnly, std::string &error) {
   std::vector<Packet> packets;
   std::vector<Packet> replacements;
-  if (!readPackets(in, packets) || !readPackets(in, replacements)) {
+  if (!readPackets(in, packets, marginsOnly) || !readPackets(in, replacements, marginsOnly)) {
     error = lucent::format("host packets: more than the {} packets or replacements held", kPacketCapacity);
     return false;
   }
