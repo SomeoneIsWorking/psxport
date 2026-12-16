@@ -12,6 +12,7 @@
 // RECORD_TRIANGLE, RECORD_SPRITE (with RECORD_LEAN): a lean shader for that kind of op alone.
 // RECORD_SKY: Sky ops alone (present::SkyShade): a gradient and the sun along each pixel's view ray, under the record's
 // cloud puffs, and below the horizon its sea (present::SkyScene), dithered to 15 bits.
+// RECORD_FLAME: Flame ops alone (present::FlameShade): fire shaded from noise in its own space, added onto the target.
 // RECORD_DEPTH_MARK: a depth group's or Model's mark, only the polygon's coverage and its moved-back depth (see main).
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
@@ -775,6 +776,134 @@ void main() {
     colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
     uint maskSet = (v_op.x & kOpMaskSet) != 0u ? 0x8000u : 0u;
     write((pack(clamp(colour, vec3(0.0), vec3(255.0))) & 0x7FFFu) | maskSet);
+}
+#elif defined(RECORD_FLAME)
+float flameWord(uint index) { return uintBitsToFloat(word(index)); }
+
+// A lattice point's value for `seed`, 0..1, from integers alone so every GPU agrees.
+float flameHash(ivec2 cell, uint seed) {
+    uint h = (uint(cell.x) * 0x8DA6B343u) ^ (uint(cell.y) * 0xD8163841u) ^ (seed * 0xCB1AB31Fu);
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return float(h >> 8) * (1.0 / 16777216.0);
+}
+
+// Value noise: the lattice's values blended smoothly between its points.
+float flameNoise(vec2 q, uint seed) {
+    vec2 whole = floor(q);
+    vec2 f = q - whole;
+    vec2 w = f * f * (3.0 - 2.0 * f);
+    ivec2 c = ivec2(whole);
+    float a = flameHash(c, seed);
+    float b = flameHash(c + ivec2(1, 0), seed);
+    float d = flameHash(c + ivec2(0, 1), seed);
+    float e = flameHash(c + ivec2(1, 1), seed);
+    return mix(mix(a, b, w.x), mix(d, e, w.x), w.y);
+}
+
+// `octaves` octaves, each twice as fine and half as strong, 0..1.
+float flameFbm(vec2 q, uint seed, uint octaves) {
+    float sum = 0.0;
+    float strength = 0.5;
+    float total = 0.0;
+    for (uint octave = 0u; octave < octaves; octave++) {
+        sum += strength * flameNoise(q, seed + octave * 0x9E3779B9u);
+        total += strength;
+        q = q * 2.03 + vec2(1.7, 9.2);
+        strength *= 0.5;
+    }
+    return sum / total;
+}
+
+// The flame's heat (0 none, 1 its core) at flame-space x (half widths across) and y (heights up) at `time` ticks, at
+// strength `life`.
+float flameHeat(float x, float y, float time, float life, uint seed) {
+    float rise = clamp(y, 0.0, 1.3);
+    // A coarse sway bends the whole flame, more the higher it reaches.
+    float sway = flameFbm(vec2(x * 1.4 + 3.1, y * 1.3 - time * 0.03), seed ^ 0x51u, 3u);
+    float xw = x + (sway - 0.5) * 1.4 * rise;
+    // Licks: noise stretched up the flame, rising faster than the sway.
+    float licks = flameFbm(vec2(xw * 4.0 + sway * 1.5, y * 1.9 - time * 0.10), seed, 4u);
+    // A rounded foot, tapering to a point.
+    float width = pow(max(1.0 - y * 0.85, 0.02), 0.9);
+    float body = y < 0.0 ? 1.0 - length(vec2(xw, y / 0.3)) : 1.0 - abs(xw) / width;
+    // The licks eat the body, harder as it rises: tongues and torn-off wisps. Faint at its foot, as fire is, so what
+    // burns shows through it.
+    float heat = clamp(body * 1.3 - (licks - 0.3) * (0.6 + 2.2 * rise) - 0.35 * rise, 0.0, 1.0);
+    return heat * smoothstep(-0.3, 0.15, y) * clamp(life, 0.0, 1.0);
+}
+
+// A burst's heat: a ball swelling about the middle of its bound as it ages (`life` 0..1), its noise rising, burning
+// out by its end (present::FlameShade::kBurstCentre and the bound's half extents).
+float burstHeat(float x, float y, float time, float life, uint seed) {
+    float age = clamp(life, 0.0, 1.0);
+    vec2 q = vec2(x / 1.3, (y - 0.575) / 0.875);
+    float radius = 0.45 + 0.55 * sqrt(age);
+    float n = flameFbm(vec2(q.x * 2.2, q.y * 2.2 - time * 0.12), seed, 3u);
+    float body = 1.0 - length(q) / radius;
+    return clamp((body * 1.4 - (n - 0.4) * (0.6 + age)) * pow(1.0 - age, 1.5), 0.0, 1.0);
+}
+
+void main() {
+    op = v_info.x;
+    S = params.plane.x;
+    ivec2 target = ivec2(gl_FragCoord.xy);
+    vec2 at = (vec2(target + params.plane.yz * S) + 0.5) / float(S);
+    vec2 base = vec2(flameWord(kFlameBase), flameWord(kFlameBase + 1u));
+    vec2 up = vec2(flameWord(kFlameUp), flameWord(kFlameUp + 1u));
+    float height = max(length(up), 1.0e-3);
+    float width = max(flameWord(kFlameHalfWidth), 1.0e-3);
+    vec2 along = up / height;
+    vec2 across = vec2(-along.y, along.x);
+    vec2 d = at - base;
+    float x = dot(d, across) / width;
+    float y = dot(d, along) / height;
+    // Outside its bound (present::FlameShade::corners).
+    if (y < -0.3 || y > 1.45 || abs(x) > 1.3) {
+        discard;
+    }
+    float time = flameWord(kFlameTime);
+    uint seed = word(kFlameSeed);
+    float life = flameWord(kFlameLife);
+    uint form = word(kFlameForm);
+    vec3 dark = flatColour(word(kFlameRamp));
+    vec3 middle = flatColour(word(kFlameRamp + 1u));
+    vec3 bright = flatColour(word(kFlameRamp + 2u));
+    float heat = (form & 0xFFu) == 1u ? burstHeat(x, y, time, life, seed) : flameHeat(x, y, time, life, seed);
+    vec3 colour = heat < 0.5 ? mix(dark, middle, heat * 2.0) : mix(middle, bright, heat * 2.0 - 1.0);
+    // A crisp edge, dimmer where it is cool.
+    vec3 glow = colour * smoothstep(0.0, 0.12, heat) * (0.35 + 0.65 * smoothstep(0.0, 0.6, heat));
+    // Sparks rise from the body, each lane's path and life its own, fading in and out so none pops.
+    uint sparks = min(form >> 8, 8u);
+    for (uint k = 0u; k < sparks; k++) {
+        float period = 36.0 + 36.0 * flameHash(ivec2(int(k), 17), seed);
+        float cycles = time / period + flameHash(ivec2(int(k), 29), seed);
+        float phase = fract(cycles);
+        float lane = (flameHash(ivec2(int(k), int(floor(cycles))), seed ^ 0xA5u) - 0.5) * 1.2;
+        float sway = 0.15 * sin(phase * 9.0 + 6.28 * flameHash(ivec2(int(k), 41), seed));
+        vec2 spark = base + up * (0.8 + phase * 0.6) + across * width * (lane * (1.0 - 0.3 * phase) + sway);
+        float reach = max(0.5, width * 0.04) * (1.0 - 0.5 * phase);
+        vec2 off = at - spark;
+        glow += bright * 1.8 * exp(-dot(off, off) / (reach * reach)) * (1.0 - phase) * smoothstep(0.0, 0.1, phase);
+    }
+    uvec3 added = uvec3(min(floor(glow * 0.125 + (kBayer[(target.y & 3) * 4 + (target.x & 3)] + 0.5) / 16.0), vec3(31.0)));
+    if (all(equal(added, uvec3(0u)))) {
+        discard;
+    }
+#ifdef RECORD_FETCH
+    uint dst = halfword(subpassLoad(u_targetNow).rg);
+#else
+    uint dst = halfword(texelFetch(u_target, target, 0).rg);
+#endif
+    uint flags = v_op.x;
+    if ((flags & kOpMaskCheck) != 0u && (dst & 0x8000u) != 0u) {
+        discard;
+    }
+    uvec3 sum = min(((uvec3(dst) >> uvec3(0u, 5u, 10u)) & 0x1Fu) + added, uvec3(31u));
+    write(packChannels(sum) | ((flags & kOpMaskSet) != 0u ? 0x8000u : 0u));
 }
 #elif defined(RECORD_OPAQUE)
 // An op that can never discard (RecordRasterizer, needsDiscard): a fill, or an untextured triangle, sprite or line

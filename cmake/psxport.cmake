@@ -214,6 +214,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/render/render_shader.cpp # SPIR-V shader creation
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_geometry.cpp # write extents of record entries
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_raster_setup.cpp # FrameRecord to record-raster quads and ops
+  ${PSXPORT_ROOT}/runtime/psx/gpu/record_entry_order.cpp # the order a record's entries are planned in: fire after the walls over it
   ${PSXPORT_ROOT}/runtime/psx/gpu/record_smooth.cpp # smooth geometry: welded meshes and their curved patches
   ${PSXPORT_ROOT}/runtime/psx/render/record_rasterizer.cpp # FrameRecord rasterized into one VRAM image
   ${PSXPORT_ROOT}/runtime/psx/render/record_shadow_map.cpp # shadow casters drawn into a map from the light

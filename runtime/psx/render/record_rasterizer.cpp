@@ -29,6 +29,8 @@ constexpr ShaderCode kRecordSpriteFragment{
     spv_g_record_sprite_frag, spv_g_record_sprite_frag_len, {7, 1, 3}, PSXPORT_MSL(record_sprite_frag)};
 constexpr ShaderCode kRecordSkyFragment{
     spv_g_record_sky_frag, spv_g_record_sky_frag_len, {7, 1, 3}, PSXPORT_MSL(record_sky_frag)};
+constexpr ShaderCode kRecordFlameFragment{
+    spv_g_record_flame_frag, spv_g_record_flame_frag_len, {7, 1, 3}, PSXPORT_MSL(record_flame_frag)};
 // A mark: coverage and the moved-back depth alone, for a depth group or Model draw that writes no colour where the
 // test draw already passed (stencil), so it never samples a texel or reads the target; both pipeline sets share it.
 constexpr ShaderCode kRecordDepthMarkFragment{
@@ -52,6 +54,8 @@ constexpr ShaderCode kRecordFetchSpriteFragment{spv_g_record_fetch_sprite_frag,
                                                 PSXPORT_MSL(record_fetch_sprite_frag)};
 constexpr ShaderCode kRecordFetchSkyFragment{
     spv_g_record_fetch_sky_frag, spv_g_record_fetch_sky_frag_len, {7, 1, 3}, PSXPORT_MSL(record_fetch_sky_frag)};
+constexpr ShaderCode kRecordFetchFlameFragment{
+    spv_g_record_fetch_flame_frag, spv_g_record_fetch_flame_frag_len, {7, 1, 3}, PSXPORT_MSL(record_fetch_flame_frag)};
 
 // The record fragment shader `device` draws with: the in-pass reading one where it fetches its target. Depth-tested
 // draws use it too: the hardware interpolates their depth (record.vert), so only a mark writes it.
@@ -68,6 +72,8 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
       return kRecordFetchLeanFragment;
     case RecordShader::Sky:
       return kRecordFetchSkyFragment;
+    case RecordShader::Flame:
+      return kRecordFetchFlameFragment;
     case RecordShader::Full:
       break;
     }
@@ -84,12 +90,15 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
     return kRecordLeanFragment;
   case RecordShader::Sky:
     return kRecordSkyFragment;
+  case RecordShader::Flame:
+    return kRecordFlameFragment;
   case RecordShader::Full:
     break;
   }
   return kRecordFragment;
 }
-constexpr std::uint32_t kDepthRunFlags = gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel;
+constexpr std::uint32_t kDepthRunFlags =
+    gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel | gpu::kOpDepthRead;
 // Stencil: the high bit marks where a run's test draw passed, until its write draw clears it; the low bits name the
 // Model whose depth a pixel holds (gpu::kModelIds), 0 for any other.
 constexpr std::uint8_t kPassed = 0x80;
@@ -267,15 +276,18 @@ bool readsTarget(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shap
          static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask) == gpu::RecordOpKind::Recolour;
 }
 
-// The record.frag variant the op needs: the sky one for a Sky op; the full one for a copy, an upload, a recolour, a
-// surface, or texels from the read-back (a capture or, with kOpCanvasTexels, a canvas) or the outline atlas; the opaque
-// one for an op that can never discard (no texel that may be transparent, no mask test, no skipped rows); the triangle
-// or sprite one for the other triangles and sprites; the lean one for the rest.
+// The record.frag variant the op needs: the sky one for a Sky op, the flame one for a Flame op; the full one for a
+// copy, an upload, a recolour, a surface, or texels from the read-back (a capture or, with kOpCanvasTexels, a canvas)
+// or the outline atlas; the opaque one for an op that can never discard (no texel that may be transparent, no mask
+// test, no skipped rows); the triangle or sprite one for the other triangles and sprites; the lean one for the rest.
 RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
   const std::uint32_t flags = plan.ops[shape.op][gpu::kOpFlags];
   const auto kind = static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask);
   if (kind == gpu::RecordOpKind::Sky) {
     return RecordShader::Sky;
+  }
+  if (kind == gpu::RecordOpKind::Flame) {
+    return RecordShader::Flame;
   }
   if (kind == gpu::RecordOpKind::Copy || kind == gpu::RecordOpKind::Upload || kind == gpu::RecordOpKind::Recolour ||
       (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {
@@ -388,6 +400,8 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &leaves, fetches_);
   pipelines.modelClear =
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &clears, fetches_);
+  const RenderDevice::DepthTarget reads = depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false);
+  pipelines.tested = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &reads, fetches_);
   return pipelines;
 }
 
@@ -400,7 +414,8 @@ void RecordRasterizer::release(Pipelines &pipelines) {
                                              &pipelines.modelTest,
                                              &pipelines.modelPaint,
                                              &pipelines.modelMark,
-                                             &pipelines.modelClear}) {
+                                             &pipelines.modelClear,
+                                             &pipelines.tested}) {
     device_.release(*pipeline);
   }
 }
@@ -1475,6 +1490,10 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     } else if ((key.flags & gpu::kOpDepthObject) != 0u) {
       flushMarks();
       draw(set->object, run, end, false);
+    } else if ((key.flags & gpu::kOpDepthRead) != 0u) {
+      // It tests the depth the open group's marks have yet to leave.
+      flushMarks();
+      draw(set->tested, run, end, false);
     } else if ((key.flags & gpu::kOpDepthTest) != 0u) {
       if (markGroup != key.run) {
         flushMarks();

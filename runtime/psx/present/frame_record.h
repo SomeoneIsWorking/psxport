@@ -4,8 +4,10 @@
 #include "blob_codec.h"
 #include "horizontal_margins.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -88,6 +90,8 @@ inline constexpr std::uint32_t kNoClut = 0xFFFFFFFFu;
 
 // The gpu state layout that first saves the margins-only flag (DrawPrimitive, host packets); older layouts load it clear.
 inline constexpr std::uint8_t kGpuLayoutMarginsOnly = 16;
+// The gpu state layout that first saves FlameShade entries.
+inline constexpr std::uint8_t kGpuLayoutFlameShade = 17;
 
 struct DrawPrimitive {
   PrimitiveKind kind = PrimitiveKind::Polygon;
@@ -114,18 +118,8 @@ struct DrawPrimitive {
   bool ui = false;                 // crop widescreen: shown at its 4:3 size and place (cropShowsUi)
   bool marginsOnly = false;        // drawn only in the margin canvases' margins (PacketView::marginsOnly)
   std::optional<std::uint8_t> outlineFont; // the title's outline font whose glyph it draws (OutlineGlyphs)
-  // The moment its replacement art's phase is picked by in place of the record's (ArtMoment), when the title names one;
-  // not saved, as the record's own moment is not.
-  std::optional<float> artMoment;
 
   bool operator==(const DrawPrimitive &) const = default;
-};
-
-// A title's moment for the art of the packet at `packet`: an animation that holds a frame across logic frames picks
-// its art's phase by its own progress, which the record's moment cannot tell (TextureReplacements::find).
-struct ArtMoment {
-  std::uint32_t packet = 0;
-  float moment = 1.0f;
 };
 
 // GP0(02): x and width already 16-aligned; fills ignore the draw area and mask bits.
@@ -394,6 +388,74 @@ struct SurfacePolygon {
   bool operator==(const SurfacePolygon &) const = default;
 };
 
+// Host-only (gpu::HostEntryWords): the next polygon bounds a fire record.frag draws itself (gpu::RecordOpKind::Flame),
+// added onto what lies under it. In flame space `base` (VRAM-space native pixels; drawing coordinates in the title's
+// words, the draw offset added at decode) is its foot, `up` reaches its tip (its height and lean) and `halfWidth`
+// native pixels lie either side; record.frag draws nothing outside corners(), so its polygon need cover no more.
+struct FlameShade {
+  enum Shape : std::uint8_t {
+    kFlame = 0, // a tongue of fire rising from its foot
+    kBurst = 1, // a ball of fire swelling about its foot and burning out
+  };
+  static constexpr std::uint32_t kMostSparks = 8;
+  // How far its bound reaches, in shares of `up` below its foot and above it and of `halfWidth` either side (sparks
+  // rise past its tip); a burst's ball is centred kBurstCentre of `up` above the foot, its radii half the bound's.
+  static constexpr float kBelow = 0.3F;
+  static constexpr float kAbove = 1.45F;
+  static constexpr float kAcross = 1.3F;
+  static constexpr float kBurstCentre = (kAbove - kBelow) / 2.0F;
+  std::array<float, 2> base{};
+  std::array<float, 2> up{};
+  float halfWidth = 0.0F;
+  float time = 0.0F;      // the title's ticks, fractional between its logic frames, so it moves smoothly in-between
+  std::uint32_t seed = 0; // its own noise and sparks, kept for its life
+  float life = 1.0F;      // a flame's strength (0 out, 1 burning); a burst's age (0 lit, 1 gone)
+  std::array<std::uint32_t, 3> ramp{}; // its colours dark to bright, each 0xBBGGRR, added at full strength
+  Shape shape = kFlame;
+  std::uint32_t sparks = 0; // rising sparks, at most kMostSparks
+
+  static constexpr std::size_t kFloats = 12;
+  [[nodiscard]] std::array<float, kFloats> floats() const {
+    return {base[0],
+            base[1],
+            up[0],
+            up[1],
+            halfWidth,
+            time,
+            std::bit_cast<float>(seed),
+            life,
+            std::bit_cast<float>(ramp[0]),
+            std::bit_cast<float>(ramp[1]),
+            std::bit_cast<float>(ramp[2]),
+            std::bit_cast<float>(static_cast<std::uint32_t>(shape) | (sparks << 8))};
+  }
+  [[nodiscard]] static FlameShade fromFloats(const std::array<float, kFloats> &f) {
+    const auto form = std::bit_cast<std::uint32_t>(f[11]);
+    return {.base = {f[0], f[1]},
+            .up = {f[2], f[3]},
+            .halfWidth = f[4],
+            .time = f[5],
+            .seed = std::bit_cast<std::uint32_t>(f[6]),
+            .life = f[7],
+            .ramp = {std::bit_cast<std::uint32_t>(f[8]),
+                     std::bit_cast<std::uint32_t>(f[9]),
+                     std::bit_cast<std::uint32_t>(f[10])},
+            .shape = static_cast<Shape>(form & 0xFFu),
+            .sparks = std::min(form >> 8, kMostSparks)};
+  }
+  // Its bound's corners in drawing coordinates, a GP0 quad's order: the tip side's two, then the foot side's.
+  [[nodiscard]] std::array<std::array<float, 2>, 4> corners() const {
+    const float height = std::max(std::hypot(up[0], up[1]), 1.0e-3F);
+    const std::array<float, 2> across{-up[1] / height * halfWidth * kAcross, up[0] / height * halfWidth * kAcross};
+    const auto at = [&](float along, float side) {
+      return std::array<float, 2>{base[0] + (up[0] * along) + (across[0] * side),
+                                  base[1] + (up[1] * along) + (across[1] * side)};
+    };
+    return {at(kAbove, -1.0F), at(kAbove, 1.0F), at(-kBelow, -1.0F), at(-kBelow, 1.0F)};
+  }
+  bool operator==(const FlameShade &) const = default;
+};
+
 // The record's SkyScene as an entry. The scene is kilobytes, and every entry of a record takes the variant's size, so
 // it is held by reference: a record's draw primitives stay small to append and copy.
 struct SkyEntry {
@@ -478,11 +540,8 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  SkyEntry,
                                  CoverScene,
                                  CoverRun,
-                                 Recolour>;
-// The moment `moments` (ascending by packet) names for `packet`, if any.
-std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet);
-// Each primitive of `entries` takes the moment `moments` names for its packet.
-void markArtMoments(std::span<const ArtMoment> moments, std::span<RecordEntry> entries);
+                                 Recolour,
+                                 FlameShade>;
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

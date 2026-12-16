@@ -20,6 +20,13 @@ class Core;
 
 namespace psx::cpu {
 
+// `place`, at view depth `depth`, sorted `nearer` view units nearer than it lies: its depth less that, never below 0,
+// and its nearer what its depth lost (GtePlace::nearer).
+inline void placeNearer(GtePlace &place, float depth, float nearer) {
+  place.z = std::max(depth - nearer, 0.0f);
+  place.nearer = std::max(depth, 0.0f) - place.z;
+}
+
 class Gte {
 public:
   explicit Gte(Core &core);
@@ -90,9 +97,7 @@ public:
       place.back += translation.slot;
       place.model = translation.model;
     }
-    const float depth = place.z * scale;
-    place.z = std::max(depth - nearer, 0.0f);
-    place.nearer = std::max(depth, 0.0f) - place.z;
+    placeNearer(place, place.z * scale, nearer);
     return {engine_.readData(gte::kSxy0 + entry), place};
   }
   // The guest loaded TRZ from a word carrying `depth` (carried 0: from an untagged one). A host write of TRZ drops it.

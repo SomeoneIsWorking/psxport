@@ -150,8 +150,6 @@ void ReplayFrame::layer(Core &core, Capture &capture) {
   capture.windows = frameWindows(core);
   capture.uiPackets.clear();
   capture.glyphPackets.clear();
-  const std::span<const ArtMoment> moments = core.runtime.artMoments(core);
-  capture.artMoments.assign(moments.begin(), moments.end());
   const OutlineGlyphs *glyphs = !core.runtime.outlineFonts(core).empty() ? core.runtime.outlineGlyphs(core) : nullptr;
   for (const gpu::CapturedPacket &packet : capture.packets) {
     if (cropShowsUi(core, packet.address)) {
@@ -356,7 +354,6 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
       });
       const bool named = glyph != capture.glyphPackets.end() && glyph->first == primitive->packet;
       primitive->outlineFont = primitive->textured && named ? std::optional(glyph->second) : std::nullopt;
-      primitive->artMoment = primitive->textured ? artMomentOf(capture.artMoments, primitive->packet) : std::nullopt;
     }
   }
   return &assembled;

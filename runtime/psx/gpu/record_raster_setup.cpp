@@ -1,6 +1,8 @@
 // record_raster_setup.cpp — the console's polygon, sprite, line and transfer rules, producing RecordPlan work.
 #include "record_raster_setup.h"
 
+#include "record_entry_order.h"
+
 #include "record_raster_regions.h"
 #include "sky_shade_words.h"
 
@@ -494,6 +496,7 @@ public:
     plan_.surface.reset();
     plan_.sky.reset();
     surface_.reset();
+    flame_.reset();
     sky_.reset();
     skyPolygons_ = 0;
     plan_.capture.reset();
@@ -577,6 +580,10 @@ public:
   // The next polygon is the surface `polygon`, when a scene is in force and it is textured.
   void addSurfacePolygon(const present::SurfacePolygon &polygon) {
     surface_ = polygon;
+  }
+  // The next polygon bounds the fire `flame`, drawn as a Flame op.
+  void addFlameShade(const present::FlameShade &flame) {
+    flame_ = flame;
   }
 
   // The next `scene.groups` polygons are the texture groups of the cover view it names.
@@ -692,6 +699,8 @@ private:
   RecordOp primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const;
   // A Sky op of sky_ for `primitive`: every row, opaque, its centre moved by the draw offset.
   RecordOp skyOp(const DrawPrimitive &primitive) const;
+  // A Flame op of flame_ for `primitive`, added onto its target.
+  RecordOp flameOp(const DrawPrimitive &primitive) const;
   void textureReads(const RecordDrawState &state, const TexelRange &u, const TexelRange &v);
   // A rect in VRAM-space scaled pixels placed on the current target plane, its pixels marked written separately.
   void place(const RecordShape &quad);
@@ -818,6 +827,7 @@ private:
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
   std::uint32_t skyPolygons_ = 0;
   std::optional<present::SurfacePolygon> surface_; // the next polygon's
+  std::optional<present::FlameShade> flame_;       // the next polygon's
   const present::CoverViews *covers_ = nullptr;
   // The cover view the record's CoverScene names, its id and index in plan_.covers, the template polygons still to
   // come, and each group's op and texel reads.
@@ -913,6 +923,26 @@ RecordOp RecordPlanner::Builder::skyOp(const DrawPrimitive &primitive) const {
   return op;
 }
 
+RecordOp RecordPlanner::Builder::flameOp(const DrawPrimitive &primitive) const {
+  const present::FlameShade &flame = *flame_;
+  RecordOp op{};
+  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Flame) | kOpSemi |
+                 (primitive.state.maskCheck ? kOpMaskCheck : 0u) | (primitive.state.maskSet ? kOpMaskSet : 0u);
+  op[kFlameBase] = std::bit_cast<std::uint32_t>(flame.base[0]);
+  op[kFlameBase + 1] = std::bit_cast<std::uint32_t>(flame.base[1]);
+  op[kFlameUp] = std::bit_cast<std::uint32_t>(flame.up[0]);
+  op[kFlameUp + 1] = std::bit_cast<std::uint32_t>(flame.up[1]);
+  op[kFlameHalfWidth] = std::bit_cast<std::uint32_t>(flame.halfWidth);
+  op[kFlameTime] = std::bit_cast<std::uint32_t>(flame.time);
+  op[kFlameSeed] = flame.seed;
+  op[kFlameLife] = std::bit_cast<std::uint32_t>(flame.life);
+  for (std::size_t i = 0; i < flame.ramp.size(); i++) {
+    op[kFlameRamp + i] = flame.ramp.at(i);
+  }
+  op[kFlameForm] = static_cast<std::uint32_t>(flame.shape) | (flame.sparks << 8);
+  return op;
+}
+
 RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const {
   const RecordDrawState &state = primitive.state;
   RecordOp op{};
@@ -940,7 +970,7 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
   }
   if (replacements != nullptr && (flags & kOpOutline) == 0u && !sampling_) {
     if (const std::optional<present::TextureReplacements::Stamp> stamp =
-            replacements->find(primitive, plan_.clutPool, primitive.artMoment.value_or(moment))) {
+            replacements->find(primitive, plan_.clutPool, moment)) {
       op[kOpFlags] |= kOpReplace;
       op[kOpReplaceTexel] = halves(stamp->texelX, stamp->texelY);
       op[kOpReplaceAtlas] = halves(stamp->atlasX, stamp->atlasY);
@@ -1537,6 +1567,7 @@ void RecordPlanner::Builder::addPrimitive(const DrawPrimitive &primitive) {
       --skyPolygons_;
     }
     surface_.reset();
+    flame_.reset();
   }
 }
 
@@ -1573,9 +1604,12 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   const bool sky = skyPolygons_ > 0;
   // The UI layer has its own scale, so it never meets the world's depth.
   const bool tested = depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_);
-  RecordOp polygonOp = sky ? skyOp(primitive) : primitiveOp(primitive, RecordOpKind::Triangle);
+  const bool flame = !sky && flame_.has_value();
+  RecordOp polygonOp = sky     ? skyOp(primitive)
+                       : flame ? flameOp(primitive)
+                               : primitiveOp(primitive, RecordOpKind::Triangle);
   // A surface's triangles each take their own plane.
-  const bool surface = !sky && surface_ && plan_.surface && primitive.textured &&
+  const bool surface = !sky && !flame && surface_ && plan_.surface && primitive.textured &&
                        (polygonOp[kOpFlags] & (kOpReadBack | kOpReplace | kOpOutline)) == 0u;
   const auto surfaceOp = [&](const present::SurfacePlane &plane) {
     RecordOp op = polygonOp;
@@ -1588,12 +1622,17 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
     op[kOpSurfaceTile] = std::bit_cast<std::uint32_t>(surface_->causticTexels);
     return op;
   };
-  const std::optional<present::DepthMark> mark = tested ? depthTest_->tests(primitive) : std::nullopt;
+  // A fire tests against the depth over it and writes none (record_entry_order.h).
+  const std::optional<present::DepthMark> mark =
+      !tested ? std::nullopt
+      : flame ? (flameTests(primitive) ? std::optional(present::DepthMark{.order = present::DepthOrder::Tested})
+                                       : std::nullopt)
+              : depthTest_->tests(primitive);
   const PolygonSetup setup{
       .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive)};
   const PolygonSetup secondSetup{
       .op = surface ? surfaceOp(surface_->planes[1]) : polygonOp, .mark = mark, .clips = setup.clips};
-  const bool readsDestination = !sky && (primitive.semiTransparent || primitive.state.maskCheck);
+  const bool readsDestination = !sky && (flame || primitive.semiTransparent || primitive.state.maskCheck);
   modelRun_ = 0;
   const auto opOf = [](const PolygonSetup &triangle, std::uint32_t flags) {
     RecordOp op = triangle.op;
@@ -1823,7 +1862,10 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
     return std::nullopt;
   }
   std::uint32_t flags = polygon.op[kOpFlags];
-  if (const std::optional<present::DepthMark> &mark = polygon.mark) {
+  if (const std::optional<present::DepthMark> &mark = polygon.mark;
+      mark && mark->order == present::DepthOrder::Tested) {
+    flags |= kOpDepthRead;
+  } else if (mark) {
     flags |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                              : mark->order == present::DepthOrder::Model ? kOpDepthModel
                                                                          : 0u);
@@ -2415,8 +2457,10 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
   builder_->begin(std::max(scale, 1), record.clutPool(), record.uploadPixels(), canvases, readBack, declares, depth);
   builder_->moment = record.moment();
   builder_->smooth(record.entries());
-  builder_->entry = 0;
-  for (const present::RecordEntry &entry : record.entries()) {
+  orderEntries(record.entries(), depth.test, order_);
+  const auto add = [this, &record](std::size_t index) {
+    builder_->entry = index;
+    const present::RecordEntry &entry = record.entries()[index];
     if (const auto *primitive = std::get_if<DrawPrimitive>(&entry)) {
       builder_->addPrimitive(*primitive);
     } else if (const auto *fill = std::get_if<present::VramFill>(&entry)) {
@@ -2443,8 +2487,18 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addCoverRun(*run);
     } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
       builder_->addRecolour(*recolour);
+    } else if (const auto *flame = std::get_if<present::FlameShade>(&entry)) {
+      builder_->addFlameShade(*flame);
     }
-    ++builder_->entry;
+  };
+  if (order_.empty()) {
+    for (std::size_t index = 0; index < record.entries().size(); ++index) {
+      add(index);
+    }
+  } else {
+    for (const std::uint32_t index : order_) {
+      add(index);
+    }
   }
   return builder_->finish(record.sequence());
 }

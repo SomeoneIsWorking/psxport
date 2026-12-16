@@ -75,7 +75,6 @@ void FramePresenter::commit(Core *core, int guestFields) {
                       core->game->outlineText,
                       core->gpuDevice().vram(),
                       core->game->hostInput.glyphs());
-  present::markArtMoments(core->runtime.artMoments(*core), slot.entries());
   core->game->visualPack.sync(
       core->game->mods.visualPacks != 0, core->game->userDataDirectory(), core->game->textureReplacements);
   core->game->textureReplacements.track(slot);

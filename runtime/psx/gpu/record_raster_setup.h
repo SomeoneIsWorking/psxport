@@ -29,7 +29,7 @@ namespace psx::gpu {
 inline constexpr int kRecordOpWords = 28;
 using RecordOp = std::array<std::uint32_t, kRecordOpWords>;
 
-// A Sky op is a triangle of a SkyShade's polygons.
+// A Sky op is a triangle of a SkyShade's polygons; a Flame op a triangle of a FlameShade's polygon.
 enum class RecordOpKind : std::uint8_t {
   Triangle = 0,
   Sprite = 1,
@@ -38,7 +38,8 @@ enum class RecordOpKind : std::uint8_t {
   Copy = 4,
   Upload = 5,
   Recolour = 6,
-  Sky = 7
+  Sky = 7,
+  Flame = 8
 };
 
 // RecordOp word indices.
@@ -97,6 +98,19 @@ enum RecordSkyField : std::uint8_t {
   kSkyHorizonDip = 23,
 };
 
+// A Flame op's words (present::FlameShade): its foot and up vector (two words each), half width, time and life as float
+// bits; its seed; its three colours; its shape | sparks << 8.
+enum RecordFlameField : std::uint8_t {
+  kFlameBase = 1,
+  kFlameUp = 3,
+  kFlameHalfWidth = 5,
+  kFlameTime = 6,
+  kFlameSeed = 7,
+  kFlameLife = 8,
+  kFlameRamp = 9,
+  kFlameForm = 12,
+};
+
 // A Recolour op's words (present::Recolour): its nine weights, then its shift.
 enum RecordRecolourField : std::uint8_t {
   kRecolourWeights = 1,
@@ -116,6 +130,9 @@ enum RecordOpFlag : std::uint32_t {
   kOpSemi = 1u << 12,
   kOpMaskCheck = 1u << 13,
   kOpMaskSet = 1u << 14,
+  // DepthOrder::Tested: drawn where nothing nearer lies, leaving the depth as it was (RecordPlanner defers it after the
+  // depth writers over it).
+  kOpDepthRead = 1u << 15,
   kOpBlendShift = 16,   // two bits
   kOpTexModeShift = 18, // two bits
   kOpFlipX = 1u << 22,
@@ -426,6 +443,7 @@ public:
 private:
   class Builder;
   std::unique_ptr<Builder> builder_;
+  std::vector<std::uint32_t> order_; // the entries' planning order (orderEntries), empty for record order
 };
 
 } // namespace psx::gpu

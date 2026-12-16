@@ -176,22 +176,6 @@ void FrameRecord::assignPools(const FrameRecord &other) {
   chainRuns_.clear();
 }
 
-std::optional<float> artMomentOf(std::span<const ArtMoment> moments, std::uint32_t packet) {
-  const auto named = std::ranges::lower_bound(moments, packet, {}, &ArtMoment::packet);
-  return named != moments.end() && named->packet == packet ? std::optional(named->moment) : std::nullopt;
-}
-
-void markArtMoments(std::span<const ArtMoment> moments, std::span<RecordEntry> entries) {
-  if (moments.empty()) {
-    return;
-  }
-  for (RecordEntry &entry : entries) {
-    if (auto *primitive = std::get_if<DrawPrimitive>(&entry); primitive != nullptr && primitive->textured) {
-      primitive->artMoment = artMomentOf(moments, primitive->packet);
-    }
-  }
-}
-
 namespace {
 
 using psx::platform::BlobReader;
@@ -500,7 +484,7 @@ void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
   }
 }
 
-// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyEntry).
+// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyEntry, FlameShade).
 template <typename T>
   requires requires(const T &entry) { T::fromFloats(entry.floats()); }
 void writeEntry(BlobWriter &out, const T &entry) {
@@ -569,6 +553,11 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
     return readWords<CoverRun>(in);
   case 12:
     return readRecolour(in);
+  case 13:
+    if (in.sectionLayout() < kGpuLayoutFlameShade) {
+      return std::nullopt;
+    }
+    return readFloats<FlameShade>(in);
   default:
     return std::nullopt;
   }

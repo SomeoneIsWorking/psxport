@@ -25,7 +25,6 @@ class Disc;
 struct StockReadLanding;
 } // namespace psx::cd
 namespace psx::present {
-struct ArtMoment;
 class CropUiLayers;
 class GuestWidescreenProjection;
 struct OutlineFont;
@@ -203,10 +202,6 @@ public:
   virtual const psx::present::OutlineGlyphs *outlineGlyphs(Core &core) const {
     (void)core;
     return nullptr;
-  }
-  // The art moments the title named as its last draw ran, real or replayed, ascending by packet (plan 0204).
-  virtual std::span<const psx::present::ArtMoment> artMoments(Core & /*core*/) const {
-    return {};
   }
   // The guest models a visual pack may replace (plan 0204); null when the title names none.
   virtual const psx::mods::ModelSlots *modelSlots(Core & /*core*/) const {

@@ -23,6 +23,10 @@ enum class DepthOrder : std::uint8_t {
   // against everything drawn before it but the model's own parts, which it paints over in order, and leaves the
   // nearest of its depth moved back by its `back` and the depth already there.
   Model,
+  // A glow (a FlameShade's polygon) that draws only where nothing that writes depth lies nearer, and writes none: the
+  // planner draws it after the later depth writers over it, so a wall the slot order puts after it hides it only where
+  // the wall is nearer.
+  Tested,
 };
 
 // How a marked draw's polygons test: their order, the view units their written depth lies back by, and for a Model

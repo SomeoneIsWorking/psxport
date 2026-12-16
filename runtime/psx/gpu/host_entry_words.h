@@ -36,6 +36,9 @@ public:
   // A header, then each float's two halves.
   static constexpr std::size_t kSkySceneWords = 1 + 2 * present::SkyScene::kFloats;
   [[nodiscard]] static std::array<std::uint32_t, kSkySceneWords> skyScene(const present::SkyScene &scene);
+  // A header, then each float's two halves.
+  static constexpr std::size_t kFlameShadeWords = 1 + 2 * present::FlameShade::kFloats;
+  [[nodiscard]] static std::array<std::uint32_t, kFlameShadeWords> flameShade(const present::FlameShade &flame);
   // A header, then each word's two halves.
   static constexpr std::size_t kCoverSceneWords = 1 + 2 * present::CoverScene::kWords;
   [[nodiscard]] static std::array<std::uint32_t, kCoverSceneWords> coverScene(const present::CoverScene &scene);
