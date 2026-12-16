@@ -34,6 +34,10 @@ public:
   void rootCounter2WriteValue(uint16_t value);
   void rootCounter2WriteMode(uint32_t mode);
   void rootCounter2WriteTarget(uint32_t target);
+  // The times counter 2 reached its target with its interrupt on (mode bits 3 and 4) since the last call; a frame
+  // driver delivers each as the guest's root counter 2 event. Counting starts at the first call after a counter or
+  // state change, so no backlog is delivered.
+  [[nodiscard]] uint32_t takeRootCounter2Interrupts();
 
   void bindCdcClock(psx::cd::CdController *cdc);
   void advanceGuestInstructionTicks(uint32_t ticks);
@@ -100,6 +104,7 @@ public:
 
 private:
   EmulatedTime mEmulatedTime;
+  std::optional<uint64_t> mRootCounter2Taken; // the clock up to which takeRootCounter2Interrupts counted
   bool mTitleRunsVBlankHandler = false;
   // 0 while no replaced wait is pending; vsyncFields is never 0.
   uint32_t mVSyncWaitFields = 0;

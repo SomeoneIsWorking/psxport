@@ -12,6 +12,8 @@ class Game;
 
 // OpenEvent modes: EvMdINTR means 'call the handler', EvMdNOINTR means 'mark it and let TestEvent poll'.
 enum : std::uint16_t { EV_MD_INTR = 0x1000, EV_MD_NOINTR = 0x2000 };
+// Root counter 2's event (RCntCNT2) and the interrupt spec it is opened with (EvSpINT).
+enum : std::uint32_t { EV_CLASS_RCNT2 = 0xF2000002u, EV_SPEC_INT = 0x0002u };
 
 struct HleEvCB {
   int open, enabled, fired;
@@ -74,7 +76,8 @@ public:
   // A0:0x51 LoadAndExecute's disc, bound by Game::wireRuntimeMembers; empty refuses the load.
   psx::hle::DiscFileReader loadExecReader;
 
-  // I_STAT / I_MASK. Only modelled sources set bits: VBlank 0, CD 2, SIO 7, SPU 9; root counters are not modelled.
+  // I_STAT / I_MASK. Only modelled sources set bits: VBlank 0, CD 2, SIO 7, SPU 9; root counter 2 reaches a guest
+  // only as its event, which a frame driver delivers (Timing::takeRootCounter2Interrupts).
   uint32_t i_stat = 0;
   uint32_t i_mask = 0;
 

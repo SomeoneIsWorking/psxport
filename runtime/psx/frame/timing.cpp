@@ -195,6 +195,21 @@ void Timing::rootCounter2WriteTarget(uint32_t target) {
   rootCounter2Target = target & 0xFFFFu;
 }
 
+uint32_t Timing::takeRootCounter2Interrupts() {
+  const uint64_t now = mEmulatedTime.nowTicks();
+  const bool interrupting = (rootCounter2Mode & 0x18u) == 0x18u && rootCounter2Target > 1u;
+  const std::optional<uint64_t> from = mRootCounter2Taken;
+  mRootCounter2Taken = now;
+  if (!interrupting || !from || *from < rootCounter2OriginTicks || *from > now) {
+    return 0;
+  }
+  const unsigned shift = (rootCounter2Mode & 0x200u) ? 3u : 0u;
+  const auto reached = [&](uint64_t ticks) {
+    return (rootCounter2BaseValue + ((ticks - rootCounter2OriginTicks) >> shift)) / rootCounter2Target;
+  };
+  return static_cast<uint32_t>(reached(now) - reached(*from));
+}
+
 DisplayFieldRate Timing::displayFieldRate() const {
   return psx::frame::displayFieldRate(game != nullptr && game->core.gpuDevice().displayArea().pal);
 }
