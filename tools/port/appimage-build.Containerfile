@@ -4,7 +4,7 @@ FROM docker.io/library/ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         binutils ca-certificates curl desktop-file-utils file git gnupg \
-        make ninja-build pkg-config xz-utils zlib1g-dev zsync \
+        make ninja-build pkg-config python3 xz-utils zlib1g-dev zsync \
         libc6-dev libstdc++-11-dev \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
         libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev \
@@ -47,8 +47,10 @@ RUN curl -fsSL -o /tmp/vulkansdk.tar.xz \
 # Ubuntu 22.04 has no SDL3: SDL3, SDL3_image and FreeType come from target-platform's libraries.json, the pins the
 # Windows prefix also builds. SDL3 is the SomeoneIsWorking fork, whose ICCCM WM_NAME the AppImage
 # catalog's window check can read; FreeType is static, as linuxdeploy never bundles it.
+# libraries.py is standard-library only and runs on the image's Python 3.10; uv's own interpreter download
+# stalls inside podman.
 COPY libraries.py libraries.json /opt/psxport-deps/
-RUN uv run --no-project --python 3.12 python /opt/psxport-deps/libraries.py libraries --platform linux \
+RUN python3 /opt/psxport-deps/libraries.py libraries --platform linux \
         --prefix /usr/local --work /tmp/deps \
     && rm -rf /tmp/deps && ldconfig
 
