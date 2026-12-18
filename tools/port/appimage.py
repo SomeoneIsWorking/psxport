@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from port import desktop_shortcut
 from port.release_package import (
+    LAUNCHER_MANIFEST,
     Mismatch,
     Refused,
     Title,
@@ -202,6 +203,8 @@ def prepare_appdir(title: Title, binary: Path, space: Workspace, tools: Mapping[
         (metainfo / f"{title.entry.app_id}.metainfo.xml").write_text(generated_metainfo(title, binary.name),
                                                                     encoding="utf-8")
 
+    if title.launcher_manifest is not None:
+        shutil.copy2(title.launcher_manifest, space.appdir / LAUNCHER_MANIFEST)
     app_run = space.appdir / "AppRun"
     app_run.unlink(missing_ok=True)
     app_run.symlink_to(f"usr/bin/{binary.name}")

@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from automation.process import ToolError
 from port import app_icon, release_platform
 from target_platform import provision as target_platform
-from port.release_package import Mismatch, Refused, Title, audit_content, release_version, resolve_title, run_checked, sha256
+from port.release_package import LAUNCHER_MANIFEST, Mismatch, Refused, Title, audit_content, release_version, resolve_title, run_checked, sha256
 
 FRAMEWORK = Path(__file__).resolve().parents[2]
 ASSETS = FRAMEWORK / "assets"
@@ -56,9 +56,14 @@ def info_plist(title: Title, version: str) -> bytes:
 
 
 def stage(title: Title, binary: Path, work: Path, version: str) -> Path:
-    app = work / f"{title.name}.app"
-    if app.exists():
-        shutil.rmtree(app)
+    # The zip's top level: the .app and, beside it, the launcher file.
+    top = work / "top"
+    if top.exists():
+        shutil.rmtree(top)
+    top.mkdir(parents=True)
+    if title.launcher_manifest is not None:
+        shutil.copy2(title.launcher_manifest, top / LAUNCHER_MANIFEST)
+    app = top / f"{title.name}.app"
     contents = app / "Contents"
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
@@ -121,7 +126,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         output.mkdir(parents=True, exist_ok=True)
         destination = output / f"{title.name}-{version}-macos-{target_platform.architecture('macos')}.zip"
         destination.unlink(missing_ok=True)
-        run_checked(["ditto", "-c", "-k", "--keepParent", str(app), str(destination)])
+        run_checked(["ditto", "-c", "-k", str(app.parent), str(destination)])
         print(f"[macos] artifact: {destination} ({destination.stat().st_size} bytes, sha256 {sha256(destination)})")
         return 0
     except Mismatch as error:

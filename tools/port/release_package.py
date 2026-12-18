@@ -17,6 +17,7 @@ from port import desktop_shortcut
 
 DISC_SUFFIXES = frozenset({".chd", ".cue", ".bin", ".iso", ".img", ".pbp", ".ccd", ".sub", ".mds", ".mdf"})
 PSX_EXE_MAGIC = b"PS-X EXE"
+LAUNCHER_MANIFEST = "recomplauncher.json"
 ARTIFACT_NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")
 
 
@@ -40,6 +41,7 @@ class Title:
     metainfo: Path | None
     licence: Path
     game_hashes: frozenset[str]
+    launcher_manifest: Path | None  # packaging/recomplauncher.json, placed beside the program in every package
 
 
 def sha256(path: Path) -> str:
@@ -71,6 +73,17 @@ def game_hashes(root: Path) -> frozenset[str]:
     return frozenset(hashes)
 
 
+def launcher_manifest(root: Path) -> Path | None:
+    """The title's RecompLauncher file (recomplauncher.com/sdk), if it has one."""
+    path = root / "packaging" / LAUNCHER_MANIFEST
+    if not path.is_file():
+        return None
+    values = read_json(path)
+    if not isinstance(values, dict) or values.get("format") != 1:
+        raise Mismatch(f"{path} is not a format 1 RecompLauncher file")
+    return path
+
+
 def resolve_title(root: Path) -> Title:
     try:
         entry = desktop_shortcut.resolve(root)
@@ -89,7 +102,8 @@ def resolve_title(root: Path) -> Title:
                  name=artifact_name,
                  metainfo=metainfo if metainfo.is_file() else None,
                  licence=licences[0],
-                 game_hashes=game_hashes(root))
+                 game_hashes=game_hashes(root),
+                 launcher_manifest=launcher_manifest(root))
 
 
 

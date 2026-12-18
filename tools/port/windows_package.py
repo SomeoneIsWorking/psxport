@@ -29,6 +29,7 @@ from port import release_platform
 from target_platform import provision as target_platform
 from target_platform import windows_imports
 from port.release_package import (
+    LAUNCHER_MANIFEST,
     Mismatch,
     Refused,
     Title,
@@ -51,6 +52,8 @@ def stage(title: Title, binary: Path, tree: Path, strip: Path) -> Path:
         raise Refused(f"framework assets are missing at {ASSETS}")
     shutil.copytree(ASSETS, tree / "assets")
     shutil.copy2(title.licence, tree / f"{title.licence.name}.txt")
+    if title.launcher_manifest is not None:
+        shutil.copy2(title.launcher_manifest, tree / LAUNCHER_MANIFEST)
     return executable
 
 
