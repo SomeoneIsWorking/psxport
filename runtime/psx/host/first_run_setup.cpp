@@ -156,7 +156,7 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
   setup_ui::ViewOptions options;
   options.window_title = config.title;
   options.offscreen = !shown;
-  // The shipped face; the library's system-font list has no Windows entry.
+  // The shipped face, so every platform draws the same one; setup-ui falls back to a system font.
   psx::ui::AssetSet assets;
   assets.open();
   std::string font;

@@ -3,7 +3,7 @@ id: 0232
 title: The first-run setup screen finds no UI font on Windows
 status: resolved
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 # 0232 — The first-run setup screen finds no UI font on Windows
 
@@ -28,3 +28,11 @@ owner), as `font_path`. An absent file falls back to setup-ui's system list.
 No Windows machine. Cross-built `spyro_port.exe` (`--platform windows`); the v0.2.0 zip layout
 (`Spyro_Classic_Collection/assets/rml/FiraSans-Regular.ttf` beside the exe) is what `AssetSet` resolves against
 (`applyPackagedDefaults(package->assetParent)` runs before the setup screen). Linux build and run clean.
+
+## Framework fallback (2026-12-18)
+
+Reported again on this machine (2026-12-18) as a setup-screen font crash in Spyro on Windows. v0.2.1 already ships the fix
+above. The fallback itself now covers Windows: setup-ui's `default_font_path` tries Segoe UI, Arial and Tahoma in the
+Windows directory's `Fonts`, so a missing shipped font no longer stops the screen. Under Wine, a Windows cross-build of
+`spyro_port` with `FiraSans-Regular.ttf` removed and an empty `C:\windows\Fonts` gives this issue's error; with a font
+in `C:\windows\Fonts` the screen loads it.
