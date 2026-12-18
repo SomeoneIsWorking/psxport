@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstring>
 #include <fstream>
 #include <system_error>
@@ -41,7 +42,10 @@ std::optional<std::uint32_t> getU32(std::ifstream &in) {
 
 std::filesystem::path CardAutosave::copyPath(int age) const {
   card_.init(); // the path is known once the card is opened, which a title may not have done yet
-  const std::filesystem::path card(card_.path());
+  return copyPathOf(card_.path(), age);
+}
+
+std::filesystem::path CardAutosave::copyPathOf(const std::filesystem::path &card, int age) {
   std::string name = card.stem().string() + ".autosave";
   if (age > 0) {
     name += "." + std::to_string(age);
@@ -50,7 +54,11 @@ std::filesystem::path CardAutosave::copyPath(int age) const {
 }
 
 std::optional<CardAutosave::Copy> CardAutosave::read(int age) const {
-  std::ifstream in(copyPath(age), std::ios::binary);
+  return readCopy(copyPath(age));
+}
+
+std::optional<CardAutosave::Copy> CardAutosave::readCopy(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
   std::array<char, 4> magic{};
   if (!in || !in.read(magic.data(), magic.size()) || magic != kMagic) {
     return std::nullopt;
@@ -73,6 +81,48 @@ std::optional<CardAutosave::Copy> CardAutosave::read(int age) const {
     return std::nullopt;
   }
   return copy;
+}
+
+void CardAutosave::adoptShared(const std::filesystem::path &sharedCard,
+                               const std::filesystem::path &card,
+                               std::string_view serial) {
+  std::error_code error;
+  if (std::filesystem::exists(card, error) || !std::filesystem::is_regular_file(sharedCard, error)) {
+    return;
+  }
+  if (!std::filesystem::copy_file(sharedCard, card, error)) {
+    lucent::error("card", "{} not copied to {}: {}", sharedCard.string(), card.string(), error.message());
+    return;
+  }
+  lucent::info("card", "{} starts from the shared card {}", card.string(), sharedCard.string());
+  // A save file name carries its game's serial: "BASCUS-94228..." for SCUS_942.28.
+  const auto serialKey = [](std::string_view text) {
+    std::string key;
+    for (const char c : text) {
+      if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
+        key.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+      }
+    }
+    return key;
+  };
+  const std::string wanted = serialKey(serial);
+  if (wanted.empty()) {
+    return;
+  }
+  int kept = 0;
+  for (int age = 0; age <= kBackups; ++age) {
+    const std::filesystem::path from = copyPathOf(sharedCard, age);
+    const std::optional<Copy> copy = readCopy(from);
+    if (!copy || serialKey(copy->fileName).find(wanted) == std::string::npos) {
+      continue;
+    }
+    if (!std::filesystem::copy_file(from, copyPathOf(card, kept), error)) {
+      lucent::error("autosave", "{} not copied: {}", from.string(), error.message());
+      continue;
+    }
+    ++kept;
+  }
+  lucent::info("autosave", "{} shared autosave copies of {} kept", kept, serial);
 }
 
 std::optional<std::string> CardAutosave::fileName() const {

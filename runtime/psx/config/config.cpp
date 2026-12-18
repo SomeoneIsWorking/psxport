@@ -65,6 +65,8 @@ Var<std::string>
 Var<std::string> cv_reach_report("PSXPORT_REACH_REPORT", "", kRunOnly);
 Var<std::string> cv_owners_dir("PSXPORT_OWNERS_DIR", "scratch/owners", kRunOnly);
 Var<std::string> cv_card("PSXPORT_CARD", "", kRunOnly);
+// A launcher's own folder for every title's user data (cards, settings, autosaves); empty is the platform's.
+Var<std::string> cv_user_data("PSXPORT_USER_DATA", "", kRunOnly);
 Var<bool> cv_bug_report_clip("PSXPORT_BUG_REPORT_CLIP", true, kSaved);
 // Only a shown window reads it, so the player's window opens fullscreen.
 Var<bool> cv_fullscreen("fullscreen", true, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
@@ -103,6 +105,7 @@ const Registration kRegistration{
     cv_reach_report,
     cv_owners_dir,
     cv_card,
+    cv_user_data,
     cv_bug_report_clip,
     cv_fullscreen,
     cv_touch_controls,
@@ -334,6 +337,11 @@ Config Config::fromEnvironment() {
   Config config;
   config.unpaced = cv_nopace.get();
   config.repl = cv_repl.get();
+  if (const std::string root = cv_user_data.get();
+      !root.empty() && !lucent::platform::set_user_data_directory(std::filesystem::path(root))) {
+    lucent::error("cfg", "PSXPORT_USER_DATA must be an absolute path, not {}", root);
+    std::exit(2);
+  }
 #if defined(_WIN32)
   // A Windows package is the executable beside its assets/.
   const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();

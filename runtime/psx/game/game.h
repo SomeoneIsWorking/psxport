@@ -15,7 +15,6 @@
 #include "frame_pacer.h"
 #include "frame_presenter.h"
 #include "game_runtime.h"
-#include "visual_pack.h"
 #include "gpu_perf.h"
 #include "gte_state.h"
 #include "guest_widescreen_projection.h"
@@ -42,6 +41,7 @@
 #include "timing.h"
 #include "title_catalog.h"
 #include "typed_config.h"
+#include "visual_pack.h"
 #include "xa_state.h"
 
 #include <filesystem>
@@ -126,7 +126,9 @@ public:
 
   // The title's declared identity; fields are null when the title declares none.
   psx::game::HostIdentity hostIdentity() const;
-  // The title's user-data directory name: its userDataName, else the framework's own "psxport".
+  // The framework's own user-data directory, which every title that named none shared before 2026-12-18.
+  static constexpr std::string_view kSharedUserDataName = "psxport";
+  // The title's user-data directory name: its userDataName, else its catalog slug; the selector's is the shared one.
   std::string_view userDataName() const;
   // `<OS user data>/<userDataName()>`: the player's memory card and bug reports; absent when the host has none.
   std::optional<std::filesystem::path> userDataDirectory() const;

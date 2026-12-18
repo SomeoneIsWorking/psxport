@@ -6,6 +6,7 @@
 #include "ot_attr.h"
 #include "render_device.h"
 #include "render_state.h"
+#include "title_catalog.h"
 #include "xa_state.h"
 
 #include <cstdlib>
@@ -18,8 +19,10 @@ psx::game::HostIdentity Game::hostIdentity() const {
 }
 
 std::string_view Game::userDataName() const {
-  const char *declared = hostIdentity().userDataName;
-  return declared != nullptr ? std::string_view(declared) : std::string_view("psxport");
+  if (const char *declared = hostIdentity().userDataName) {
+    return declared;
+  }
+  return title != nullptr ? title->slug : kSharedUserDataName;
 }
 
 std::optional<std::filesystem::path> Game::userDataDirectory() const {

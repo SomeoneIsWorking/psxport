@@ -3,15 +3,18 @@
 // contracts while routing storage through that owner.
 
 #include "memcard.h"
+#include "card_autosave.h"
 #include "config_vars.h"
 #include "core.h"
 #include "fs_util.h"
 #include "game.h" // c->game->hle.deliverEvent — Hle subsystem lives on Game
+#include "title_catalog.h"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <lucent/content.h>
 #include <lucent/log.h>
+#include <lucent/platform.h>
 #include <optional>
 #include <span>
 #include <stdio.h>
@@ -46,6 +49,13 @@ void Memcard::init() {
     return;
   }
   Fs::ensureParentDirs(mPath);
+  if (psx::config::card_path().empty() && game != nullptr && game->title != nullptr &&
+      game->userDataName() != Game::kSharedUserDataName) {
+    if (const std::optional<std::filesystem::path> shared =
+            lucent::platform::user_data_directory(Game::kSharedUserDataName)) {
+      psx::platform::CardAutosave::adoptShared(*shared / "card.mcr", mPath, game->title->serial);
+    }
+  }
 
   // Open existing for read+write; if absent, create zero-filled (a freshly formatted blank card).
   mCard = fopen(mPath.c_str(), "r+b");
@@ -228,8 +238,8 @@ namespace {
 // "bu00:NAME" is the device and the file; a ':' later in the name (Toy Story 2's TOK00:00) is the name's own.
 const char *mc_strip_dev(const char *name) {
   const char *colon = strchr(name, ':');
-  const bool device = (name[0] == 'b' || name[0] == 'B') && (name[1] == 'u' || name[1] == 'U') && colon != nullptr &&
-                      colon - name <= 4;
+  const bool device =
+      (name[0] == 'b' || name[0] == 'B') && (name[1] == 'u' || name[1] == 'U') && colon != nullptr && colon - name <= 4;
   return device ? colon + 1 : name;
 }
 
