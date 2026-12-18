@@ -4,7 +4,7 @@ FROM docker.io/library/ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         binutils ca-certificates curl desktop-file-utils file git gnupg \
-        make ninja-build pkg-config python3 xz-utils zlib1g-dev zsync \
+        make ninja-build pkg-config xz-utils zlib1g-dev zsync \
         libc6-dev libstdc++-11-dev \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
         libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev \
@@ -49,6 +49,7 @@ RUN curl -fsSL -o /tmp/vulkansdk.tar.xz \
 # catalog's window check can read; FreeType is static, as linuxdeploy never bundles it.
 # libraries.py is standard-library only and runs on the image's Python 3.10; uv's own interpreter download
 # stalls inside podman.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 COPY libraries.py libraries.json /opt/psxport-deps/
 RUN python3 /opt/psxport-deps/libraries.py libraries --platform linux \
         --prefix /usr/local --work /tmp/deps \
