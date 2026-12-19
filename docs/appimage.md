@@ -6,7 +6,7 @@ doc is how psxport meets them.
 
 | piece | role |
 |---|---|
-| `tools/port/appimage-build.Containerfile` | Ubuntu 22.04 build image: clang-20 with libc++ 20, glslc, SDL3, SDL3_image and FreeType |
+| `vendor/ubuntu-build-image` (shared `ubuntu-build-image` repo) | the one Ubuntu 22.04 build image every project shares: clang-20 with libc++ 20, CMake, glslc; the title's pinned SDL3, SDL3_image and FreeType build into its `build/appimage-deps` prefix on first use |
 | `tools/port/appimage_container.py` | runs the title's build (`build/appimage`) and the packager in that image; podman locally, docker in CI |
 | `tools/port/appimage.py` | AppDir, audits, AppImage, update information and `.zsync`; the title's `packaging/recomplauncher.json`, when it has one, at the AppDir root |
 | `tools/port/appimage-tools.json` | pinned linuxdeploy, appimagetool, type-2 runtime and patchelf |
@@ -46,7 +46,7 @@ InputPlumber with Steam closed.
 ## Problems met and their fixes
 | problem | cause | fix | xmen2 |
 |---|---|---|---|
-| A Fedora-built package needs glibc 2.43 | glibc symbol versions follow the build host | build in Ubuntu 22.04 and audit every ELF | same container approach (`packaging/appimage-build.Containerfile`) |
+| A Fedora-built package needs glibc 2.43 | glibc symbol versions follow the build host | build in Ubuntu 22.04 and audit every ELF | same container approach (`vendor/ubuntu-build-image`) |
 | Bundled libraries segfault the loader | linuxdeploy's own patchelf 0.15 corrupts `DT_INIT` | pinned patchelf 0.19.3 through `PATCHELF` | refuses patchelf below 0.19 and swaps it into linuxdeploy |
 | No SDL3 or glslc in 22.04 | not packaged for jammy | SDL3 and SDL3_image from source; glslc from the LunarG Vulkan SDK, checksummed | same SDL; glslc from pinned shaderc source |
 | `lucent::format` missing | libstdc++ 11 has no `<format>` | static libc++ 20 (`-stdlib=libc++ -static-libstdc++`) | stays on libstdc++ with a `GLIBCXX 3.4.30` ceiling; it does not need `<format>` |

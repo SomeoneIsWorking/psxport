@@ -280,7 +280,7 @@ def audit_glibc(appdir: Path, ceiling: tuple[int, ...]) -> None:
         raise Refused("the glibc audit found no ELF files")
     if newest is not None and newest[0] > ceiling:
         raise Mismatch(f"{newest[1]} needs GLIBC_{'.'.join(map(str, newest[0]))}, newer than the "
-                       f"{'.'.join(map(str, ceiling))} floor; build in tools/port/appimage-build.Containerfile")
+                       f"{'.'.join(map(str, ceiling))} floor; build in the shared Ubuntu 22.04 image (tools/port/appimage_container.py)")
     found = ".".join(map(str, newest[0])) if newest else "none"
     print(f"[appimage] glibc audit: {scanned} ELF files, newest GLIBC_{found}")
 

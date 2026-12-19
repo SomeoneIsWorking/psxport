@@ -28,3 +28,6 @@
 [submodule "vendor/target-platform"]
 	path = vendor/target-platform
 	url = https://github.com/SomeoneIsWorking/target-platform.git
+[submodule "vendor/ubuntu-build-image"]
+	path = vendor/ubuntu-build-image
+	url = https://github.com/SomeoneIsWorking/ubuntu-build-image.git

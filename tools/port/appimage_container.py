@@ -2,8 +2,8 @@
 
     uv run --frozen python external/psxport/tools/port/appimage_container.py --product <product>
 
-Run from the title root. The image is ``appimage-build.Containerfile`` beside this file, tagged by its
-hash and the pinned library sources it bakes in. The title and the framework checkout are
+Run from the title root. The image is the shared one of the pinned ``vendor/ubuntu-build-image``; the
+pinned target libraries are built into the title's dependency prefix on first use. The title and the framework checkout are
 mounted at their host paths; the build, its uv environment and the dependency prefixes stay under the
 title's ``build/``, apart from the host's own trees. The package is audited against glibc 2.35 and carries
 GitHub-release update information for the title's ``origin``. Locally this runs under podman; CI passes
@@ -13,8 +13,6 @@ GitHub-release update information for the title's ``origin``. Locally this runs 
 from __future__ import annotations
 
 import argparse
-import hashlib
-import os
 import re
 import shutil
 import subprocess
@@ -27,12 +25,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from port.launcher import APPIMAGE_BUILD
 
 FRAMEWORK = Path(__file__).resolve().parents[2]
-CONTAINERFILE = Path(__file__).resolve().with_name("appimage-build.Containerfile")
-# Files the image COPYs in; their bytes are part of the image tag.
-# The image builds the shared pinned libraries; its context is their directory.
-LIBRARIES = FRAMEWORK / "vendor" / "target-platform" / "target_platform"
-IMAGE_INPUTS = (CONTAINERFILE, LIBRARIES / "libraries.py", LIBRARIES / "libraries.json")
-IMAGE = "localhost/psxport-appimage-build"
+sys.path.insert(0, str(FRAMEWORK / "vendor" / "ubuntu-build-image"))
+import ubuntu_build_image  # noqa: E402
+
+# 22.04's libstdc++ 11 has no <format>; libc++ 20 is linked statically, so the package needs no newer GLIBCXX.
+CXX_RUNTIME = {"CXXFLAGS": "-stdlib=libc++", "LDFLAGS": "-stdlib=libc++ -static-libstdc++"}
 GLIBC_FLOOR = "2.35"
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
@@ -45,26 +42,6 @@ def run(command: Sequence[str]) -> None:
     print(f"[appimage-container] {' '.join(command)}", flush=True)
     if subprocess.run(list(command), check=False).returncode != 0:
         raise Refused(f"{command[0]} failed")
-
-
-def image_tag() -> str:
-    digest = hashlib.sha256()
-    for path in IMAGE_INPUTS:
-        digest.update(path.read_bytes())
-    return f"{IMAGE}:{digest.hexdigest()[:12]}"
-
-
-def build_image(engine: str, tag: str) -> None:
-    if subprocess.run([engine, "image", "inspect", tag], capture_output=True, check=False).returncode == 0:
-        return
-    run([engine, "build", "-t", tag, "-f", str(CONTAINERFILE), str(LIBRARIES)])
-
-
-def engine_options(engine: str) -> list[str]:
-    if engine == "podman":
-        # Host ownership is kept and SELinux labels left alone instead of relabelling the checkouts.
-        return ["--userns=keep-id", "--security-opt", "label=disable"]
-    return ["--user", f"{os.getuid()}:{os.getgid()}"]
 
 
 def origin_repository(root: Path) -> str:
@@ -80,12 +57,13 @@ def in_container(engine: str, tag: str, root: Path, command: Sequence[str]) -> N
     home = root / "build" / "appimage-home"
     home.mkdir(parents=True, exist_ok=True)
     mounts = [root] + ([FRAMEWORK] if not FRAMEWORK.is_relative_to(root) else [])
-    run([engine, "run", "--rm", *engine_options(engine),
+    run([engine, "run", "--rm", *ubuntu_build_image.run_options(engine),
          *(argument for mount in mounts for argument in ("-v", f"{mount}:{mount}")),
          "-w", str(root),
          "-e", f"HOME={home}",
          "-e", f"UV_PROJECT_ENVIRONMENT={root / 'build' / 'appimage-venv'}",
          "-e", f"PSXPORT_DEPENDENCY_ROOT={root / 'build' / 'appimage-deps'}",
+         *(argument for name, value in CXX_RUNTIME.items() for argument in ("-e", f"{name}={value}")),
          tag, *command])
 
 
@@ -104,8 +82,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise Refused(f"{args.engine} is required to build the release AppImage")
         if not re.fullmatch(r"[A-Za-z0-9_]+", args.product):
             raise Refused(f"--product {args.product!r} is not a target name")
-        tag = image_tag()
-        build_image(args.engine, tag)
+        try:
+            tag = ubuntu_build_image.ensure(args.engine)
+        except ubuntu_build_image.BuildImageError as error:
+            raise Refused(str(error)) from error
         build = root / APPIMAGE_BUILD
         consumer = FRAMEWORK / "tools" / "port" / "consumer_build.py"
         packager = FRAMEWORK / "tools" / "port" / "appimage.py"

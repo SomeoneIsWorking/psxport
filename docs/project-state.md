@@ -153,7 +153,7 @@ window and its shipped assets and keeps its data in user data (`docs/title-host.
 not been driven by a player click and it has no handset-size capture.
 
 Partial, Linux release: `tools/port/appimage_container.py` builds a title in the Ubuntu 22.04 image
-(`tools/port/appimage-build.Containerfile`: clang-20 and SDL3/SDL3_image built in) and `tools/port/appimage.py` packages it, refusing game content and any ELF needing more than
+(the shared `vendor/ubuntu-build-image`: clang-20 with libc++; SDL3/SDL3_image from the pinned prefix) and `tools/port/appimage.py` packages it, refusing game content and any ELF needing more than
 glibc 2.35, with GitHub update information and its `.zsync` (`docs/appimage.md`). Titles call
 `.github/workflows/title-release.yml` from a `v*` tag or by hand.
 
