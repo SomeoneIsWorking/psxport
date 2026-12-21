@@ -15,6 +15,7 @@ measurement disagree, the measurement wins.
 | Themaister/parallel-psx | https://github.com/Themaister/parallel-psx | Vulkan PSX renderer | MIT | the idea of moving a mirrored blit's texel interpolant to the far side of its texel at scale (`mirroredTexels`), as Beetle credits it | Idea only. |
 | DuckStation | https://github.com/stenzek/duckstation | emulator | CC BY-NC-ND 4.0 | the idea of holding a triangle's texels to its vertices' UV range (`addTriangle`) | Idea only, never code. |
 | PGXP (iCatButler, in beetle-psx `pgxp/`) | https://github.com/libretro/beetle-psx-libretro/tree/master/pgxp | sub-pixel GTE precision | GPL-2.0+ | the idea of keeping each projection's unrounded place beside the rounded SXY word | The place math in `GteEngine::projectVertex` is the projection itself in float; no PGXP code. |
+| tyscorp/openpete (OpenPete) | https://github.com/tyscorp/openpete | Spyro 1/2/3 native PC port: MIPS statically recompiled to C at build time, a Vulkan renderer drawing from gameplay state; releases for Windows and Linux (v0.5.1, 2026-12-15) | MIT (repository opened 2026-11-20) | renderer, presentation and menu design for Spyro; code may be copied with attribution | Static recompilation, so not psxport's route (the original binary runs on psxport's executor); prior art above the CPU. |
 | decomp.dev | https://decomp.dev | progress tracker for matching decomps | — | discovery | Lists Tomba! 1 (`hansbonini/psx_tomba`) and Vagrant Story. psxport measures RAM parity, not object identity, so it has nothing for `objdiff` to report. |
 
 ## Per-title docs
@@ -32,3 +33,11 @@ measurement disagree, the measurement wins.
 | Vagrant Story | `vagrant/docs/prior-art.md` | vendored CC0 `rood-reverse` |
 | Mega Man X4 | `megamanx4/docs/prior-art.md` | vendored AGPL `mmx4`; never lift it into psxport |
 | C-12 | `c12/docs/prior-art.md` | |
+
+## Newer native ports to check
+
+Noted 2026-12-21 (Fedora PC): many PSX ports have appeared since psxport started; OpenPete (above)
+is open source. Ports trackers list that touch this workspace's titles, not yet checked
+(licence, source, what they cover): a native Crash Team Racing build from the CTR-ModSDK
+decompilation, and a Crash Bash PC port. Each title's agent checks its title's entries before
+further work on presentation or menus and records them in the title's prior art.
