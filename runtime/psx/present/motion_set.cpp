@@ -33,13 +33,16 @@ std::optional<double> ringExact(const RingHalf &half, float t) {
   return lerpRing(start, end, static_cast<std::int32_t>(half.period), t);
 }
 
-std::uint32_t ringHalf(const RingHalf &half, float t) {
+std::uint32_t ringHalf(const RingHalf &half, float t, std::uint32_t step) {
   const std::optional<double> exact = ringExact(half, t);
   if (!exact) {
     return half.to & kHalfword;
   }
-  const auto ring = static_cast<std::int32_t>(half.period);
-  return static_cast<std::uint32_t>(static_cast<std::int32_t>(std::nearbyint(*exact)) % ring);
+  if (step > 1u) {
+    // Halfway between two frames it shows the later one.
+    return static_cast<std::uint32_t>(std::floor(*exact / step + 0.5)) * step % half.period;
+  }
+  return static_cast<std::uint32_t>(std::nearbyint(*exact)) % half.period;
 }
 
 RingHalf halfOf(const RingHalf &word, Halfword half) {
@@ -47,8 +50,8 @@ RingHalf halfOf(const RingHalf &word, Halfword half) {
   return {(word.from >> shift) & kHalfword, (word.to >> shift) & kHalfword, (word.period >> shift) & kHalfword};
 }
 
-std::uint32_t ringWord(const RingHalf &word, float t) {
-  return ringHalf(halfOf(word, Halfword::Low), t) | ringHalf(halfOf(word, Halfword::High), t) << 16;
+std::uint32_t ringWord(const RingHalf &word, float t, std::uint32_t step) {
+  return ringHalf(halfOf(word, Halfword::Low), t, step) | ringHalf(halfOf(word, Halfword::High), t, step) << 16;
 }
 
 bool holds(const RecordByte &byte, std::uint8_t value) {
@@ -121,7 +124,7 @@ std::uint32_t RingRule::periodsOf(const Samples &samples, std::size_t field) con
 void RingRule::blend(const Samples &samples, float t, std::span<std::uint32_t> out) const {
   const std::size_t stride = periods_ ? 1 : 2;
   for (std::size_t i = 0; i + stride <= out.size(); i += stride) {
-    out[i] = ringWord({samples.from[i], samples.to[i], periodsOf(samples, i)}, t);
+    out[i] = ringWord({samples.from[i], samples.to[i], periodsOf(samples, i)}, t, step_);
     if (!periods_) {
       out[i + 1] = samples.to[i + 1];
     }

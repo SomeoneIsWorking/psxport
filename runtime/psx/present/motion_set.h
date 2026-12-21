@@ -76,12 +76,13 @@ private:
 }
 
 // Words of two unsigned halfwords that each wrap at a period (a scroll): the short way round, rounded, wrapped
-// into the period. A zero period steps its halfword.
+// into the period. A zero period steps its halfword. A halfword that picks a flipbook's frame moves by `step`, the
+// frame's size: between two frames it lands on a whole one, never on halves of two.
 class RingRule final : public MotionRule {
 public:
   using Periods = std::array<std::uint16_t, 2>; // low halfword, high halfword
   // Every field wraps at `periods`.
-  explicit constexpr RingRule(Periods periods) : periods_(periods) {}
+  explicit constexpr RingRule(Periods periods, std::uint16_t step = 1u) : periods_(periods), step_(step) {}
   // The fields come in pairs, a word and then the word holding its periods, which steps.
   constexpr RingRule() = default;
   void blend(const Samples &samples, float t, std::span<std::uint32_t> out) const override;
@@ -95,6 +96,7 @@ private:
   [[nodiscard]] std::uint32_t periodsOf(const Samples &samples, std::size_t field) const;
 
   std::optional<Periods> periods_;
+  std::uint16_t step_ = 1u;
 };
 
 // A word of a record that names the object it holds: two samples of one address pair only while every key
