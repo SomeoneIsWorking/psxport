@@ -1,0 +1,30 @@
+---
+id: 0237
+title: A custom UI for every title, replacing the Dusklight-derived menu
+status: planned
+created: 2026-12-21
+---
+
+# 0237 — A custom UI for every title, replacing the Dusklight-derived menu
+
+Asked for 2026-12-21 (Fedora PC): the ports' UIs are poor. The overlay menu (`assets/rml/`, the
+Display / Mods / Debug / Game / About tab layout) was modelled on Dusklight's RmlUi menu.
+Dusklight's own UI is good, but the copy in the ports came out badly. Every title gets a new
+custom UI instead.
+
+## Design
+
+- Each title (`psx-spyro`, `psx-crash`, `psx-tekken-3`, ...) gets its own menu design that fits
+  that game's look: its fonts, colours, frames and layout, designed fresh and not copied from
+  Dusklight or another project.
+- The framework keeps the behaviour and data (rows, settings, bindings, mods, debug pages:
+  `runtime/ui/`); a title supplies its own documents and styles for them. The shared
+  `assets/rml/` look stops being what players see.
+- Generic art (button prompts, device icons) still comes from `port-assets`.
+- Each design is shown as frames from the running port, one option per title; after two rejected
+  options, a numbered sheet of choices.
+
+## Done when
+
+Every shipped title shows its own menu in the running port, reached through its warp, and the
+Dusklight-derived layout is gone from what players see.
