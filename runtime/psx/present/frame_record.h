@@ -396,6 +396,7 @@ struct FlameShade {
   enum Shape : std::uint8_t {
     kFlame = 0, // a tongue of fire rising from its foot
     kBurst = 1, // a ball of fire swelling about its foot and burning out
+    kPlume = 2, // a full body of fire from kBelow under its foot to its tip, widest a third of the way up
   };
   static constexpr std::uint32_t kMostSparks = 8;
   // How far its bound reaches, in shares of `up` below its foot and above it and of `halfWidth` either side (sparks

@@ -21,20 +21,48 @@ struct Writer {
   RecordRect bounds;
 };
 
+// An opaque polygon that writes no depth, all of it at known depths: what it covers is hidden by draw order alone.
+struct Cover {
+  std::uint32_t index = 0;
+  RecordRect bounds;
+  float farthest = 0.0f; // view units
+};
+
 struct Move {
   std::uint32_t after = 0;
   std::uint32_t flame = 0; // the FlameShade; its polygon follows it
 };
 
-} // namespace
-
-bool flameTests(const present::DrawPrimitive &primitive) {
+// A polygon with every vertex at a known depth.
+bool placed(const present::DrawPrimitive &primitive) {
   if (primitive.kind != present::PrimitiveKind::Polygon || primitive.vertexCount < 3) {
     return false;
   }
   return std::all_of(primitive.vertices.begin(), primitive.vertices.begin() + primitive.vertexCount, [](const auto &v) {
     return v.depth > 0.0f;
   });
+}
+
+float farthestDepth(const present::DrawPrimitive &primitive) {
+  float farthest = 0.0f;
+  for (int v = 0; v < primitive.vertexCount; ++v) {
+    farthest = std::max(farthest, primitive.vertices.at(static_cast<std::size_t>(v)).depth);
+  }
+  return farthest;
+}
+
+float nearestDepth(const present::DrawPrimitive &primitive) {
+  float nearest = primitive.vertices[0].depth;
+  for (int v = 1; v < primitive.vertexCount; ++v) {
+    nearest = std::min(nearest, primitive.vertices.at(static_cast<std::size_t>(v)).depth);
+  }
+  return nearest;
+}
+
+} // namespace
+
+bool flameTests(const present::DrawPrimitive &primitive) {
+  return placed(primitive);
 }
 
 void orderEntries(std::span<const present::RecordEntry> entries,
@@ -47,6 +75,7 @@ void orderEntries(std::span<const present::RecordEntry> entries,
     return;
   }
   std::vector<Writer> writers;
+  std::vector<Cover> covers;
   std::vector<Barrier> barriers;
   // Polygons a SkyShade or CoverScene claims draw as no depth writer of their own.
   std::uint32_t skyLeft = 0;
@@ -70,6 +99,8 @@ void orderEntries(std::span<const present::RecordEntry> entries,
         --skyLeft;
       } else if (test->tests(*primitive)) {
         writers.push_back({.index = i, .bounds = drawBounds(*primitive)});
+      } else if (!primitive->semiTransparent && placed(*primitive)) {
+        covers.push_back({.index = i, .bounds = drawBounds(*primitive), .farthest = farthestDepth(*primitive)});
       }
     } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
       barriers.push_back(
@@ -90,7 +121,14 @@ void orderEntries(std::span<const present::RecordEntry> entries,
     const auto barrier = std::ranges::find_if(barriers, [&](const Barrier &each) {
       return each.index > i + 1 && (!each.bounds || rectsOverlap(*each.bounds, bounds));
     });
-    const std::uint32_t limit = barrier != barriers.end() ? barrier->index : static_cast<std::uint32_t>(entries.size());
+    // A cover wholly nearer than the fire hides it only if it is drawn after it.
+    const float depth = nearestDepth(*polygon);
+    const auto cover = std::ranges::find_if(covers, [&](const Cover &each) {
+      return each.index > i + 1 && each.farthest < depth && rectsOverlap(each.bounds, bounds);
+    });
+    const std::uint32_t limit =
+        std::min(barrier != barriers.end() ? barrier->index : static_cast<std::uint32_t>(entries.size()),
+                 cover != covers.end() ? cover->index : static_cast<std::uint32_t>(entries.size()));
     std::optional<std::uint32_t> last;
     for (const Writer &writer : writers) {
       if (writer.index > i + 1 && writer.index < limit && rectsOverlap(writer.bounds, bounds)) {

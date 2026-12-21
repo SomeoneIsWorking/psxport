@@ -836,6 +836,20 @@ float flameHeat(float x, float y, float time, float life, uint seed) {
     return heat * smoothstep(-0.3, 0.15, y) * clamp(life, 0.0, 1.0);
 }
 
+// A plume's heat, as flameHeat's: an egg-shaped body that keeps its width most of the way up, its top torn into tongues.
+float plumeHeat(float x, float y, float time, float life, uint seed) {
+    float rise = clamp(y, 0.0, 1.3);
+    float sway = flameFbm(vec2(x * 1.4 + 3.1, y * 1.3 - time * 0.03), seed ^ 0x51u, 3u);
+    float xw = x + (sway - 0.5) * 0.7 * rise;
+    float licks = flameFbm(vec2(xw * 4.0 + sway * 1.5, y * 1.9 - time * 0.10), seed, 4u);
+    float up = y - 0.3;
+    float below = up / 0.58;
+    float width = 0.95 * (up < 0.0 ? sqrt(max(1.0 - below * below, 0.0)) : 1.0 - pow(min(up, 1.0), 1.7));
+    float body = 1.0 - abs(xw) / max(width, 0.02);
+    float heat = clamp(body * 1.35 - (licks - 0.3) * (0.5 + 2.3 * rise) - 1.1 * smoothstep(0.5, 1.15, y), 0.0, 1.0);
+    return heat * smoothstep(-0.3, 0.05, y) * clamp(life, 0.0, 1.0);
+}
+
 // A burst's heat: a ball swelling about the middle of its bound as it ages (`life` 0..1), its noise rising, burning
 // out by its end (present::FlameShade::kBurstCentre and the bound's half extents).
 float burstHeat(float x, float y, float time, float life, uint seed) {
@@ -872,7 +886,10 @@ void main() {
     vec3 dark = flatColour(word(kFlameRamp));
     vec3 middle = flatColour(word(kFlameRamp + 1u));
     vec3 bright = flatColour(word(kFlameRamp + 2u));
-    float heat = (form & 0xFFu) == 1u ? burstHeat(x, y, time, life, seed) : flameHeat(x, y, time, life, seed);
+    uint shape = form & 0xFFu; // present::FlameShade::Shape
+    float heat = shape == 1u   ? burstHeat(x, y, time, life, seed)
+                 : shape == 2u ? plumeHeat(x, y, time, life, seed)
+                               : flameHeat(x, y, time, life, seed);
     vec3 colour = heat < 0.5 ? mix(dark, middle, heat * 2.0) : mix(middle, bright, heat * 2.0 - 1.0);
     // A crisp edge, dimmer where it is cool.
     vec3 glow = colour * smoothstep(0.0, 0.12, heat) * (0.35 + 0.65 * smoothstep(0.0, 0.6, heat));
