@@ -37,7 +37,10 @@ measurement disagree, the measurement wins.
 ## Newer native ports to check
 
 Noted 2026-12-21 (Fedora PC): many PSX ports have appeared since psxport started; OpenPete (above)
-is open source. Ports trackers list that touch this workspace's titles, not yet checked
-(licence, source, what they cover): a native Crash Team Racing build from the CTR-ModSDK
-decompilation, and a Crash Bash PC port. Each title's agent checks its title's entries before
-further work on presentation or menus and records them in the title's prior art.
+went open source and now covers all three Spyro games. What this page says about them so far comes
+from READMEs, sites and trackers, not their source. Pending, not started: a feature-by-feature
+comparison of each title's existing ports with the port here, read from their source
+(re-harness `game-port-structure`, Other ports of the same title), recorded in each title's prior
+art and reported to the user. Known candidates: OpenPete (Spyro 1/2/3), psxrecomp's Tomba 2,
+ToyStory2Recomp, a native Crash Team Racing build from CTR-ModSDK and a Crash Bash PC port; the
+other titles still need a search.
