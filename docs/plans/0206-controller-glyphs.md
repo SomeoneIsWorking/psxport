@@ -39,3 +39,8 @@ a dialogue, a "press START" card).
    the menu), with the vendored PromptFont.
 2. In-game prompts: Spyro 2 and 3 built (their font's button cells through 0207); Tomba 2, then each title as
    it is worked.
+
+## Keyboard keys (2026-12-22)
+
+Tomba! 2 report `20261220-210056` (Fedora): the keyboard prompts do not look like keys, a grey block with a letter.
+zelda3d-revamped's look more like real keycaps. The key art moves to that look, shared through `port-assets`.
