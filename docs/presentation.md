@@ -444,7 +444,9 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   nearer scenery and other models drawn before it still hide it, whatever lies between its parts in the record.
   Each part leaves the nearer of its depth moved back by `back` and the depth already there, so a part that lost
   to nearer terrain leaves that terrain's depth. A `Model` polygon whose vertices name no model or two draws in
-  slot order.
+  slot order. `Tested` marks a draw that only reads depth, translucent or not: it draws where nothing that wrote depth
+  before it is nearer (Tomba! 2's own sea, whose small tiles the slot order put over or under a cliff's long triangles
+  by the camera's angle).
 - **Contact within the sort's resolution.** Surfaces that touch within one bin are ordered by the slot
   order, as retail orders them: a later `Polygon` loses only where its true depth lies farther than the
   depth there, and the depth a `Polygon` leaves is its own moved back by its `bin` and its `back`. So the
@@ -646,7 +648,8 @@ title code.
   degrees, default 65); an edge whose two faces turn further, or that three faces share, is straight. A smooth edge's
   two control points are its faces' tangent thirds averaged (PN-AEN), computed once for both faces. An open edge (one
   face) curves only outward on screen: it may meet a face that did not weld (another model, a T-junction), and an
-  inward curve would open a crack there. Excluded: 2D, semi-transparent and mask-tested draws, UI and outline text,
+  inward curve would open a crack there. A control point that falls inside goes back onto the chord, so an edge's curve
+  changes by degrees as the view turns and an in-between never bends an edge its real frame draws straight. Excluded: 2D, semi-transparent and mask-tested draws, UI and outline text,
   title-placed vertices, vertices with no projection, and the title's world mesh: a draw it marks
   `DepthOrder::Polygon` for native depth (Tomba! 2's ground loop and world objects, Spyro's terrain). The game's
   collision is that mesh's flat polygons, so a curve there sank feet and shadows into the ground and opened the sky

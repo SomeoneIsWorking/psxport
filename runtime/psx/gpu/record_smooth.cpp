@@ -183,13 +183,19 @@ RecordSmoothing::Edge RecordSmoothing::shapeEdge(std::span<const Side> sides) co
     return straight;
   }
   // An edge no other welded face shares may meet a face drawn apart (another model, a T-junction): it curves only out
-  // of its face on screen, so the patch still covers its flat triangle there and nothing behind shows through.
+  // of its face on screen, so the patch still covers its flat triangle there and nothing behind shows through. A
+  // control point inside goes back onto the chord, so an edge turning past it curves by degrees, never at once.
   if (sides.size() == 1) {
     const Face &face = faces_[sides[0].face];
     const std::uint32_t opposite = face.corners[static_cast<std::size_t>((sides[0].edge + 2) % 3)];
     const float inside = side(vertices_[opposite].view);
-    if (side(edge.nearLo) * inside > 0.0F || side(edge.nearHi) * inside > 0.0F) {
-      return straight;
+    for (Point *point : {&edge.nearLo, &edge.nearHi}) {
+      const float off = side(*point);
+      if (off * inside > 0.0F) {
+        const float back = off * (*point)[2] / (from.focal * chord * chord);
+        (*point)[0] -= back * dy;
+        (*point)[1] += back * dx;
+      }
     }
   }
   edge.bulge = kCubicReach * std::max(std::abs(side(edge.nearLo)), std::abs(side(edge.nearHi))) / chord;
