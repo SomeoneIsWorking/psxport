@@ -432,9 +432,18 @@ struct DepthPlane {
   float nearer = 0.0f;
 };
 
-// The triangle's 1/depth as a plane over native VRAM coordinates, from its first vertex: 1/z is linear on screen. The
-// depth it leaves lies back by the mark's bin and by what its draw site sorts it back.
-DepthPlane depthPlane(const DrawPrimitive &primitive, int firstVertex, const present::DepthMark &mark) {
+// A triangle less high than this many target pixels takes its depths where it is drawn, its corners on whole pixels.
+constexpr double kThinTriangle = 8.0;
+
+// The triangle's 1/depth as a plane over native VRAM coordinates, from its first vertex: 1/z is linear on screen. A
+// thin one's plane is so steep that the rounding of its corners (`scaled`, target pixels) would carry its depth far
+// past its vertices', so it runs through the rounded corners. The depth it leaves lies back by the mark's bin and by
+// what its draw site sorts it back.
+DepthPlane depthPlane(const DrawPrimitive &primitive,
+                      int firstVertex,
+                      const present::DepthMark &mark,
+                      const TriVertex scaled[3],
+                      int scale) {
   double x[3];
   double y[3];
   double w[3];
@@ -447,7 +456,19 @@ DepthPlane depthPlane(const DrawPrimitive &primitive, int firstVertex, const pre
     w[i] = 1.0 / static_cast<double>(v.depth);
     back = std::max(back, v.back);
   }
-  const double det = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+  const auto area = [&] {
+    return (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+  };
+  const double longest = std::max({std::hypot(x[1] - x[0], y[1] - y[0]),
+                                   std::hypot(x[2] - x[1], y[2] - y[1]),
+                                   std::hypot(x[0] - x[2], y[0] - y[2])});
+  if (std::abs(area()) * scale < kThinTriangle * longest) {
+    for (int i = 0; i < 3; i++) {
+      x[i] = static_cast<double>(scaled[i].x) / scale;
+      y[i] = static_cast<double>(scaled[i].y) / scale;
+    }
+  }
+  const double det = area();
   double a = 0.0;
   double b = 0.0;
   // A triangle with no area on screen covers nothing its plane could order.
@@ -821,7 +842,7 @@ private:
   bool declares_ = false;
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
   const present::ShadowScenes *shadows_ = nullptr;
-  bool perspective_ = false;             // depth-tested triangles' texels perspective-correct
+  bool perspective_ = false; // depth-tested triangles' texels perspective-correct
   RecordSmooth smooth_;
   RecordSmoothing smoothing_;
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
@@ -1190,8 +1211,8 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                           static_cast<int>(ceilWhole(x1)),
                           static_cast<int>(ceilWhole(y1))};
   // Every pixel's colour is the console's value there, wherever the corners lie.
-  shape.colours =
-      colourPlanes(channels, bounds.x0 - static_cast<std::int64_t>(shiftX), bounds.y0 - static_cast<std::int64_t>(shiftY));
+  shape.colours = colourPlanes(
+      channels, bounds.x0 - static_cast<std::int64_t>(shiftX), bounds.y0 - static_cast<std::int64_t>(shiftY));
   if (!perspective) {
     for (std::size_t k = 0; k < 3; k++) {
       shape.corners.at(k).u = static_cast<float>(channels[3].plane(ix[k], iy[k]));
@@ -1941,7 +1962,7 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
       texelLimits(&TriVertex::u, &TriVertex::fu) | (texelLimits(&TriVertex::v, &TriVertex::fv) << 16);
   std::optional<DepthPlane> plane;
   if (polygon.mark) {
-    plane = depthPlane(primitive, firstVertex, *polygon.mark);
+    plane = depthPlane(primitive, firstVertex, *polygon.mark, scaled, s);
   }
   // A smoothed model's triangle in place, unwrapped: sky and crop canvases draw flat.
   const SmoothPatch *patch = wrapY == 0 && skyPolygons_ == 0 ? smoothing_.patch(entry, firstVertex) : nullptr;

@@ -457,7 +457,9 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
 - **How it draws.** A tested polygon's op carries `kOpDepthTest`, and an `Object` polygon's also
   `kOpDepthObject`. The planner takes each triangle's 1/z plane over native coordinates (`depthPlane`), evaluates it
   at each drawn triangle's corners (`RecordShape::depths`) and stores the polygon's bin plus its `back` in the
-  shape's `param`; `record.vert` passes that 1/z as
+  shape's `param`. The drawn corners are whole target pixels, so a triangle under 8 target pixels high takes the plane
+  through its drawn corners instead: its own is so steep that the rounding carried its depth past its vertices', and
+  an edge-on side showed through the face in front of it (psx-tomba issue 0147); `record.vert` passes the 1/z as
   clip-space depth, so the hardware interpolates and tests it: nearer is larger, the tests are GREATER_OR_EQUAL,
   depth clamps rather than clips (z under 1 tests as 1), and the target is D32S8 (D24S8 where the GPU lacks it).
   Only the mark variant of `record.frag` (`RECORD_DEPTH_MARK`) writes depth: `1/(z + param)` from its
