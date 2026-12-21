@@ -17,6 +17,9 @@ The same request covers the non-PSX ports: X-Men Legends II (xmen2 plan 218), Li
 
 ## Design
 
+- The toolkit is not the problem: RmlUi can stay where it is used. What each game needs is a
+  menu tailored to it and properly organized: settings grouped into submenus that open into their
+  own pages, rather than long flat rows on a few tabs.
 - Each title (`psx-spyro`, `psx-crash`, `psx-tekken-3`, ...) gets its own menu design that fits
   that game's look: its fonts, colours, frames and layout, designed fresh and not copied from
   Dusklight or another project.
