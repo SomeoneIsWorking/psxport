@@ -1643,12 +1643,12 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
     op[kOpSurfaceTile] = std::bit_cast<std::uint32_t>(surface_->causticTexels);
     return op;
   };
-  // A fire tests against the depth over it and writes none (record_entry_order.h).
+  // A fire tests against the depth over it and writes none (record_entry_order.h), as a title's Tested draw does.
+  const bool readsOnly = tested && (flame ? flameTests(primitive) : depthTest_->readsOnly(primitive));
   const std::optional<present::DepthMark> mark =
-      !tested ? std::nullopt
-      : flame ? (flameTests(primitive) ? std::optional(present::DepthMark{.order = present::DepthOrder::Tested})
-                                       : std::nullopt)
-              : depthTest_->tests(primitive);
+      readsOnly          ? std::optional(present::DepthMark{.order = present::DepthOrder::Tested})
+      : !tested || flame ? std::nullopt
+                         : depthTest_->tests(primitive);
   const PolygonSetup setup{
       .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive)};
   const PolygonSetup secondSetup{

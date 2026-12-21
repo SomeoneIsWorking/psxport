@@ -23,9 +23,10 @@ enum class DepthOrder : std::uint8_t {
   // against everything drawn before it but the model's own parts, which it paints over in order, and leaves the
   // nearest of its depth moved back by its `back` and the depth already there.
   Model,
-  // A glow (a FlameShade's polygon) that draws only where nothing that writes depth lies nearer, and writes none: the
-  // planner draws it after the later depth writers over it, so a wall the slot order puts after it hides it only where
-  // the wall is nearer.
+  // A polygon that draws only where nothing that wrote depth before it lies nearer, and writes none: a translucent
+  // surface a title marks (water passing behind a cliff), or a glow (a FlameShade's polygon), which the planner also
+  // draws after the later depth writers over it, so a wall the slot order puts after it hides it only where the wall
+  // is nearer.
   Tested,
 };
 
@@ -42,8 +43,8 @@ public:
   // The opaque world polygons whose every vertex `function` placed: its guest SWC2s of its own projections, or the
   // stores of the native override at that entry. A guest copy of a placed word (SW, or MTC2/LWC2 then SWC2) keeps
   // the site that placed it. World geometry, or a 2D fill placed at a world plane's depth (a portal opening); never
-  // HUD, sky, translucent, decal or shadow draws. `bin` is the depth (title view units) one slot of the guest's sort
-  // spans for a Polygon draw.
+  // HUD, sky, decal or shadow draws, and a translucent one only as Tested. `bin` is the depth (title view units) one
+  // slot of the guest's sort spans for a Polygon draw.
   void mark(std::uint32_t function, DepthOrder order, float bin = 0.0f) {
     if (!find(function)) {
       marks_.push_back({function, {order, bin}});
@@ -57,13 +58,26 @@ public:
     const std::optional<DepthMark> marked = find(function);
     return marked && marked->order == DepthOrder::Polygon;
   }
-  // How `primitive` tests depth, or nothing when it draws in slot order.
+  // Whether `primitive` is a marked draw's that only reads depth (a Tested mark), translucent or not.
+  [[nodiscard]] bool readsOnly(const DrawPrimitive &primitive) const {
+    if (primitive.kind != PrimitiveKind::Polygon) {
+      return false;
+    }
+    const std::optional<DepthMark> marked = find(primitive.site);
+    return marked && marked->order == DepthOrder::Tested &&
+           std::all_of(primitive.vertices.begin(),
+                       primitive.vertices.begin() + primitive.vertexCount,
+                       [](const RecordVertex &vertex) {
+                         return vertex.depth > 0.0f;
+                       });
+  }
+  // How `primitive` tests and writes depth, or nothing when it draws in slot order or only reads.
   [[nodiscard]] std::optional<DepthMark> tests(const DrawPrimitive &primitive) const {
     if (primitive.kind != PrimitiveKind::Polygon || primitive.semiTransparent) {
       return std::nullopt;
     }
     const std::optional<DepthMark> marked = find(primitive.site);
-    if (!marked) {
+    if (!marked || marked->order == DepthOrder::Tested) {
       return std::nullopt;
     }
     const std::uint32_t model = primitive.vertices[0].model;
