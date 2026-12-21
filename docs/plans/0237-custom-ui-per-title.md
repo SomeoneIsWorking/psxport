@@ -12,6 +12,9 @@ Display / Mods / Debug / Game / About tab layout) was modelled on Dusklight's Rm
 Dusklight's own UI is good, but the copy in the ports came out badly. Every title gets a new
 custom UI instead.
 
+The same request covers the non-PSX ports: X-Men Legends II (xmen2 plan 218), Little Fighter 2
+(lf2 plan 137) and zelda3d-revamped (plan 65).
+
 ## Design
 
 - Each title (`psx-spyro`, `psx-crash`, `psx-tekken-3`, ...) gets its own menu design that fits
