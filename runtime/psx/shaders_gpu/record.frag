@@ -836,7 +836,8 @@ float flameHeat(float x, float y, float time, float life, uint seed) {
     return heat * smoothstep(-0.3, 0.15, y) * clamp(life, 0.0, 1.0);
 }
 
-// A plume's heat, as flameHeat's: an egg-shaped body that keeps its width most of the way up, its top torn into tongues.
+// A plume's heat, as flameHeat's: an egg-shaped body hottest at its foot and cooling evenly to its tip, as hot across
+// most of its width, its cooler top torn into tongues. What shows through its top keeps its own shading.
 float plumeHeat(float x, float y, float time, float life, uint seed) {
     float rise = clamp(y, 0.0, 1.3);
     float sway = flameFbm(vec2(x * 1.4 + 3.1, y * 1.3 - time * 0.03), seed ^ 0x51u, 3u);
@@ -845,9 +846,10 @@ float plumeHeat(float x, float y, float time, float life, uint seed) {
     float up = y - 0.3;
     float below = up / 0.58;
     float width = 0.95 * (up < 0.0 ? sqrt(max(1.0 - below * below, 0.0)) : 1.0 - pow(min(up, 1.0), 1.7));
-    float body = 1.0 - abs(xw) / max(width, 0.02);
-    float heat = clamp(body * 1.35 - (licks - 0.3) * (0.5 + 2.3 * rise) - 1.1 * smoothstep(0.5, 1.15, y), 0.0, 1.0);
-    return heat * smoothstep(-0.3, 0.05, y) * clamp(life, 0.0, 1.0);
+    float side = min(abs(xw) / max(width, 0.02), 2.0);
+    float core = max(1.08 - 1.2 * rise, 0.0) * (1.0 - side * side * side);
+    float heat = core - (licks - 0.45) * (0.7 + 1.3 * rise) - 0.6 * smoothstep(0.6, 1.2, y) - clamp(side - 1.0, 0.0, 1.0);
+    return clamp(heat, 0.0, 1.0) * smoothstep(-0.3, 0.05, y) * clamp(life, 0.0, 1.0);
 }
 
 // A burst's heat: a ball swelling about the middle of its bound as it ages (`life` 0..1), its noise rising, burning
