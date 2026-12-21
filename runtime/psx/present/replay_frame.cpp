@@ -332,9 +332,18 @@ const FrameRecord *ReplayFrame::assemble(const FrameRecord &shown,
   assembled.setWindows(capture.windows);
   assembled.setMoment(between.t);
   cluts_.index(shown, between);
+  std::size_t followed = 0;
+  const auto follow = [&](std::size_t end) {
+    for (; followed < end; ++followed) {
+      if (const auto *copy = std::get_if<VramCopy>(&assembled.entries()[followed])) {
+        cluts_.follow(*copy);
+      }
+    }
+  };
   for (const ChainSplice &splice : splices_) {
-    for (RecordEntry &entry : assembled.entries().subspan(splice.at, splice.walked.size())) {
-      auto *primitive = std::get_if<DrawPrimitive>(&entry);
+    for (std::size_t at = splice.at; at < splice.at + splice.walked.size(); ++at) {
+      follow(at);
+      auto *primitive = std::get_if<DrawPrimitive>(&assembled.entries()[at]);
       if (primitive != nullptr && !cluts_.resolve(assembled, *primitive, vram)) {
         lucent::warn("replay", "record {}'s in-between {} filled the CLUT pool", shown.sequence(), k);
         return nullptr;

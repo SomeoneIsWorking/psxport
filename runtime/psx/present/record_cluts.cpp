@@ -11,18 +11,16 @@
 namespace psx::present {
 namespace {
 
-std::uint32_t clutKey(const DrawPrimitive &primitive) {
-  return (static_cast<std::uint32_t>(primitive.state.texMode) << 16) | primitive.clutWord;
+std::size_t entryCount(const DrawPrimitive &primitive) {
+  return gpu::clutEntryCount(static_cast<gpu::TexDepth>(primitive.state.texMode));
 }
 
 bool samplesClut(const DrawPrimitive &primitive) {
   return primitive.textured && primitive.state.texMode < 2;
 }
 
-std::uint32_t appendFromVram(FrameRecord &record, const DrawPrimitive &primitive, const gpu::DeviceVram &vram) {
-  const gpu::VramPoint at = gpu::decodeClut(primitive.clutWord);
+std::uint32_t appendFromVram(FrameRecord &record, gpu::VramPoint at, std::size_t count, const gpu::DeviceVram &vram) {
   std::array<std::uint16_t, 256> entries{};
-  const std::size_t count = gpu::clutEntryCount(static_cast<gpu::TexDepth>(primitive.state.texMode));
   vram.read({at.x, at.y, static_cast<int>(count), 1}, std::span<std::uint16_t>(entries.data(), count));
   return record.appendClut(std::span<const std::uint16_t>(entries.data(), count));
 }
@@ -48,8 +46,38 @@ std::uint16_t blendEntry(std::uint16_t from, std::uint16_t to, float t) {
 
 } // namespace
 
-const RecordCluts::Indexed *RecordCluts::find(std::span<const Indexed> offsets, std::uint32_t key) {
-  const auto at = std::lower_bound(offsets.begin(), offsets.end(), key, [](const Indexed &entry, std::uint32_t k) {
+void RecordCluts::CopiedRows::clear() {
+  copies_.clear();
+}
+
+void RecordCluts::CopiedRows::add(const VramCopy &copy) {
+  copies_.push_back({.srcX = copy.srcX,
+                     .srcY = copy.srcY,
+                     .dstX = copy.dstX,
+                     .dstY = copy.dstY,
+                     .width = copy.width,
+                     .height = copy.height});
+}
+
+gpu::VramPoint RecordCluts::CopiedRows::source(gpu::VramPoint row, int width) const {
+  for (auto copy = copies_.rbegin(); copy != copies_.rend(); ++copy) {
+    const int dx = row.x - copy->dstX;
+    const int dy = row.y - copy->dstY;
+    if (dx >= 0 && dy >= 0 && dx + width <= copy->width && dy < copy->height) {
+      row = {.x = copy->srcX + dx, .y = copy->srcY + dy};
+    }
+  }
+  return row;
+}
+
+RecordCluts::Key RecordCluts::keyOf(const DrawPrimitive &primitive, const CopiedRows &copied) {
+  const gpu::VramPoint row =
+      copied.source(gpu::decodeClut(primitive.clutWord), static_cast<int>(entryCount(primitive)));
+  return {.texMode = primitive.state.texMode, .x = row.x, .y = row.y};
+}
+
+const RecordCluts::Indexed *RecordCluts::find(std::span<const Indexed> offsets, const Key &key) {
+  const auto at = std::lower_bound(offsets.begin(), offsets.end(), key, [](const Indexed &entry, const Key &k) {
     return entry.key < k;
   });
   return at != offsets.end() && at->key == key ? &*at : nullptr;
@@ -57,10 +85,13 @@ const RecordCluts::Indexed *RecordCluts::find(std::span<const Indexed> offsets, 
 
 void RecordCluts::collect(const FrameRecord &record, std::vector<Indexed> &out) {
   out.clear();
+  CopiedRows copied;
   for (const RecordEntry &entry : record.entries()) {
-    if (const auto *primitive = std::get_if<DrawPrimitive>(&entry);
-        primitive != nullptr && samplesClut(*primitive) && primitive->clutOffset != kNoClut) {
-      const Indexed indexed{clutKey(*primitive), primitive->clutOffset, false};
+    if (const auto *copy = std::get_if<VramCopy>(&entry)) {
+      copied.add(*copy);
+    } else if (const auto *primitive = std::get_if<DrawPrimitive>(&entry);
+               primitive != nullptr && samplesClut(*primitive) && primitive->clutOffset != kNoClut) {
+      const Indexed indexed{keyOf(*primitive, copied), primitive->clutOffset, false};
       // Neighbours mostly share a CLUT; a repeat changes nothing the sort and unique keep.
       if (out.empty() || out.back().key != indexed.key || out.back().offset != indexed.offset) {
         out.push_back(indexed);
@@ -79,6 +110,7 @@ void RecordCluts::collect(const FrameRecord &record, std::vector<Indexed> &out) 
 }
 
 void RecordCluts::index(const FrameRecord &shown) {
+  copied_.clear();
   collect(shown, offsets_);
   earlierOffsets_.clear();
   earlier_ = nullptr;
@@ -87,6 +119,7 @@ void RecordCluts::index(const FrameRecord &shown) {
 }
 
 void RecordCluts::index(const FrameRecord &shown, Between between) {
+  copied_.clear();
   collect(shown, offsets_);
   collect(between.earlier, earlierOffsets_);
   earlier_ = &between.earlier;
@@ -94,16 +127,21 @@ void RecordCluts::index(const FrameRecord &shown, Between between) {
   t_ = between.t;
 }
 
+void RecordCluts::follow(const VramCopy &copy) {
+  copied_.add(copy);
+}
+
 bool RecordCluts::resolve(FrameRecord &into, DrawPrimitive &primitive, const gpu::DeviceVram &vram) {
   if (!samplesClut(primitive)) {
     return true;
   }
-  const std::uint32_t key = clutKey(primitive);
-  auto at = std::lower_bound(offsets_.begin(), offsets_.end(), key, [](const Indexed &entry, std::uint32_t k) {
+  const Key key = keyOf(primitive, copied_);
+  const std::size_t count = entryCount(primitive);
+  auto at = std::lower_bound(offsets_.begin(), offsets_.end(), key, [](const Indexed &entry, const Key &k) {
     return entry.key < k;
   });
   if (at == offsets_.end() || at->key != key) {
-    const std::uint32_t appended = appendFromVram(into, primitive, vram);
+    const std::uint32_t appended = appendFromVram(into, {.x = key.x, .y = key.y}, count, vram);
     if (appended == kNoClut) {
       return false;
     }
@@ -113,11 +151,9 @@ bool RecordCluts::resolve(FrameRecord &into, DrawPrimitive &primitive, const gpu
     at->settled = true;
     const Indexed *before = earlier_ != nullptr ? find(earlierOffsets_, key) : nullptr;
     if (before != nullptr) {
-      const std::size_t count = gpu::clutEntryCount(static_cast<gpu::TexDepth>(primitive.state.texMode));
       const std::span<const std::uint16_t> from = earlier_->clutPool().subspan(before->offset, count);
       const std::span<const std::uint16_t> to = into.clutPool().subspan(at->offset, count);
-      const gpu::VramPoint row = gpu::decodeClut(primitive.clutWord);
-      if (!std::equal(from.begin(), from.end(), to.begin()) && cycles_->steps(row.x, row.y, from, to)) {
+      if (!std::equal(from.begin(), from.end(), to.begin()) && cycles_->steps(key.x, key.y, from, to)) {
         std::array<std::uint16_t, 256> entries{};
         for (std::size_t i = 0; i < count; i++) {
           entries[i] = blendEntry(from[i], to[i], t_);
@@ -127,7 +163,7 @@ bool RecordCluts::resolve(FrameRecord &into, DrawPrimitive &primitive, const gpu
           return false;
         }
         at->offset = blended;
-        lucent::debug("clut", "in-between at t={:.2f} cross-fades the cycled CLUT row ({}, {})", t_, row.x, row.y);
+        lucent::debug("clut", "in-between at t={:.2f} cross-fades the cycled CLUT row ({}, {})", t_, key.x, key.y);
       }
     }
   }

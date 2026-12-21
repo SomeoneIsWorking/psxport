@@ -186,7 +186,7 @@ driver calls `beforeDraw`: the `MotionSet` samples the title's tracks (guest wor
 records carry no such byte, the title's `MotionLiveness`); two samples of a record pair at the same address only
 while both are live, its `MotionKey` words hold and, where the title's allocator rather than the record's bytes
 names a new object, its `MotionIncarnation` gives both the same life; an unpaired record is replayed as drawn. A PsyQ MATRIX moves by
-`TransformRule` (rotation along the shorter arc, translation straight; a view matrix, `Translation::View`, moves its camera -RᵀT straight instead, so an object the camera follows holds its place on screen while the view turns: `gte_control.h:viewTranslationBetween`); a scroll by `RingRule` (each halfword the short way round its period, fixed or held in the record's next word); a 12-bit angle moves the short way round and
+`TransformRule` (rotation along the shorter arc, translation straight; a view matrix, `Translation::View`, moves its camera -RᵀT straight instead, so an object the camera follows holds its place on screen while the view turns: `gte_control.h:viewTranslationBetween`); a scroll by `RingRule` (each halfword the short way round its period, fixed or held in the record's next word; one that picks a flipbook's frame lands on a whole frame, its `step`); a 12-bit angle moves the short way round and
 carries into the whole turns above it (`blend.h:turnedBetween`, rounded by `lerpTurned`; a title keeping a fraction below the
 unit reads `turnedBetween`). Inputs that pair by the title's own rule (pools whose entries name lists of their own) are a
 `MotionSource`, sampled and written with the tracks; its write returns what it drew and how much of that was
@@ -204,8 +204,10 @@ with the one chain run the section names (`ReplaySection::linked`) replaced by t
 state at that run (`FrameRecord::splice`, `gpu::decodePackets`). A chain the real frame sent on its own that the
 section rebuilds from blended inputs without its device write (PutDrawEnv's DR_ENV and its clear fill) is named while
 the section runs (`ReplayFrame::relink`); it is captured after the section's chain and replaces S's run walked from
-the same head. CLUTs resolved by `RecordCluts`: one S sampled
-keeps its entries; one S never sampled is read from VRAM. A palette cycle is the title's to declare
+the same head. CLUTs resolved by `RecordCluts`, by the row their entries came from: a chain that copies one palette
+after another into the same CLUT row between its draws (Tomba! 2's fog bands) names a different one after each copy, so
+S's copies and the capture's are followed in draw order. A row S sampled keeps its entries; one S never sampled is
+read from VRAM. A palette cycle is the title's to declare
 (`PaletteCycles::declare`, sampled with the set into `CycledRows`): each 16-entry row its owner uploads and the guest
 table of frames it uploads from. A declared row S' and S both sampled (same attribute, 4-bit) as two different frames
 of its table is blended k/n of the way from S''s frame to S's (each 5-bit channel by `lerpInt`, the STP bit S's, the
