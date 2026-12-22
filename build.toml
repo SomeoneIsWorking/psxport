@@ -324,6 +324,8 @@ private_uses = ["zlib"]
 [library.psxport.on.android]
 sources = ["runtime/psx/platform/watchdog_posix.cpp"]
 link_libraries = ["-lz"]
+# SDL's Activity looks SDL_main up by name, so nothing in the link pulls product_main.cpp out of the archive.
+link_options = ["-Wl,-u,SDL_main"]
 
 [[library.psxport.generate]]
 command = ["python3", "tools/gen_gpu_shaders.py", "--output", "{out}/psxport_generated/render_shaders.h", "--stamp", "{out}/shaders.stamp"]
