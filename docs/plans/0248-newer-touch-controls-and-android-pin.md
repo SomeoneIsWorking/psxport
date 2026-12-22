@@ -1,0 +1,19 @@
+---
+id: 0248
+title: A thumb slides between d-pad directions, and the pinned Android build pieces
+status: planned
+created: 2026-12-22
+---
+
+# 0248 — A thumb slides between d-pad directions, and the pinned Android build pieces
+
+Two shared submodules moved; psxport takes both in one change:
+
+- `vendor/touch-ui` to 879ce8f: a finger on the touch d-pad steers without lifting. The sink now gets one action bit a
+  call; `TouchPad`'s sink sets and clears bits, so it needs no change.
+- `vendor/target-platform` to afcf325 or later: android-port is pinned. It also moves the desktop SDL pin, so every title
+  rebuilds its dependencies once: take it when the Ally's queue is short.
+
+## Done when
+
+Both pins are on main, Tomba! 2 builds and plays from them on Linux, and a slide on the touch d-pad turns Tomba.
