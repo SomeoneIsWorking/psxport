@@ -1,0 +1,47 @@
+{
+  "beetle-psx": {
+    "git": "https://github.com/SomeoneIsWorking/beetle-psx-libretro.git",
+    "ref": "5214779d80e9791cb776e2f1f2e26e149cf3cbb1",
+    "revision": "5214779d80e9791cb776e2f1f2e26e149cf3cbb1"
+  },
+  "bug-report": {
+    "git": "https://github.com/SomeoneIsWorking/bug-report.git",
+    "ref": "56e29245b619f6fd789d7c3a81d35e2f0fee1906",
+    "revision": "56e29245b619f6fd789d7c3a81d35e2f0fee1906"
+  },
+  "lucent": {
+    "git": "https://github.com/SomeoneIsWorking/lucent.git",
+    "ref": "2d9c49fc1c594ac11194bcaf0cdbed4b983d2487",
+    "revision": "2d9c49fc1c594ac11194bcaf0cdbed4b983d2487"
+  },
+  "msdfgen": {
+    "git": "https://github.com/Chlumsky/msdfgen.git",
+    "ref": "ec84cd53590bb114c5a7fa4fe7be5adafec6276a",
+    "revision": "ec84cd53590bb114c5a7fa4fe7be5adafec6276a"
+  },
+  "port-assets": {
+    "git": "https://github.com/SomeoneIsWorking/port-assets.git",
+    "ref": "11bcdf0eb5488ed824b8e436c49daa927f4695ac",
+    "revision": "11bcdf0eb5488ed824b8e436c49daa927f4695ac"
+  },
+  "rmlui": {
+    "git": "https://github.com/mikke89/RmlUi.git",
+    "ref": "ba95ffe8bfb6370efb2cdcca927eaad4710c5413",
+    "revision": "ba95ffe8bfb6370efb2cdcca927eaad4710c5413"
+  },
+  "setup-ui": {
+    "git": "https://github.com/SomeoneIsWorking/setup-ui.git",
+    "ref": "068d38d7481fb7c92afc335bfd75f0a2bb9dd2e7",
+    "revision": "068d38d7481fb7c92afc335bfd75f0a2bb9dd2e7"
+  },
+  "target-platform": {
+    "git": "https://github.com/SomeoneIsWorking/target-platform.git",
+    "ref": "51b432a399484a6f65892df6936f360a662b72c2",
+    "revision": "51b432a399484a6f65892df6936f360a662b72c2"
+  },
+  "touch-ui": {
+    "git": "https://github.com/SomeoneIsWorking/touch-ui.git",
+    "ref": "3823e4b4bfc629601808a783a56ef24003b9dea7",
+    "revision": "3823e4b4bfc629601808a783a56ef24003b9dea7"
+  }
+}
