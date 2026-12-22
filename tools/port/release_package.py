@@ -74,7 +74,7 @@ def game_hashes(root: Path) -> frozenset[str]:
 
 
 def launcher_manifest(root: Path) -> Path | None:
-    """The title's RecompLauncher file (recomplauncher.com/sdk), if it has one, at the root where Quiver Launcher reads it."""
+    """The title's RecompLauncher file (recomplauncher.com/sdk), at the root, where Quiver Launcher reads it."""
     path = root / LAUNCHER_MANIFEST
     if not path.is_file():
         return None
