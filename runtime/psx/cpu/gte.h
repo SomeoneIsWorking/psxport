@@ -85,6 +85,9 @@ public:
   // carried translation's scale less its nearer, 0 when that is not in front of the eye; its `back` gains the carried
   // translation's slot and it takes that translation's model.
   gte::ProjectedVertex projected(std::uint32_t entry) {
+    if (entry >= std::size(regs_.places)) {
+      noScreenEntry(entry);
+    }
     GtePlace place = regs_.places[entry];
     if (place.site != 0) {
       return {engine_.readData(gte::kSxy0 + entry), place};
@@ -163,6 +166,7 @@ public:
 
 private:
   [[noreturn]] [[gnu::cold]] static void screenFifoRead(std::uint32_t reg);
+  [[noreturn]] [[gnu::cold]] static void noScreenEntry(std::uint32_t entry);
   // The place of an SXY entry a word was written to: that word's pixel.
   void placeScreenWord(std::uint32_t reg, std::uint32_t value);
   void loadControl(std::uint32_t first, std::span<const std::uint32_t> words) {

@@ -29,6 +29,11 @@ void Gte::screenFifoRead(std::uint32_t reg) {
   std::abort();
 }
 
+void Gte::noScreenEntry(std::uint32_t entry) {
+  lucent::error("gte", "projected({}) names no SXY FIFO entry: 0 to 2, not the data register's number", entry);
+  std::abort();
+}
+
 void Gte::placeScreenWord(std::uint32_t reg, std::uint32_t value) {
   const GtePlace place = gte::ProjectedVertex::whole(value).place();
   if (reg == gte::kSxyP) {
