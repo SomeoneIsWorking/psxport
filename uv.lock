@@ -21,6 +21,11 @@ wheels = [
 ]
 
 [[package]]
+name = "cpp-build"
+version = "0.1.0"
+source = { git = "https://github.com/SomeoneIsWorking/re-harness.git?subdirectory=tools#ad08b999d87aeff63bba36cadcb45a6f54788434" }
+
+[[package]]
 name = "fonttools"
 version = "4.68.0"
 source = { registry = "https://pypi.org/simple" }
@@ -182,6 +187,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "capstone" },
+    { name = "cpp-build" },
     { name = "pillow" },
 ]
 
@@ -193,6 +199,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "capstone", specifier = ">=5,<6" },
+    { name = "cpp-build", git = "https://github.com/SomeoneIsWorking/re-harness.git?subdirectory=tools" },
     { name = "pillow", specifier = ">=10,<12" },
 ]
 
