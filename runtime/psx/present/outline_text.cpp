@@ -1,6 +1,7 @@
 #include "outline_text.h"
 
 #include "glyph_set.h"
+#include "host_input.h"
 #include "record_geometry.h"
 #include "ui_assets.h"
 
@@ -33,6 +34,13 @@ namespace {
 constexpr int kFieldScale = 4;
 // The distance a field channel spans either side of the edge, field pixels.
 constexpr double kFieldRange = 4.0;
+// A bevel (OutlineLettering::bevel) looks this far right and down of a pixel, and darkens it where the letter there is
+// less than this deep, in field pixels.
+constexpr int kBevelStep = 2;
+constexpr double kBevelReach = 2.8;
+// The buttons a pad family may print in a colour of its own (GlyphSet::faceColour).
+constexpr std::uint16_t kFaceButtons =
+    psx::input::kButtonTriangle | psx::input::kButtonCircle | psx::input::kButtonCross | psx::input::kButtonSquare;
 // Field pixels round each packed tile, repeating its edge, so a filtered sample never reads a neighbour's field.
 constexpr int kFieldGutter = 1;
 // The packed fields' width, pixels; tiles fill it in shelves.
@@ -99,6 +107,10 @@ bool glyphTexel(const OutlineFont &font, int index) {
 // Whether a texel of `bitmap` is its glyph's ink rather than its shadow.
 bool glyphInk(const OutlineFont &font, const BitmapGlyph &bitmap, int index) {
   return bitmap.shadowed ? glyphTexel(font, index) : index != 0;
+}
+
+const OutlineLettering &letteringOf(const OutlineFont &font, const OutlineGlyph &glyph) {
+  return glyph.lettering != nullptr ? *glyph.lettering : font.lettering;
 }
 
 BitmapGlyph readGlyph(const OutlineFont &font, std::span<const std::uint16_t> words, const OutlineGlyph &glyph) {
@@ -314,7 +326,9 @@ void colourEdges(msdfgen::Shape &shape) {
       continue;
     }
     const msdfgen::EdgeColor first = contour.edges.front()->color;
-    if (std::ranges::all_of(contour.edges, [first](const msdfgen::EdgeHolder &edge) { return edge->color == first; })) {
+    if (std::ranges::all_of(contour.edges, [first](const msdfgen::EdgeHolder &edge) {
+          return edge->color == first;
+        })) {
       for (msdfgen::EdgeHolder &edge : contour.edges) {
         edge->color = msdfgen::WHITE;
       }
@@ -487,10 +501,12 @@ private:
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
     const double rim = style.rimWidth * kFieldScale;
-    const double left = rim;
-    const double right = w - rim - (job.shadowX * kFieldScale);
-    const double bottom = rim + (job.shadowY * kFieldScale);
-    const double top = h - rim;
+    const double bold = style.bold * kFieldScale;
+    const double margin = rim + bold;
+    const double left = margin;
+    const double right = w - margin - (job.shadowX * kFieldScale);
+    const double bottom = margin + (job.shadowY * kFieldScale);
+    const double top = h - margin;
     const msdfgen::Shape::Bounds bounds = word.getBounds();
     const double scaleX = (right - left) / (bounds.r - bounds.l);
     const double scaleY = (top - bottom) / (bounds.t - bounds.b);
@@ -512,7 +528,7 @@ private:
     msdfgen::generateSDF(field, word, placed);
     msdfgen::distanceSignCorrection(field, word, placed, msdfgen::FILL_NONZERO);
     const auto distance = [&](int x, int y) {
-      return (*field(std::clamp(x, 0, w - 1), std::clamp(y, 0, h - 1)) - 0.5) * kReach;
+      return (*field(std::clamp(x, 0, w - 1), std::clamp(y, 0, h - 1)) - 0.5) * kReach + bold;
     };
     const int shadowX = job.shadowX * kFieldScale;
     const int shadowY = job.shadowY * kFieldScale;
@@ -525,7 +541,10 @@ private:
         std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
         pixel[0] = fieldByte(static_cast<float>((inside / kFieldRange) + 0.5));
         pixel[1] = fieldByte(static_cast<float>((rimmed / kFieldRange) + 0.5));
-        pixel[2] = fieldByte(static_cast<float>(std::pow(shade(letters, x + 0.5, y + 0.5), style.gloss)));
+        const double down = std::pow(shade(letters, x + 0.5, y + 0.5), style.gloss);
+        // The light comes from the upper left: a stroke darkens where its edge is near to the right and below.
+        const double edge = 1.0 - std::clamp(distance(x + kBevelStep, y - kBevelStep) / kBevelReach, 0.0, 1.0);
+        pixel[2] = fieldByte(static_cast<float>(std::min((style.fall * down) + (style.bevel * edge), 1.0)));
         pixel[3] = 255;
       }
     }
@@ -720,20 +739,35 @@ public:
   FieldWorker(FieldWorker &&) = delete;
   FieldWorker &operator=(FieldWorker &&) = delete;
 
-  void ask(FieldJob job) {
+  // A field no frame draws yet, `ahead`, waits behind every field on screen.
+  void ask(FieldJob job, bool ahead) {
     {
       const std::lock_guard lock(mutex_);
-      jobs_.push_back(std::move(job));
+      (ahead ? ahead_ : jobs_).push_back(std::move(job));
     }
     asked_.notify_one();
+  }
+
+  // Glyph `glyph` of font `font`, asked ahead under `layout`, is on screen now.
+  void hurry(std::uint64_t layout, std::size_t font, std::size_t glyph) {
+    const std::lock_guard lock(mutex_);
+    const auto at = std::ranges::find_if(ahead_, [&](const FieldJob &job) {
+      return job.layout == layout && job.font == font && job.glyph == glyph;
+    });
+    if (at != ahead_.end()) {
+      jobs_.push_back(std::move(*at));
+      ahead_.erase(at);
+    }
   }
 
   // Forgets the asked fields not yet begun that were asked under a layout before `layout`.
   void forgetBefore(std::uint64_t layout) {
     const std::lock_guard lock(mutex_);
-    std::erase_if(jobs_, [layout](const FieldJob &job) {
-      return job.layout < layout;
-    });
+    for (std::deque<FieldJob> *queue : {&jobs_, &ahead_}) {
+      std::erase_if(*queue, [layout](const FieldJob &job) {
+        return job.layout < layout;
+      });
+    }
   }
 
   // The fields drawn since the last take; rethrows what ended the worker.
@@ -753,13 +787,14 @@ private:
         {
           std::unique_lock lock(mutex_);
           asked_.wait(lock, [this] {
-            return stopping_ || !jobs_.empty();
+            return stopping_ || !jobs_.empty() || !ahead_.empty();
           });
           if (stopping_) {
             return;
           }
-          job = std::move(jobs_.front());
-          jobs_.pop_front();
+          std::deque<FieldJob> &queue = jobs_.empty() ? ahead_ : jobs_;
+          job = std::move(queue.front());
+          queue.pop_front();
         }
         FieldResult result{
             .layout = job.layout, .font = job.font, .glyph = job.glyph, .key = job.key, .rgba = generator_.draw(job)};
@@ -775,7 +810,8 @@ private:
   FieldGenerator generator_; // the worker's alone once it runs
   std::mutex mutex_;
   std::condition_variable asked_;
-  std::deque<FieldJob> jobs_;
+  std::deque<FieldJob> jobs_;  // drawn by a frame
+  std::deque<FieldJob> ahead_; // asked before a frame draws them
   std::vector<FieldResult> done_;
   std::exception_ptr failure_;
   bool stopping_ = false;
@@ -788,23 +824,21 @@ private:
 
 class OutlineText::Builder {
 public:
+  void prepare(std::span<const OutlineFont> fonts) {
+    const auto lettered = [](const OutlineFont &font) {
+      return std::ranges::any_of(font.glyphs, &isWord);
+    };
+    if (std::ranges::any_of(fonts, lettered) && !laidOut(fonts)) {
+      layOut(fonts);
+    }
+  }
+
   void drew(std::span<const OutlineFont> fonts,
             const DrawnGlyphs &drawn,
             const gpu::DeviceVram &vram,
             const psx::input::GlyphSet &pads) {
-    if (fonts.size() > kMaxOutlineFonts) {
-      lucent::error("outline", "a title names {} fonts, more than {}", fonts.size(), kMaxOutlineFonts);
-      std::abort();
-    }
     if (!laidOut(fonts)) {
-      places_.clear();
-      for (const OutlineFont &font : fonts) {
-        places_.push_back(placesOf(font));
-      }
-      states_ = {};
-      ++layout_;
-      worker_.forgetBefore(layout_);
-      layout(fonts);
+      layOut(fonts);
     }
     bool changed = land(fonts);
     for (std::size_t f = 0; f < fonts.size(); f++) {
@@ -941,6 +975,33 @@ private:
     return true;
   }
 
+  static bool isWord(const OutlineGlyph &glyph) {
+    return !glyph.text.empty();
+  }
+
+  // An empty atlas for `fonts` as they stand, their word glyphs asked of the worker.
+  void layOut(std::span<const OutlineFont> fonts) {
+    if (fonts.size() > kMaxOutlineFonts) {
+      lucent::error("outline", "a title names {} fonts, more than {}", fonts.size(), kMaxOutlineFonts);
+      std::abort();
+    }
+    places_.clear();
+    for (const OutlineFont &font : fonts) {
+      places_.push_back(placesOf(font));
+    }
+    states_ = {};
+    ++layout_;
+    worker_.forgetBefore(layout_);
+    layout(fonts);
+    for (std::size_t f = 0; f < fonts.size(); f++) {
+      for (std::size_t i = 0; i < fonts[f].glyphs.size(); i++) {
+        if (isWord(fonts[f].glyphs[i])) {
+          ask(fonts[f], f, i, wordKey(fonts[f].glyphs[i]), true);
+        }
+      }
+    }
+  }
+
   // Each font's place in the index map, one under another, and each glyph's tile in shelves across the fields; every
   // glyph field and index empty.
   void layout(std::span<const OutlineFont> fonts) {
@@ -953,8 +1014,9 @@ private:
     for (std::size_t f = 0; f < fonts.size(); f++) {
       OutlineAtlasFont place = placeOf(fonts[f]);
       place.atlasY = next.height;
-      place.fillFirst = fonts[f].lettering.fillFirst;
-      place.fillCount = fonts[f].lettering.fillCount;
+      place.lettered = std::ranges::any_of(fonts[f].glyphs, [](const OutlineGlyph &glyph) {
+        return !glyph.text.empty();
+      });
       next.fonts.at(f) = place;
       next.width = std::max(next.width, place.width);
       next.height += place.height;
@@ -973,11 +1035,11 @@ private:
       }
       for (const OutlineGlyph &glyph : fonts[f].glyphs) {
         const auto named = next.buttons.begin() + static_cast<std::ptrdiff_t>(buttons);
-        if (glyph.button == 0 || std::find(next.buttons.begin(), named, glyph.button) != named) {
+        if ((glyph.button & kFaceButtons) == 0 || std::find(next.buttons.begin(), named, glyph.button) != named) {
           continue;
         }
         if (buttons == next.buttons.size()) {
-          lucent::error("outline", "fonts name more than {} buttons", next.buttons.size());
+          lucent::error("outline", "fonts name more than {} face buttons", next.buttons.size());
           std::abort();
         }
         next.buttons.at(buttons++) = glyph.button;
@@ -1000,15 +1062,19 @@ private:
     atlas_ = std::move(next);
   }
 
+  static FieldKey wordKey(const OutlineGlyph &glyph) {
+    return {.face = glyph.face, .x1 = glyph.width, .y1 = glyph.height, .text = std::u32string(glyph.text)};
+  }
+
   // What glyph `i` of font `f`'s field is drawn from as its bitmap was last read; none for a glyph that draws its
   // bitmap.
   std::optional<FieldKey> keyOf(const OutlineFont &font, std::size_t f, std::size_t i) const {
     const FontState &state = states_.at(f);
-    const BitmapGlyph &bitmap = state.bitmaps[i];
     const OutlineGlyph &glyph = font.glyphs[i];
-    if (!glyph.text.empty()) {
-      return FieldKey{.face = glyph.face, .x1 = glyph.width, .y1 = glyph.height, .text = std::u32string(glyph.text)};
+    if (isWord(glyph)) {
+      return wordKey(glyph);
     }
+    const BitmapGlyph &bitmap = state.bitmaps[i];
     if (bitmap.empty() || state.codepoints[i] == psx::input::kNoGlyph) {
       return std::nullopt;
     }
@@ -1025,10 +1091,14 @@ private:
                     .baseline = typeset ? state.line.baseline : 0};
   }
 
-  // Asks the worker for glyph `i` of font `f`'s field from `key` unless it is already asked.
-  void ask(const OutlineFont &font, std::size_t f, std::size_t i, const FieldKey &key) {
+  // Asks the worker for glyph `i` of font `f`'s field from `key` unless it is already asked; `ahead` when no frame
+  // draws it yet.
+  void ask(const OutlineFont &font, std::size_t f, std::size_t i, const FieldKey &key, bool ahead) {
     const auto [at, added] = states_.at(f).asked.try_emplace(i, key);
     if (!added && at->second == key) {
+      if (!ahead) {
+        worker_.hurry(layout_, f, i);
+      }
       return;
     }
     at->second = key;
@@ -1050,11 +1120,13 @@ private:
                  .v = glyph.v,
                  .width = glyph.width,
                  .height = glyph.height,
-                 .lettering = font.lettering});
+                 .lettering = glyph.text.empty() ? OutlineLettering{} : letteringOf(font, glyph)},
+                ahead);
     ++asked_;
   }
 
-  // The fields the worker drew for the glyphs as they stand into their tiles; whether any landed.
+  // The fields the worker drew for the glyphs as they stand into their tiles; whether any landed. A font not drawn yet
+  // keeps its fields for draw().
   bool land(std::span<const OutlineFont> fonts) {
     bool any = false;
     for (FieldResult &done : worker_.take()) {
@@ -1076,8 +1148,10 @@ private:
       GlyphField &field = state.fields[done.glyph];
       field.key = done.key;
       field.rgba = std::move(done.rgba);
-      place(font, done.font, done.glyph, field);
-      any = true;
+      if (state.built) {
+        place(font, done.font, done.glyph, field);
+        any = true;
+      }
     }
     return any;
   }
@@ -1098,7 +1172,7 @@ private:
       }
       const auto field = state.fields.find(i);
       if (field == state.fields.end() || !(field->second.key == *key)) {
-        ask(font, f, i, *key);
+        ask(font, f, i, *key, !state.wanted[i]);
         if (font.glyphs[i].button != 0) {
           blank(font, f, i);
         }
@@ -1112,8 +1186,8 @@ private:
   // never shows for the presents between (a PlayStation pad keeps the bitmap: it names no outline).
   void blank(const OutlineFont &font, std::size_t f, std::size_t i) {
     const OutlineGlyph &glyph = font.glyphs[i];
-    const GlyphField empty{.rgba = std::vector<std::uint8_t>(
-                               static_cast<std::size_t>(glyph.width) * kFieldScale * glyph.height * kFieldScale * 4)};
+    const GlyphField empty{.rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(glyph.width) * kFieldScale *
+                                                             glyph.height * kFieldScale * 4)};
     place(font, f, i, empty);
   }
 
@@ -1131,19 +1205,20 @@ private:
     const int pageX0 = where.originX - (font.page.x << (2 - static_cast<int>(font.page.depth)));
     const int pageY0 = where.originY - font.page.y;
     const int glyphSlot =
-        glyph.button != 0
+        (glyph.button & kFaceButtons) != 0
             ? static_cast<int>(std::ranges::find(atlas_.buttons, glyph.button) - atlas_.buttons.begin()) + 1
             : 0;
     copyTile(glyph, tile, field.rgba);
     const bool word = !glyph.text.empty();
+    const OutlineLettering style = word ? letteringOf(font, glyph) : OutlineLettering{};
     const auto inked = [&](int index) {
       return glyphInk(font, bitmap, index) && std::ranges::find(font.edgeIndices, index) == font.edgeIndices.end();
     };
     // Pad art's rings are no gradient: another family's glyph drawn over them takes one colour, the font's button ink
     // where it names one (each ring's own colour would tint one keycap beside its neighbours).
     const int padInk = font.buttonInk != 0 ? font.buttonInk : mostInked(bitmap, 0, bitmap.height, inked);
-    const std::vector<int> glyphRows = glyph.padArt ? std::vector<int>(static_cast<std::size_t>(bitmap.height), padInk)
-                                                    : rowIndices(bitmap, inked);
+    const std::vector<int> glyphRows =
+        glyph.padArt ? std::vector<int>(static_cast<std::size_t>(bitmap.height), padInk) : rowIndices(bitmap, inked);
     const std::vector<int> shadowRows = rowIndices(bitmap, [&](int index) {
       return bitmap.shadowed && shadowTexel(font, index);
     });
@@ -1153,8 +1228,8 @@ private:
       for (int x = 0; x < glyph.width; x++) {
         std::uint8_t *texel =
             &atlas_.indices[offsetOf((mapX + x) * 2, mapY + static_cast<int>(y), atlas_.width * 2, 4)];
-        texel[0] = static_cast<std::uint8_t>(word ? 0 : glyphRows[y]);
-        texel[1] = static_cast<std::uint8_t>(word ? font.lettering.rimIndex : shadowRows[y]);
+        texel[0] = static_cast<std::uint8_t>(word ? (style.fillFirst << 4) | style.fillCount : glyphRows[y]);
+        texel[1] = static_cast<std::uint8_t>(word ? style.rimIndex : shadowRows[y]);
         texel[2] = word ? kLetteringSlot : static_cast<std::uint8_t>(glyphSlot);
         texel[3] = 255;
         const int fieldX = tile.x + (x * kFieldScale);
@@ -1204,6 +1279,10 @@ OutlineText::OutlineText() : builder_(std::make_unique<Builder>()) {}
 
 OutlineText::~OutlineText() = default;
 
+void OutlineText::prepare(std::span<const OutlineFont> fonts) {
+  builder_->prepare(fonts);
+}
+
 void OutlineText::drew(std::span<const OutlineFont> fonts,
                        const DrawnGlyphs &drawn,
                        const gpu::DeviceVram &vram,
@@ -1231,6 +1310,7 @@ void markGlyphs(std::span<const OutlineFont> fonts,
                 OutlineText &text,
                 const gpu::DeviceVram &vram,
                 const psx::input::GlyphSet &pads) {
+  text.prepare(fonts);
   if (fonts.empty() || glyphs == nullptr) {
     return;
   }

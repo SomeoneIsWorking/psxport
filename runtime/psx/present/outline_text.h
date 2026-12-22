@@ -5,10 +5,11 @@
 // atlas up to date with those fonts' glyphs in VRAM and the pad family in the player's hand: every glyph gets its
 // codepoint's outline, fitted to the box of its own bitmap glyph or typeset on the font's line, as a multi-channel
 // distance field (msdfgen), and keeps the bitmap's CLUT indices for its colours. A word glyph is lettering: its text
-// drawn whole from the text face into the glyph's rectangle, shaded by the font's OutlineLettering. Fields are drawn on
-// a worker thread; a glyph draws its bitmap until its field lands in the atlas at a later sealed frame. The record
-// rasterizer samples the atlas for those packets' primitives (kOpOutline) instead of VRAM, so a glyph keeps its
-// ordering-table slot, its widescreen place and its replay.
+// drawn whole from the text face into the glyph's rectangle, shaded by its OutlineLettering. Fields are drawn on
+// a worker thread: a word glyph's, which needs nothing of its bitmap, from the first sealed frame that names its font,
+// any other's once it is drawn. A glyph draws its bitmap until its field lands in the atlas at a later sealed frame.
+// The record rasterizer samples the atlas for those packets' primitives (kOpOutline) instead of VRAM, so a glyph keeps
+// its ordering-table slot, its widescreen place and its replay.
 #pragma once
 
 #include "device_vram.h"
@@ -35,6 +36,24 @@ enum class OutlineFace : std::uint8_t {
   Prompt, // PromptFont, the face of the pad glyphs
 };
 
+// How a word glyph is lettered: each letter shades down its own height through `fillCount` consecutive CLUT indices
+// (at most 15 of a 4bpp row's) from `fillFirst`, inside a rim `rimWidth` texels wide in `rimIndex` that also takes the
+// drop shadow (OutlineFont::shadowX, shadowY). The letters lean `lean` texels right for each texel up. The shade runs
+// as the depth down the letter to the power `gloss`: above 1 the first indices hold longer, a highlight across the
+// letter's top. A `bevel` lights the letters from the upper left: the shade falls by `fall` from top to bottom, and by
+// `bevel` more toward each stroke's right and lower edges. `bold` widens every stroke by that many texels a side.
+struct OutlineLettering {
+  int fillFirst = 0;
+  int fillCount = 0;
+  int rimIndex = 0;
+  double rimWidth = 0;
+  double lean = 0;
+  double gloss = 1;
+  double fall = 1;
+  double bevel = 0;
+  double bold = 0;
+};
+
 // One glyph of a font page: the rectangle its text drawer samples, in texels of the page, and what it shows:
 // `codepoint` of `face`, or the glyph of PSX button `button` (kButton*) for the pad the player holds.
 struct OutlineGlyph {
@@ -50,19 +69,7 @@ struct OutlineGlyph {
   bool padArt = false;
   // A word glyph: this text from `face` fills the rectangle as lettering, whatever the bitmap holds.
   std::u32string_view text;
-};
-
-// How a font's word glyphs are lettered: each letter shades down its own height through `fillCount` consecutive CLUT
-// indices from `fillFirst`, inside a rim `rimWidth` texels wide in `rimIndex` that also takes the drop shadow
-// (OutlineFont::shadowX, shadowY). The letters lean `lean` texels right for each texel up. The shade runs as the depth
-// down the letter to the power `gloss`: above 1 the first indices hold longer, a highlight across the letter's top.
-struct OutlineLettering {
-  int fillFirst = 0;
-  int fillCount = 0;
-  int rimIndex = 0;
-  double rimWidth = 0;
-  double lean = 0;
-  double gloss = 1;
+  const OutlineLettering *lettering = nullptr; // a word glyph's own, the font's where null
 };
 
 // Equal cells across a page from (u, v), `columns` a row, numbered row-major: one way to name a font's glyphs.
@@ -139,18 +146,18 @@ struct OutlineAtlasFont {
   int width = 0;
   int height = 0;
   int atlasY = 0;
-  int fillFirst = 0; // OutlineLettering's
-  int fillCount = 0;
+  bool lettered = false; // it has word glyphs
 };
 
 // What record.frag samples for kOpOutline. `indices` maps the fonts' page boxes, one under another, two pixels a
-// texel: the first R and G the CLUT indices of its row of the bitmap glyph and of its shadow, B a button glyph's slot
-// in `buttons` plus one, A 255 where a named glyph's field lies (a texel without one draws from VRAM); the second the
-// field pixel in `fields` of the texel's top-left, x then y, 16 bits each, low byte first. `fields` packs one tile a
-// glyph, `scale` pixels a texel: RGB a multi-channel distance field of the glyph, A the field of its shadow (the
-// glyph's own, shifted by the shadow's offset). A word glyph's texels have B kLetteringSlot and G the rim's index; its
-// tile has R the distance field of its letters, G of their rim (the letters and their shadow, widened by the rim), B
-// how far down its own letter each pixel lies, 0 to 1.
+// texel: the first R and G the CLUT indices of its row of the bitmap glyph and of its shadow, B a face button's slot
+// in `buttons` plus one (any other button draws in the glyph's own ink, 0), A 255 where a named glyph's field lies (a
+// texel without one draws from VRAM); the second the field pixel in `fields` of the texel's top-left, x then y, 16 bits
+// each, low byte first. `fields` packs one tile a glyph, `scale` pixels a texel: RGB a multi-channel distance field of
+// the glyph, A the field of its shadow (the glyph's own, shifted by the shadow's offset). A word glyph's texels have B
+// kLetteringSlot, G the rim's index and R its fill run, OutlineLettering's fillFirst << 4 | fillCount; its tile has R
+// the distance field of its letters, G of their rim (the letters and their shadow, widened by the rim), B how far down
+// its own letter each pixel lies, 0 to 1.
 inline constexpr std::uint8_t kLetteringSlot = 255;
 
 struct OutlineAtlas {
@@ -160,7 +167,7 @@ struct OutlineAtlas {
   int fieldWidth = 0; // pixels of the packed fields
   int fieldHeight = 0;
   std::array<OutlineAtlasFont, kMaxOutlineFonts> fonts{};
-  std::array<std::uint16_t, 4> buttons{}; // each PSX button (kButton*) the fonts' glyphs show, in font and glyph order
+  std::array<std::uint16_t, 4> buttons{}; // each face button the fonts' glyphs show, in font and glyph order
   std::vector<std::uint8_t> fields;       // RGBA8, fieldWidth x fieldHeight
   std::vector<std::uint8_t> indices;      // RGBA8, 2 * width x height
   std::uint64_t generation = 0;
@@ -173,6 +180,8 @@ public:
   OutlineText(const OutlineText &) = delete;
   OutlineText &operator=(const OutlineText &) = delete;
 
+  // Asks the worker for the word glyphs of `fonts` before a frame draws them; nothing once asked.
+  void prepare(std::span<const OutlineFont> fonts);
   // A sealed frame drew the glyphs `drawn` names: the atlas takes the fields the worker has drawn since the last call
   // and asks it for every glyph drawn so far in `vram` and the pad family of `pads` whose field it lacks; a glyph
   // without its field draws its bitmap. Never waits on the worker.

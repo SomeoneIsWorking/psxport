@@ -182,8 +182,7 @@ struct ParamsUniform {
   std::int32_t outlineScale = 0;
   std::array<std::int32_t, 3> unusedOutline{};
   std::array<std::int32_t, 4> outlineFaces{};
-  // Each outline font's first texel across VRAM and its atlas row, then its size and lettering fill run
-  // (present::OutlineAtlasFont).
+  // Each outline font's first texel across VRAM and its atlas row, then its size (present::OutlineAtlasFont).
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontPlaces{};
   std::array<std::array<std::int32_t, 4>, present::kMaxOutlineFonts> outlineFontSizes{};
   ShadowUniform shadow;
@@ -476,7 +475,7 @@ void RecordRasterizer::useOutline(const present::OutlineAtlas *atlas, const std:
   outlineFonts_ = atlas->fonts;
   std::uint32_t lettered = 0;
   for (std::size_t f = 0; f < outlineFonts_.size(); f++) {
-    lettered |= outlineFonts_.at(f).fillCount > 0 ? 1u << f : 0u;
+    lettered |= outlineFonts_.at(f).lettered ? 1u << f : 0u;
   }
   planner_.setLetteredFonts(lettered);
 }
@@ -1228,7 +1227,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
         for (std::size_t f = 0; f < outlineFonts_.size(); f++) {
           const present::OutlineAtlasFont &font = outlineFonts_.at(f);
           params.outlineFontPlaces.at(f) = {font.originX, font.originY, font.atlasY, 0};
-          params.outlineFontSizes.at(f) = {font.width, font.height, font.fillFirst, font.fillCount};
+          params.outlineFontSizes.at(f) = {font.width, font.height, 0, 0};
         }
         for (std::size_t slot = 0; slot < outlineFaces_.size(); slot++) {
           params.outlineFaces.at(slot) = static_cast<std::int32_t>(outlineFaces_.at(slot));

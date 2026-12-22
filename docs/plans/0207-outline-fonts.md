@@ -127,10 +127,12 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   `OutlineLettering::lean`, fills the glyph's rectangle less the rim round it and the shadow right of and below it,
   whatever the bitmap holds (Tomba 2's title menu labels, Sniglet ExtraBold). Its tile is a true distance field in field
   pixels, not an MSDF: R the letters, G their rim (the letters and the letters moved by the shadow offset, widened by
-  `rimWidth`), B how far down its own letter each pixel lies, raised to `gloss`. Its index texels hold the rim's index and
-  `kLetteringSlot`; record.frag shades the fill through the font's run of fill indices (`fillFirst`, `fillCount`,
-  passed per font beside its size), blended, so each letter runs from the first index at its top to the last at its
-  bottom in the packet's CLUT and modulation.
+  `rimWidth`), B how far down its own letter each pixel lies, raised to `gloss`. Its index texels hold the glyph's run
+  of fill indices (`fillFirst`, `fillCount`), the rim's index and `kLetteringSlot`, so one font letters words of
+  several colours (`OutlineGlyph::lettering`); record.frag shades the fill through the run, blended, so each letter
+  runs from the first index at its top to the last at its bottom in the packet's CLUT and modulation. `bevel` lights
+  the letters from the upper left on top of that and `bold` widens their strokes: Tomba 2's score popups, hand-cut
+  letters with a bright face and orange right and lower edges, drawn from Boogaloo.
 - A button glyph marked `padArt` is the PlayStation button itself in several colours (Tomba 2's rings and symbols):
   under a PlayStation pad it has no codepoint and draws its bitmap; under any other family its PromptFont glyph.
 - Colours stay the guest's: the index texture holds per glyph row the CLUT index most of the row's glyph
@@ -151,7 +153,9 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   8 k instructions a field pixel) is unchanged but off the present path: fields are drawn on `FieldWorker`'s thread,
   asked once per glyph and key, and each sealed frame that draws text lands the finished ones into the atlas before
   asking for new ones, so a glyph draws its bitmap (index A 0) for the few presents until its field lands and its
-  outline from the next upload on. A field asked under a layout the atlas has since left is dropped. Paced, 3840x2160
+  outline from the next upload on. Word glyphs need nothing of
+  VRAM, so they are asked at the first sealed frame that names their font (`OutlineText::prepare`), behind every glyph on
+  screen, and the first frame that draws one has its lettering (psx-tomba 0150). A field asked under a layout the atlas has since left is dropped. Paced, 3840x2160
   (2026-11-14): Spyro 3's Atlas open (`warp 0/1/0`, select) was 14 ms late at fence 1264 in every run, now at most
   2.9 ms over three; Tomba 2's narration has no late present at its first text (fence 1059). Fields land one sealed
   frame after they are asked; on both routes that is before the text is visible. Baking the fields

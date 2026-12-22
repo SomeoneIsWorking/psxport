@@ -46,8 +46,8 @@ layout(std430, set = 2, binding = 8) readonly buffer Cluts { uint cluts[]; };
 layout(std430, set = 2, binding = 9) readonly buffer Pixels { uint pixels[]; };
 // plane: scale, origin x, origin y (native), the VRAM image's scale; ui: scale, origin x, origin y (UI pixels);
 // outline: the atlas's field pixels a texel (0 for none); faces: each button slot's face colour, 0 for the CLUT's;
-// fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height, then its
-// lettering's first fill index and their count. A kOpShadow op's pixel: shadowView (focal, centre in VRAM, strength)
+// fontPlaces: each outline font's first texel across VRAM and its atlas row; fontSizes: its width and height.
+// A kOpShadow op's pixel: shadowView (focal, centre in VRAM, strength)
 // gives its view position from its 1/z; shadowRows[i].xyz . view + shadowRows[i].w its view position from the light,
 // whose x and y shadowMap (origin, texels a world unit) puts on the map.
 layout(set = 3, binding = 0) uniform Params {
@@ -172,10 +172,11 @@ float median(vec3 d) { return max(min(d.r, d.g), min(max(d.r, d.g), d.b)); }
 // outline_text.h kLetteringSlot.
 const uint kLetteringSlot = 255u;
 
-// A word glyph's fill `shade` of the way down its letter: the font's run of fill indices (OutlineLettering), blended.
-uint letteringFill(float shade, uint font) {
-    int first = params.fontSizes[font].z;
-    int count = params.fontSizes[font].w;
+// A word glyph's fill `shade` of the way down its letter: its run of fill indices (OutlineLettering),
+// first << 4 | count, blended.
+uint letteringFill(float shade, uint run) {
+    int first = int(run >> 4);
+    int count = int(run & 15u);
     float k = clamp(shade, 0.0, 1.0) * float(max(count - 1, 0));
     int low = min(int(k), max(count - 2, 0));
     float f = clamp(k - float(low), 0.0, 1.0);
@@ -209,7 +210,7 @@ uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
     vec4 distance = texture(u_outlineFields, field / vec2(textureSize(u_outlineFields, 0)));
     if (uint(indices.b * 255.0 + 0.5) == kLetteringSlot) {
         if (distance.r >= 0.5) {
-            return letteringFill(distance.b, font);
+            return letteringFill(distance.b, uint(indices.r * 255.0 + 0.5));
         }
         return distance.g >= 0.5 ? clutEntry(v_op.z + uint(indices.g * 255.0 + 0.5)) : 0u;
     }
