@@ -27,6 +27,8 @@ namespace {
 constexpr const char *kAttrAction = "action";
 constexpr const char *kAttrToggle = "toggle";
 constexpr const char *kAttrAdjust = "adjust";
+constexpr const char *kAttrOpen = "open";
+constexpr const char *kAttrHelp = "help";
 // An action row restoring autosave backup N (1-3) ends in its digit.
 constexpr std::string_view kRestoreAutosave = "restore_autosave_";
 
@@ -87,6 +89,12 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
                                                         : (int)mPanes.size() - mTabBar->count());
   }
 
+  if (mTabBar == nullptr) {
+    mPages.emplace(mPanes, mDoc->GetElementById("page_title"));
+    mHelp = mDoc->GetElementById("row_help");
+  }
+  report_uncovered();
+
   lucent::info("rmlui",
                "menu built: {} tabs, {} panes, {} rows, {} readouts{}",
                tab_count(),
@@ -97,6 +105,9 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
 
   if (mTabBar) {
     mTabBar->select(0); // stamps :selected on tab 0 and shows pane 0
+  }
+  if (mPages) {
+    mPages->reset();
   }
   mDoc->Hide(); // ESC shows it
 }
@@ -128,13 +139,13 @@ void MenuDocument::add_title_setting_rows() {
     return;
   }
   std::string rml;
-  psx::game::forEachTitleSettingRow(settings, [&rml](const psx::game::TitleSettingRow &row) {
-    if (row.parts.front().gameMenu) {
+  psx::game::forEachTitleSettingRow(settings, [this, &rml](const psx::game::TitleSettingRow &row) {
+    const std::string id = std::string(kTitleSettingPrefix) + row.parts.front().id;
+    if (row.parts.front().gameMenu || mDoc->QuerySelector("[adjust=\"" + id + "\"]") != nullptr) {
       return;
     }
-    rml += std::string("<select-button") + (row.shared() ? " class=\"parts\"" : "") + " adjust=\"" +
-           std::string(kTitleSettingPrefix) + row.parts.front().id + "\"><key>" + psx::ui::rmlTextMarkup(row.label()) +
-           "</key><value></value></select-button>";
+    rml += std::string("<select-button") + (row.shared() ? " class=\"parts\"" : "") + " adjust=\"" + id + "\"><key>" +
+           psx::ui::rmlTextMarkup(row.label()) + "</key><value></value></select-button>";
   });
   set_markup(host, rml);
 }
@@ -174,11 +185,24 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
     return nullptr;
   }
 
+  std::string id = psx::ui::rmlAttributeText(*row, kAttrOpen, "");
+  if (!id.empty()) {
+    if (!MenuPages::names(*mDoc, id)) {
+      mUnknownRows++;
+      lucent::error("rmlui", "menu row open=\"{}\" names no pane", id);
+      return nullptr;
+    }
+    return make_action_binding([this, id] {
+      open_page(id);
+    });
+  }
+
   // An `action` row is a button even if it also carries `toggle` or `adjust`.
-  std::string id = psx::ui::rmlAttributeText(*row, kAttrAction, "");
+  id = psx::ui::rmlAttributeText(*row, kAttrAction, "");
   if (id.empty()) {
     id = psx::ui::rmlAttributeText(*row, kAttrAdjust, "");
   }
+  mShownIds.insert(id.empty() ? psx::ui::rmlAttributeText(*row, kAttrToggle, "") : id);
   if (id.rfind(kTitleDebugPrefix, 0) == 0) {
     if (std::unique_ptr<RowBinding> binding = mDebugRows.bind(id)) {
       return binding;
@@ -223,7 +247,10 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
         return make_title_setting_row_binding(row->parts, &mGame->mods);
       }
       if (row) {
-        return make_title_setting_binding(&row->parts.front(), &mGame->mods);
+        const psx::game::TitleIntSetting *setting = &row->parts.front();
+        return make_title_setting_binding(setting, &mGame->mods, [game = mGame, setting](long value) {
+          return game->runtime.offersTitleSettingValue(game->core, *setting, value);
+        });
       }
     }
     mUnknownRows++;
@@ -234,6 +261,70 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
   mUnknownRows++;
   lucent::error("rmlui", "menu row has no action/toggle/adjust attribute; it is focusable but inert");
   return nullptr;
+}
+
+void MenuDocument::report_uncovered() const {
+  std::string missing;
+  const auto need = [&](const std::string &id) {
+    if (!mShownIds.contains(id)) {
+      missing += " " + id;
+    }
+  };
+  for (const std::string_view id : ModRowModel::ids()) {
+    need(std::string(id));
+  }
+  for (const char *id :
+       {"close", "restore_autosave_1", "restore_autosave_2", "restore_autosave_3", "return_to_selector", "quit"}) {
+    need(id);
+  }
+  if (mGame != nullptr) {
+    psx::game::forEachTitleSettingRow(mGame->runtime.titleIntSettings(), [&](const psx::game::TitleSettingRow &row) {
+      if (!row.parts.front().gameMenu) {
+        need(std::string(kTitleSettingPrefix) + row.parts.front().id);
+      }
+    });
+  }
+  for (const char *host : {kTitleDebugHostId, kAboutHostId, "debug_status", "video_readout"}) {
+    if (mDoc->GetElementById(host) == nullptr) {
+      missing += std::string(" #") + host;
+    }
+  }
+  if (!missing.empty()) {
+    lucent::error("rmlui", "the menu leaves out:{}", missing);
+  }
+}
+
+void MenuDocument::open_page(const std::string &id) {
+  if (!mPages) {
+    return;
+  }
+  stop_editing();
+  mPages->open(id, focused_row());
+  Component::update(); // the opened page's rows, before one takes the focus
+  if (mCtx) {
+    mCtx->Update();
+  }
+  mPages->current()->focus_first_row();
+}
+
+bool MenuDocument::back() {
+  if (!mVisible || !mPages) {
+    return false;
+  }
+  stop_editing();
+  return mPages->back();
+}
+
+void MenuDocument::refresh_focused() {
+  MenuRow *row = focused_row();
+  if (row != mEditing) {
+    stop_editing();
+    if (row != nullptr && row->has_parts()) {
+      mEditing = row;
+      row->set_editing(true);
+    }
+  }
+  set_text(mHelp, row != nullptr ? psx::ui::rmlAttributeText(*row->root(), kAttrHelp, "") : std::string());
 }
 
 void MenuDocument::on_row_clicked(MenuRow &row) {
@@ -282,6 +373,14 @@ void MenuDocument::show() {
   if (mTabBar) {
     mTabBar->select(mTabBar->active());
   }
+  if (mPages) {
+    mPages->reset();
+    Component::update();
+    if (mCtx) {
+      mCtx->Update();
+    }
+    mPages->current()->focus_first_row();
+  }
 }
 
 void MenuDocument::hide() {
@@ -301,6 +400,9 @@ void MenuDocument::hide() {
 void MenuDocument::update() {
   if (!mVisible) {
     return;
+  }
+  if (mPages) {
+    refresh_focused();
   }
   Component::update(); // hidden panes return early
 }
@@ -359,7 +461,7 @@ void MenuDocument::activate_focused(int dir) {
   if (!r) {
     return;
   }
-  if (!r->takes_arrows()) {
+  if (mPages || !r->takes_arrows()) {
     r->step(dir);
   } else if (r != mEditing) {
     stop_editing();
@@ -423,7 +525,11 @@ bool MenuDocument::handle_button(std::uint16_t button) {
     activate_focused(+1);
     return true;
   case psx::input::kButtonCircle:
-    if (mEditing) {
+    if (mPages) {
+      if (!back()) {
+        hide();
+      }
+    } else if (mEditing) {
       stop_editing();
     } else {
       hide();
@@ -436,6 +542,14 @@ bool MenuDocument::handle_button(std::uint16_t button) {
 
 void MenuDocument::step_sideways(int dir) {
   MenuRow *r = focused_row();
+  if (mPages) {
+    if (r != nullptr && r->has_parts()) {
+      r->move(dir);
+    } else if (r != nullptr && r->has_values()) {
+      r->step(dir);
+    }
+    return;
+  }
   if (r == nullptr || r != mEditing) {
     if (mTabBar) {
       mTabBar->select(mTabBar->active() + dir);

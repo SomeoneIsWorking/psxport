@@ -44,3 +44,5 @@ a dialogue, a "press START" card).
 
 Tomba! 2 report `20261220-210056` (Fedora): the keyboard prompts do not look like keys, a grey block with a letter.
 zelda3d-revamped's look more like real keycaps. The key art moves to that look, shared through `port-assets`.
+
+Reported again the same day on the help line of the new Tomba! 2 menu ("K choose L back"): next after 0237 lands.

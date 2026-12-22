@@ -5,11 +5,20 @@
 // show/hide/update/focus/nav — so the code that manages RmlUi's LIFETIME (contexts, interfaces,
 // fonts) never touches elements, and the code that manages ELEMENTS never touches RmlUi's lifetime.
 //
-// It adopts the shell `assets/rml/menu.rml` authors (Display, Mods, Debug, Game, About), fills Mods from the title's
-// settings and the Debug and About tabs from its debug menu (TitleDebugRows), so nothing here names a title's rows.
+// A document is a title's own (GameRuntime::menuSkin) or `assets/rml/menu.rml`. It authors, and this wires:
+//   <select-button toggle|adjust|action="<id>"><key>, <value>   a row; `adjust="title:<setting id>"` is a title
+//   setting,
+//                                                                `help="..."` its line for #row_help
+//   <select-button open="<pane id>">                             a row that goes into a page (MenuPages)
+//   <pane id="..." title="...">                                  a page; with a <tab-bar>, the Nth tab's
+//   #page_title, #row_help                                       the open page's name and the focused row's help
+//   #title_settings                                              every title setting no authored row shows
+//   #title_debug, #about, #debug_status, #video_readout          filled from the title's debug menu and the renderer
+// A setting or action the document leaves out is an error in the log at load: the menu must cover all of them.
 #ifndef PSXPORT_UI_MENU_DOCUMENT_H
 #define PSXPORT_UI_MENU_DOCUMENT_H
 
+#include "menu_pages.h"
 #include "menu_pane.h"
 #include "menu_prompts.h"
 #include "menu_readouts.h"
@@ -24,6 +33,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -59,6 +70,9 @@ public:
   // and switch tab, Cross runs the row, Circle closes the menu. False when not ours.
   bool handle_button(std::uint16_t button);
 
+  // One page back; false on the root page or in a document of tabs.
+  bool back();
+
   // Every tab, pane and row with its kind, id, label and the text in the DOM, to the log.
   void dump() const;
 
@@ -84,6 +98,9 @@ private:
 
   void add_title_setting_rows(); // the title's declared settings on the Mods tab, which goes when there are none
   std::optional<psx::game::TitleSettingRow> find_title_setting_row(std::string_view id) const;
+  void report_uncovered() const; // the settings and actions no row shows
+  void refresh_focused();        // #row_help and the focused row's selected part, in a document of pages
+  void open_page(const std::string &id);
   void on_tab_selected(int index); // MenuTabBar's callback; call mTabBar->select() to change tab
   void focus_step(int dir);        // Down/Up, via RmlUi's own TAB navigation
   void activate_focused(int dir);
@@ -98,7 +115,10 @@ private:
 
   TitleDebugRows mDebugRows;
   MenuTabBar *mTabBar = nullptr;     // owned by Component::mChildren
-  MenuRow *mEditing = nullptr;       // the row Left/Right edit
+  std::optional<MenuPages> mPages;   // a document with no tab bar
+  Rml::Element *mHelp = nullptr;     // #row_help
+  std::set<std::string> mShownIds;   // the ids of the rows bound so far
+  MenuRow *mEditing = nullptr;       // the row Left/Right edit; in a document of pages, a focused row of parts
   MenuReadouts *mReadouts = nullptr; // owned by Component::mChildren
   std::vector<MenuPane *> mPanes;    // owned by Component::mChildren
   bool mVisible = false;

@@ -17,6 +17,7 @@ set(RT runtime/psx)
 set(MED ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen)
 
 include("${PSXPORT_ROOT}/cmake/dependency_prefix.cmake")
+include("${PSXPORT_ROOT}/cmake/menu_skin.cmake")
 
 # ---- RmlUi 6.3 (the overlay UI), static, Core + Debugger only --------------------------------
 # vendor/rmlui is a submodule of upstream RmlUi pinned at the 6.3 release, the workspace's standard
@@ -288,6 +289,7 @@ set(PSXPORT_FRAMEWORK_SRC
   # ---- runtime/ui: the overlay's component tree. One file pair per responsibility.
   ${PSXPORT_ROOT}/runtime/ui/ui_event.cpp           # ScopedEventListener — registration IS lifetime
   ${PSXPORT_ROOT}/runtime/ui/ui_component.cpp       # Component base + the ONE data->DOM text boundary
+  ${PSXPORT_ROOT}/runtime/ui/ui_file_interface.cpp  # RmlUi's files: a title's embedded menu, or disk
   ${PSXPORT_ROOT}/runtime/ui/ui_assets.cpp          # asset resolution that REFUSES to report success
   ${PSXPORT_ROOT}/runtime/ui/mod_row_model.cpp      # what a Mods toggle row means
   ${PSXPORT_ROOT}/runtime/ui/title_debug_rows.cpp   # the Debug tab rows a title's debug menu declares
@@ -296,7 +298,8 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/ui/menu_tab_bar.cpp       # the <tab> row and which one is selected
   ${PSXPORT_ROOT}/runtime/ui/menu_prompts.cpp       # the button prompts in the active pad's glyphs
   ${PSXPORT_ROOT}/runtime/ui/menu_readouts.cpp      # the live video, debug status and title readout lines
-  ${PSXPORT_ROOT}/runtime/ui/menu_document.cpp      # the tree over assets/rml/menu.rml
+  ${PSXPORT_ROOT}/runtime/ui/menu_pages.cpp         # the submenu stack of a document with no tab bar
+  ${PSXPORT_ROOT}/runtime/ui/menu_document.cpp      # the tree over a title's menu.rml or assets/rml/menu.rml
   ${PSXPORT_ROOT}/runtime/psx/platform/card_autosave.cpp # a title's autosave copies and backups beside the card
   ${PSXPORT_ROOT}/runtime/ui/stage_band.cpp         # the selector band over assets/rml/stage.rml
   ${PSXPORT_ROOT}/vendor/rmlui/Backends/RmlUi_Platform_SDL.cpp)

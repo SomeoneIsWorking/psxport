@@ -1,9 +1,11 @@
 #include "rmlui_library.h"
 
+#include "menu_skin.h"
 #include "render_device.h"
 #include "rmlui_render_gpu.h"
 #include "touch_painter.h"
 #include "ui_assets.h"
+#include "ui_file_interface.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
@@ -17,7 +19,9 @@ RmlUiLibrary::RmlUiLibrary(render::RenderDevice &device)
     : window_(device.window().window()), renderer_(std::make_unique<RmlRenderInterfaceGpu>(device)),
       touchPainter_(std::make_unique<TouchPainter>(*renderer_)) {
   system_ = std::make_unique<SystemInterface_SDL>(window_);
+  files_ = std::make_unique<UiFileInterface>();
   Rml::SetSystemInterface(system_.get());
+  Rml::SetFileInterface(files_.get());
   Rml::SetRenderInterface(renderer_.get());
   ready_ = Rml::Initialise();
   if (!ready_) {
@@ -54,6 +58,25 @@ void RmlUiLibrary::toggleDebugger(Rml::Context *context) {
     Rml::Debugger::SetContext(context);
   }
   Rml::Debugger::SetVisible(debuggerUp_ && !Rml::Debugger::IsVisible());
+}
+
+std::string RmlUiLibrary::mountSkin(const MenuSkin &skin) {
+  if (files_->mount(skin)) {
+    int fonts = 0;
+    for (const EmbeddedFile &file : skin.files) {
+      if (!file.name.ends_with(".ttf") && !file.name.ends_with(".otf")) {
+        continue;
+      }
+      const std::string path = UiFileInterface::pathOf(skin, file.name);
+      if (Rml::LoadFontFace(path)) {
+        ++fonts;
+      } else {
+        lucent::error("rmlui", "the font engine rejects {}", path);
+      }
+    }
+    lucent::info("rmlui", "menu skin {}: {} files, {} fonts", skin.name, skin.files.size(), fonts);
+  }
+  return UiFileInterface::pathOf(skin, kSkinDocument);
 }
 
 RmlUiLibrary::~RmlUiLibrary() {

@@ -27,6 +27,11 @@ public:
     return true;
   }
 
+  // False hides the row for now; asked every frame its pane is shown.
+  virtual bool offered() const {
+    return true;
+  }
+
   // Current display text; false keeps the authored `<value>`, as an action row does.
   virtual bool text(std::string &out) const {
     (void)out;
@@ -64,8 +69,10 @@ public:
 };
 
 std::unique_ptr<RowBinding> make_mod_toggle_binding(Mods *mods, std::string id);
-// A title's declared integer setting: shows the value and unit, steps within the declared range and persists.
-std::unique_ptr<RowBinding> make_title_setting_binding(const psx::game::TitleIntSetting *setting, Mods *mods);
+// A title's declared integer setting: shows the value and unit, steps through the values `offers` allows
+// (GameRuntime::offersTitleSettingValue) and persists.
+std::unique_ptr<RowBinding>
+make_title_setting_binding(const psx::game::TitleIntSetting *setting, Mods *mods, std::function<bool(long)> offers);
 // A row of a title's settings (psx::game::TitleSettingRow), one part per setting: Left/Right choose a part, Cross
 // cycles it, and each part shows its name, lit while on.
 std::unique_ptr<RowBinding> make_title_setting_row_binding(std::span<const psx::game::TitleIntSetting> parts,
@@ -88,11 +95,18 @@ public:
   bool move(int dir);
   // Left/Right belong to a choice, slider or row of parts only while it is edited (A enters, A or B leaves); otherwise
   // they change tab.
+  bool offered() const {
+    return !mBinding || mBinding->offered();
+  }
   bool takes_arrows() const {
     return mBinding && (mBinding->steps_with_arrows() || mBinding->has_parts());
   }
   bool has_parts() const {
     return mBinding && mBinding->has_parts();
+  }
+  // A value Left and Right may step where they do not change tab: any setting, no action.
+  bool has_values() const {
+    return mBinding && mBinding->values() > 1;
   }
   bool editing() const {
     return mEditing;
@@ -107,6 +121,7 @@ private:
   std::function<void(MenuRow &)> mOnClick;
   LiveText mValue;
   bool mEditing = false;
+  bool mShown = true;
 };
 
 } // namespace psx::ui

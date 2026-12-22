@@ -101,6 +101,7 @@ void DisplayPresenter::buildInBetween() {
 
 void DisplayPresenter::buildHostPicture(const std::uint8_t *rgba, PixelSize size, float fade) {
   finishShow();
+  core_.game->rml_overlay.newFrame();
   core_.game->render().buildImage(rgba, size, fade);
 }
 

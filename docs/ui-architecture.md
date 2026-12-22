@@ -24,7 +24,7 @@ headless-operation, content-authoring, and testability requirements; the codemap
     runtime/ui/menu_pane.{h,cpp}           one tab's page of rows
     runtime/ui/menu_tab_bar.{h,cpp}        the <tab> row and which one is selected
     runtime/ui/menu_readouts.{h,cpp}       the live video line, the debug status and the title's readouts
-    runtime/ui/menu_document.{h,cpp}       the tree over assets/rml/menu.rml
+    runtime/ui/menu_document.{h,cpp}       the tree over the title's menu.rml, else assets/rml/menu.rml
 
     assets/rml/menu.rml                    the document — CONTENT, shipped, per-game
     assets/rml/menu.rcss, rml.rcss         the stylesheets — no CSS lives in C++
@@ -90,6 +90,33 @@ If the "not yet" holds, the operator should remove the dead vendored copy rather
 implying a stack that grep says does not exist (re-vendoring later is one `git clone`):
 
     git rm -r vendor/imgui
+
+## A title's own menu
+
+Every title draws its own overlay menu (plan 0237). The framework keeps what a row does; the title decides layout, grouping
+and look.
+
+1. Put `menu.rml`, its styles, fonts and pictures in the title's `assets/menu/`, each third-party font with its licence.
+2. CMake: `psxport_add_menu_skin(<target> NAME <name> DIR <folder>)`.
+3. Return `&<name>_menu::skin` from `GameRuntime::menuSkin()`; include `<name>_menu_skin.h`.
+
+The document has no `<tab-bar>`: its first `<pane>` is the root page and `open="<pane id>"` rows lead to the others.
+`runtime/ui/menu_document.h` lists the rows, hosts and ids a document may author. Files are read by relative path, and
+`../framework/<file>` reaches `assets/rml/` (`rml.rcss`). PromptFont is loaded for `<glyph>`.
+
+- Group settings by what the player is looking for, at most about eight rows a page, with pages under pages. Show every
+  setting, also those the game's own Options carries, so nothing is looked for in the wrong menu.
+- Give each row a plain `help` line, shown in `#row_help` while the row has the focus.
+- A title leaves a choice out while the player has not earned it through `GameRuntime::offersTitleSettingValue`; a row
+  with nothing left to choose is hidden (Tomba! 2's abilities, each lent by a suit he has found).
+- A setting or action no row shows is an error in the log at load ("the menu leaves out: ..."). `#title_settings` takes the
+  title settings no row names; `#title_debug` and `#about` are filled from the title.
+- Take fonts, colours, frames and cursor from the game's own menus. Draw new art after them, never game data, and share no
+  look with another title.
+- Lengths in `vh` keep the menu's share of the window the same at every size. The renderer has no `box-shadow`, `filter`,
+  `opacity` or `backdrop-filter`; gradients, images, `ninepatch`, `border-radius` and font effects work.
+
+Tomba! 2's `assets/menu/` is the worked example.
 
 ## Driving the menu without a window
 

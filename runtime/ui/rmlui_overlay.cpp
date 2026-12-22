@@ -9,6 +9,7 @@
 #include "rmlui_render_gpu.h"
 
 #include "../ui/menu_document.h"
+#include "../ui/menu_skin.h"
 #include "../ui/stage_band.h"
 #include "../ui/ui_assets.h"
 
@@ -68,7 +69,11 @@ void RmlOverlay::init(psx::ui::RmlUiLibrary &library, psx::present::PixelSize si
   assets.open();
 
   std::string doc_path;
-  const bool have_doc = assets.require("menu.rml", doc_path);
+  const psx::ui::MenuSkin *skin = game != nullptr ? game->core.runtime.menuSkin() : nullptr;
+  const bool have_doc = skin != nullptr || assets.require("menu.rml", doc_path);
+  if (skin != nullptr) {
+    doc_path = library.mountSkin(*skin);
+  }
   assets.report();
 
   if (sink_w <= 0 || sink_h <= 0) {
@@ -102,12 +107,12 @@ void RmlOverlay::init(psx::ui::RmlUiLibrary &library, psx::present::PixelSize si
   mMenu = std::make_unique<psx::ui::MenuDocument>(c, d, game);
 
   lucent::info("rmlui",
-               "overlay up (sink {}x{}, {}/{} fonts, {} tabs / {} rows, ESC to toggle)",
+               "overlay up (sink {}x{}, {}/{} fonts, {} panes / {} rows, ESC to toggle)",
                sink_w,
                sink_h,
                library.fontsLoaded(),
                psx::ui::RmlUiLibrary::kFontCount,
-               mMenu->tab_count(),
+               mMenu->pane_count(),
                mMenu->row_count());
 }
 
@@ -149,7 +154,9 @@ void RmlOverlay::event(const SDL_Event *e) {
       lucent::warn("rmlui", "ESC ignored: no menu document loaded (see the LoadDocument error above)");
       return;
     }
-    setVisible(!mMenu->visible());
+    if (!mMenu->back()) {
+      setVisible(!mMenu->visible());
+    }
     return;
   }
   // The pad's Esc is Guide, or L3 + R3 where Guide never reaches the game (issue 0216); no title presses both sticks.

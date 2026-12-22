@@ -175,6 +175,14 @@ void ModRowModel::step(Mods &m, std::string_view id, int dir) {
   m.save();
 }
 
+std::vector<std::string_view> ModRowModel::ids() {
+  std::vector<std::string_view> out{kFullscreen, kTouchControls};
+  for (const ToggleRow &row : kToggleRows) {
+    out.emplace_back(row.id);
+  }
+  return out;
+}
+
 int ModRowModel::toggle_count() {
   return static_cast<int>(sizeof(kToggleRows) / sizeof(kToggleRows[0])) + 2;
 }

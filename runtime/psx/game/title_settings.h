@@ -25,7 +25,9 @@ struct TitleIntSetting {
   bool gameMenu = false;
 
   std::string text() const {
-    const long value = range.clamp(var->get());
+    return text(range.clamp(var->get()));
+  }
+  std::string text(long value) const {
     const long step = range.step > 0 ? range.step : 1;
     const auto index = static_cast<std::size_t>((value - range.min) / step);
     return index < labels.size() ? std::string(labels[index]) : std::to_string(value) + unit;

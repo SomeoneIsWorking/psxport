@@ -1,7 +1,7 @@
 ---
 id: 0237
 title: A custom UI for every title, replacing the Dusklight-derived menu
-status: planned
+status: in-progress
 created: 2026-12-21
 ---
 
@@ -29,6 +29,12 @@ The same request covers the non-PSX ports: X-Men Legends II (xmen2 plan 218), Li
 - Generic art (button prompts, device icons) still comes from `port-assets`.
 - Each design is shown as frames from the running port, one option per title; after two rejected
   options, a numbered sheet of choices.
+
+## Progress
+
+- 2026-12-22: the framework half: a title's own document, styles, fonts and pictures built into its product, pages that open
+  from rows, a help line, and an error for any setting left out (`docs/ui-architecture.md` A title's own menu).
+- Tomba! 2 is the first title (psx-tomba `assets/menu/`).
 
 ## Done when
 

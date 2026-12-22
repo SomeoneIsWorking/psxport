@@ -128,6 +128,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/debug/crash_report.*` — a crash's bug report: draft armed at session start, finished by the watchdog's fault, timeout and spin handlers, removed by its interrupt
 - `runtime/psx/debug/draw_list_report.*` — bug report `draws.jsonl`: the reported record's entries with screenshot boxes and writers
 - `runtime/ui/` — RmlUi overlay menu: library (one Rml::Initialise per device), document, tabs, rows, readouts, `<glyph>` button prompts (`menu_prompts`), pad navigation, toggles, wrapped stepping, the Mods tab of the title's settings with rows of parts (`menu_row`), Debug and About tabs generated from the title debug menu (`title_debug_rows`), SDL_GPU render interface and touch-ui's painter over it (`touch_painter`), assets
+- `runtime/ui/menu_skin.h`, `cmake/menu_skin.cmake`, `tools/embed_menu_skin.py` — a title's own overlay menu (its document, styles, fonts and pictures, built into the product; `GameRuntime::menuSkin`); `runtime/ui/menu_pages.*` — the pages it opens and backs out of; `runtime/ui/ui_file_interface.*` — how RmlUi reads those files (`docs/ui-architecture.md` A title's own menu)
 - `runtime/ui/stage_band.*` — the title selector's bottom band: every title's name, the selected one bright, the hint line
 - `assets/rml/` — overlay menu and selector band markup, styles, fonts
 - `bios/`, `scripts/build_openbios.py`, `patches/openbios/` — fast-boot OpenBIOS image

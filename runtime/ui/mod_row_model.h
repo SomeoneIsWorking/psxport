@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 class Mods;
 
@@ -28,6 +29,8 @@ public:
   static void step(Mods &m, std::string_view id, int dir);
 
   static int toggle_count();
+  // Every toggle row, for a menu to be checked against.
+  static std::vector<std::string_view> ids();
 };
 
 } // namespace psx::ui

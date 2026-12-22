@@ -2,6 +2,8 @@
 #include "rmlui_render_gpu.h"
 #include "render_device.h"
 
+#include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/Vertex.h>
 #include <SDL3_image/SDL_image.h>
 #include <algorithm>
@@ -216,7 +218,12 @@ void RmlRenderInterfaceGpu::ReleaseGeometry(Rml::CompiledGeometryHandle geometry
 // An <img> file (a bug report's captured frames): decoded by SDL_image, converted to the RGBA byte order
 // GenerateTexture uploads, and premultiplied, because RmlUi 6 blends every texture as premultiplied alpha.
 Rml::TextureHandle RmlRenderInterfaceGpu::LoadTexture(Rml::Vector2i &texture_dimensions, const Rml::String &source) {
-  SDL_Surface *loaded = IMG_Load(source.c_str());
+  Rml::String file;
+  if (!Rml::GetFileInterface()->LoadFile(source, file)) {
+    lucent::error("rmlui", "cannot read image {}", source);
+    return 0;
+  }
+  SDL_Surface *loaded = IMG_Load_IO(SDL_IOFromConstMem(file.data(), file.size()), true);
   if (!loaded) {
     lucent::error("rmlui", "cannot load image {}: {}", source, SDL_GetError());
     return 0;

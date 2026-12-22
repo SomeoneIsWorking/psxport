@@ -38,16 +38,36 @@ private:
 
 class TitleSettingBinding final : public RowBinding {
 public:
-  TitleSettingBinding(const psx::game::TitleIntSetting *setting, Mods *mods) : mSetting(setting), mMods(mods) {}
+  TitleSettingBinding(const psx::game::TitleIntSetting *setting, Mods *mods, std::function<bool(long)> offers)
+      : mSetting(setting), mMods(mods), mOffers(std::move(offers)) {}
+  bool offered() const override {
+    const psx::config::SteppedRange &range = mSetting->range;
+    for (long value = range.stepped(range.min, 1);; value = range.stepped(value, 1)) {
+      if (value != range.min && mOffers(value)) {
+        return true;
+      }
+      if (range.stepped(value, 1) == value) {
+        return false;
+      }
+    }
+  }
   bool text(std::string &out) const override {
-    out = mSetting->text();
+    out = mSetting->text(current());
     return true;
   }
   void step(int dir) override {
-    if (steps_with_arrows()) {
-      mSetting->var->set(mSetting->range.stepped(mSetting->var->get(), dir), psx::config::Layer::Value);
-    } else {
-      mSetting->cycle();
+    const psx::config::SteppedRange &range = mSetting->range;
+    const long from = current();
+    for (long value = from;;) {
+      const long next = steps_with_arrows() ? range.stepped(value, dir) : range.cycled(value);
+      if (next == value || next == from) {
+        break;
+      }
+      value = next;
+      if (value == range.min || mOffers(value)) {
+        mSetting->var->set(value, psx::config::Layer::Value);
+        break;
+      }
     }
     if (mMods) {
       mMods->save();
@@ -58,8 +78,15 @@ public:
   }
 
 private:
+  // The stored value, or the first while the stored one is not offered.
+  long current() const {
+    const long value = mSetting->range.clamp(mSetting->var->get());
+    return mOffers(value) ? value : mSetting->range.min;
+  }
+
   const psx::game::TitleIntSetting *mSetting;
   Mods *mMods;
+  std::function<bool(long)> mOffers;
 };
 
 class TitleSettingRowBinding final : public RowBinding {
@@ -129,8 +156,9 @@ private:
 std::unique_ptr<RowBinding> make_mod_toggle_binding(Mods *mods, std::string id) {
   return std::make_unique<ModToggleBinding>(mods, std::move(id));
 }
-std::unique_ptr<RowBinding> make_title_setting_binding(const psx::game::TitleIntSetting *setting, Mods *mods) {
-  return std::make_unique<TitleSettingBinding>(setting, mods);
+std::unique_ptr<RowBinding>
+make_title_setting_binding(const psx::game::TitleIntSetting *setting, Mods *mods, std::function<bool(long)> offers) {
+  return std::make_unique<TitleSettingBinding>(setting, mods, std::move(offers));
 }
 std::unique_ptr<RowBinding> make_title_setting_row_binding(std::span<const psx::game::TitleIntSetting> parts,
                                                            Mods *mods) {
@@ -151,6 +179,14 @@ MenuRow::MenuRow(Rml::Element *root, std::unique_ptr<RowBinding> binding, std::f
 }
 
 void MenuRow::update() {
+  if (mRoot && offered() != mShown) {
+    mShown = !mShown;
+    if (mShown) {
+      mRoot->RemoveProperty("display");
+    } else {
+      mRoot->SetProperty("display", "none");
+    }
+  }
   std::string txt;
   if (mBinding && mBinding->markup(txt, mEditing)) {
     mValue.set_markup(txt);

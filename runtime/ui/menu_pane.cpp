@@ -37,7 +37,7 @@ void MenuPane::set_shown(bool shown) {
 
 bool MenuPane::focus_first_row() {
   for (MenuRow *r : mRows) {
-    if (r->focus()) {
+    if (r->offered() && r->focus()) {
       return true;
     }
   }

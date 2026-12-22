@@ -37,6 +37,9 @@ class NativeStatePort;
 namespace psx::mods {
 class ModelSlots;
 } // namespace psx::mods
+namespace psx::ui {
+struct MenuSkin;
+} // namespace psx::ui
 
 namespace psx::game {
 
@@ -219,6 +222,11 @@ public:
     return false;
   }
 
+  // The title's own overlay menu (psxport_add_menu_skin); null shows the framework's. It outlives every Game.
+  virtual const psx::ui::MenuSkin *menuSkin() const {
+    return nullptr;
+  }
+
   // ---- Debug and run
 
   // The title's debug verbs, readouts, sound test and About lines; outlives every Game.
@@ -252,6 +260,14 @@ public:
   // Stepped settings-menu rows; the span outlives every Game.
   virtual std::span<const TitleIntSetting> titleIntSettings() const {
     return {};
+  }
+  // Whether the menu offers `value` of `setting` now; a title leaves out a choice the player has not earned. A setting
+  // with nothing offered but its first value has no row.
+  virtual bool offersTitleSettingValue(Core &core, const TitleIntSetting &setting, long value) const {
+    (void)core;
+    (void)setting;
+    (void)value;
+    return true;
   }
 
 protected:
