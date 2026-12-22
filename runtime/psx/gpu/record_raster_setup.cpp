@@ -2451,6 +2451,41 @@ bool canvasSurvives(const RecordCanvas &canvas, int displayWidth, int reach) {
   return reach > 0 && canvas.reach == reach && canvas.buffer.x1 - canvas.buffer.x0 == displayWidth;
 }
 
+namespace {
+
+// The most rows a display shows of one buffer without interlace.
+constexpr int kFieldRows = 256;
+
+} // namespace
+
+bool canvasHolds(const RecordCanvas &canvas, const RecordRect &display, int reach) {
+  const RecordRect &buffer = canvas.buffer;
+  return !canvas.crop() && canvas.reach == reach &&
+         (buffer == display || (canvas.height() <= kFieldRows && buffer.x0 == display.x0 && buffer.x1 == display.x1 &&
+                                buffer.y0 <= display.y0 && buffer.y1 >= display.y1));
+}
+
+RecordRect canvasRowsDrawn(const RecordCanvas &canvas, const present::FrameRecord &record) {
+  RecordRect rows = canvas.buffer;
+  if (canvas.crop()) {
+    return rows;
+  }
+  for (const present::RecordEntry &entry : record.entries()) {
+    const auto *primitive = std::get_if<present::DrawPrimitive>(&entry);
+    if (primitive == nullptr || !drawAreaSpansBuffer(primitive->state, canvas.buffer)) {
+      continue;
+    }
+    const Clip area = nativeClip(primitive->state);
+    const int y0 = std::min(rows.y0, area.y0);
+    const int y1 = std::max(rows.y1, area.y1 + 1);
+    if (y1 - y0 <= kFieldRows) {
+      rows.y0 = y0;
+      rows.y1 = y1;
+    }
+  }
+  return rows;
+}
+
 RecordCanvas cropCanvas(const RecordRect &display, int p, int q, int unit) {
   const int width = display.x1 - display.x0;
   const int height = display.y1 - display.y0;

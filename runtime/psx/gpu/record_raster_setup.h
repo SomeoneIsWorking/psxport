@@ -324,6 +324,15 @@ struct RecordCanvas {
 // title may differ in height, so each keeps its own canvas and only a widening or width change retires one.
 bool canvasSurvives(const RecordCanvas &canvas, int displayWidth, int reach);
 
+// Whether margin canvas `canvas` holds `display`: the same columns and reach, and rows around its rows. A display
+// shorter than its draw area, as a title's opening and closing bars make it, keeps the canvas its frame drew into. A
+// canvas taller than one field's rows holds only its exact display, never one of two buffers stacked in those rows.
+bool canvasHolds(const RecordCanvas &canvas, const RecordRect &display, int reach);
+
+// The buffer of margin canvas `canvas` with its rows grown to those of `record`'s draw areas that draw into it, within
+// one field's rows.
+RecordRect canvasRowsDrawn(const RecordCanvas &canvas, const present::FrameRecord &record);
+
 // The crop canvas of `display` keeping `p`/`q` of its rows at unit `unit` (present::CropBand, present::cropUnit): the
 // world at q * unit, the UI at p * unit, centred over it.
 RecordCanvas cropCanvas(const RecordRect &display, int p, int q, int unit);

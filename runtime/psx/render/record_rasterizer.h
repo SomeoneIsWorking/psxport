@@ -205,9 +205,11 @@ private:
     // (RecordRasterPlan::overwritten); an in-between drawn over `before` must overwrite it the same way.
     std::vector<gpu::RecordRect> staleBefore;
   };
-  // `shape`'s window is the drawn window of the record that last drew it, `view` that record's view.
+  // `shape`'s window is the drawn window of the record that last drew it, `view` that record's view. A margin canvas's
+  // buffer has the rows its frames draw, of which `display` is the part last shown.
   struct Canvas {
     gpu::RecordCanvas shape;
+    gpu::RecordRect display;
     present::HorizontalMargins view;
     Plane plane;
     std::uint64_t shown = 0;
@@ -234,6 +236,9 @@ private:
   void clearCanvas(Canvas &canvas);
   // A new canvas of `shape` and `windows`, seeded from the image; the least recently shown goes when all are taken.
   Canvas &addCanvas(const gpu::RecordCanvas &shape, const present::RecordWindows &windows);
+  // Every margin canvas grown to the rows `record` draws beside its buffer (gpu::canvasRowsDrawn), what it holds kept,
+  // so a display that next shows more rows finds them drawn. Only before a present, which names the new textures.
+  void growCanvases(const present::FrameRecord &record);
   // `record` rasterized on top of the image and canvases, the state before it kept.
   void apply(const present::FrameRecord &record);
   // The restore(): the device's VRAM, the carried canvases and the carried records drawn again.

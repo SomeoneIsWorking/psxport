@@ -555,8 +555,7 @@ RecordRasterizer::Canvas *RecordRasterizer::canvasFor(const RecordView &view) {
   const RecordCanvas shape = viewShape(view);
   for (Canvas &canvas : canvases_) {
     // A margin canvas's window changes with the records drawing it; its allocation does not.
-    if (canvas.shape.crop() ? canvas.shape == shape
-                            : canvas.shape.buffer == shape.buffer && canvas.shape.reach == shape.reach) {
+    if (canvas.shape.crop() ? canvas.shape == shape : gpu::canvasHolds(canvas.shape, shape.buffer, shape.reach)) {
       return &canvas;
     }
   }
@@ -591,7 +590,7 @@ bool RecordRasterizer::drewCanvas(const gpu::RecordRasterPlan &plan, std::size_t
   }
   const Canvas &canvas = canvases_[index];
   return !canvas.shape.crop() && std::ranges::any_of(plan.batches, [&](const gpu::RecordBatch &batch) {
-    const RecordRect &buffer = canvas.shape.buffer;
+    const RecordRect &buffer = canvas.display;
     return std::ranges::any_of(batch.planes[0].dirty.rects(), [&](const RecordRect &dirty) {
       return dirty.x0 < buffer.x1 && buffer.x0 < dirty.x1 && dirty.y0 < buffer.y1 && buffer.y0 < dirty.y1;
     });
@@ -657,11 +656,20 @@ void RecordRasterizer::showCanvas(const RecordView &view, const present::RecordW
   if (canvas == nullptr) {
     canvas = &addCanvas(shape, windows);
   }
+  canvas->display = view.display;
   canvas->shown = ++shows_;
 }
 
 RecordRasterizer::Canvas &RecordRasterizer::addCanvas(const RecordCanvas &shape,
                                                       const present::RecordWindows &windows) {
+  // Buffers never share pixels, so a margin canvas over these is of a layout the title left.
+  std::erase_if(canvases_, [&](Canvas &canvas) {
+    const bool left = !shape.crop() && gpu::rectsOverlap(canvas.shape.buffer, shape.buffer);
+    if (left) {
+      releasePlane(canvas.plane);
+    }
+    return left;
+  });
   if (canvases_.size() == static_cast<std::size_t>(gpu::kRecordMaxCanvases)) {
     auto oldest = std::min_element(canvases_.begin(), canvases_.end(), [](const Canvas &a, const Canvas &b) {
       return a.shown < b.shown;
@@ -672,6 +680,7 @@ RecordRasterizer::Canvas &RecordRasterizer::addCanvas(const RecordCanvas &shape,
   const bool crop = shape.crop();
   Canvas added;
   added.shape = shape;
+  added.display = shape.buffer;
   if (!crop) {
     setWindow(added.shape, windows.drawn);
     added.view = windows.view;
@@ -698,6 +707,30 @@ void RecordRasterizer::clearCanvas(Canvas &canvas) {
   }
 }
 
+void RecordRasterizer::growCanvases(const present::FrameRecord &record) {
+  for (Canvas &canvas : canvases_) {
+    const RecordRect rows = gpu::canvasRowsDrawn(canvas.shape, record);
+    if (rows == canvas.shape.buffer || std::ranges::any_of(canvases_, [&](const Canvas &other) {
+          return &other != &canvas && gpu::rectsOverlap(other.shape.buffer, rows);
+        })) {
+      continue;
+    }
+    const int down = canvas.shape.buffer.y0 - rows.y0;
+    canvas.shape.buffer = rows;
+    Plane old = std::exchange(canvas.plane, makePlane(canvas.shape, scale_));
+    clearCanvas(canvas);
+    const RecordRect whole{0, 0, old.width, old.height};
+    copyTexture({.from = old.image, .source = whole, .to = canvas.plane.image, .toY = down, .scale = scale_});
+    copyTexture({.from = old.before, .source = whole, .to = canvas.plane.before, .toY = down, .scale = scale_});
+    canvas.plane.staleBefore = std::move(old.staleBefore);
+    for (RecordRect &stale : canvas.plane.staleBefore) {
+      stale.y0 += down;
+      stale.y1 += down;
+    }
+    releasePlane(old);
+  }
+}
+
 void RecordRasterizer::seedCrop(Canvas &canvas) {
   const auto index = static_cast<std::size_t>(&canvas - canvases_.data());
   std::array<RecordCanvas, gpu::kRecordMaxCanvases> shapes{};
@@ -715,17 +748,20 @@ void RecordRasterizer::present(const RecordView &view, bool inBetween, const pre
   } else if (canvas != nullptr) {
     const present::RecordWindows shown =
         windows != nullptr ? *windows : present::RecordWindows{canvas->view, {canvas->shape.left, canvas->shape.right}};
-    const RecordRect &buffer = canvas->shape.buffer;
+    // The displayed rows of the canvas's.
+    const RecordRect &display = view.display;
+    const int y0 = display.y0 - canvas->plane.originY;
+    const int y1 = display.y1 - canvas->plane.originY;
+    const auto shownRows = [&](RecordRect window) {
+      return RecordRect{window.x0, y0, window.x1, y1};
+    };
     presented_ = {inBetween ? canvas->plane.inBetween : canvas->plane.image,
-                  windowOf(canvas->shape, shown.view),
-                  windowOf(canvas->shape, shown.drawn),
+                  shownRows(windowOf(canvas->shape, shown.view)),
+                  shownRows(windowOf(canvas->shape, shown.drawn)),
                   scale_,
                   gpu::VramPoint{canvas->plane.originX, canvas->plane.originY},
                   inBetween ? vram_.inBetween : vram_.image,
-                  {buffer.x0 - canvas->plane.originX,
-                   buffer.y0 - canvas->plane.originY,
-                   buffer.x1 - canvas->plane.originX,
-                   buffer.y1 - canvas->plane.originY}};
+                  shownRows({display.x0 - canvas->plane.originX, 0, display.x1 - canvas->plane.originX, 0})};
   } else {
     presented_ = {inBetween ? vram_.inBetween : vram_.image, view.display, view.display, scale_, gpu::VramPoint{0, 0}};
   }
@@ -737,6 +773,7 @@ void RecordRasterizer::update(const present::FrameRecord &record,
                               const RecordView &view) {
   ensureImage(std::max(scale, 1));
   showCanvas(view, record.windows());
+  growCanvases(record);
   advance(record, vram);
   present(view, false, nullptr);
 }
@@ -868,6 +905,7 @@ void RecordRasterizer::redrawRestored(const RecordView &view) {
   showCanvas(view, records.back().windows());
   for (const present::FrameRecord &record : records) {
     if (!record.entries().empty()) {
+      growCanvases(record);
       apply(record);
     }
   }
@@ -884,6 +922,7 @@ bool RecordRasterizer::drawInBetween(const present::FrameRecord &record, int sca
   if (!onImage && !(beforeHeld_ && record.sequence() == beforeOf_)) {
     return false;
   }
+  growCanvases(record);
   const present::RecordWindows windows = record.windows();
   const present::HorizontalMargins margins = windows.drawn;
   const gpu::RecordRasterPlan &plan = planner_.plan(record, scale_, canvasShapes(margins), readBack_, false, depth_);
@@ -951,6 +990,9 @@ bool RecordRasterizer::show(SDL_GPUCommandBuffer *&cmd,
   redrawRestored(cmd, scale, view);
   cmd_ = cmd;
   bool drewComposed = false;
+  if (composed != nullptr && advanceToRecord) {
+    growCanvases(record);
+  }
   if (composed != nullptr && drawInBetween(*composed, scale, view)) {
     if (advanceToRecord) {
       advance(record, vram);

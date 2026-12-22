@@ -748,7 +748,9 @@ for the displayed rect. `RenderState::buildDisplay` latches it once per present,
 or drawn, so every reader of `guestDisplay.plan()` sees this present's plan. A title's guest projection plan there keeps the retail centre and draw width
 (`projectionCenterX`, `guestDrawWidth`): the canvas, not a wider draw area, holds the margins, and the
 title widens only what it culls. `RecordRasterizer` keeps a canvas per displayed buffer (at most two, the
-least recently shown is dropped; a widening or width change retires both, a split change or a height difference between the two buffers does not): the buffer plus a reach of 2M columns each side, at scale, cleared and seeded from the image when made; a resync reseeds only the buffer's columns.
+least recently shown is dropped; a widening or width change retires both, a split change or a height difference between the two buffers does not; one over rows a new one takes goes): the rows
+the title's frames draw, which the displayed ones are part of (`gpu::canvasHolds`, `gpu::canvasRowsDrawn`: at most one
+field's rows, so buffers stacked in VRAM never share a canvas), plus a reach of 2M columns each side, at scale, cleared and seeded from the image when made; a resync reseeds only the buffer's columns.
 Each `FrameRecord` carries its windows (`FrameRecord::windows`, `RecordWindows`): `FramePresenter::commit` stamps
 `present::frameWindows` at the seal, and a replayed in-between stamps its own inside the replay. `frameWindows` asks the
 title's `GuestWidescreenProjection::pictureBeyondBuffer` how far the sealed frame's view reaches beyond the buffer on each
