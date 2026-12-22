@@ -214,7 +214,7 @@ void BugReportSession::attachScreen(Core &core, lucent::bug_report::Draft &draft
   }
 
   draft.add_fact("present frame", std::to_string(game.display.frame()));
-  draft.add_fact("build", std::string(game.buildIdentity));
+  draft.add_fact("build", game.buildIdentity);
 }
 
 void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft) {
