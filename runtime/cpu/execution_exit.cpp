@@ -45,6 +45,8 @@ const char *executionExitName(ExecutionExitReason reason) {
     return "cooperative-yield";
   case ExecutionExitReason::ProcessExit:
     return "process-exit";
+  case ExecutionExitReason::ExceptionReturn:
+    return "exception-return";
   case ExecutionExitReason::Fault:
     return "fault";
   }

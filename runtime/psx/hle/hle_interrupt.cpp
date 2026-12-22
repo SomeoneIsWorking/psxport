@@ -19,10 +19,6 @@
 
 namespace {
 
-void dispatchCustomExceptionExit(Core *core, uint32_t address) {
-  psx::cpu::callGuestNow(*core, "BIOS custom exception exit", address);
-}
-
 // A guest-supplied word that names no loaded image faults when dispatched.
 void reportUnloadedEntry(Core &core, const char *slot, uint32_t elem, uint32_t entry, uint32_t at) {
   if (core.imageCatalog().resolve(entry).has_value()) {
@@ -242,8 +238,7 @@ void Hle::irqPoll(Core *c) {
     const InterruptScope scope(*this, *c);
     c->r[psx::cpu::kRa] = kInterruptReturnSentinel;
     custom_exit_active = 1;
-    const BiosInterruptDispatchResult result =
-        psx::hle::dispatchInterruptCustomExit(c, exception_exit_buf, dispatchCustomExceptionExit);
+    const BiosInterruptDispatchResult result = psx::hle::dispatchInterruptCustomExit(c, exception_exit_buf);
     custom_exit_active = 0;
     if (result != BiosInterruptDispatchResult::ReturnedFromException) {
       lucent::error("irq", "custom exception exit violated B0:0x17 contract (result={})", (int)result);

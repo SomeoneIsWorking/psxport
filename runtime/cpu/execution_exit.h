@@ -16,6 +16,7 @@ enum class ExecutionExitReason : std::uint8_t {
   FrameBoundary,
   CooperativeYield,
   ProcessExit,
+  ExceptionReturn, // the guest ended an interrupt through B0:0x17 ReturnFromException
   Fault,
 };
 

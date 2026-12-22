@@ -3,7 +3,7 @@ id: 0175
 title: guest execution allocates on every native and host-service call
 status: open
 created: 2026-10-21
-updated: 2026-12-05
+updated: 2026-12-22
 ---
 
 # 0175: guest execution allocates on every native and host-service call
@@ -45,12 +45,11 @@ stacks sampled; `scratch/cost-audit/`, reduced stacks in `stk-new/*/alloc_top.tx
 - Host side: `HostInput::rescanControllers` called `SDL_GetGamepads` on every poll; it rescans on a gamepad added or
   removed event `drainEvents` saw, or a change of the physical-pad setting.
 
+## Exception return (2026-12-22)
+`ReturnFromException` and a custom interrupt exit no longer throw: they end the guest segment with a typed
+`ExecutionExitReason`, which `hle_interrupt.cpp` handles after the segment has committed its state.
+
 Still open, in this issue's scope:
-- `hle::returnFromException` throws once per interrupt return that takes a custom exit; the fix is a typed executor
-  exit.
 - `SideEffectJournal::append`, `GuestCallCensus::recordCompleted` and `GpuPerf::presentSummary` were not re-examined.
 - Outside our code: radv inside `SDL_SubmitGPUCommandBuffer` and the swapchain acquire (about 60% of Crash 1's count)
   and Lightrec compiling cold blocks, which falls to zero on a compiled screen.
-
-## Session transcripts (2026-12-05)
-Transcripts: filed 2026-10-21 ("filed this as psxport 0175 and did not fix it"); no later session reports the `returnFromException` throw replaced (`bios_interrupt.cpp` still throws at HEAD).

@@ -1,5 +1,7 @@
 #include "bios_interrupt.h"
 #include "core.h"
+#include "execution_control.h"
+#include "guest_call.h"
 #include <cstdlib>
 #include <lucent/log.h>
 
@@ -10,8 +12,6 @@ constexpr uint32_t kSpOffset = 0x04u;
 constexpr uint32_t kFpOffset = 0x08u;
 constexpr uint32_t kS0Offset = 0x0Cu;
 constexpr uint32_t kGpOffset = 0x2Cu;
-
-struct ReturnFromException {};
 
 uint32_t enterInterruptCustomExit(Core *c, uint32_t buffer) {
   if (!buffer) {
@@ -68,23 +68,25 @@ bool psx::hle::enterInterruptHandlerContext(Core *c, uint32_t buffer) {
 }
 
 BiosInterruptDispatchResult
-psx::hle::dispatchInterruptCustomExit(Core *c, uint32_t buffer, BiosInterruptGuestDispatch dispatch) {
+psx::hle::dispatchInterruptCustomExit(Core *c, uint32_t buffer) {
   const uint32_t resume = enterInterruptCustomExit(c, buffer);
-  if (!resume || !dispatch) {
+  if (!resume) {
     return BiosInterruptDispatchResult::Refused;
   }
-  try {
-    dispatch(c, resume);
-  } catch (const ReturnFromException &) {
+  const psx::cpu::ExecutionResult result = psx::cpu::dispatchGuestNow(*c, resume);
+  if (result.reason == psx::cpu::ExecutionExitReason::ExceptionReturn) {
     return BiosInterruptDispatchResult::ReturnedFromException;
+  }
+  if (!psx::cpu::requireGuestReturn(result, "BIOS custom exception exit")) {
+    abort();
   }
   return BiosInterruptDispatchResult::FellThrough;
 }
 
-void psx::hle::returnFromException(bool custom_exit_active) {
+void psx::hle::returnFromException(Core &core, bool custom_exit_active) {
   if (!custom_exit_active) {
     lucent::error("irq", "B0:0x17 ReturnFromException called without an active custom exit");
     abort();
   }
-  throw ReturnFromException{};
+  psx::cpu::requestExecutionExit(core, psx::cpu::ExecutionExitReason::ExceptionReturn);
 }

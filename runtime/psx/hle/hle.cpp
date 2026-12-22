@@ -419,8 +419,9 @@ bool Hle::dispatchBios(char table, uint32_t fn) {
     case 0x16: // Legacy PAD_init2/PAD_dr remain outside this callback contract.
       c->r[psx::cpu::kV0] = 0;
       return true;
-    case 0x17: // ReturnFromException — non-returning unwind to irqPoll's saved R3000 context
-      psx::hle::returnFromException(custom_exit_active != 0);
+    case 0x17: // ReturnFromException — exits to irqPoll, which holds the interrupted R3000 context
+      psx::hle::returnFromException(*c, custom_exit_active != 0);
+      return true;
     case 0x18: // ResetEntryInt — remove the custom exception-exit context
       exception_exit_buf = 0;
       c->r[psx::cpu::kV0] = 0;

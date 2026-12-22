@@ -4,8 +4,6 @@
 
 class Core;
 
-using BiosInterruptGuestDispatch = void (*)(Core *, uint32_t);
-
 enum class BiosInterruptDispatchResult : std::uint8_t {
   Refused,
   ReturnedFromException,
@@ -23,10 +21,10 @@ void traceInterruptCustomExit(Core *c, uint32_t buffer);
 // Loads sp, fp, s0..s7 and gp from `buffer`; a zero buffer is refused without changing Core.
 bool enterInterruptHandlerContext(Core *c, uint32_t buffer);
 
-// Restores `buffer`, sets v0 = 1 and dispatches its ra; only B0:0x17's marker unwinds out of it.
-BiosInterruptDispatchResult dispatchInterruptCustomExit(Core *c, uint32_t buffer, BiosInterruptGuestDispatch dispatch);
+// Restores `buffer`, sets v0 = 1 and runs its ra until B0:0x17 ends the interrupt.
+BiosInterruptDispatchResult dispatchInterruptCustomExit(Core *c, uint32_t buffer);
 
-// B0:0x17; resuming after the call would run interrupt setup as ordinary control flow.
-[[noreturn]] void returnFromException(bool custom_exit_active);
+// B0:0x17: asks for the ExceptionReturn exit, so the guest never resumes after the call.
+void returnFromException(Core &core, bool custom_exit_active);
 
 } // namespace psx::hle
