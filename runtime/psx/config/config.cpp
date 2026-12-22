@@ -42,7 +42,7 @@ Var<std::string> cv_bug_report_dir("PSXPORT_BUG_REPORT_DIR", "", kRunOnly);
 Var<std::string> cv_pad_record("PSXPORT_PAD_RECORD", "", kRunOnly);
 Var<std::string> cv_pad_replay("PSXPORT_PAD_REPLAY", "", kRunOnly);
 Var<std::string> cv_pad_resume("PSXPORT_PAD_RESUME", "", kRunOnly);
-Var<long> cv_watchdog("PSXPORT_WATCHDOG", 3, kRunOnly);
+Var<long> cv_watchdog("PSXPORT_WATCHDOG", -1, kRunOnly);
 Var<long> cv_spin_ticks("PSXPORT_SPIN_TICKS", 8000000, kRunOnly);
 Var<long> cv_spin_runs("PSXPORT_SPIN_RUNS", 48, kRunOnly);
 Var<long> cv_watchdog_boot("PSXPORT_WATCHDOG_BOOT", -1, kRunOnly);
@@ -307,7 +307,10 @@ std::string pad_resume_path() {
 }
 
 long watchdog_seconds() {
-  return cv_watchdog.get();
+  constexpr long kPlayerSeconds = 30; // a slow disc, a virus scan or a busy machine is not a hang
+  constexpr long kToolSeconds = 3;
+  const long asked = cv_watchdog.get();
+  return asked >= 0 ? asked : show_window() ? kPlayerSeconds : kToolSeconds;
 }
 
 long spin_ticks() {

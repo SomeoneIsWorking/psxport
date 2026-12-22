@@ -36,7 +36,8 @@ std::string pad_record_path();
 std::string pad_replay_path();
 std::string pad_resume_path();
 
-long watchdog_seconds(); // PSXPORT_WATCHDOG: frame-progress timeout in seconds, 0 off
+// PSXPORT_WATCHDOG: frame-progress timeout in seconds, 0 off; unset, 30 in a shown window and 3 in a hidden run.
+long watchdog_seconds();
 long spin_ticks();       // PSXPORT_SPIN_TICKS: guest instructions per spin-detector sample, 0 off
 long spin_runs();        // PSXPORT_SPIN_RUNS: consecutive starved in-region samples that declare a spin
 // PSXPORT_WATCHDOG_BOOT: the first present's grace; -1 derives max(PSXPORT_WATCHDOG, 45).
