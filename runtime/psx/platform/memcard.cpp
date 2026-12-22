@@ -51,9 +51,18 @@ void Memcard::init() {
   Fs::ensureParentDirs(mPath);
   if (psx::config::card_path().empty() && game != nullptr && game->title != nullptr &&
       game->userDataName() != Game::kSharedUserDataName) {
+    // Where the player's saves may already be, newest place first; the first card found starts this one.
+    std::vector<std::filesystem::path> earlier;
+    if (!game->config.usualUserData.empty()) { // a launcher moved the data folder
+      earlier.push_back(game->config.usualUserData / game->userDataName());
+      earlier.push_back(game->config.usualUserData / Game::kSharedUserDataName);
+    }
     if (const std::optional<std::filesystem::path> shared =
             lucent::platform::user_data_directory(Game::kSharedUserDataName)) {
-      psx::platform::CardAutosave::adoptShared(*shared / "card.mcr", mPath, game->title->serial);
+      earlier.push_back(*shared);
+    }
+    for (const std::filesystem::path &directory : earlier) {
+      psx::platform::CardAutosave::adoptEarlier(directory / "card.mcr", mPath, game->title->serial);
     }
   }
 

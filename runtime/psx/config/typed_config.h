@@ -23,6 +23,7 @@ public:
   bool unpaced = false; // PSXPORT_NOPACE: never sleep to hold the present rate
   bool repl = false;    // PSXPORT_REPL: the stdin REPL drives the product loop
   std::optional<Package> package;
+  std::filesystem::path usualUserData; // the OS user-data root PSXPORT_USER_DATA replaced; empty when it is unset
 };
 
 } // namespace psx::config

@@ -21,12 +21,15 @@ directory when the caller names no card, so they never read or write the player'
 was `<title root>/scratch/saves/card.mcr` (Mega Man X4 `megamanx4.mcr`, Toy Story 2 `toystory2.mcr` there); a player
 copies that file to the new place to keep its saves. Until 2026-12-18 every title that declared no name shared
 `<user data>/psxport/`; a title whose own card is missing starts from a copy of that shared card, with the
-shared autosave copies whose save file names carry its serial (`CardAutosave::adoptShared`).
+shared autosave copies whose save file names carry its serial (`CardAutosave::adoptEarlier`).
 
 `PSXPORT_USER_DATA` (an absolute path, read once by `Config::fromEnvironment`) replaces the OS user-data root for
 the whole process: each title's folder, the settings file's folder and a packaged run's working directory are then
 named directories inside it. RecompLauncher sets it to its `{data}` folder through each title's
-`recomplauncher.json`, so it can back up the cards, autosaves and settings.
+`recomplauncher.json`, so it can back up the cards, autosaves and settings. A title with no card there yet starts from
+a copy of the player's card in the usual root (its own folder's, else the shared `psxport` one of before 2026-12-18) with
+its autosave copies (`CardAutosave::adoptEarlier`); the originals stay as they are, and the two places do not follow each
+other afterwards. Settings start at their defaults.
 
 ## Precedence
 

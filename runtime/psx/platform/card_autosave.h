@@ -56,10 +56,11 @@ public:
   // `bytes` of the save `fileName` become the newest copy without touching the card; the icon shows unless `showIcon`
   // is false.
   bool keptBytes(const char *fileName, std::span<const std::uint8_t> bytes, bool showIcon = true);
-  // A title's first card, when it has none at `card`, starts as a copy of the card titles shared before 2026-12-18,
-  // with the shared autosave copies whose save file names carry `serial`, newest first.
+  // A title's first card, when it has none at `card`, starts as a copy of `earlierCard`: the card titles shared before
+  // 2026-12-18, or the title's own in the usual data folder when a launcher names another. The autosave copies beside
+  // it whose save file names carry `serial` come along, newest first.
   static void
-  adoptShared(const std::filesystem::path &sharedCard, const std::filesystem::path &card, std::string_view serial);
+  adoptEarlier(const std::filesystem::path &earlierCard, const std::filesystem::path &card, std::string_view serial);
   // Whether backup `age` (1 to kBackups) is held.
   [[nodiscard]] bool holds(int age) const;
   // Backup `age` written to the card under its file name, stamped as the card's newest write, and kept as the newest

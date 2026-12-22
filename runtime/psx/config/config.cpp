@@ -384,10 +384,14 @@ Config Config::fromEnvironment() {
   Config config;
   config.unpaced = cv_nopace.get();
   config.repl = cv_repl.get();
-  if (const std::string root = cv_user_data.get();
-      !root.empty() && !lucent::platform::set_user_data_directory(std::filesystem::path(root))) {
-    lucent::error("cfg", "PSXPORT_USER_DATA must be an absolute path, not {}", root);
-    std::exit(2);
+  if (const std::string root = cv_user_data.get(); !root.empty()) {
+    if (const std::optional<std::filesystem::path> usual = lucent::platform::user_data_directory("psxport")) {
+      config.usualUserData = usual->parent_path();
+    }
+    if (!lucent::platform::set_user_data_directory(std::filesystem::path(root))) {
+      lucent::error("cfg", "PSXPORT_USER_DATA must be an absolute path, not {}", root);
+      std::exit(2);
+    }
   }
 #if defined(_WIN32)
   // A Windows package is the executable beside its assets/.

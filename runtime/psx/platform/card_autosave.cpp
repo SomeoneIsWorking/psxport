@@ -83,18 +83,28 @@ std::optional<CardAutosave::Copy> CardAutosave::readCopy(const std::filesystem::
   return copy;
 }
 
-void CardAutosave::adoptShared(const std::filesystem::path &sharedCard,
-                               const std::filesystem::path &card,
-                               std::string_view serial) {
+void CardAutosave::adoptEarlier(const std::filesystem::path &earlierCard,
+                                const std::filesystem::path &card,
+                                std::string_view serial) {
+  constexpr auto kReplace = std::filesystem::copy_options::overwrite_existing;
   std::error_code error;
-  if (std::filesystem::exists(card, error) || !std::filesystem::is_regular_file(sharedCard, error)) {
+  if (std::filesystem::exists(card, error) || !std::filesystem::is_regular_file(earlierCard, error)) {
     return;
   }
-  if (!std::filesystem::copy_file(sharedCard, card, error)) {
-    lucent::error("card", "{} not copied to {}: {}", sharedCard.string(), card.string(), error.message());
+  // The card takes its name last, so a copy that was cut short leaves this file and no card, and runs again.
+  std::filesystem::path unfinished = card;
+  unfinished += ".part";
+  if (!std::filesystem::exists(unfinished, error)) {
+    for (int age = 0; age <= kBackups; ++age) {
+      if (std::filesystem::exists(copyPathOf(card, age), error)) {
+        return; // saves of its own
+      }
+    }
+  }
+  if (!std::filesystem::copy_file(earlierCard, unfinished, kReplace, error)) {
+    lucent::error("card", "{} not copied to {}: {}", earlierCard.string(), unfinished.string(), error.message());
     return;
   }
-  lucent::info("card", "{} starts from the shared card {}", card.string(), sharedCard.string());
   // A save file name carries its game's serial: "BASCUS-94228..." for SCUS_942.28.
   const auto serialKey = [](std::string_view text) {
     std::string key;
@@ -106,23 +116,30 @@ void CardAutosave::adoptShared(const std::filesystem::path &sharedCard,
     return key;
   };
   const std::string wanted = serialKey(serial);
-  if (wanted.empty()) {
-    return;
-  }
   int kept = 0;
-  for (int age = 0; age <= kBackups; ++age) {
-    const std::filesystem::path from = copyPathOf(sharedCard, age);
+  for (int age = 0; !wanted.empty() && age <= kBackups; ++age) {
+    const std::filesystem::path from = copyPathOf(earlierCard, age);
     const std::optional<Copy> copy = readCopy(from);
     if (!copy || serialKey(copy->fileName).find(wanted) == std::string::npos) {
       continue;
     }
-    if (!std::filesystem::copy_file(from, copyPathOf(card, kept), error)) {
+    if (!std::filesystem::copy_file(from, copyPathOf(card, kept), kReplace, error)) {
       lucent::error("autosave", "{} not copied: {}", from.string(), error.message());
-      continue;
+      return;
     }
     ++kept;
   }
-  lucent::info("autosave", "{} shared autosave copies of {} kept", kept, serial);
+  std::filesystem::rename(unfinished, card, error);
+  if (error) {
+    lucent::error("card", "{} not named {}: {}", unfinished.string(), card.string(), error.message());
+    return;
+  }
+  lucent::info("card",
+               "{} starts from the earlier card {} with {} autosave copies of {}",
+               card.string(),
+               earlierCard.string(),
+               kept,
+               serial);
 }
 
 std::optional<std::string> CardAutosave::fileName() const {
