@@ -2,7 +2,7 @@
 id: "0261"
 title: An accent in the Windows user name stops the game
 status: investigating
-symptom: the Windows program can crash at its start, or not find a disc, when the user's name or a folder has an accent
+symptom: on Windows the program finds neither its disc nor its menu files when a folder's name has a letter outside the system's code page
 state_items: []
 tags: [windows, first-run]
 created: 2026-12-22
@@ -13,7 +13,18 @@ SDL gives file names in UTF-8, and a `std::filesystem::path` made from them read
 such as `C:\Users\René` then becomes a name that does not exist, or one that cannot be converted at all, which throws.
 Seen in another port (benefactor 0062) under Wine.
 
+Tekken 3 v0.2.1 under Wine, code page 1252: a user named René reaches the setup screen and plays, as é is in that code
+page. For a user named Łukasz the disc does not open ("failed to open CHD") and the menu has no files ("asset directory
+not found").
+
 ## Fix
 
 `cmake/windows.manifest`, linked into every product by `psxport_add_product`, makes UTF-8 the program's code page
 (Windows 10 1903 and later), so every narrow name is UTF-8 with no conversion at each call.
+
+## Later
+
+target-platform has a shared manifest since `1689aa0`. When its pin next moves: drop `cmake/windows.manifest` and what
+links it, and call `target_platform_utf8_manifest(${target})` in `psxport_add_product` after `enable_language(RC)`. The
+new pin rebuilds the Windows library prefix once. cpp-build from re-harness `9e093f9` needs target-platform `52ee8d9` or
+newer, so a title's `build.lock` moves both pins together.
