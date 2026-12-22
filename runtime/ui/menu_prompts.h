@@ -1,5 +1,6 @@
 // psx::ui::MenuPrompts — the document's `<glyph button="cross"/>` prompts drawn in the glyphs of the device the
-// player last pressed (psx::input::GlyphSet): the bound key on the keyboard, the button in its pad family's art.
+// player last pressed (psx::input::GlyphSet): the bound key on a keycap (port-assets' keyboard set), the button in its
+// pad family's art.
 #ifndef PSXPORT_UI_MENU_PROMPTS_H
 #define PSXPORT_UI_MENU_PROMPTS_H
 
@@ -31,6 +32,9 @@ private:
   std::vector<Prompt> mPrompts;
   std::uint32_t mDrawn = 0;
   bool mEverDrawn = false;
+
+  // The prompt's text as a keycap, or back to its style sheet's glyph.
+  static void set_key_cap(Rml::Element *prompt, bool cap);
 };
 
 } // namespace psx::ui

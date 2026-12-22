@@ -54,7 +54,8 @@ struct OutlineLettering {
 };
 
 // One glyph of a font page: the rectangle its text drawer samples, in texels of the page, and what it shows:
-// `codepoint` of `face`, or the glyph of PSX button `button` (kButton*) for the pad the player holds.
+// `codepoint` of `face`, or the glyph of PSX button `button` (kButton*) for the pad the player holds: under the
+// keyboard a keycap in its own colours, port-assets' cap.svg.
 struct OutlineGlyph {
   std::uint16_t u = 0;
   std::uint16_t v = 0;
@@ -156,8 +157,10 @@ struct OutlineAtlasFont {
 // the glyph, A the field of its shadow (the glyph's own, shifted by the shadow's offset). A word glyph's texels have B
 // kLetteringSlot, G the rim's index and R its fill run, OutlineLettering's fillFirst << 4 | fillCount; its tile has R
 // the distance field of its letters, G of their rim (the letters and their shadow, widened by the rim), B how far down
-// its own letter each pixel lies, 0 to 1.
+// its own letter each pixel lies, 0 to 1. A keyboard key's texels have B kKeyCapSlot and G how far down its cap they
+// lie, 0 to 255; its tile has R the distance field of its letters, G of the cap's face and B of the whole cap.
 inline constexpr std::uint8_t kLetteringSlot = 255;
+inline constexpr std::uint8_t kKeyCapSlot = 254;
 
 struct OutlineAtlas {
   int scale = 0;

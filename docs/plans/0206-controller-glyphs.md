@@ -42,7 +42,8 @@ a dialogue, a "press START" card).
 
 ## Keyboard keys (2026-12-22)
 
-Tomba! 2 report `20261220-210056` (Fedora): the keyboard prompts do not look like keys, a grey block with a letter.
-zelda3d-revamped's look more like real keycaps. The key art moves to that look, shared through `port-assets`.
-
-Reported again the same day on the help line of the new Tomba! 2 menu ("K choose L back"): next after 0237 lands.
+Reported from Tomba! 2 (`20261220-210056`, Fedora) and again on its new menu: the keyboard prompts did not look like keys,
+a grey block with a letter. They are now port-assets' keycap (its `keyboard` set, zelda3d-revamped's look) in its own
+colours and lettering, `GlyphSet::keyLabel` naming the letters: in a menu `MenuPrompts` styles the prompt as the cap, in
+the game the outline atlas draws it (`kKeyCapSlot`). Seen on Tomba! 2's Options pages, Items tab and menu. Pads keep
+PromptFont's glyphs.

@@ -44,6 +44,12 @@ public:
   // The PromptFont codepoint of one PSX button bit (kButton*, active high) for the active family; kNoGlyph
   // for a bit that is not one bound button.
   char32_t glyph(std::uint16_t button) const;
+  // The letters on the keycap a keyboard glyph stands for, for a prompt that draws the cap itself; empty for any other.
+  static std::u32string_view keyLabel(char32_t glyph);
+  // Whether that label is an arrow, which PromptFont draws; the key lettering has none.
+  static constexpr bool arrowLabel(std::u32string_view label) {
+    return !label.empty() && label.front() >= 0x2190 && label.front() <= 0x2193;
+  }
   // The colour the active family prints one PSX button's face in, none where the game's own colour stands.
   std::optional<FaceColour> faceColour(std::uint16_t button) const;
 

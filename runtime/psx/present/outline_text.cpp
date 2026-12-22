@@ -81,6 +81,7 @@ struct FieldKey {
   int y1 = 0;
   bool shadowed = false;
   std::u32string text; // a word glyph's
+  std::u32string cap;  // a keyboard key's letters (GlyphSet::keyLabel)
   // A typeset glyph's font line (OutlineFont::typeset): the rows of its capitals' top and of its baseline.
   int capTop = 0;
   int baseline = 0;
@@ -295,6 +296,42 @@ struct FieldJob {
   OutlineLettering lettering; // a word glyph's
 };
 
+// port-assets' cap.svg: a box this many units high with a stroked round rectangle in it, its letters this large.
+constexpr double kCapUnits = 72;
+constexpr double kCapMargin = 3.5; // from the box to the stroke's outer edge
+constexpr double kCapStroke = 5;
+constexpr double kCapRadius = 12.5; // the outer edge's corners
+constexpr double kCapLetters = 27;  // a capital's height
+constexpr double kCapPadding = 12;  // from the box to the letters of a long name
+constexpr double kCapPerLetter = 26;
+constexpr double kCapEnds = 34; // a long name's cap is this wide plus kCapPerLetter a letter
+constexpr const char *kCapFace = "NotoSans-Bold-keys.ttf";
+
+// A keycap's box in its glyph's cell, texels: as high as the bitmap button's ink, centred on it, inside the cell.
+struct CapBox {
+  double left = 0;
+  double top = 0;
+  double width = 0;
+  double height = 0;
+};
+CapBox capBoxOf(const FieldKey &key, int cellWidth) {
+  const double height = key.y1 - key.y0;
+  const double units =
+      key.cap.size() > 1 ? kCapEnds + (kCapPerLetter * static_cast<double>(key.cap.size())) : kCapUnits;
+  const double width = std::min<double>(height * units / kCapUnits, cellWidth);
+  return {.left = std::clamp(((key.x0 + key.x1) - width) / 2.0, 0.0, cellWidth - width),
+          .top = static_cast<double>(key.y0),
+          .width = width,
+          .height = height};
+}
+
+// How far inside a round rectangle centred on the origin (x, y) lies.
+double insideRound(double x, double y, double halfWidth, double halfHeight, double radius) {
+  const double dx = std::abs(x) - (halfWidth - radius);
+  const double dy = std::abs(y) - (halfHeight - radius);
+  return radius - std::hypot(std::max(dx, 0.0), std::max(dy, 0.0)) - std::min(std::max(dx, dy), 0.0);
+}
+
 // Every control point of `shape` through `move`.
 template <class Move> void movePoints(msdfgen::Shape &shape, Move move) {
   for (msdfgen::Contour &contour : shape.contours) {
@@ -370,6 +407,9 @@ public:
     const FieldKey &key = job.key;
     if (!key.text.empty()) {
       return letter(job);
+    }
+    if (!key.cap.empty()) {
+      return keyCap(job);
     }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
@@ -463,6 +503,77 @@ private:
     double bottom = 0;
     double top = 0;
   };
+
+  // A keyboard key's tile (OutlineAtlas): cap.svg in the cell, its letters centred on it.
+  std::vector<std::uint8_t> keyCap(const FieldJob &job) {
+    msdfgen::FontHandle *handle = face(job.face, 0, 0);
+    if (handle == nullptr) {
+      return {};
+    }
+    msdfgen::Shape name;
+    double pen = 0;
+    for (const char32_t codepoint : job.key.cap) {
+      msdfgen::Shape glyph;
+      double advance = 0;
+      if (!msdfgen::loadGlyph(
+              glyph, handle, msdfgen::unicode_t{codepoint}, msdfgen::FONT_SCALING_EM_NORMALIZED, &advance)) {
+        lucent::error("outline", "no outline for U+{:04X} in {}", static_cast<std::uint32_t>(codepoint), job.face);
+        return {};
+      }
+      movePoints(glyph, [pen](msdfgen::Point2 point) {
+        return msdfgen::Point2(point.x + pen, point.y);
+      });
+      for (msdfgen::Contour &contour : glyph.contours) {
+        name.contours.push_back(std::move(contour));
+      }
+      pen += advance;
+    }
+    if (name.contours.empty()) {
+      return {};
+    }
+    const int w = job.width * kFieldScale;
+    const int h = job.height * kFieldScale;
+    const CapBox box = capBoxOf(job.key, job.width);
+    const double unit = box.height * kFieldScale / kCapUnits;
+    const double width = box.width * kFieldScale;
+    const double height = box.height * kFieldScale;
+    const double midX = (box.left * kFieldScale) + (width / 2);
+    const double midY = h - (box.top * kFieldScale) - (height / 2); // up from the tile's bottom
+    const msdfgen::Shape::Bounds bounds = name.getBounds();
+    const double scaleY = kCapLetters * unit / capHeight(handle);
+    const double scaleX = std::min(scaleY, (width - (2 * kCapPadding * unit)) / (bounds.r - bounds.l));
+    // Capitals stand centred; an arrow is centred on itself.
+    const double middle = job.key.cap.size() == 1 ? (bounds.b + bounds.t) / 2 : capHeight(handle) / 2;
+    movePoints(name, [&](msdfgen::Point2 point) {
+      return msdfgen::Point2(midX + ((point.x - ((bounds.l + bounds.r) / 2)) * scaleX),
+                             midY + ((point.y - middle) * scaleY));
+    });
+    name.normalize();
+    const msdfgen::SDFTransformation placed(msdfgen::Projection(msdfgen::Vector2(1.0), msdfgen::Vector2(0.0)),
+                                            msdfgen::DistanceMapping(msdfgen::Range(kFieldRange)));
+    msdfgen::Bitmap<float, 1> field(w, h);
+    msdfgen::generateSDF(field, name, placed);
+    msdfgen::distanceSignCorrection(field, name, placed, msdfgen::FILL_NONZERO);
+    const auto channel = [](double inside) {
+      return fieldByte(static_cast<float>((inside / kFieldRange) + 0.5));
+    };
+    std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        const double cap = insideRound(x + 0.5 - midX,
+                                       y + 0.5 - midY,
+                                       (width / 2) - (kCapMargin * unit),
+                                       (height / 2) - (kCapMargin * unit),
+                                       kCapRadius * unit);
+        std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
+        pixel[0] = fieldByte(*field(x, y));
+        pixel[1] = channel(cap - (kCapStroke * unit));
+        pixel[2] = channel(cap);
+        pixel[3] = 255;
+      }
+    }
+    return rgba;
+  }
 
   // A word glyph's tile (OutlineAtlas): its letters fill the rectangle inside the rim and the shadow.
   std::vector<std::uint8_t> letter(const FieldJob &job) {
@@ -1085,6 +1196,8 @@ private:
                     .x1 = bitmap.x1,
                     .y1 = bitmap.y1,
                     .shadowed = bitmap.shadowed,
+                    .cap = std::u32string(glyph.button != 0 ? psx::input::GlyphSet::keyLabel(state.codepoints[i])
+                                                            : std::u32string_view()),
                     .capTop = typeset ? state.line.capTop : 0,
                     .baseline = typeset ? state.line.baseline : 0};
   }
@@ -1106,9 +1219,10 @@ private:
                  .font = f,
                  .glyph = i,
                  .key = key,
-                 .face = key.face == OutlineFace::Prompt   ? "promptfont.ttf"
-                         : key.face == OutlineFace::Symbol ? font.symbolFace
-                                                           : font.textFace,
+                 .face = !key.cap.empty() && !psx::input::GlyphSet::arrowLabel(key.cap) ? kCapFace
+                         : key.face == OutlineFace::Prompt                              ? "promptfont.ttf"
+                         : key.face == OutlineFace::Symbol                              ? font.symbolFace
+                                                                                        : font.textFace,
                  .weight = key.face == OutlineFace::Text ? font.weight : 0,
                  .stretch = key.face == OutlineFace::Text ? font.stretch : 0,
                  .typeset = font.typeset,
@@ -1220,6 +1334,12 @@ private:
     const std::vector<int> shadowRows = rowIndices(bitmap, [&](int index) {
       return bitmap.shadowed && shadowTexel(font, index);
     });
+    const bool cap = !field.key.cap.empty();
+    const CapBox capBox = cap ? capBoxOf(field.key, glyph.width) : CapBox{};
+    const auto downCap = [&](std::size_t y) {
+      return static_cast<std::uint8_t>(
+          std::clamp((static_cast<double>(y) + 0.5 - capBox.top) / capBox.height, 0.0, 1.0) * 255.0);
+    };
     const int mapX = glyph.u - pageX0;
     const int mapY = where.atlasY + glyph.v - pageY0;
     for (std::size_t y = 0; y < glyphRows.size(); y++) {
@@ -1227,8 +1347,8 @@ private:
         std::uint8_t *texel =
             &atlas_.indices[offsetOf((mapX + x) * 2, mapY + static_cast<int>(y), atlas_.width * 2, 4)];
         texel[0] = static_cast<std::uint8_t>(word ? (style.fillFirst << 4) | style.fillCount : glyphRows[y]);
-        texel[1] = static_cast<std::uint8_t>(word ? style.rimIndex : shadowRows[y]);
-        texel[2] = word ? kLetteringSlot : static_cast<std::uint8_t>(glyphSlot);
+        texel[1] = static_cast<std::uint8_t>(word ? style.rimIndex : cap ? downCap(y) : shadowRows[y]);
+        texel[2] = word ? kLetteringSlot : cap ? kKeyCapSlot : static_cast<std::uint8_t>(glyphSlot);
         texel[3] = 255;
         const int fieldX = tile.x + (x * kFieldScale);
         const int fieldY = tile.y + (static_cast<int>(y) * kFieldScale);

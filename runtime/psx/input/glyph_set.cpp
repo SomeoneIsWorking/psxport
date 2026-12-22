@@ -221,6 +221,33 @@ char32_t GlyphSet::glyph(std::uint16_t button) const {
 #endif
 }
 
+std::u32string_view GlyphSet::keyLabel(char32_t glyph) {
+  constexpr std::u32string_view kLetters = U"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  constexpr std::u32string_view kDigits = U"123456789";
+  if (glyph >= 0xFF21 && glyph < 0xFF21 + kLetters.size()) {
+    return kLetters.substr(glyph - 0xFF21, 1);
+  }
+  if (glyph >= 0xFF11 && glyph < 0xFF11 + kDigits.size()) {
+    return kDigits.substr(glyph - 0xFF11, 1);
+  }
+  switch (glyph) {
+  case 0x23F4:
+    return U"\u2190";
+  case 0x23F5:
+    return U"\u2192";
+  case 0x23F6:
+    return U"\u2191";
+  case 0x23F7:
+    return U"\u2193";
+  case 0x242E:
+    return U"Enter";
+  case 0x2450:
+    return U"Shift";
+  default:
+    return {};
+  }
+}
+
 std::optional<FaceColour> GlyphSet::faceColour(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
   if (family_ == PadFamily::Xbox) {

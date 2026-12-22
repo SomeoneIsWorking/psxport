@@ -167,10 +167,25 @@ uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered
     return stp | c.r | (c.g << 5) | (c.b << 10);
 }
 
+uint packGrey(uint level) { return level | (level << 5) | (level << 10); }
+
 float median(vec3 d) { return max(min(d.r, d.g), min(max(d.r, d.g), d.b)); }
 
 // outline_text.h kLetteringSlot.
 const uint kLetteringSlot = 255u;
+const uint kKeyCapSlot = 254u;
+
+// A keyboard key's texel (outline_text.h kKeyCapSlot) `down` its cap, in port-assets' cap.svg colours; `stp` the
+// semi-transparency bit of the button it stands for.
+uint keyCapTexel(vec3 distance, float down, uint stp) {
+    if (distance.r >= 0.5) {
+        return stp | packGrey(2u);
+    }
+    if (distance.g >= 0.5) {
+        return stp | packGrey(down < 0.3 ? 31u : uint(mix(30.0, 26.0, down) + 0.5));
+    }
+    return distance.b >= 0.5 ? stp | packGrey(7u) : 0u;
+}
 
 // A word glyph's fill `shade` of the way down its letter: its run of fill indices (OutlineLettering),
 // first << 4 | count, blended.
@@ -213,6 +228,9 @@ uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
             return letteringFill(distance.b, uint(indices.r * 255.0 + 0.5));
         }
         return distance.g >= 0.5 ? clutEntry(v_op.z + uint(indices.g * 255.0 + 0.5)) : 0u;
+    }
+    if (uint(indices.b * 255.0 + 0.5) == kKeyCapSlot) {
+        return keyCapTexel(distance.rgb, indices.g, clutEntry(v_op.z + uint(indices.r * 255.0 + 0.5)) & 0x8000u);
     }
     uint index;
     if (median(distance.rgb) >= 0.5) {

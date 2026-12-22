@@ -50,7 +50,7 @@ public:
   int fontsLoaded() const {
     return fontsLoaded_;
   }
-  static constexpr int kFontCount = 4;
+  static constexpr int kFontCount = 5;
   // Shows or hides RmlUi's debugger over `context`; it starts on first use, never for a player.
   void toggleDebugger(Rml::Context *context);
 

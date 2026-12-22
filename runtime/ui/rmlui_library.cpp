@@ -34,6 +34,7 @@ RmlUiLibrary::RmlUiLibrary(render::RenderDevice &device)
       "FiraSans-Bold.ttf",
       "FiraSansCondensed-Bold.ttf",
       "promptfont.ttf",
+      "NotoSans-Bold-keys.ttf",
   };
   AssetSet assets;
   assets.open();
