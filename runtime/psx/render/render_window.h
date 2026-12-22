@@ -32,6 +32,9 @@ public:
   void showError(const char *title, const std::string &message) const;
   // A shown window takes the player's fullscreen choice when it changes; call on the event thread.
   void followFullscreen();
+  // Holds the mouse (hidden, relative motion) while `wanted` and the shown window has the focus; true while held.
+  // Call on the event thread.
+  bool followMouseCapture(bool wanted);
 
   SDL_Window *window() const {
     return window_;
@@ -58,6 +61,7 @@ private:
   SDL_Window *window_ = nullptr;
   bool shown_ = false;
   bool fullscreen_ = false;
+  bool mouseCaptured_ = false;
   double refreshPeriodMs_ = 0.0;
   SDL_GPUTextureFormat swapchainFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;
 };

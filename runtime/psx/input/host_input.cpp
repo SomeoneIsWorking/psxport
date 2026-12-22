@@ -7,6 +7,7 @@
 #include "input_binding.h"
 #include "touch_pad.h"
 #endif
+#include "render_window.h"
 #include "rmlui_overlay.h"
 #include <lucent/log.h>
 
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <utility>
 
 #ifdef PSXPORT_SDL
 #include <SDL3/SDL.h>
@@ -146,6 +148,10 @@ void psx::input::HostInput::drainEvents() {
     if (event.type == SDL_EVENT_GAMEPAD_ADDED || event.type == SDL_EVENT_GAMEPAD_REMOVED) {
       mPadsChanged = true;
     }
+    if (event.type == SDL_EVENT_MOUSE_MOTION && mMouseLooking && event.motion.which != SDL_TOUCH_MOUSEID) {
+      mMouseMotion.x += static_cast<double>(event.motion.xrel);
+      mMouseMotion.y += static_cast<double>(event.motion.yrel);
+    }
     if (RmlOverlay *overlay = liveOverlay()) {
       overlay->event(&event);
     }
@@ -159,6 +165,18 @@ void psx::input::HostInput::drainEvents() {
   }
   mInjection.afterDrain();
 #endif
+}
+
+void psx::input::HostInput::followMouseLook(psx::render::RenderWindow &window, bool wanted) {
+  const bool captured = window.followMouseCapture(wanted);
+  mMouseLooking = wanted && (captured || !window.shown());
+  if (!mMouseLooking) {
+    mMouseMotion = {};
+  }
+}
+
+psx::input::MouseMotion psx::input::HostInput::takeMouseMotion() {
+  return std::exchange(mMouseMotion, {});
 }
 
 #ifdef PSXPORT_SDL

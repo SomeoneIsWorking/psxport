@@ -142,6 +142,11 @@ public:
   virtual bool hostOwnsRightStick() const {
     return false;
   }
+  // A title camera turns by Pad::mouseLook(): the window holds the mouse while the title is played, and the settings
+  // menu gains the mouse rows. Fixed for the title's life.
+  virtual bool mouseLook() const {
+    return false;
+  }
   // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
   // instead of adding into port 1.
   virtual std::uint32_t padPorts() const {

@@ -14,6 +14,22 @@ void Pad::init() {
 
 // A shown or unmapped window reads the same queue; forced and replayed masks are applied after this.
 void Pad::pollHostInput() {
+  pumpHostInput();
+  followMouseLook(false);
+}
+
+void Pad::followMouseLook(bool served) {
+  mMouseLook = {};
+  if (mPlayerInputSuppressed) {
+    return;
+  }
+  const bool looking = served && game->core.runtime.mouseLook() && psx::input::mouseLookOn() && !replaying() &&
+                       !game->rml_overlay.holdsInput();
+  mHost.followMouseLook(game->renderDevice.window(), looking);
+  mMouseLook = psx::input::mouseLookFrom(mHost.takeMouseMotion());
+}
+
+void Pad::pumpHostInput() {
   const psx::input::HostPads pads = mHost.poll(game->renderDevice.shown(), game->core.runtime.padPorts());
   mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
   // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
@@ -76,7 +92,8 @@ Pad::injectButtons(std::uint16_t bits, psx::input::InjectedPress press, int hold
 void Pad::serviceFrame() {
   Core *c = &game->core;
   const bool shown = game->renderDevice.shown();
-  pollHostInput();
+  pumpHostInput();
+  followMouseLook(true);
   mHostButtons = buttons;
 
   if (!mForcedRead) {

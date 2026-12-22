@@ -140,6 +140,7 @@ sources = [
   "runtime/psx/input/glyph_set.cpp",
   "runtime/psx/input/host_input.cpp",
   "runtime/psx/input/input_injection.cpp",
+  "runtime/psx/input/mouse_look.cpp",
   "runtime/psx/input/touch_pad.cpp",
   "runtime/psx/input/pad_input.cpp",
   "runtime/psx/input/stock_pad_buffers.cpp",

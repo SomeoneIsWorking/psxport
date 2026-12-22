@@ -128,6 +128,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/input/glyph_set.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/host_input.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/input_injection.cpp
+  ${PSXPORT_ROOT}/runtime/psx/input/mouse_look.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/touch_pad.cpp # the on-screen pad of a touchscreen
   ${PSXPORT_ROOT}/runtime/psx/input/pad_input.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/stock_pad_buffers.cpp

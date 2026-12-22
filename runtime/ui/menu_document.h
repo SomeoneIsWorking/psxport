@@ -30,10 +30,12 @@
 
 #include <SDL3/SDL_keycode.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -96,7 +98,9 @@ private:
   std::unique_ptr<RowBinding> bind_row(Rml::Element *row) override;
   void on_row_clicked(MenuRow &row) override;
 
-  void add_title_setting_rows(); // the title's declared settings on the Mods tab, which goes when there are none
+  // The title's own settings, then the framework's mouse rows for a title that looks with the mouse.
+  std::array<std::span<const psx::game::TitleIntSetting>, 2> title_settings() const;
+  void add_title_setting_rows();
   std::optional<psx::game::TitleSettingRow> find_title_setting_row(std::string_view id) const;
   void report_uncovered() const; // the settings and actions no row shows
   void refresh_focused();        // #row_help and the focused row's selected part, in a document of pages

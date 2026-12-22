@@ -33,7 +33,8 @@ public:
 
   void init(); // nothing pressed
 
-  // The one host-input pump: resolves the host mask and the P / '.' / B debug keys, advancing no frame.
+  // The one host-input pump: resolves the host mask and the P / '.' / B debug keys, advancing no frame. Called on its
+  // own by a pause or a movie, which let the mouse go.
   void pollHostInput();
 
   // Once per pad frame: resolve every source into `buttons`, record or replay it, run the pad-frame
@@ -53,6 +54,14 @@ public:
   // Game holds the player's input; the .pad recording carries it only as the analog packet's bytes.
   psx::input::StickAxes rightStick() const {
     return mRightStick;
+  }
+
+  // How far the mouse turned a title's camera this pad frame, in counts after the player's sensitivity and inversion;
+  // +x right, +y down. A distance, not a held speed: it is added to the camera once per pad frame. Zero unless
+  // GameRuntime::mouseLook, while a pad replay feeds the guest or another Game holds the player's input, and while the
+  // menu, a pause or a movie has the mouse; the .pad recording does not carry it.
+  psx::input::MouseMotion mouseLook() const {
+    return mMouseLook;
   }
 
   // Edges of the final mask; consumers decide what an edge means.
@@ -105,6 +114,10 @@ public:
   injectButtons(std::uint16_t bits, psx::input::InjectedPress press, int holdFrames, std::uint32_t port = 0);
 
 private:
+  void pumpHostInput();
+  // Whether this Game's camera has the mouse from now on; another Game's hold is not this one's to change.
+  void followMouseLook(bool served);
+
   psx::input::HostInput &mHost;
   ActiveLowEdges mButtonEdges;
   bool mForcedRead = false;
@@ -114,6 +127,7 @@ private:
   uint16_t mPort2Buttons = psx::input::kNoButtons;
   psx::input::AnalogSticks mPort2Sticks;
   psx::input::StickAxes mRightStick;
+  psx::input::MouseMotion mMouseLook;
   bool mAnalog = false;
   bool mPort2Present = false;
   psx::input::PadRecordReplay mSession;

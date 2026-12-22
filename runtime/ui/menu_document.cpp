@@ -3,6 +3,7 @@
 #include "game.h"
 #include "host_input.h"
 #include "mod_row_model.h"
+#include "mouse_look.h"
 #include "rml_text.h"
 #include "ui_component.h"
 
@@ -114,40 +115,42 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
 
 MenuDocument::~MenuDocument() = default;
 
-std::optional<psx::game::TitleSettingRow> MenuDocument::find_title_setting_row(std::string_view id) const {
+std::array<std::span<const psx::game::TitleIntSetting>, 2> MenuDocument::title_settings() const {
   if (!mGame) {
-    return std::nullopt;
+    return {};
   }
-  const std::span<const psx::game::TitleIntSetting> settings = mGame->runtime.titleIntSettings();
-  for (std::size_t i = 0; i < settings.size(); ++i) {
-    if (id == settings[i].id) {
-      return psx::game::titleSettingRowAt(settings, i);
+  return {mGame->runtime.titleIntSettings(),
+          mGame->runtime.mouseLook() ? psx::input::mouseLookSettings() : std::span<const psx::game::TitleIntSetting>()};
+}
+
+std::optional<psx::game::TitleSettingRow> MenuDocument::find_title_setting_row(std::string_view id) const {
+  for (const std::span<const psx::game::TitleIntSetting> settings : title_settings()) {
+    for (std::size_t i = 0; i < settings.size(); ++i) {
+      if (id == settings[i].id) {
+        return psx::game::titleSettingRowAt(settings, i);
+      }
     }
   }
   return std::nullopt;
 }
 
 void MenuDocument::add_title_setting_rows() {
-  const std::span<const psx::game::TitleIntSetting> settings =
-      mGame ? mGame->runtime.titleIntSettings() : std::span<const psx::game::TitleIntSetting>();
-  // The Mods tab keeps its Visual Packs row when the title declares no settings.
-  if (settings.empty()) {
-    return;
-  }
-  Rml::Element *host = mDoc->GetElementById(kTitleSettingsHostId);
-  if (!host) {
-    return;
-  }
   std::string rml;
-  psx::game::forEachTitleSettingRow(settings, [this, &rml](const psx::game::TitleSettingRow &row) {
-    const std::string id = std::string(kTitleSettingPrefix) + row.parts.front().id;
-    if (row.parts.front().gameMenu || mDoc->QuerySelector("[adjust=\"" + id + "\"]") != nullptr) {
-      return;
-    }
-    rml += std::string("<select-button") + (row.shared() ? " class=\"parts\"" : "") + " adjust=\"" + id + "\"><key>" +
-           psx::ui::rmlTextMarkup(row.label()) + "</key><value></value></select-button>";
-  });
-  set_markup(host, rml);
+  for (const std::span<const psx::game::TitleIntSetting> settings : title_settings()) {
+    psx::game::forEachTitleSettingRow(settings, [this, &rml](const psx::game::TitleSettingRow &row) {
+      const std::string id = std::string(kTitleSettingPrefix) + row.parts.front().id;
+      if (row.parts.front().gameMenu || mDoc->QuerySelector("[adjust=\"" + id + "\"]") != nullptr) {
+        return;
+      }
+      rml += std::string("<select-button") + (row.shared() ? " class=\"parts\"" : "") + " adjust=\"" + id + "\"><key>" +
+             psx::ui::rmlTextMarkup(row.label()) + "</key><value></value></select-button>";
+    });
+  }
+  // The Mods tab keeps its Visual Packs row when there are no settings.
+  Rml::Element *host = mDoc->GetElementById(kTitleSettingsHostId);
+  if (host && !rml.empty()) {
+    set_markup(host, rml);
+  }
 }
 
 void MenuDocument::dump() const {
@@ -277,8 +280,8 @@ void MenuDocument::report_uncovered() const {
        {"close", "restore_autosave_1", "restore_autosave_2", "restore_autosave_3", "return_to_selector", "quit"}) {
     need(id);
   }
-  if (mGame != nullptr) {
-    psx::game::forEachTitleSettingRow(mGame->runtime.titleIntSettings(), [&](const psx::game::TitleSettingRow &row) {
+  for (const std::span<const psx::game::TitleIntSetting> settings : title_settings()) {
+    psx::game::forEachTitleSettingRow(settings, [&](const psx::game::TitleSettingRow &row) {
       if (!row.parts.front().gameMenu) {
         need(std::string(kTitleSettingPrefix) + row.parts.front().id);
       }

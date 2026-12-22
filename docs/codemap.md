@@ -107,6 +107,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/present/screen_cull.h` — the retail screen-edge cull (some corner unsigned-inside each axis) over the record canvas's columns
 - `runtime/psx/present/rgb24_picture.h` — host pictures
 - `runtime/psx/input/host_input.*`, `input_binding.h` — the process's one SDL event drain, keyboard state, gamepads (buttons, and the right stick for title features), PSX button names and the one PSX button binding of the keyboard and SDL gamepads (pad verbs `tap`/`press`/`release`/`hold`), quit scope, event routing to the live overlay, which holds the keyboard and pads while open
+- `runtime/psx/input/mouse_look.*` — mouse look: its three settings, a motion scaled by them, whole angle steps of it (`MouseTurn`); `HostInput::followMouseLook` adds the motion up and holds the mouse, `Pad::mouseLook()` hands a title its pad frame's (plan 0241)
 - `runtime/psx/input/glyph_set.*` — button prompts / controller glyphs: the active pad family (keyboard, Xbox, PlayStation, Nintendo) from the device last pressed and its SDL gamepad type, each PSX button's PromptFont glyph
 - `runtime/psx/input/touch_pad.*` — the on-screen PSX pad of a touchscreen (shared touch-ui), owned by `HostInput`, held into port 1 (`docs/ui-architecture.md` Touch controls)
 - `runtime/psx/input/input_injection.*` — control-channel input pushed as SDL events: keys, text, mouse, touch, virtual gamepad and its make (`gamepad make xbox|playstation|nintendo|generic`, the USB ids SDL types it by)

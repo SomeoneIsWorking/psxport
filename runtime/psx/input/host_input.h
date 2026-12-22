@@ -8,6 +8,7 @@
 //   * the button glyphs of the device last pressed (GlyphSet);
 //   * which overlay takes the events: the one of the Game holding the player's input;
 //   * whether the GAME or the overlay currently owns the keyboard;
+//   * the mouse's motion while a title camera looks with it, and the window's mouse capture for it;
 //   * the P / '.' / B debug-key edges, latched here and acted on by whoever owns the action;
 //   * the control channel's injected input, pushed into the same queue (InputInjection), and the one
 //     PSX-to-SDL gamepad binding that both reads controllers and presses PSX buttons on the virtual pad.
@@ -19,6 +20,7 @@
 #pragma once
 #include "glyph_set.h"
 #include "input_injection.h"
+#include "mouse_look.h"
 #include "pad_delivery.h"
 
 #include <algorithm>
@@ -31,6 +33,9 @@
 class RmlOverlay;
 class Pad;
 struct SDL_Gamepad; // opaque; only held as pointers (SDL build only)
+namespace psx::render {
+class RenderWindow;
+}
 
 namespace psx::input {
 
@@ -140,6 +145,13 @@ public:
   // injected events reach, and opens only virtual gamepads, so a connected controller never steers a tool run.
   HostPads poll(bool shown, std::uint32_t ports);
 
+  // Whether the Game holding the player's input looks with the mouse now. While it does, motion adds up here and a
+  // shown window with the focus holds the mouse; an unmapped window never does, and only injected motion reaches it.
+  // Letting go drops the motion not taken.
+  void followMouseLook(psx::render::RenderWindow &window, bool wanted);
+  // The motion since the last take.
+  MouseMotion takeMouseMotion();
+
   // The control channel's keys, mouse, touch and virtual gamepad, delivered through drainEvents and poll.
   InputInjection &injection() {
     return mInjection;
@@ -231,6 +243,9 @@ private:
   bool mOverlayHeldInput = false;            // the last poll's input was the overlay's
   std::uint16_t mMenuPresses[kPadPorts] = {}; // active high: down since the overlay let go
 #endif
+
+  bool mMouseLooking = false;
+  MouseMotion mMouseMotion;
 
   bool mPauseRequested = false;
   bool mFrameStepRequested = false;

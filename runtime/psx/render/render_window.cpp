@@ -84,6 +84,21 @@ void RenderWindow::followFullscreen() {
   lucent::info("render", "fullscreen {}", want ? "on" : "off");
 }
 
+bool RenderWindow::followMouseCapture(bool wanted) {
+  if (!shown_ || window_ == nullptr) {
+    return false;
+  }
+  const bool want = wanted && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
+  if (want != mouseCaptured_) {
+    // Recorded either way: a refused change is reported once, not retried every frame.
+    mouseCaptured_ = want;
+    if (!SDL_SetWindowRelativeMouseMode(window_, want)) {
+      lucent::warn("render", "mouse capture {} refused: {}", want ? "on" : "off", SDL_GetError());
+    }
+  }
+  return want && SDL_GetWindowRelativeMouseMode(window_);
+}
+
 void RenderWindow::showError(const char *title, const std::string &message) const {
   std::string line = message;
   std::replace(line.begin(), line.end(), '\n', ' ');
@@ -104,6 +119,7 @@ void RenderWindow::destroy() {
     SDL_RemoveEventWatch(&RenderWindow::watchDisplay, this);
     SDL_DestroyWindow(window_);
     window_ = nullptr;
+    mouseCaptured_ = false;
   }
   refreshPeriodMs_ = 0.0;
   swapchainFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;
