@@ -291,6 +291,17 @@ void psx::input::HostInput::rescanControllers(bool shown) {
   SDL_free(instances);
 }
 
+void psx::input::HostInput::withholdMenuPresses(HostPads &pads, bool gameOwnsInput) {
+  for (std::uint32_t port = 0; port < kPadPorts; port++) {
+    const auto down = static_cast<std::uint16_t>(~pads.masks[port]);
+    if (gameOwnsInput) {
+      mMenuPresses[port] = mOverlayHeldInput ? down : static_cast<std::uint16_t>(mMenuPresses[port] & down);
+      pads.masks[port] |= mMenuPresses[port];
+    }
+  }
+  mOverlayHeldInput = !gameOwnsInput;
+}
+
 psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports) {
   drainEvents();
 
@@ -370,6 +381,7 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
     pads.stickDirections[port] = static_cast<std::uint16_t>(~stickMasks[port] & pads.masks[port]);
     pads.masks[port] &= stickMasks[port];
   }
+  withholdMenuPresses(pads, gameOwnsInput);
   mask = pads.masks[0];
 
   // A controller supplying directions while the keyboard supplied none is the one cause of "WASD is

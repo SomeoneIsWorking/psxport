@@ -188,6 +188,9 @@ private:
   // PSXPORT_PAD_NOPAD: ignore every physical controller and use the keyboard only, for a machine where a
   // connected or phantom pad reports a drifting analog stick and cannot be unplugged. The virtual pad stays open.
   bool noPadRequested();
+  // The press that closes the overlay's menu is the menu's: a button down when the overlay lets go of the input
+  // reaches the game only after it is released.
+  void withholdMenuPresses(HostPads &pads, bool gameOwnsInput);
 #endif
 
   struct AttachedOverlay {
@@ -224,7 +227,9 @@ private:
   bool mPrevPauseKey = false;                            // P / '.' debug-key edge detectors
   bool mPrevStepKey = false;
   bool mPrevBugReportKey = false;
-  bool mPadDirsWarned = false; // "controller is driving directions" once-notice
+  bool mPadDirsWarned = false;               // "controller is driving directions" once-notice
+  bool mOverlayHeldInput = false;            // the last poll's input was the overlay's
+  std::uint16_t mMenuPresses[kPadPorts] = {}; // active high: down since the overlay let go
 #endif
 
   bool mPauseRequested = false;
