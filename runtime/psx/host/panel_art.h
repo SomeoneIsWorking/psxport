@@ -35,11 +35,16 @@ public:
   int height() const {
     return image_.height;
   }
+  // A full picture, with no transparent pixel, fills its panel; anything else (a wordmark) is shown whole.
+  bool fillsPanel() const {
+    return opaque_;
+  }
   // Created on first use against `device` and destroyed with this object.
   SDL_GPUTexture *texture(psx::render::RenderDevice &device) const;
 
 private:
   psx::present::ArtImage image_;
+  bool opaque_;
   mutable psx::render::RenderDevice *textureDevice_ = nullptr;
   mutable SDL_GPUTexture *texture_ = nullptr;
 };

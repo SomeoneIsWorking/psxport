@@ -40,12 +40,28 @@ void shade(bool selected, psx::render::Pane &pane) {
   pane.tintB = brightness;
 }
 
-// The largest whole texel scale at which every panel's art fits the window's height and a selected panel's clear
-// width, so selection changes a panel's width and never its art's scale.
-int artScale(const PickerLayout &layout, std::span<const PanelArt *const> art, int surfaceHeight) {
+int ceilDivide(int value, int divisor) {
+  return (value + divisor - 1) / divisor;
+}
+
+// The smallest whole texel scale at which every full picture covers a selected panel, so selection changes a panel's
+// width and never its picture's scale.
+int pictureScale(const PickerLayout &layout, std::span<const PanelArt *const> art, int surfaceHeight) {
+  int scale = 1;
+  for (const PanelArt *panel : art) {
+    if (panel != nullptr && panel->fillsPanel()) {
+      scale = std::max(
+          {scale, ceilDivide(surfaceHeight, panel->height()), ceilDivide(layout.selectedCoverWidth(), panel->width())});
+    }
+  }
+  return scale;
+}
+
+// The largest whole texel scale at which every wordmark fits the window's height and a selected panel's clear width.
+int wordmarkScale(const PickerLayout &layout, std::span<const PanelArt *const> art, int surfaceHeight) {
   int scale = 0;
   for (const PanelArt *panel : art) {
-    if (panel == nullptr) {
+    if (panel == nullptr || panel->fillsPanel()) {
       continue;
     }
     const int fits = std::min(surfaceHeight / panel->height(), layout.selectedClearWidth() / panel->width());
@@ -56,6 +72,16 @@ int artScale(const PickerLayout &layout, std::span<const PanelArt *const> art, i
 
 } // namespace
 
+int PickerPanes::pictureWidth(std::span<const PanelArt *const> art, int surfaceHeight) {
+  int width = 0;
+  for (const PanelArt *panel : art) {
+    if (panel != nullptr && panel->fillsPanel()) {
+      width = std::max(width, panel->width() * ceilDivide(surfaceHeight, panel->height()));
+    }
+  }
+  return width;
+}
+
 std::span<const psx::render::Pane> PickerPanes::build(const PickerLayout &layout,
                                                       std::span<const PanelArt *const> art,
                                                       int selected,
@@ -65,7 +91,8 @@ std::span<const psx::render::Pane> PickerPanes::build(const PickerLayout &layout
   const int surfaceHeight = art.empty() ? 0 : layout.panel(0).bounds.h;
   const int dividerPixels =
       std::max(kDividerMinimumPixels, static_cast<int>(static_cast<float>(surfaceHeight) * kDividerPerHeight));
-  const int scale = artScale(layout, art, surfaceHeight);
+  const int pictures = pictureScale(layout, art, surfaceHeight);
+  const int wordmarks = wordmarkScale(layout, art, surfaceHeight);
   for (std::size_t index = 0; index < art.size(); ++index) {
     const PanelArt *picture = art[index];
     const bool isSelected = static_cast<int>(index) == selected;
@@ -86,8 +113,13 @@ std::span<const psx::render::Pane> PickerPanes::build(const PickerLayout &layout
 
     // Centred on the panel's cover at whole texels, so the nearest sampler keeps it sharp; the seams cut it.
     if (picture != nullptr) {
-      const int width = picture->width() * scale;
-      const int height = picture->height() * scale;
+      int width = picture->width() * (picture->fillsPanel() ? pictures : wordmarks);
+      int height = picture->height() * (picture->fillsPanel() ? pictures : wordmarks);
+      if (picture->fillsPanel() && width < geometry.cover.w) {
+        // A picked panel outgrows its picture on the way to the whole window; the picture grows with it.
+        height = height * geometry.cover.w / width;
+        width = geometry.cover.w;
+      }
       psx::render::Pane pane{};
       pane.texture = picture->texture(device);
       pane.x = static_cast<float>(geometry.cover.x + (geometry.cover.w - width) / 2);

@@ -119,6 +119,7 @@ PickerSession::Result PickerSession::run() {
     host_->pad.serviceFrame();
     const psx::present::PixelSize sink = services_.presentation.sinkSize();
     layout.setSurface(sink.width, sink.height);
+    layout.widenSelectedTo(PickerPanes::pictureWidth(art_, sink.height));
 
     if (!picking && serviceInput(layout)) {
       picking = true;

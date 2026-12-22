@@ -45,6 +45,9 @@ public:
 
   // A resize re-derives every rectangle from the current shares, so the animation continues.
   void setSurface(int width, int height);
+  // Widens the selected panel, at once, until its cover is `pictureWidth` pixels or the others are at their
+  // narrowest. The configured share is the least it takes. No effect once a panel is picked.
+  void widenSelectedTo(int pictureWidth);
 
   // True while any panel is still settling.
   bool advance();
@@ -56,13 +59,20 @@ public:
 
   // The width a selected panel keeps clear of both its seams, whichever panel it is.
   int selectedClearWidth() const;
+  // The widest cover a selected panel has, whichever panel it is.
+  int selectedCoverWidth() const;
 
 private:
   // The shares the selection calls for; advance() walks each panel there.
   void retarget(int selected);
   PanelLayout layoutAt(int index, const std::vector<float> &shares, float slantScale) const;
 
+  int slantPixels() const;
+
   int mPanelCount;
+  int mSelected = 0;
+  bool mPicked = false;
+  float mConfiguredShare;
   float mSelectedShare;
   float mSlantPerWidth;
   float mResponse;

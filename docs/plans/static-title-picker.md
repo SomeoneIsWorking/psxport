@@ -15,10 +15,9 @@ picked. This replaces the live stage, where every title booted and the focused o
 
 - Every available title has a panel, side by side across the window, split by slanted seams (Spyro's three titles
   are three panels). The selected panel is wider and in colour; the others are grey.
-- A panel's picture is the title's own art (Tomba! 2: its title-screen illustration). Every panel draws its art at
-  the same whole-texel scale, the largest at which the tallest art fits the window's height. Selection changes a
-  panel's width and colour, never its scale: the largest whole scale at which every art fits the window's height and
-  the selected panel's clear width. Art is centred in its panel and cut by the seams.
+- A panel's picture is the title's own art (Tomba! 2: its title-screen illustration). A full picture covers its panel
+  and a wordmark is shown whole, each kind at one whole-texel scale (issue 0250). Selection changes a panel's width
+  and colour, never its scale. Art is centred in its panel and cut by the seams.
 - A title with no art yet shows a plain tile; the bottom band names every title.
 - Picking slides the seams off as now, then boots the picked title. Returning ends that title's session and rebuilds
   the selector.

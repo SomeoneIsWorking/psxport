@@ -7,10 +7,26 @@
 
 #include <lucent/log.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <utility>
 
 namespace psx::host {
+namespace {
+
+bool isOpaque(const psx::present::ArtImage &image) {
+  constexpr std::size_t kBytesPerPixel = 4;
+  constexpr std::uint8_t kOpaque = 0xFF;
+  for (std::size_t alpha = kBytesPerPixel - 1; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
+    if (image.rgba[alpha] != kOpaque) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
 
 std::unique_ptr<PanelArt> PanelArt::read(const psx::game::GameRuntime &runtime, const TitleIdentity &title) {
   TitleDisc disc(title);
@@ -32,7 +48,7 @@ std::unique_ptr<PanelArt> PanelArt::read(const psx::game::GameRuntime &runtime, 
   return std::make_unique<PanelArt>(std::move(*image));
 }
 
-PanelArt::PanelArt(psx::present::ArtImage image) : image_(std::move(image)) {}
+PanelArt::PanelArt(psx::present::ArtImage image) : image_(std::move(image)), opaque_(isOpaque(image_)) {}
 
 // The device outlives every panel, so a rebuilt picker does not leak one texture per title.
 PanelArt::~PanelArt() {

@@ -125,7 +125,8 @@ int ProductHost::runSelector() {
     art.push_back(PanelArt::read(catalog_.runtime(title.index), *title.identity));
     panelArt.push_back(art.back().get());
   }
-  int selected = 0;
+  psx::config::load_settings();
+  int selected = std::max(content.panelOf(psx::config::last_title()), 0);
   for (;;) {
     PickerSession picker(pickerRuntime, catalog_, content, panelArt, selected, state.services);
     const PickerSession::Result choice = picker.run();
@@ -137,6 +138,7 @@ int ProductHost::runSelector() {
     }
     selected = choice.panel;
     const TitleAvailability &title = content.panelTitle(selected);
+    psx::config::setLastTitle(title.identity->slug);
     lucent::info("host", "playing {} ({})", title.identity->displayName, title.identity->serial);
     TitleSession session(catalog_, title, true, state.services);
     const TitleSession::End end = runToEnd(session);

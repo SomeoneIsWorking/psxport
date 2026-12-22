@@ -72,6 +72,8 @@ Var<bool> cv_bug_report_clip("PSXPORT_BUG_REPORT_CLIP", true, kSaved);
 Var<bool> cv_fullscreen("fullscreen", true, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
 Var<bool> cv_touch_controls("touch_controls", true, {lucent::cvar::Persistence::Saved, "PSXPORT_TOUCH_CONTROLS"});
 Var<std::string> cv_picker_titles("PSXPORT_PICKER_TITLES", "", kRunOnly);
+// The slug of the title last picked in the selector.
+Var<std::string> cv_last_title("last_title", "", kSaved);
 Var<bool> cv_nopace("PSXPORT_NOPACE", false, kRunOnly);
 Var<bool> cv_repl("PSXPORT_REPL", false, kRunOnly);
 // Lucent reads these two itself; declared so the audit and the report know them.
@@ -110,6 +112,7 @@ const Registration kRegistration{
     cv_fullscreen,
     cv_touch_controls,
     cv_picker_titles,
+    cv_last_title,
     cv_nopace,
     cv_repl,
     cv_debug_channels,
@@ -318,6 +321,18 @@ void setTouchControls(bool on) {
 
 std::string picker_titles() {
   return cv_picker_titles.get();
+}
+
+std::string last_title() {
+  return cv_last_title.get();
+}
+
+void setLastTitle(std::string_view slug) {
+  if (cv_last_title.get() == slug) {
+    return;
+  }
+  cv_last_title.set(std::string(slug), Layer::Value);
+  save_settings();
 }
 
 present::RenderPath render_path(present::RenderPath fallback) {

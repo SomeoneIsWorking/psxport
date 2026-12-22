@@ -28,7 +28,7 @@ catalog contract a title implements (`title_catalog.h`, `single_title_catalog`, 
 | `picker_runtime.{h,cpp}` | `PickerRuntime`: the selector's own `GameRuntime`; the control commands `picker`, `pick`, `select` |
 | `picker_content.{h,cpp}` | `PickerContent`: the available titles and the panel-to-title mapping |
 | `picker_layout.{h,cpp}` | `PickerLayout`: panel geometry, seams, the width animation, the pick's slide and the selected panel's clear width |
-| `picker_panes.{h,cpp}` | `PickerPanes`: the panes one selector frame draws: each panel's tile, its art at the shared scale, the dividers |
+| `picker_panes.{h,cpp}` | `PickerPanes`: the panes one selector frame draws: each panel's tile, its art, the dividers |
 | `panel_art.{h,cpp}` | `PanelArt`: a title's art read from its disc (`GameRuntime::panelArt`, drawn by `present/art_scene`) and its lazily uploaded texture |
 | `product_host.{h,cpp}` | `ProductHost`: the process top level; owns the command line and help, the window and device, the `QuitScope`, the `RunBudget` and the process watchdog |
 | `product_main.cpp` | The framework's only `main`: builds the title's catalog and calls `ProductHost::run`; compiled into each product by `psxport_add_product` |
@@ -130,12 +130,15 @@ for the title; `runToEnd` boots it, claims the debug endpoint, and steps it unti
 Nothing runs until a title is picked: each title is a still picture from its own disc.
 
 - **Every title has a panel.** The available titles stand side by side across the window, split by slanted
-  seams (`PickerLayout`); three titles are three panels. The selected panel's share of the width is the settings
-  file's `picker_selected_share` (default 0.64); the others share the rest. Left and right (or `select left|right`,
+  seams (`PickerLayout`); three titles are three panels. The selected panel's share of the width is at
+  least the settings file's `picker_selected_share` (default 0.64), and grows until a full picture's sides fit, leaving
+  every other panel a fifth of the width (`PickerLayout::widenSelectedTo`); the others share the rest. The selector opens
+  on the title picked last (`last_title` in the settings file). Left and right (or `select left|right`,
   `select <slug>`) move the selection round the ring and the seams ease to the new widths.
-- **The art.** A panel draws its title's art (`PanelArt`) centred on the panel and cut by its seams, at one whole
-  texel scale shared by every panel: the largest at which every art fits the window's height and the selected
-  panel's clear width (`PickerLayout::selectedClearWidth`). Selection changes widths and colour, never the scale.
+- **The art.** A panel draws its title's art (`PanelArt`) centred on the panel and cut by its seams, at a whole
+  texel scale. A full picture (no transparent pixel) covers the panel: the smallest scale at which every full picture
+  covers a selected panel. A wordmark is shown whole on the tile: the largest scale at which every wordmark fits the
+  window's height and the selected panel's clear width. Selection changes widths and colour, never the scale.
   The selected panel is in colour, the others pure greyscale. A title with no art is a plain tile.
 - **The band.** A dark band along the bottom (`assets/rml/stage.rml`, `psx::ui::StageBand`, drawn by the
   selector Game's `RmlOverlay` like the menu, under it) lists every title, the selected one bright, and the

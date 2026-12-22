@@ -10,11 +10,15 @@ namespace {
 // (0.1 * 0.75 forever) or settle instantly.
 constexpr float kSettled = 0.0005f;
 
+// The least of the width an unselected panel keeps when the selected one widens to its picture.
+constexpr float kNarrowestShare = 0.2f;
+
 } // namespace
 
 PickerLayout::PickerLayout(int panelCount, Motion motion)
-    : mPanelCount(std::max(panelCount, 0)), mSelectedShare(std::clamp(motion.selectedShare, 0.0f, 1.0f)),
-      mSlantPerWidth(motion.slantPerWidth), mResponse(std::clamp(motion.responsePerFrame, 0.01f, 1.0f)) {
+    : mPanelCount(std::max(panelCount, 0)), mConfiguredShare(std::clamp(motion.selectedShare, 0.0f, 1.0f)),
+      mSelectedShare(mConfiguredShare), mSlantPerWidth(motion.slantPerWidth),
+      mResponse(std::clamp(motion.responsePerFrame, 0.01f, 1.0f)) {
   retarget(0);
   mShare = mTargetShare; // a layout starts settled; the first advance() has nothing to animate
 }
@@ -32,6 +36,7 @@ void PickerLayout::pick(int selected) {
   if (mPanelCount <= 0) {
     return;
   }
+  mPicked = true;
   mTargetShare.assign(static_cast<std::size_t>(mPanelCount), 0.0f);
   mTargetShare[static_cast<std::size_t>(std::clamp(selected, 0, mPanelCount - 1))] = 1.0f;
   mTargetSlantScale = 0.0f;
@@ -42,6 +47,7 @@ void PickerLayout::retarget(int selected) {
     mTargetShare.clear();
     return;
   }
+  mSelected = std::clamp(selected, 0, mPanelCount - 1);
   if (mPanelCount == 1) {
     mTargetShare.assign(1, 1.0f);
     return;
@@ -49,12 +55,27 @@ void PickerLayout::retarget(int selected) {
   // The shares sum to one: the selected panel's, and the rest split evenly.
   mTargetShare.assign(static_cast<std::size_t>(mPanelCount),
                       (1.0f - mSelectedShare) / static_cast<float>(mPanelCount - 1));
-  mTargetShare[static_cast<std::size_t>(std::clamp(selected, 0, mPanelCount - 1))] = mSelectedShare;
+  mTargetShare[static_cast<std::size_t>(mSelected)] = mSelectedShare;
 }
 
 void PickerLayout::setSurface(int width, int height) {
   mSurfaceW = std::max(width, 0);
   mSurfaceH = std::max(height, 0);
+}
+
+void PickerLayout::widenSelectedTo(int pictureWidth) {
+  if (mPicked || mPanelCount <= 1 || mSurfaceW <= 0) {
+    return;
+  }
+  const float widest = std::max(1.0f - (kNarrowestShare * static_cast<float>(mPanelCount - 1)), mConfiguredShare);
+  const int overhang =
+      selectedCoverWidth() - static_cast<int>(std::lround(mSelectedShare * static_cast<float>(mSurfaceW)));
+  const float wanted = static_cast<float>(pictureWidth - overhang) / static_cast<float>(mSurfaceW);
+  const float share = std::clamp(wanted, mConfiguredShare, widest);
+  if (share != mSelectedShare) {
+    mSelectedShare = share;
+    snap(mSelected);
+  }
 }
 
 bool PickerLayout::advance() {
@@ -90,8 +111,20 @@ int PickerLayout::selectedClearWidth() const {
   if (mPanelCount <= 1) {
     return mSurfaceW;
   }
-  const int slant = static_cast<int>(std::lround(mSlantPerWidth * static_cast<float>(mSurfaceW)));
-  return std::max(static_cast<int>(std::lround(mSelectedShare * static_cast<float>(mSurfaceW))) - slant, 0);
+  return std::max(static_cast<int>(std::lround(mSelectedShare * static_cast<float>(mSurfaceW))) - slantPixels(), 0);
+}
+
+int PickerLayout::selectedCoverWidth() const {
+  if (mPanelCount <= 1) {
+    return mSurfaceW;
+  }
+  // Half a slant hangs over each leaning seam, and of two panels each has only one.
+  const int overhang = mPanelCount == 2 ? (slantPixels() + 1) / 2 : slantPixels();
+  return static_cast<int>(std::lround(mSelectedShare * static_cast<float>(mSurfaceW))) + overhang;
+}
+
+int PickerLayout::slantPixels() const {
+  return static_cast<int>(std::lround(mSlantPerWidth * static_cast<float>(mSurfaceW)));
 }
 
 PanelLayout PickerLayout::layoutAt(int index, const std::vector<float> &shares, float slantScale) const {

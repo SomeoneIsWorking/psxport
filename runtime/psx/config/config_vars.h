@@ -65,5 +65,8 @@ void setFullscreen(bool on);
 bool touch_controls();
 void setTouchControls(bool on);
 std::string picker_titles(); // PSXPORT_PICKER_TITLES: panel slugs, empty for every provisioned title
+// The slug of the title last picked in the selector, saved with the player's settings; empty before the first pick.
+std::string last_title();
+void setLastTitle(std::string_view slug);
 
 } // namespace psx::config
