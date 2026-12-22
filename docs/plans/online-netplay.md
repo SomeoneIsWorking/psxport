@@ -3,7 +3,7 @@ id: 0239
 title: Online netplay
 status: planned
 created: 2026-11-11
-updated: 2026-12-05
+updated: 2026-12-22
 ---
 
 # Online netplay
@@ -26,8 +26,28 @@ each player's pad on their own machine, pads exchanged per guest frame, every pe
 - **Input at the pad boundary.** The guest reads each port's pad through the one input owner
   (`runtime/psx/input/`, the `.pad` input phase); netplay supplies the pads for a frame there, the same seam
   `pad_record_replay` uses.
-- **Desync detection.** Peers exchange a per-frame state hash; the first mismatching frame is reported with both
-  states saved.
+- **Desync detection.** Peers exchange a per-frame state hash; at the first mismatching frame each peer saves
+  its own state and neither sends it.
+
+## Safety: nothing a peer sends can reach the host
+
+The user, 2026-12-22: nobody may get hacked through online play. LF2 had this hole (lf2 `0303411`, issue 0145): a
+joining player loaded the host's guest memory unchecked, and guest file calls reached the whole disk.
+
+- **No machine state is ever received.** A whole-machine state restores host-side fields as well as guest memory, so
+  loading a stranger's is loading their code. States are local: rollback, and the two a desync leaves, each saved on
+  the machine that made it. The load path has no network caller.
+- **What crosses the wire** is fixed-size and checked before use: the protocol version, the image identity (compared,
+  never loaded), the settings that reach the guest (known ids, values clamped to their ranges), pads per frame and
+  state hashes. Frame and slot numbers are range-checked; a malformed datagram is dropped, and repeated ones end the
+  session by name.
+- **Every peer starts from a fresh boot** of its own disc with the agreed settings and an empty card. Where a title
+  needs progress, a player's card is a separate message: exactly one 128 KB image, put in a throwaway card, never over
+  the player's own. The guest parses it, so a crafted one can still misuse the guest; the next rule is what bounds that.
+- **The guest has no host files.** Its BIOS file calls reach the disc image and the card image only, and no host path
+  comes from guest memory. This is rechecked before any title ships online play, with the guest's other routes to the
+  host (HLE services, native overrides that take guest sizes or addresses).
+- **Joining a match under way** replays the pads from the fresh boot, or waits for the next match.
 
 ## Design
 
@@ -76,8 +96,8 @@ each player's pad on their own machine, pads exchanged per guest frame, every pe
   ring slots in `[0, maxRollback]`. LF2 confirmed the interface (8 slots x 1 byte, `advance` = one guest frame).
 - **Lockstep fallback.** A title whose frame cannot be re-stepped cheaply or deterministically enough waits for
   every peer's pad before each frame, with a fixed input delay.
-- **Session.** The host sends the image identity, settings that reach the guest and a start state; a peer with a
-  different image is refused by name.
+- **Session.** The host sends the image identity and the settings that reach the guest; every peer boots its own disc
+  from the start (Safety, above). A peer with a different image is refused by name.
 
 ## Phases
 
@@ -86,6 +106,7 @@ each player's pad on their own machine, pads exchanged per guest frame, every pe
 2. Per-frame savestate cost measured in load-independent units (instructions, bytes) and cut until one frame's
    save plus one re-stepped frame fit beside a normal frame.
 3. Pad exchange and lockstep over loopback, then LAN, then a ZeroTier address.
+   Before any title ships it: malformed, oversized and out-of-range messages sent to a running peer are all refused.
 4. Rollback: the Lucent engine (GGPO fork or our own after the prior-art check) with psxport's four hooks;
    desync reports. Tell the lf2 agent the component's name when it exists.
 5. Session setup in the in-window UI (host, join by address, LAN list).
