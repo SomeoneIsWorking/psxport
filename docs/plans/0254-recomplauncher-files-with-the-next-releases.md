@@ -11,8 +11,9 @@ The user (2026-12-22): the PS1 ports should fit RecompLauncher properly, and wha
 lack is worth a look. The rules are the RecompLauncher section of the `port-release` skill. Nothing is released for
 this alone; each point goes out with a title's next release.
 
-Listed: Spyro, Toy Story 2, Tekken 3, Spider-Man, Crash Bash, CTR, Mega Man X4. Being submitted by `fedora`: Tomba,
-Crash, Vagrant Story, C-12.
+Listed: Spyro, Toy Story 2, Tekken 3, Spider-Man, Crash Bash, CTR, Mega Man X4. Submitted on 2026-12-23 at v0.3.0,
+each passing the setup check on Windows, Linux and macOS: Tomba, Crash, Vagrant Story, C-12. The check reports Easy
+Setup for C-12 and Vagrant Story only; Tomba and Crash need point 3.
 
 1. `recomplauncher.json` in every download. Seen inside Spyro v0.2.2's zip only; releases before 2026-12-18 lack it.
 2. `check.ids` with the serials each title accepts; none has a disc check.
