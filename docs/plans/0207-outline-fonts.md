@@ -131,8 +131,9 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   of fill indices (`fillFirst`, `fillCount`), the rim's index and `kLetteringSlot`, so one font letters words of
   several colours (`OutlineGlyph::lettering`); record.frag shades the fill through the run, blended, so each letter
   runs from the first index at its top to the last at its bottom in the packet's CLUT and modulation. `bevel` lights
-  the letters from the upper left on top of that and `bold` widens their strokes: Tomba 2's score popups, hand-cut
-  letters with a bright face and orange right and lower edges, drawn from Boogaloo.
+  the letters from the upper left on top of that: Tomba 2's score popups, a bright
+  face with orange right and lower edges, in the disc art's own marker hand (`PopupHand.ttf`, pen strokes drawn over the
+  art by psx-tomba `tools/art/popup_font.py`; no stock face matched it).
 - A button glyph marked `padArt` is the PlayStation button itself in several colours (Tomba 2's rings and symbols):
   under a PlayStation pad it has no codepoint and draws its bitmap; under any other family its PromptFont glyph.
 - Colours stay the guest's: the index texture holds per glyph row the CLUT index most of the row's glyph

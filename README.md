@@ -70,7 +70,7 @@ Third-party assets and code:
 | `assets/rml/promptfont.ttf` | PromptFont v1.10, Yukari Hafner and Severin Meyer (github.com/Shinmera/promptfont) | SIL OFL 1.1, `assets/rml/PromptFont-OFL.txt` |
 | `assets/rml/Fredoka.ttf` | Fredoka (variable), The Fredoka Project Authors, from google/fonts `ofl/fredoka` at a60a77e1 | SIL OFL 1.1, `assets/rml/Fredoka-OFL.txt` |
 | `assets/rml/Sniglet-ExtraBold.ttf` | Sniglet ExtraBold, Haley Fiege, Brenda Gallo and Pablo Impallari, from google/fonts `ofl/sniglet` at 90abd17b | SIL OFL 1.1, `assets/rml/Sniglet-OFL.txt` |
-| `assets/rml/Boogaloo.ttf` | Boogaloo Regular, John Vargas Beltrán, from google/fonts `ofl/boogaloo` at de9704d5 | SIL OFL 1.1, `assets/rml/Boogaloo-OFL.txt` |
+| `assets/rml/PopupHand.ttf` | Our own: Tomba! 2's score popup hand, drawn by psx-tomba `tools/art/popup_font.py` | this repository's |
 | `assets/rml/NotoSansJP-Symbols.ttf` | Noto Sans JP, Google LLC and Adobe, from google/fonts `ofl/notosansjp` at 66a36c8c: the wght 700 instance, subset to the symbols Tomba! 2's fonts draw (command below) | SIL OFL 1.1, `assets/rml/NotoSansJP-OFL.txt` |
 | `vendor/msdfgen` | msdfgen v1.13.1, Viktor Chlumsky (github.com/Chlumsky/msdfgen) | MIT, `vendor/msdfgen/LICENSE.txt` |
 

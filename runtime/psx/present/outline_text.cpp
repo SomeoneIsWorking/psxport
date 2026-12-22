@@ -36,8 +36,8 @@ constexpr int kFieldScale = 4;
 constexpr double kFieldRange = 4.0;
 // A bevel (OutlineLettering::bevel) looks this far right and down of a pixel, and darkens it where the letter there is
 // less than this deep, in field pixels.
-constexpr int kBevelStep = 2;
-constexpr double kBevelReach = 2.8;
+constexpr int kBevelStep = 1;
+constexpr double kBevelReach = 1.8;
 // The buttons a pad family may print in a colour of its own (GlyphSet::faceColour).
 constexpr std::uint16_t kFaceButtons =
     psx::input::kButtonTriangle | psx::input::kButtonCircle | psx::input::kButtonCross | psx::input::kButtonSquare;
@@ -501,12 +501,10 @@ private:
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
     const double rim = style.rimWidth * kFieldScale;
-    const double bold = style.bold * kFieldScale;
-    const double margin = rim + bold;
-    const double left = margin;
-    const double right = w - margin - (job.shadowX * kFieldScale);
-    const double bottom = margin + (job.shadowY * kFieldScale);
-    const double top = h - margin;
+    const double left = rim;
+    const double right = w - rim - (job.shadowX * kFieldScale);
+    const double bottom = rim + (job.shadowY * kFieldScale);
+    const double top = h - rim;
     const msdfgen::Shape::Bounds bounds = word.getBounds();
     const double scaleX = (right - left) / (bounds.r - bounds.l);
     const double scaleY = (top - bottom) / (bounds.t - bounds.b);
@@ -528,7 +526,7 @@ private:
     msdfgen::generateSDF(field, word, placed);
     msdfgen::distanceSignCorrection(field, word, placed, msdfgen::FILL_NONZERO);
     const auto distance = [&](int x, int y) {
-      return (*field(std::clamp(x, 0, w - 1), std::clamp(y, 0, h - 1)) - 0.5) * kReach + bold;
+      return (*field(std::clamp(x, 0, w - 1), std::clamp(y, 0, h - 1)) - 0.5) * kReach;
     };
     const int shadowX = job.shadowX * kFieldScale;
     const int shadowY = job.shadowY * kFieldScale;

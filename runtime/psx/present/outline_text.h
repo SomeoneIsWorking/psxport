@@ -41,7 +41,7 @@ enum class OutlineFace : std::uint8_t {
 // drop shadow (OutlineFont::shadowX, shadowY). The letters lean `lean` texels right for each texel up. The shade runs
 // as the depth down the letter to the power `gloss`: above 1 the first indices hold longer, a highlight across the
 // letter's top. A `bevel` lights the letters from the upper left: the shade falls by `fall` from top to bottom, and by
-// `bevel` more toward each stroke's right and lower edges. `bold` widens every stroke by that many texels a side.
+// `bevel` more toward each stroke's right and lower edges.
 struct OutlineLettering {
   int fillFirst = 0;
   int fillCount = 0;
@@ -51,7 +51,6 @@ struct OutlineLettering {
   double gloss = 1;
   double fall = 1;
   double bevel = 0;
-  double bold = 0;
 };
 
 // One glyph of a font page: the rectangle its text drawer samples, in texels of the page, and what it shows:
