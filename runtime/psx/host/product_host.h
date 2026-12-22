@@ -28,7 +28,7 @@ public:
   ProductHost(const ProductHost &) = delete;
   ProductHost &operator=(const ProductHost &) = delete;
 
-  // `[executable]` or `-h`/`--help`; returns the process exit status. Help and refusals arm nothing.
+  // `[disc image or executable]` or `-h`/`--help`; returns the process exit status. Help and refusals arm nothing.
   int run(int argc, char **argv);
 
 private:
@@ -61,6 +61,8 @@ private:
   // With no title provisioned: each title's first-run screen; false when the player gave no disc.
   bool firstRun() const;
   int runExecutable(const std::filesystem::path &executable);
+  // Runs the title whose executable `image` holds, with that disc for this run.
+  int runDisc(const std::filesystem::path &image);
 
   // The one loop every entered title runs in, whether it came from the picker or from an
   // explicit executable argument.

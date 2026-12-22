@@ -1,7 +1,7 @@
 ---
 id: 0251
 title: ./run.sh starts the game without the Python in between
-status: planned
+status: in-progress
 created: 2026-12-22
 ---
 
@@ -28,7 +28,8 @@ environment and then `./.env`, then the first-run choice, then a drop-in; with n
 
 ## Steps
 
-- [ ] The three gaps, in psxport
+- [x] The three gaps, in psxport (2026-12-22): shown on Tekken 3 with a disc argument, a wrong and a missing file, a quoted
+      `.env` value and a shown run's log; `~` in a path is not taken yet
 - [ ] Tekken 3: `run_environment` in `build.toml`, `run.sh` on Linux, `tools/provision_executable.py` gone; `--prepare-only`
       becomes `cpp-build build`. Its records and README follow.
 - [ ] The other users: `desktop_shortcut.py` (`PSXPORT_RUN_BUILT` becomes `cpp-build run --built`), `remote_install.py`

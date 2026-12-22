@@ -14,6 +14,7 @@
 #include "picker_runtime.h"
 #include "picker_session.h"
 #include "title_availability.h"
+#include "title_disc.h"
 #include "title_selection.h"
 #include "title_session.h"
 
@@ -62,6 +63,7 @@ int ProductHost::run(int argc, char **argv) {
   if (config_.package) {
     psx::config::applyPackagedDefaults(config_.package->assetParent);
   }
+  psx::config::keepPlayerLog();
   if (argc <= 1) {
     return catalog_.titles().size() == 1 ? runOnlyTitle() : runSelector();
   }
@@ -71,7 +73,12 @@ int ProductHost::run(int argc, char **argv) {
     return 0;
   }
   if (argc == 2 && !argument.starts_with('-')) {
-    return runExecutable(argument);
+    // An executable is named by its serial; anything else is a disc image.
+    const std::string name = std::filesystem::path(argument).filename().string();
+    const bool executable = std::ranges::any_of(catalog_.titles(), [&name](const TitleIdentity &title) {
+      return title.serial == name;
+    });
+    return executable ? runExecutable(argument) : runDisc(argument);
   }
   lucent::error("cli", "unexpected arguments; see {} --help", program);
   return 2;
@@ -79,7 +86,7 @@ int ProductHost::run(int argc, char **argv) {
 
 void ProductHost::printUsage(const char *program) const {
   const std::span<const TitleIdentity> titles = catalog_.titles();
-  lucent::info("cli", "Usage: {} [executable]", std::filesystem::path(program).filename().string());
+  lucent::info("cli", "Usage: {} [disc image or executable]", std::filesystem::path(program).filename().string());
   if (titles.size() == 1) {
     lucent::info("cli",
                  "With no argument: {} from {}.",
@@ -91,6 +98,7 @@ void ProductHost::printUsage(const char *program) const {
                  catalog_.productName(),
                  catalog_.provisioningRoot().string());
   }
+  lucent::info("cli", "With a disc image (.chd, .cue or .bin): the title on it, from that disc for this run.");
   lucent::info("cli", "With an executable: run exactly that serial-identified executable (maintainer override).");
   lucent::info("cli", "Titles:");
   for (const TitleIdentity &title : titles) {
@@ -172,6 +180,33 @@ int ProductHost::runOnlyTitle() {
     provisionExecutable(only, executable);
   }
   return runExecutable(executable);
+}
+
+int ProductHost::runDisc(const std::filesystem::path &image) {
+  // Absolute, because a packaged run changes its working directory.
+  std::error_code unresolved;
+  const std::filesystem::path path = std::filesystem::absolute(image, unresolved);
+  TitleDisc disc(path);
+  if (!disc.opened()) {
+    lucent::error("cli", "{} is neither a disc image nor one of this product's executables", image.string());
+    return 2;
+  }
+  std::string refusal;
+  for (const TitleIdentity &title : catalog_.titles()) {
+    const SelectionResult selection = selectDiscExecutable(disc.state(), title);
+    if (!selection) {
+      refusal += lucent::format("; {}: {}", title.displayName, selection.detail);
+      continue;
+    }
+    if (config_.package.has_value() && !enterUserData(config_.package->root)) {
+      return 2;
+    }
+    psx::config::set_launch_setting(title.discEnvVar != nullptr ? title.discEnvVar : "PSXPORT_DISC", path.string());
+    const std::filesystem::path executable = title.defaultExecutable(catalog_.provisioningRoot());
+    return provisionExecutable(title, executable) == Provisioning::Unavailable ? 2 : runExecutable(executable);
+  }
+  lucent::error("cli", "{} holds none of this product's titles{}", path.string(), refusal);
+  return 2;
 }
 
 bool ProductHost::firstRun() const {

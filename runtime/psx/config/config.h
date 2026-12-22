@@ -11,8 +11,11 @@ namespace psx::config {
 
 const char *layer_name(Layer layer);
 
-// The first of `keys` set in the environment, else in ./.env; empty when none is. Each key counts as known to the audit.
+// The first of `keys` set in the environment, else in ./.env; empty when none is. Each key counts as known to the
+// audit.
 std::string launch_setting(std::initializer_list<const char *> keys);
+// `value` for `key` in this run, before the environment: what the command line named.
+void set_launch_setting(std::string_view key, std::string value);
 
 struct EnvAudit {
   std::vector<std::string> set_in_env; // every PSXPORT_* variable present, "NAME=value"

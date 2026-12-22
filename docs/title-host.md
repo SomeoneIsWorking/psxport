@@ -114,8 +114,9 @@ and a title's own run-end lines come from `reportRun`.
 ## Data flow
 
 `ProductHost::run(argc, argv)` owns the command line. `-h`/`--help` prints the usage from
-`productName()`, the provisioning root and the catalog's titles, and boots nothing. One executable
-argument runs that serial-identified executable (`runExecutable`). No argument runs the selector, except
+`productName()`, the provisioning root and the catalog's titles, and boots nothing. An
+argument named like one of the catalog's serials runs that executable (`runExecutable`); any other argument is a disc
+image, and the title whose executable it holds runs from it (`runDisc`), whatever disc is configured. No argument runs the selector, except
 for a catalog of one title, which boots `<root>/<slug>/<serial>` directly. Anything else is refused with
 exit status 2, as is an executable that does not authenticate.
 

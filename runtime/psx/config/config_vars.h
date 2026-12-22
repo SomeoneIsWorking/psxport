@@ -25,6 +25,9 @@ std::string load_state_path();
 std::string bug_report_dir();
 // PSXPORT_LOG_FILE: the file Lucent copies the log to; empty when it writes none.
 std::string log_file();
+// The player's run without PSXPORT_LOG_FILE keeps its log in <state>/psxport/<executable>/last-run.log, and on the
+// console; a new run clears it. Call before the first log line.
+void keepPlayerLog();
 // PSXPORT_BUG_REPORT_CLIP: keep the last second of presents on the GPU for a report's motion clip.
 bool bug_report_clip();
 

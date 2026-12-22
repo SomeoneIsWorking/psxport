@@ -16,9 +16,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace psx::config {
 
@@ -127,6 +130,7 @@ bool isExternal(std::string_view name) {
 struct LaunchKeys {
   std::mutex mutex;
   std::set<std::string> keys;
+  std::map<std::string, std::string, std::less<>> given; // set_launch_setting
 };
 constinit LaunchKeys *launchKeys = nullptr;
 
@@ -145,7 +149,11 @@ std::string dotenvValue(std::string_view key) {
     if (entry.size() <= key.size() || entry.substr(0, key.size()) != key || entry[key.size()] != '=') {
       continue;
     }
-    return std::string(lucent::text::trim(entry.substr(key.size() + 1)));
+    std::string_view value = lucent::text::trim(entry.substr(key.size() + 1));
+    if (value.size() >= 2 && value.front() == value.back() && (value.front() == '"' || value.front() == '\'')) {
+      value = value.substr(1, value.size() - 2);
+    }
+    return std::string(value);
   }
   return {};
 }
@@ -202,6 +210,30 @@ bool show_window() {
 void applyPackagedDefaults(const std::filesystem::path &assetParent) {
   cv_show_window.set(true, Layer::Default);
   cv_asset_dir.set(assetParent.string(), Layer::Default);
+}
+
+void keepPlayerLog() {
+  if (!show_window() || !log_file().empty()) {
+    return;
+  }
+  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
+  const std::optional<std::filesystem::path> state =
+      lucent::platform::resolve_state_directory("psxport",
+                                                {.home = lucent::config::text("HOME"),
+                                                 .local_appdata = lucent::config::text("LOCALAPPDATA"),
+                                                 .xdg_state_home = lucent::config::text("XDG_STATE_HOME")});
+  if (!executable || !state) {
+    return;
+  }
+  const std::filesystem::path file = *state / executable->stem() / "last-run.log";
+  std::error_code failed;
+  std::filesystem::create_directories(file.parent_path(), failed);
+  if (!std::ofstream(file, std::ios::trunc)) {
+    lucent::warn("cfg", "no run log at {}", file.string());
+    return;
+  }
+  lucent::set_log_outputs({.file = file.string(), .console = true});
+  cv_log_file.set(file.string(), Layer::Default);
 }
 
 psx::cpu::OverrideDifferentialConfig override_differential_config() {
@@ -402,6 +434,12 @@ std::string Config::describe() const {
                         package.has_value() ? package->root.string() : std::string("none"));
 }
 
+void set_launch_setting(std::string_view key, std::string value) {
+  LaunchKeys &state = launchKeyState();
+  std::lock_guard<std::mutex> lock(state.mutex);
+  state.given.insert_or_assign(std::string(key), std::move(value));
+}
+
 std::string launch_setting(std::initializer_list<const char *> keys) {
   std::vector<std::string_view> named;
   for (const char *key : keys) {
@@ -414,6 +452,11 @@ std::string launch_setting(std::initializer_list<const char *> keys) {
     std::lock_guard<std::mutex> lock(state.mutex);
     for (const std::string_view key : named) {
       state.keys.emplace(key);
+    }
+    for (const std::string_view key : named) {
+      if (const auto given = state.given.find(key); given != state.given.end()) {
+        return given->second;
+      }
     }
   }
   for (const std::string_view key : named) {
