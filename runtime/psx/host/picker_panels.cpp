@@ -195,7 +195,7 @@ bool PickerPanels::advance(int panel) {
   return false;
 }
 
-void PickerPanels::reach(int panel, bool selected) {
+void PickerPanels::reach(int panel) {
   Scene &scene = scenes_[static_cast<std::size_t>(panel)];
   Game &game = *scene.session->game();
   const TitleAvailability &title = content_.panelTitle(panel);
@@ -209,12 +209,6 @@ void PickerPanels::reach(int panel, bool selected) {
     constexpr std::uint64_t kTicksPerMs = psx::frame::kNominalPsxCpuHz / 1000;
     const bool settled =
         (game.timing.emulatedCpuTicks() - *scene.since) / kTicksPerMs >= runtime.panelScene()->settleMs;
-    if (selected) {
-      game.reachingScene = false;
-      game.posing = false;
-      scene.up = true;
-      return;
-    }
     if (settled) {
       game.reachingScene = false;
       scene.up = scene.shown >= kStillPresents;
@@ -254,7 +248,7 @@ bool PickerPanels::step(int selected, bool mayReach) {
     if (scenes_[static_cast<std::size_t>(*panel)].session == nullptr) {
       start(*panel);
     } else {
-      reach(*panel, *panel == selected && !together_);
+      reach(*panel);
     }
     if (Clock::now() >= until) {
       break;

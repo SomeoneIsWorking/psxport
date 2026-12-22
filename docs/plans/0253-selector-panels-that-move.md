@@ -26,8 +26,8 @@ Spyro sits under the logo, with no "press start". Left alone it goes on into its
 - **All at once, from the first frame.** The user (2026-12-23) found a wait on such old games wrong and wanted every
   panel to appear together. Each scene leaves a picture on the player's PC, and the next time those stand in the panels
   from the selector's first frame while the scenes come up behind them. The very first time the pictures come together:
-  1.7 s after the selector opens for Spyro on the Ally. That time is the games' own start-up and loading code, about
-  180 frames a game, run one game after another.
+  on the Ally 1.7 s after the selector opens for Spyro (about 700 of the games' own frames) and 7 s for Crash (about
+  2300, most of them its logos landing and Crash 3's camera moving in).
 - One scene is shown running at a time. A panel left waits where it was.
 
 ## Owners

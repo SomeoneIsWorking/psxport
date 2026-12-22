@@ -149,9 +149,9 @@ Each title is a picture from its own disc; one whose title screen is a scene run
 - **The scene.** `PickerPanels` starts each such title behind its art while the panels stand still and runs it from
   power-on, for a few milliseconds of every selector frame: unpaced, unheard and with nothing composed
   (`Game::reachingScene`). The title takes the shortest way it has (`panelSceneButtons`, and hooks of its own), ending
-  its logos and holds as a press would. The selected panel's scene comes first and is shown from
-  its first moment; another one goes on to where it makes a good still (`PanelScene::settleMs`) and shows that, in grey.
-  That still is kept in `<user data>/<slug>/panel-scene.png`, at most 1080 lines high, and stands in the panel from
+  its logos and holds as a press would. The selected panel's scene comes first. Each goes on, still
+  unpaced, to where it makes a good still (`PanelScene::settleMs`: a logo has landed, a camera has stopped), and is
+  shown from there, so it takes over from its kept picture without a jump. That still is kept in `<user data>/<slug>/panel-scene.png`, at most 1080 lines high, and stands in the panel from
   the selector's first frame the next time, until the scene itself is there. While a scene has none, the first time,
   the scenes get most of every second field and their pictures come all together.
   A selected scene that is up paces itself, and

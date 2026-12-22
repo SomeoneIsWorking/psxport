@@ -17,6 +17,7 @@
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace psx::host {
@@ -173,9 +174,9 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
     view.frame();
     view.close();
     lucent::error("setup",
-                  "{} has no disc: set {} or PSXPORT_DISC, or set PSXPORT_SHOW_WINDOW=1 to choose one",
+                  "{} has no disc: set {}PSXPORT_DISC, or set PSXPORT_SHOW_WINDOW=1 to choose one",
                   name,
-                  title_.discEnvVar != nullptr ? title_.discEnvVar : "PSXPORT_DISC");
+                  title_.discEnvVar != nullptr ? std::string(title_.discEnvVar) + " or " : std::string());
     return Outcome::Unavailable;
   }
   // The player may take as long as they like to find the disc.

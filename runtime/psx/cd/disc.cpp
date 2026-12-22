@@ -68,9 +68,9 @@ bool Disc::open() {
   }
   if (path.empty()) {
     lucent::warn("disc",
-                 "no disc image: tried {}, PSXPORT_DISC (env and ./.env), the first-run choice and a "
+                 "no disc image: tried {}PSXPORT_DISC (env and ./.env), the first-run choice and a "
                  "*.chd, *.cue or *.bin drop-in in the working directory. The CD model will run with NO MEDIA.",
-                 env_key ? env_key : "<no TitleIdentity::discEnvVar>");
+                 env_key ? std::string(env_key) + ", " : std::string());
     return false;
   }
   return openImage(path);

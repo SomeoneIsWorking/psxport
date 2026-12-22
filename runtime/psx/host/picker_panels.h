@@ -56,9 +56,8 @@ private:
   void start(int panel);
   // One step of a scene; false when it ended with it.
   bool advance(int panel);
-  // One step on the way to the title screen. The selected panel shows it from its first moment; another one goes on
-  // to where it makes a good still, and shows that.
-  void reach(int panel, bool selected);
+  // One step on the way to the title screen, and on to where it stands as the kept picture shows it.
+  void reach(int panel);
   // What the panel shows of its scene.
   void show(int panel);
   // Keeps the panel's picture for the next time.
