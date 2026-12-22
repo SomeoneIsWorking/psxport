@@ -17,3 +17,7 @@ Two shared submodules moved; psxport takes both in one change:
 ## Done when
 
 Both pins are on main, Tomba! 2 builds and plays from them on Linux, and a slide on the touch d-pad turns Tomba.
+
+setup-ui `f6d3e6d` (2026-12-22), after the releases that follow v0.2.1: the setup screen shows in red why a file was
+refused, a dropped file counts as chosen, and choosing again after a refusal starts over. No call has to change; a dropped
+file reaches `FirstRunSetup` only through the session's status and its validator.
