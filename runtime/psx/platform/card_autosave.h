@@ -67,10 +67,23 @@ public:
   // copy, so the title's Continue loads it. Refused while that file holds a save the player made over the autosave.
   bool restore(int age);
 
+  // A held copy, for a title's own list of saves.
+  struct KeptSave {
+    int age = 0; // 0 is the newest copy; a backup's age is what `restore` takes
+    std::string fileName;
+    std::vector<std::uint8_t> bytes;
+    std::uint64_t writtenAt = 0; // Unix seconds, as Memcard::writtenAt; a restored backup keeps its own
+    bool automatic = true;       // false for a save the player asked for (kept without the icon)
+  };
+  // The held copies, latest written first; a restored backup, held twice, is listed once under its lower age.
+  [[nodiscard]] std::vector<KeptSave> keptSaves() const;
+
 private:
   struct Copy {
     std::string fileName;
     std::vector<std::uint8_t> bytes;
+    std::uint64_t writtenAt = 0;
+    bool automatic = true;
   };
   // Age 0 is the newest copy.
   [[nodiscard]] static std::filesystem::path copyPathOf(const std::filesystem::path &card, int age);

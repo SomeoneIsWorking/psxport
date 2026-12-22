@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <system_error>
 #include <utility>
@@ -18,7 +20,9 @@ namespace psx::platform {
 
 namespace {
 
-// A copy file: the magic, the file name's length and bytes, the save's length and bytes, each length a u32 LE.
+// A copy file: the magic, the file name's length and bytes, the save's length and bytes, each length a u32 LE;
+// then, in copies written since 2026-12-22, the time it was made (Unix seconds, u32 low and high) and whether the game
+// saved by itself (a u32, 0 or 1).
 constexpr std::array<char, 4> kMagic{'P', 'S', 'X', 'A'};
 constexpr std::uint32_t kMaxBytes = Memcard::kBlockBytes;
 
@@ -36,6 +40,21 @@ std::optional<std::uint32_t> getU32(std::ifstream &in) {
     return std::nullopt;
   }
   return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (static_cast<std::uint32_t>(bytes[3]) << 24);
+}
+
+std::uint64_t unixSeconds(std::chrono::system_clock::time_point time) {
+  return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count());
+}
+
+std::uint64_t modifiedAt(const std::filesystem::path &path) {
+  std::error_code error;
+  const std::filesystem::file_time_type modified = std::filesystem::last_write_time(path, error);
+  if (error) {
+    return 0;
+  }
+  const auto ago = std::filesystem::file_time_type::clock::now() - modified;
+  const auto now = std::chrono::system_clock::now();
+  return unixSeconds(now - std::chrono::duration_cast<std::chrono::system_clock::duration>(ago));
 }
 
 } // namespace
@@ -80,7 +99,35 @@ std::optional<CardAutosave::Copy> CardAutosave::readCopy(const std::filesystem::
   if (!in.read(reinterpret_cast<char *>(copy.bytes.data()), static_cast<std::streamsize>(copy.bytes.size()))) {
     return std::nullopt;
   }
+  const std::optional<std::uint32_t> low = getU32(in);
+  const std::optional<std::uint32_t> high = getU32(in);
+  const std::optional<std::uint32_t> automatic = getU32(in);
+  if (low && high && automatic) {
+    copy.writtenAt = *low | (static_cast<std::uint64_t>(*high) << 32u);
+    copy.automatic = *automatic != 0u;
+  } else {
+    copy.writtenAt = modifiedAt(path);
+  }
   return copy;
+}
+
+std::vector<CardAutosave::KeptSave> CardAutosave::keptSaves() const {
+  std::vector<KeptSave> saves;
+  for (int age = 0; age <= kBackups; ++age) {
+    std::optional<Copy> copy = read(age);
+    if (!copy || std::ranges::any_of(saves, [&copy](const KeptSave &held) {
+          return held.writtenAt == copy->writtenAt && held.fileName == copy->fileName && held.bytes == copy->bytes;
+        })) {
+      continue;
+    }
+    saves.push_back({.age = age,
+                     .fileName = std::move(copy->fileName),
+                     .bytes = std::move(copy->bytes),
+                     .writtenAt = copy->writtenAt,
+                     .automatic = copy->automatic});
+  }
+  std::ranges::stable_sort(saves, std::ranges::greater{}, &KeptSave::writtenAt);
+  return saves;
 }
 
 void CardAutosave::adoptEarlier(const std::filesystem::path &earlierCard,
@@ -107,7 +154,9 @@ void CardAutosave::adoptEarlier(const std::filesystem::path &earlierCard,
   }
   // A save file name carries its game's number: "BASCUS-94228..." for SCUS_942.28, "BASCUSP94454..." for SCUS_944.54.
   std::string number;
-  std::ranges::copy_if(serial, std::back_inserter(number), [](char c) { return c >= '0' && c <= '9'; });
+  std::ranges::copy_if(serial, std::back_inserter(number), [](char c) {
+    return c >= '0' && c <= '9';
+  });
   int kept = 0;
   for (int age = 0; !number.empty() && age <= kBackups; ++age) {
     const std::filesystem::path from = copyPathOf(earlierCard, age);
@@ -217,6 +266,9 @@ bool CardAutosave::keep(const Copy &copy) {
     out.write(copy.fileName.data(), static_cast<std::streamsize>(copy.fileName.size()));
     putU32(out, static_cast<std::uint32_t>(copy.bytes.size()));
     out.write(reinterpret_cast<const char *>(copy.bytes.data()), static_cast<std::streamsize>(copy.bytes.size()));
+    putU32(out, static_cast<std::uint32_t>(copy.writtenAt));
+    putU32(out, static_cast<std::uint32_t>(copy.writtenAt >> 32u));
+    putU32(out, copy.automatic ? 1u : 0u);
     if (!out) {
       lucent::error("autosave", "the newest copy was not written to {}", partial.string());
       return false;
@@ -236,7 +288,7 @@ bool CardAutosave::kept(const char *fileName, std::uint32_t bytes, bool showIcon
     lucent::error("autosave", "the card holds no {} of {} bytes to keep", fileName, bytes);
     return false;
   }
-  Copy copy{fileName, std::vector<std::uint8_t>(bytes)};
+  Copy copy{fileName, std::vector<std::uint8_t>(bytes), unixSeconds(std::chrono::system_clock::now()), showIcon};
   if (!card_.readFile(block, 0, copy.bytes) || !keep(copy)) {
     return false;
   }
@@ -321,7 +373,10 @@ bool CardAutosave::keptBytes(const char *fileName, std::span<const std::uint8_t>
     lucent::error("autosave", "{} of {} bytes is larger than a card file", fileName, bytes.size());
     return false;
   }
-  if (!keep(Copy{fileName, std::vector<std::uint8_t>(bytes.begin(), bytes.end())})) {
+  if (!keep(Copy{fileName,
+                 std::vector<std::uint8_t>(bytes.begin(), bytes.end()),
+                 unixSeconds(std::chrono::system_clock::now()),
+                 showIcon})) {
     return false;
   }
   if (showIcon) {

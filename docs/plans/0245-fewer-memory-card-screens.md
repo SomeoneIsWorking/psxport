@@ -27,7 +27,8 @@ play stay as they are.
   straight to the list of saves, or straight to saving where the game keeps only one.
 - **Load**: "Continue" leads the title menu; loading by hand opens the list of saves.
 - **The list of saves** reads like a PC game's: newest first, each with where it was made and when, autosaves marked. Slots,
-  blocks and the card's 15-block limit are not the player's business.
+  blocks and the card's 15-block limit are not the player's business. The autosave and its backups come from
+  `CardAutosave::keptSaves()`.
 - **Words that stay on screen** say "save" or "saved games" in place of "memory card", in the game's own lettering.
 - **A real failure is still shown**, in words about the save: could not save, damaged save, no room left.
 
@@ -49,7 +50,9 @@ above. A title whose list is empty after its autosave work is done says so here.
 | title | state |
 |---|---|
 | C-12 | in-level save points first (psx-c12), then the rest |
-| Spyro 1/2/3, Crash 1/2/3, Toy Story 2, Tomba! 1/2, Spider-Man 1/2, Vagrant Story, Mega Man X4 | to list |
+| Tomba! 1/2, Vagrant Story, Spider-Man 1/2 | done (2026-12-22), in their v0.3.0 |
+| Spyro 1/2/3, Toy Story 2 | in progress |
+| Crash 1/2/3 (psx-crash plan 0003), Mega Man X4 | to do |
 | Crash Bash, CTR, Tekken 3 | to list; no autosave goal recorded yet |
 
 ## Done when
