@@ -1,7 +1,7 @@
 ---
 id: "0260"
 title: A failed start closes without a word
-status: investigating
+status: resolved
 symptom: on Windows a terminal window opens and closes after a second, and the player is told nothing
 state_items: []
 tags: [windows, first-run]
@@ -28,4 +28,5 @@ through a failure too deep to return from, shows the last error of its log and t
 on Windows shows a fixed text. A hidden run never opens a box. `ProductHost::firstRun` reports a screen that failed apart
 from one the player closed.
 
-To be seen in a packaged build, on Windows through Wine.
+Seen 2026-12-22 in the packaged Tekken 3: on Linux for a wrong disc and no Vulkan, and on Windows through Wine for a wrong
+disc and no display. The crash text has not been seen.

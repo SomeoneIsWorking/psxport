@@ -1,7 +1,7 @@
 ---
 id: "0259"
 title: A launcher's own data folder hides the saves the player already has
-status: investigating
+status: resolved
 symptom: started by RecompLauncher or Quiver, a game the player has saves for shows none
 state_items: []
 tags: [saves, release]
@@ -21,4 +21,5 @@ not copied.
 Shown 2026-12-22: the packaged Tekken 3 with no, own, shared, both, newer and cut-short cards. Tomba! 2: the autosave on
 the card came across and Continue loaded it, but none of its three `.sav` copies did, as its save files are named
 `BASCUSP94454...` and the copy looked for `SCUS94454`. The copy now looks for the number alone. This also held for copies
-moved from the shared folder since `1fb80e71`.
+moved from the shared folder since `1fb80e71`. Run again: all three copies are equal, the usual folder is untouched, and
+Continue loads the newest autosave.

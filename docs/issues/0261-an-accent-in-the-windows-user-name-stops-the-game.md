@@ -1,7 +1,7 @@
 ---
 id: "0261"
 title: An accent in the Windows user name stops the game
-status: investigating
+status: resolved
 symptom: on Windows the program finds neither its disc nor its menu files when a folder's name has a letter outside the system's code page
 state_items: []
 tags: [windows, first-run]
@@ -21,6 +21,9 @@ not found").
 
 `cmake/windows.manifest`, linked into every product by `psxport_add_product`, makes UTF-8 the program's code page
 (Windows 10 1903 and later), so every narrow name is UTF-8 with no conversion at each call.
+
+Shown 2026-12-22 under Wine as Łukasz, from a folder and with a disc whose names have such letters: the new Tekken 3 and
+Vagrant Story packages reach play. Not seen on real Windows.
 
 ## Later
 
