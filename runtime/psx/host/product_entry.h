@@ -6,8 +6,8 @@
 
 namespace psx::host {
 
-// Defined by each product's product_entry.cpp, made from product_entry.cpp.in, so the framework itself
-// carries nothing of the product it is linked into.
+// Defined by each product's product_entry.cpp, made from product_entry.cpp.in; only product_main.cpp calls them, so the
+// framework links without a product.
 std::unique_ptr<TitleCatalog> productCatalog();
 
 // `<app describe>+psxport-<framework describe>` of this build; UNKNOWN(<reason>) is no identity.

@@ -307,22 +307,6 @@ set(PSXPORT_FRAMEWORK_SRC
 add_library(psxport STATIC ${PSXPORT_FRAMEWORK_SRC})
 psxport_add_gpu_shaders(${PSXPORT_ROOT} psxport)
 
-# ---- BUILD IDENTITY ---------------------------------------------------------------------------
-# Stamp both framework and consumer identities during every build. The generator writes only when
-# content changes, so provenance cannot go stale while unchanged translation units remain untouched.
-# This rule lives here because consumers include this CMake module directly.
-set(PSXPORT_BUILD_ID_H ${CMAKE_BINARY_DIR}/psxport_build_id.h)
-add_custom_target(psxport_build_id ALL
-  COMMAND ${CMAKE_COMMAND}
-          -DPSXPORT_ROOT=${PSXPORT_ROOT}
-          -DAPP_ROOT=${CMAKE_SOURCE_DIR}
-          -DOUT=${PSXPORT_BUILD_ID_H}
-          -P ${PSXPORT_ROOT}/cmake/build_id.cmake
-  BYPRODUCTS ${PSXPORT_BUILD_ID_H}
-  COMMENT "psxport: stamping build identity (git describe --always --dirty)"
-  VERBATIM)
-add_dependencies(psxport psxport_build_id)
-
 # C++17 for the framework (mednafen backends), overriding the project-wide C++20.
 set_target_properties(psxport PROPERTIES
   CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
@@ -330,9 +314,6 @@ set_target_properties(psxport PROPERTIES
 # Framework include dirs. The shader module separately attaches its exact build-owned include
 # directory to psxport; it may differ from ${CMAKE_BINARY_DIR} when a consumer uses add_subdirectory.
 target_include_directories(psxport PUBLIC
-  # ${CMAKE_BINARY_DIR} is here for ONE header: the generated psxport_build_id.h above. It is PUBLIC
-  # because a game's own translation units are entitled to the same identity the framework stamps.
-  ${CMAKE_BINARY_DIR}
   ${PSXPORT_ROOT}/${RT} ${PSXPORT_ROOT}/runtime/cpu ${PSXPORT_ROOT}/runtime/ui
   # The subsystem directories of runtime/psx are ALL exported here, so every framework header and
   # every consumer's `#include "x.h"` resolves by basename after the step-2 split. One flat
@@ -451,19 +432,26 @@ function(psxport_add_product target)
       "psxport_add_product(${target} CATALOG <factory> HEADER <header> [SOURCES ...] [LIBRARIES ...])")
   endif()
   set(product_main "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../runtime/psx/host/product_main.cpp")
+  set(product_entry "${CMAKE_CURRENT_BINARY_DIR}/${target}_product_entry.cpp")
+  add_custom_target(${target}_product_entry ALL
+    COMMAND ${CMAKE_COMMAND} "-DPSXPORT_ROOT=${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." "-DAPP_ROOT=${CMAKE_SOURCE_DIR}"
+            "-DTEMPLATE=${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../runtime/psx/host/product_entry.cpp.in"
+            "-DCATALOG=${PRODUCT_CATALOG}" "-DCATALOG_HEADER=${PRODUCT_HEADER}" "-DOUT=${product_entry}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/build_id.cmake"
+    BYPRODUCTS "${product_entry}"
+    COMMENT "psxport: ${target}'s catalog and build identity"
+    VERBATIM)
   if(ANDROID)
     # SDL's Activity loads libmain.so and calls its SDL_main.
-    add_library(${target} SHARED "${product_main}" ${PRODUCT_SOURCES})
+    add_library(${target} SHARED "${product_main}" "${product_entry}" ${PRODUCT_SOURCES})
     set_target_properties(${target} PROPERTIES OUTPUT_NAME main LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   else()
-    add_executable(${target} "${product_main}" ${PRODUCT_SOURCES})
+    add_executable(${target} "${product_main}" "${product_entry}" ${PRODUCT_SOURCES})
   endif()
   # The framework's own main sees the host internals; the title's sources do not.
   set_source_files_properties("${product_main}" TARGET_DIRECTORY ${target} PROPERTIES
     INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:psxport_internal,INTERFACE_INCLUDE_DIRECTORIES>")
-  target_compile_definitions(${target} PRIVATE
-    "PSXPORT_PRODUCT_CATALOG=${PRODUCT_CATALOG}"
-    "PSXPORT_PRODUCT_CATALOG_HEADER=\"${PRODUCT_HEADER}\"")
+  add_dependencies(${target} ${target}_product_entry)
   target_link_libraries(${target} PRIVATE psxport ${PRODUCT_LIBRARIES})
   # <build>/bin/<target> is where the launcher, desktop shortcut and AppImage packager find the product;
   # exported symbols name the watchdog's backtrace frames.

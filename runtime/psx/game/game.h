@@ -120,6 +120,8 @@ public:
 
   // The product this Game runs in and the catalog title it runs; null for the selector.
   std::string_view productName;
+  // `<app describe>+psxport-<framework describe>` of the product's build; UNKNOWN(<reason>) is no identity.
+  std::string_view buildIdentity = "UNKNOWN(no-product)";
   const psx::host::TitleIdentity *title = nullptr;
   // The authenticated executable the title booted from; empty for the selector.
   std::filesystem::path executable;

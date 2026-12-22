@@ -81,6 +81,7 @@ bool PickerSession::serviceInput(PickerLayout &layout) {
 PickerSession::Result PickerSession::run() {
   host_ = std::make_unique<Game>(runtime_, services_.presentation, services_.input, services_.config);
   host_->productName = catalog_.productName();
+  host_->buildIdentity = services_.buildIdentity;
   Core &core = host_->core;
   PickerLayout layout(content_.panelCount(),
                       PickerLayout::Motion{.selectedShare = host_->mods.pickerSelectedShare,

@@ -1,35 +1,19 @@
-# cmake/build_id.cmake — stamp the BUILD IDENTITY into a generated header. Run with `cmake -P` from a
-# custom target that is part of ALL, so it re-runs at every BUILD rather than only at configure time.
+# cmake/build_id.cmake — write a product's product_entry.cpp: its catalog and the build's identity. Run with
+# `cmake -P` by a target that is part of ALL, so the identity is that of every build, not of the last configure.
 #
-# WHY THIS EXISTS: the producer claim DB records which build last EARNED each claim (kanban #91). A
-# provenance stamp that is computed at CONFIGURE time is a lie waiting to happen — commit, rebuild
-# without re-configuring, and every claim earned by the new code is filed under the old sha. So the
-# identity is recomputed on every build and written WRITE-IF-DIFFERENT, which costs one `git describe`
-# per build and forces no recompilation when nothing moved.
-#
-# WHY TWO IDS, and this is a CORRECTION to kanban #91's fix text, which asked only for a psxport stamp.
-# A producer's DB key is decided by GAME code as much as by framework code — the fossil that motivated
-# the card was created by psx-tomba's own `Render::resolvePerModeEmitter` (a GAME commit, 9c94008),
-# and a framework-only stamp would have recorded the fossil and its re-earn under the SAME id. The
-# mechanism would have been dead by construction. So both repos are described: the framework at
-# PSXPORT_ROOT and the consuming project at APP_ROOT (they are the same directory when psxport is built
-# standalone, and the writer collapses that case rather than printing it twice).
-#
-# THE NEGATIVE IS DESIGNED FIRST. There is no fallback that invents an identity: if git is missing, the
-# directory is not a repo, or `git describe` fails, the id is the literal string `UNKNOWN(<reason>)`.
-# Downstream MUST treat that as "no provenance", never as an id — an id that silently degrades to
-# something id-shaped (a timestamp, "dev", the empty string) makes two different builds compare equal,
-# which is exactly the false negative the DB exists to stop reporting.
+# Both repositories are described, since game code decides as much as framework code. An identity that cannot be
+# read is UNKNOWN(<reason>), never something that looks like one.
 #
 # Inputs (all required, all -D on the `cmake -P` command line):
 #   PSXPORT_ROOT  the framework repo root
 #   APP_ROOT      the consuming project's root (CMAKE_SOURCE_DIR)
-#   OUT           the header to write
+#   TEMPLATE      runtime/psx/host/product_entry.cpp.in
+#   CATALOG, CATALOG_HEADER   the title's catalog factory and the header that declares it
+#   OUT           the source to write
 
-foreach(_req PSXPORT_ROOT APP_ROOT OUT)
+foreach(_req PSXPORT_ROOT APP_ROOT TEMPLATE CATALOG CATALOG_HEADER OUT)
   if(NOT DEFINED ${_req})
-    message(FATAL_ERROR "build_id.cmake: -D${_req} is required. Refusing to write a header with a "
-                        "guessed identity — see the note above on why a degraded id is worse than none.")
+    message(FATAL_ERROR "build_id.cmake: -D${_req} is required. Refusing to guess it.")
   endif()
 endforeach()
 
@@ -61,39 +45,7 @@ function(psxport_describe dir out_var)
   set(${out_var} "${_desc}" PARENT_SCOPE)
 endfunction()
 
-psxport_describe("${PSXPORT_ROOT}" _fw)
-psxport_describe("${APP_ROOT}" _app)
-
-get_filename_component(_fw_real  "${PSXPORT_ROOT}" REALPATH)
-get_filename_component(_app_real "${APP_ROOT}"     REALPATH)
-
-# The composite is what lands in the claim file, so it must be ONE token (no spaces): the claim-file
-# reader splits on whitespace. `app+fw`, or just the one id when the two roots are the same repo.
-if(_fw_real STREQUAL _app_real)
-  set(_composite "${_fw}")
-else()
-  set(_composite "${_app}+psxport-${_fw}")
-endif()
-
-set(_content
-"// psxport_build_id.h — GENERATED at every build by cmake/build_id.cmake. Do not edit, do not commit.
-//
-// PSXPORT_BUILD_ID_COMPOSITE is the token written into the producer claim file as a claim's
-// provenance. It is `<app-describe>+psxport-<framework-describe>`, collapsed to one id when the
-// framework IS the project being built. An id of the form UNKNOWN(<reason>) means NO IDENTITY WAS
-// AVAILABLE and must never be compared as if it were one.
-#pragma once
-#define PSXPORT_BUILD_ID_FRAMEWORK \"${_fw}\"
-#define PSXPORT_BUILD_ID_APP       \"${_app}\"
-#define PSXPORT_BUILD_ID_COMPOSITE \"${_composite}\"
-")
-
-# WRITE-IF-DIFFERENT. Without this every build would retouch the header and recompile its consumers.
-set(_old "")
-if(EXISTS "${OUT}")
-  file(READ "${OUT}" _old)
-endif()
-if(NOT _old STREQUAL _content)
-  file(WRITE "${OUT}" "${_content}")
-  message(STATUS "psxport build id -> ${_composite}")
-endif()
+psxport_describe("${PSXPORT_ROOT}" BUILD_FRAMEWORK)
+psxport_describe("${APP_ROOT}" BUILD_APP)
+# Written only when it changes, so an unchanged identity recompiles nothing.
+configure_file("${TEMPLATE}" "${OUT}" @ONLY)

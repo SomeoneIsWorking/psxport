@@ -10,6 +10,6 @@
 
 int main(int argc, char **argv) {
   const std::unique_ptr<psx::host::TitleCatalog> catalog = psx::host::productCatalog();
-  psx::host::ProductHost host(*catalog);
+  psx::host::ProductHost host(*catalog, psx::host::buildIdentity());
   return host.run(argc, argv);
 }

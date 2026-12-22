@@ -15,14 +15,15 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace psx::host {
 
 // The selector, then the chosen title, in one process; owns the window, device, watchdog and run budget.
 class ProductHost {
 public:
-  // `catalog` must outlive the host; its product name is the window title.
-  explicit ProductHost(const TitleCatalog &catalog);
+  // `catalog` and `buildIdentity` must outlive the host; the product name is the window title.
+  ProductHost(const TitleCatalog &catalog, std::string_view buildIdentity);
   ~ProductHost();
   ProductHost(const ProductHost &) = delete;
   ProductHost &operator=(const ProductHost &) = delete;
@@ -33,7 +34,7 @@ public:
 private:
   // The process-wide state a run needs; the watchdog is armed for exactly its lifetime.
   struct Process {
-    Process(const TitleCatalog &catalog, const psx::config::Config &launch);
+    Process(const TitleCatalog &catalog, std::string_view buildIdentity, const psx::config::Config &launch);
     Process(const Process &) = delete;
     Process &operator=(const Process &) = delete;
 
@@ -70,6 +71,7 @@ private:
   static constexpr int kDrawFaultExit = 3;
 
   const TitleCatalog &catalog_;
+  const std::string_view buildIdentity_;
   const psx::config::Config config_;
   std::unique_ptr<Process> process_;
 };

@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 class Core;
 class Game;
@@ -28,6 +29,7 @@ struct SessionServices {
   psx::input::HostInput &input;
   psx::input::QuitScope &quit;
   RunBudget &budget;
+  std::string_view buildIdentity;
   // Tracks which Core the process-global devices are bound to across every session.
   psx::frame::FrameLoopShell frameLoop{};
   // PSXPORT_LOAD_STATE starts the process's first product session only; a title picked after a

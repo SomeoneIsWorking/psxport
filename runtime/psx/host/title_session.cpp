@@ -78,6 +78,7 @@ bool TitleSession::boot() {
   Core &core = game.core;
   game.session.setReturnAvailable(selectorAvailable_);
   game.productName = catalog_.productName();
+  game.buildIdentity = services_.buildIdentity;
   game.title = title_.identity;
   game.executable = title_.executable;
   SavedDisc(*title_.identity).bind(game.disc);

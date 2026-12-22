@@ -32,9 +32,11 @@
 
 namespace psx::host {
 
-ProductHost::Process::Process(const TitleCatalog &catalog, const psx::config::Config &launch)
+ProductHost::Process::Process(const TitleCatalog &catalog,
+                              std::string_view buildIdentity,
+                              const psx::config::Config &launch)
     : config(launch), windowTitle(catalog.productName()), budget(RunBudget::fromConfig(config)),
-      services{config, presentation, input, quit, budget} {
+      services{config, presentation, input, quit, budget, buildIdentity} {
   input.attachQuitScope(&quit);
   // The window belongs to the product, not to whichever Game brought the device up first.
   presentation.setWindowTitle(windowTitle.c_str());
@@ -43,14 +45,14 @@ ProductHost::Process::Process(const TitleCatalog &catalog, const psx::config::Co
   lucent::info("cfg", "launch config: {}", config.describe());
 }
 
-ProductHost::ProductHost(const TitleCatalog &catalog)
-    : catalog_(catalog), config_(psx::config::Config::fromEnvironment()) {}
+ProductHost::ProductHost(const TitleCatalog &catalog, std::string_view buildIdentity)
+    : catalog_(catalog), buildIdentity_(buildIdentity), config_(psx::config::Config::fromEnvironment()) {}
 
 ProductHost::~ProductHost() = default;
 
 ProductHost::Process &ProductHost::process() {
   if (process_ == nullptr) {
-    process_ = std::make_unique<Process>(catalog_, config_);
+    process_ = std::make_unique<Process>(catalog_, buildIdentity_, config_);
   }
   return *process_;
 }
