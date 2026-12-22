@@ -17,7 +17,8 @@ Setup for C-12 and Vagrant Story only; Tomba and Crash need point 3.
 
 1. `recomplauncher.json` in every download. Seen inside Spyro v0.2.2's zip only; releases before 2026-12-18 lack it.
 2. `check.ids` with the serials each title accepts; none has a disc check.
-3. Spyro, Crash, Tomba and Spider-Man list `games`, one entry per game with its own `inputs`, `args` and `saves`.
+3. Done 2026-12-23, out with each one's next release: Spyro, Crash, Tomba and Spider-Man list `games`, one entry per
+   game with its own disc check, `args` and `saves`; their labels and inputs name `.cue` and `.bin`.
    All-optional discs do not count as Easy Setup. `args` is the disc image: since 0251 a disc argument starts its title.
 4. `start.program` names the AppImage, not `AppRun`.
 5. `settings` lists the main options from the settings file: aspect, resolution, 60 fps, full screen.
