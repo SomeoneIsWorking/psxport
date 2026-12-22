@@ -1,7 +1,7 @@
 ---
 id: 0249
 title: The press that closes the menu reached the game
-status: investigating
+status: resolved
 symptom: closing the overlay menu with Circle also presses Circle in the screen under it
 state_items: []
 tags: [input, menu]
@@ -16,3 +16,6 @@ next poll, which is the game's again, so the game sees a new press: over Tomba! 
 
 Fix: `HostInput::withholdMenuPresses` keeps every button that is down when the overlay lets go of the input from the
 game until it is released.
+
+Shown on the Ally (2026-12-22, hidden): Circle held through the close leaves Tomba! 2's pause menu open; the next press
+of Circle closes it.
