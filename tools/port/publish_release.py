@@ -22,7 +22,8 @@ from port.appimage_container import Refused, origin_repository
 
 PORT_TOOLS = Path(__file__).resolve().parent
 RELEASE_DIR = Path("build") / "release"
-NOTES = "Bring your own disc: the first-run screen asks for it."
+NOTES = ("Bring your own disc: the first-run screen asks for it.\n\n"
+         "The macOS files, added a while after the others, have not been tried on a real Mac.")
 
 
 def run(command: Sequence[str], cwd: Path) -> str:
@@ -53,11 +54,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--product", required=True, help="the title's port target, e.g. tomba2_port")
     parser.add_argument("--tag", required=True, help="the release tag, vX.Y.Z")
+    parser.add_argument("--changes", type=Path, help="a Markdown file: what a player notices in this release")
     args = parser.parse_args(argv)
     root = Path.cwd().resolve()
     try:
         if not re.fullmatch(r"v\d+\.\d+\.\d+", args.tag):
             raise Refused(f"--tag {args.tag!r} is not vX.Y.Z")
+        notes = f"{args.changes.read_text(encoding='utf-8').strip()}\n\n{NOTES}" if args.changes else NOTES
         repository = origin_repository(root)
         require_published_head(root, args.tag)
         release = root / RELEASE_DIR
@@ -75,7 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run(["git", "tag", args.tag], root)
         run(["git", "push", "--quiet", "origin", f"refs/tags/{args.tag}"], root)
         run(["gh", "release", "create", args.tag, "--repo", repository, "--verify-tag", "--title", args.tag,
-             "--notes", NOTES, *packages], root)
+             "--notes", notes, *packages], root)
         run(["gh", "workflow", "run", "release.yml", "--repo", repository, "--ref", "main",
              "-f", f"tag={args.tag}", "-f", "platforms=macos"], root)
     except Refused as error:
