@@ -86,6 +86,10 @@ public:
   void issueCommand(uint8_t command);
   // Drain the current response, keeping the first `capacity` bytes in `bytes`. Returns how many it held.
   int takeCurrentResponse(uint8_t *bytes, int capacity);
+  // Move the head to `lba`, as SeekL and SeekP do: a read under way ends there, with its XA, and is not resumed.
+  void seek(uint32_t lba);
+  // Mute and Demute: CD audio is silent while the drive and the audio buffer run on.
+  void setMuted(bool on);
   // Setmode, from the register path or an intercepted libcd command; clearing STRSND stops XA output.
   void setMode(uint8_t mode);
   // Setfilter; with kModeXaFilter only this XA file/channel reaches the SPU.
@@ -109,6 +113,7 @@ public:
   uint8_t mode = 0;
   uint8_t filter_file = 0;
   uint8_t filter_chan = 0;
+  uint8_t muted = 0;
   int reading = 0;                    // ReadN/ReadS active
   uint8_t first_sector_pending = 0;   // ReadN accepted; first data sector waits for its drive deadline
   uint8_t bfrd = 0;                   // request-register BFRD latch (bit 7)
@@ -169,6 +174,7 @@ private:
   void scheduleSectorEvent();
   bool stopContinuousRead(ReadStop stop);
   void startContinuousRead();
+  void stopForSeek();
   bool serviceDueSector(uint64_t now_ticks);
   bool serviceDriveEvent();
   void sectorConsumed();

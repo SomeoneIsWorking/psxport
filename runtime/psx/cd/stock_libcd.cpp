@@ -167,6 +167,19 @@ void StockLibcd::applyCommand(Core &core) const {
   case 0x0D: // Setfilter
     game.cdc.setFilter(p0, param ? static_cast<std::uint8_t>(core.mem_r8(param + 1)) : 0);
     break;
+  case 0x0A: // Init demutes
+  case 0x0B:
+  case 0x0C: // Mute / Demute
+    game.cdc.setMuted(cmd == 0x0B);
+    break;
+  case 0x15:
+  case 0x16: // SeekL / SeekP: ends a stream as Pause does (issue 0242)
+    cd.stock_reading = 0;
+    cd.stream_active = 0;
+    if (cd.setloc_lba >= 0) {
+      game.cdc.seek(static_cast<std::uint32_t>(cd.setloc_lba));
+    }
+    break;
   case 0x06:
   case 0x1B: // ReadN / ReadS
     game.xa.start();

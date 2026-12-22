@@ -520,6 +520,26 @@ void CdController::beginRead(uint32_t lba) {
   startContinuousRead();
 }
 
+// The head leaves the sectors it was reading, so the read and its XA end here; only a new ReadN/ReadS resumes.
+void CdController::stopForSeek() {
+  stopContinuousRead(ReadStop::GuestCommand);
+  if (xa != nullptr) {
+    xa->stop();
+  }
+}
+
+void CdController::seek(uint32_t lba) {
+  retirePendingCommand(RetireTo::Completion);
+  stopForSeek();
+  loc_lba = lba;
+  command_lba = lba;
+}
+
+void CdController::setMuted(bool on) {
+  muted = on ? 1 : 0;
+  lucent::debug("cdc", "CD audio {}", on ? "muted" : "demuted");
+}
+
 void CdController::issueCommand(uint8_t command) {
   index = 0;
   // libcd waits out BUSYSTS before it writes a command, so one still being received executes first.
@@ -646,20 +666,25 @@ uint64_t CdController::execCommand(uint8_t cmd) {
     stat = kCdlStatStandby;
     mode = 0;
     command_lba = 0;
+    setMuted(false);
     raise(CdcResponse::Acknowledge, r1, 1);
     return 4'100'000u; // Reset's deterministic seek-to-sector-zero completion.
   case 0x0B:
   case 0x0C:
+    setMuted(cmd == 0x0B);
     raise(CdcResponse::Acknowledge, r1, 1);
     return 0; // Mute / Demute
   // SeekL keeps the latched header (Beetle cdc.c Command_SeekL).
   case 0x15:
+  case 0x16: { // SeekP
+    if (cmd == 0x16) {
+      sector_header_valid = 0;
+    }
+    const uint64_t ticks = seekTime(command_lba); // from the head's state before the seek
+    stopForSeek();
     raise(CdcResponse::Acknowledge, r1, 1);
-    return seekTime(command_lba);
-  case 0x16: // SeekP
-    sector_header_valid = 0;
-    raise(CdcResponse::Acknowledge, r1, 1);
-    return seekTime(command_lba);
+    return ticks;
+  }
   case 0x1E: // ReadTOC
     sector_header_valid = 0;
     raise(CdcResponse::Acknowledge, r1, 1);

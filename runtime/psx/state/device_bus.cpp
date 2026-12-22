@@ -22,7 +22,9 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 11;
+constexpr std::uint8_t kBusLayoutVersion = 12;
+// 11: the drive carries no Mute; it loads demuted.
+constexpr std::uint8_t kBusMuteLayout = 12;
 // 10: the clock's two readings carry their low 64 bits only, so they wrap every 127 seconds.
 constexpr std::uint8_t kBusWholeClockLayout = 11;
 // 9: sio carries no DualShock state; it loads as a digital pad out of configuration mode.
@@ -97,10 +99,12 @@ void writeCdcSection(Game &game, psx::platform::BlobWriter &out) {
   out.u8(cdc.read_completion_n);
   out.array(cdc.read_completion_deadline_ticks, std::size(cdc.read_completion_deadline_ticks));
   writeIrqQueue(cdc, out);
+  out.u8(cdc.muted);
 }
 
 bool readCdcSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!busLayout(in, "cdc", error)) {
+  const std::optional<std::uint8_t> layout = busLayout(in, "cdc", error);
+  if (!layout) {
     return false;
   }
   psx::cd::CdController &cdc = game.cdc;
@@ -135,6 +139,7 @@ bool readCdcSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   cdc.read_completion_n = in.u8();
   in.array(cdc.read_completion_deadline_ticks, std::size(cdc.read_completion_deadline_ticks));
   readIrqQueue(cdc, in);
+  cdc.muted = *layout >= kBusMuteLayout ? in.u8() : 0;
   if (!in.decoded("cdc", error)) {
     return false;
   }
