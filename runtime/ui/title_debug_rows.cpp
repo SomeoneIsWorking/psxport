@@ -3,7 +3,7 @@
 #include "command_args.h"
 #include "game.h"
 #include "menu_row.h"
-#include "psxport_build_id.h"
+#include "product_entry.h"
 #include "rml_text.h"
 #include "wrap.h"
 
@@ -232,7 +232,7 @@ std::string TitleDebugRows::aboutMarkup() const {
   for (const std::string_view line : mGame->runtime.debugMenu().about()) {
     rml += paragraph(line, true);
   }
-  rml += paragraph(lucent::format("Build {}", PSXPORT_BUILD_ID_COMPOSITE), true);
+  rml += paragraph(lucent::format("Build {}", psx::host::buildIdentity()), true);
   return rml;
 }
 

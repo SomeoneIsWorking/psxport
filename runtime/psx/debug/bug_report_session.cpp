@@ -8,7 +8,7 @@
 #include "gpu_device.h"
 #include "image_writer.h" // image_write_rgb24
 #include "machine_state.h"
-#include "psxport_build_id.h"
+#include "product_entry.h"
 #include "render_mode.h"
 #include "render_state.h"
 #include "watchdog.h"
@@ -215,7 +215,7 @@ void BugReportSession::attachScreen(Core &core, lucent::bug_report::Draft &draft
   }
 
   draft.add_fact("present frame", std::to_string(game.display.frame()));
-  draft.add_fact("build", PSXPORT_BUILD_ID_COMPOSITE);
+  draft.add_fact("build", psx::host::buildIdentity());
 }
 
 void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft) {

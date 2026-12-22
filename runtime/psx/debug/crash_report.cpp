@@ -3,7 +3,7 @@
 #include "config_vars.h"
 #include "core.h"
 #include "game.h"
-#include "psxport_build_id.h"
+#include "product_entry.h"
 #include "watchdog.h"
 #include "watchdog_host.h"
 
@@ -87,7 +87,7 @@ void CrashReport::arm(Core &core, const std::filesystem::path &root, std::string
     pending.push_back({kRecordingFile, AttachmentRole::Reproduction, "Pad recording from boot to the crash"});
   }
 
-  draft->add_fact("build", PSXPORT_BUILD_ID_COMPOSITE);
+  draft->add_fact("build", psx::host::buildIdentity());
   draft->add_fact("card", game.pad.recordingCard().describe());
   if (!mPad.empty()) {
     draft->set_reproduction(lucent::bug_report::Reproduction{

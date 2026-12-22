@@ -1,0 +1,15 @@
+#include "host/product_entry.h"
+
+#include "@CATALOG_HEADER@"
+
+namespace psx::host {
+
+std::unique_ptr<TitleCatalog> productCatalog() {
+  return @CATALOG@();
+}
+
+const char *buildIdentity() {
+  return "@BUILD_APP@+psxport-@BUILD_FRAMEWORK@";
+}
+
+} // namespace psx::host
