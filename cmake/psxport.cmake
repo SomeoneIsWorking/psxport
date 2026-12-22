@@ -460,11 +460,25 @@ function(psxport_add_product target)
   set_target_properties(${target} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     ENABLE_EXPORTS ON)
-  # The executable's icon in Explorer and the taskbar (tools/port/consumer_build.py --platform windows).
-  if(WIN32 AND PSXPORT_PRODUCT_ICON)
-    set(icon_rc "${CMAKE_CURRENT_BINARY_DIR}/${target}_icon.rc")
-    file(TO_CMAKE_PATH "${PSXPORT_PRODUCT_ICON}" icon_path)
-    file(CONFIGURE OUTPUT "${icon_rc}" CONTENT "1 ICON \"${icon_path}\"\n")
-    target_sources(${target} PRIVATE "${icon_rc}")
+  # The executable's manifest (UTF-8 file names) and its icon in Explorer and the taskbar
+  # (tools/port/consumer_build.py --platform windows).
+  if(WIN32)
+    set(resources "")
+    set(windows_manifest "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/windows.manifest")
+    if(MSVC)
+      target_sources(${target} PRIVATE "${windows_manifest}")
+    else()
+      # CREATEPROCESS_MANIFEST_RESOURCE_ID, RT_MANIFEST
+      set(resources "1 24 \"${windows_manifest}\"\n")
+    endif()
+    if(PSXPORT_PRODUCT_ICON)
+      file(TO_CMAKE_PATH "${PSXPORT_PRODUCT_ICON}" icon_path)
+      string(APPEND resources "1 ICON \"${icon_path}\"\n")
+    endif()
+    if(resources)
+      set(resource_script "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+      file(CONFIGURE OUTPUT "${resource_script}" CONTENT "${resources}")
+      target_sources(${target} PRIVATE "${resource_script}")
+    endif()
   endif()
 endfunction()
