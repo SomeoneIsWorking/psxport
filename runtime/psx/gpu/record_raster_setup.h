@@ -118,7 +118,9 @@ enum RecordRecolourField : std::uint8_t {
 };
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.
-inline constexpr std::uint32_t kModelIds = 0x7F;
+inline constexpr std::uint32_t kModelIds = 0x7E;
+// The id an Object that stands among ground cover leaves (present::DepthMark::amidCover), which no model has.
+inline constexpr std::uint32_t kAmidCoverId = 0x7F;
 
 enum RecordOpFlag : std::uint32_t {
   kOpKindMask = 0xFFu,
@@ -135,6 +137,8 @@ enum RecordOpFlag : std::uint32_t {
   kOpDepthRead = 1u << 15,
   kOpBlendShift = 16,   // two bits
   kOpTexModeShift = 18, // two bits
+  // With kOpShadow: ground cover, which stands along the light and takes shadow at any slope.
+  kOpStanding = 1u << 20,
   kOpFlipX = 1u << 22,
   kOpFlipY = 1u << 23,
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM
@@ -176,6 +180,7 @@ struct RecordCoverRun {
   float nearDepth = 0.0F;
   float farDepth = 0.0F;
   std::uint32_t groups = 0;
+  bool tested = false;
 };
 
 // How a present orders and textures the polygons its depth test marks.

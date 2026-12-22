@@ -30,12 +30,14 @@ enum class DepthOrder : std::uint8_t {
   Tested,
 };
 
-// How a marked draw's polygons test: their order, the view units their written depth lies back by, and for a Model
-// the model they belong to.
+// How a marked draw's polygons test: their order, the view units their written depth lies back by, for a Model the
+// model they belong to, and whether a shadow scene shades them.
 struct DepthMark {
   DepthOrder order = DepthOrder::Polygon;
   float bin = 0.0f;
   std::uint32_t model = 0;
+  bool shadowed = true;
+  bool amidCover = false; // an Object a tested CoverRun is drawn over
 };
 
 class DepthTest {
@@ -44,10 +46,19 @@ public:
   // stores of the native override at that entry. A guest copy of a placed word (SW, or MTC2/LWC2 then SWC2) keeps
   // the site that placed it. World geometry, or a 2D fill placed at a world plane's depth (a portal opening); never
   // HUD, sky, decal or shadow draws, and a translucent one only as Tested. `bin` is the depth (title view units) one
-  // slot of the guest's sort spans for a Polygon draw.
-  void mark(std::uint32_t function, DepthOrder order, float bin = 0.0f) {
+  // slot of the guest's sort spans for a Polygon draw. `shadowed` false: no surface of this place, so no shadow falls
+  // on it (a view through a portal).
+  void mark(std::uint32_t function, DepthOrder order, float bin = 0.0f, bool shadowed = true) {
     if (!find(function)) {
-      marks_.push_back({function, {order, bin}});
+      marks_.push_back({function, {.order = order, .bin = bin, .shadowed = shadowed}});
+    }
+  }
+  // The marked Object `function` stands among ground cover: a tested CoverRun draws over its pixels alone.
+  void standsAmidCover(std::uint32_t function) {
+    for (Mark &mark : marks_) {
+      if (mark.function == function) {
+        mark.mark.amidCover = true;
+      }
     }
   }
   [[nodiscard]] bool marksAny() const {
@@ -91,7 +102,9 @@ public:
         return std::nullopt;
       }
     }
-    return DepthMark{.order = marked->order, .bin = marked->bin, .model = model};
+    DepthMark how = *marked;
+    how.model = model;
+    return how;
   }
 
 private:

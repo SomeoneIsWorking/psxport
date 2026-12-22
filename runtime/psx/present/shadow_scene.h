@@ -33,6 +33,10 @@ struct ShadowLight {
   SceneCamera camera;    // its centre in drawing coordinates, as the casters' places
   float strength = 0.0F; // how much of a lit colour a shadowed pixel loses, 0 to 1
   float reach = 0.0F;    // half the map's width across the light, in world units, about the camera's axis
+  // The slope from the light (depth over way across) at which a surface takes no more of a shadow, as it takes no more
+  // of the light, from full at half of it; 0: every surface takes shadows in full.
+  float grazing = 0.0F;
+  float behind = 0.0F; // how far behind the camera casters and receivers still count, in world units
 };
 
 // A triangle on the light's screen: drawing-coordinate places and view depth from the light.

@@ -617,6 +617,11 @@ second time from that light.
   two cameras (the view's rotation inverted, not transposed: a title's projection matrix may scale a row) and
   compares its depth against the map with 3x3 PCF, a caster shading it when it stands 1.2% of the depth nearer the
   light, then keeps `1 - strength * covered / 9` of the colour, dithered.
+  A surface steeper to the light than `ShadowLight::grazing` takes no shadow, from full at half that slope (a low sun's
+  map otherwise smudges distant hills); 0 leaves every surface its shadow. Ground cover (`kOpStanding`) takes it at any
+  slope. `ShadowLight::behind` keeps casters and receivers that far behind the light's camera, for a title that places
+  its casters whole. `DepthTest::mark(..., shadowed = false)` keeps shadows off a draw that is no surface of the place (a
+  view through a portal). Issues psx-spyro 0269, 0270, 0272.
 - **Cost.** Placed meshes, Tomba 2 in the town (`s2.state`, walking, fps60, 8x): whole frame 293.6 to 297.8 Minsn
   per logic frame (+1.4%), 176 more draws and 7.7k more triangles a present, the map 0.013 ms of GPU time a present and
   the record draw 1.48 to 1.54 ms. The light draw it replaced cost 277 to 369 there. The light draw is a second guest
@@ -702,6 +707,10 @@ immutable pieces and kept on the GPU; each draw costs the CPU its cells and runs
   texels its triangles span, so the record tap captures the CLUT and the planner makes the group's op from it; the
   templates draw nothing. Then a `CoverRun` after each ordering-table bin anchor it draws in: the cells it may draw from
   and the view depths `[near, far)` its triangles' first corners must lie at, and a screen bound.
+- **A model among it.** A title that sorts its player nearer than he lies (Spyro's depth bias) marks him
+  `DepthTest::standsAmidCover` and links a `CoverRun` with `tested` after him: its blades are drawn again only over his
+  pixels (stencil `gpu::kAmidCoverId`), where they are no farther than his own biased depth (`CoverView::nearer`), and
+  leave no depth (issue psx-spyro 0271).
 - **Plan.** The planner draws a run as one `kShapeCover` shape on each plane its bound reaches (clipped to the draw
   area; the shape's rect is the scissor) and commits it like a primitive: its groups' ops follow each other, its reads
   are the templates' texels, its writes the bound. A run in a depth-tested record draws as an Object (the template's

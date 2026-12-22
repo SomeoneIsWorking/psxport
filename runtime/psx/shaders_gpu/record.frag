@@ -390,9 +390,12 @@ const float kBayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0,
 
 #ifndef RECORD_SKY
 
+// The steepest slope from the light the bias follows.
+const float kSlopeCap = 4.0;
+
 // `fore` at VRAM-space target pixel `p` of a kOpShadow triangle, darkened by the part of a 3x3 texel patch around it
 // on the shadow map whose casters stand nearer the light; dithered to 15 bits.
-uint shadowed(uint fore, ivec2 p) {
+uint shadowed(uint fore, ivec2 p, uint flags) {
     float inverse = v_trueDepth;
     float z = inverse > 0.0 ? 1.0 / inverse : 1.0;
     vec2 screen = (vec2(p) + 0.5) / float(params.plane.x) - params.shadowView.yz;
@@ -403,13 +406,15 @@ uint shadowed(uint fore, ivec2 p) {
     // The receiver's depth along the light across the map, from its neighbours' pixels.
     vec3 across = dFdx(light);
     vec3 down = dFdy(light);
-    if (inverse <= 0.0 || light.z <= 1.0) {
+    if (inverse <= 0.0 || light.z <= 1.0 - params.shadowMap.w) {
         return fore;
     }
     float det = across.x * down.y - across.y * down.x;
     vec2 slope = abs(det) > 1.0e-9 ? vec2(across.z * down.y - down.z * across.y, down.z * across.x - across.z * down.x) / det
-                                    : vec2(params.shadowBias.z);
-    float tilt = min(abs(slope.x) + abs(slope.y), params.shadowBias.z);
+                                    : vec2(kSlopeCap);
+    float tilt = min(abs(slope.x) + abs(slope.y), kSlopeCap);
+    float grazing = params.shadowBias.z;
+    float taken = grazing > 0.0 && (flags & kOpStanding) == 0u ? 1.0 - smoothstep(0.5 * grazing, grazing, length(slope)) : 1.0;
     // The near cascade where the filter's footprint lies inside it, else the far one below it.
     ivec2 half_ = ivec2(textureSize(u_shadow, 0).x, int(params.shadowFar.w));
     vec2 place = (light.xy - params.shadowMap.xy) * params.shadowMap.z;
@@ -420,7 +425,8 @@ uint shadowed(uint fore, ivec2 p) {
     }
     // A receiver's own surface is no caster of itself: a share of its depth, and the depth a surface gains across the
     // texels the filter reads.
-    float receiver = light.z - params.shadowBias.x * light.z - params.shadowBias.y * tilt / texels;
+    float receiver =
+        light.z - max(params.shadowBias.x * light.z, params.shadowBias.w) - params.shadowBias.y * tilt / texels;
     ivec2 size = textureSize(u_shadow, 0);
     vec2 grid = place - 0.5;
     ivec2 centre = ivec2(floor(grid));
@@ -439,10 +445,10 @@ uint shadowed(uint fore, ivec2 p) {
         }
     }
     covered /= 3.0;
-    if (covered == 0.0) {
+    if (covered * taken == 0.0) {
         return fore;
     }
-    float keep = 1.0 - params.shadowView.w * covered / 3.0;
+    float keep = 1.0 - params.shadowView.w * taken * covered / 3.0;
     vec3 c = vec3(uvec3(fore, fore >> 5, fore >> 10) & 0x1Fu) * keep;
     ivec2 t = ivec2(gl_FragCoord.xy);
     uvec3 d = uvec3(min(floor(c + (kBayer[(t.y & 3) * 4 + (t.x & 3)] + 0.5) / 16.0), vec3(31.0)));
@@ -963,7 +969,7 @@ void main() {
         fore = pack(flatColour(v_op.y));
     }
     if ((flags & kOpShadow) != 0u) {
-        fore = shadowed(fore, ivec2(gl_FragCoord.xy) + params.plane.yz * params.plane.x);
+        fore = shadowed(fore, ivec2(gl_FragCoord.xy) + params.plane.yz * params.plane.x, flags);
     }
     if ((flags & kOpSemi) != 0u) {
 #ifdef RECORD_FETCH
@@ -1136,7 +1142,7 @@ void main() {
         }
     }
     if ((flags & kOpShadow) != 0u) {
-        fore = shadowed(fore, p);
+        fore = shadowed(fore, p, flags);
     }
     if ((flags & kOpSemi) != 0u && (fore & 0x8000u) != 0u) {
         fore = blend(fore, dst, (flags >> kOpBlendShift) & 3u);

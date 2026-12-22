@@ -16,7 +16,6 @@ namespace {
 
 constexpr ShaderCode kCoverVertex{spv_g_cover_vert, spv_g_cover_vert_len, {0, 1, 3}, PSXPORT_MSL(cover_vert)};
 constexpr std::uint32_t kNotResident = std::numeric_limits<std::uint32_t>::max();
-constexpr std::size_t kReadingSet = 3;
 
 SDL_GPUBuffer *storageBuffer(RenderDevice &device, SDL_GPUBuffer *old, std::uint32_t &capacity, std::uint32_t bytes) {
   if (old != nullptr && capacity >= bytes) {
@@ -37,12 +36,12 @@ SDL_GPUBuffer *storageBuffer(RenderDevice &device, SDL_GPUBuffer *old, std::uint
 RecordCover::RecordCover(RenderDevice &device, const Setup &setup) : device_(device) {
   for (std::size_t set = 0; set < 2; set++) {
     const ShaderCode &fragment = set == 0 ? *setup.writing : *setup.reading;
-    pipelines_.at(set * kReadingSet) =
-        device_.makePipeline(kCoverVertex, fragment, setup.format, nullptr, nullptr, nullptr, setup.fetches);
-    pipelines_.at(set * kReadingSet + 1) =
-        device_.makePipeline(kCoverVertex, fragment, setup.format, nullptr, nullptr, &setup.object, setup.fetches);
-    pipelines_.at(set * kReadingSet + 2) =
-        device_.makePipeline(kCoverVertex, fragment, setup.format, nullptr, nullptr, &setup.slot, setup.fetches);
+    const std::array<const RenderDevice::DepthTarget *, kDepths> depths{
+        nullptr, &setup.object, &setup.slot, &setup.tested};
+    for (std::size_t depth = 0; depth < kDepths; depth++) {
+      pipelines_.at((set * kDepths) + depth) =
+          device_.makePipeline(kCoverVertex, fragment, setup.format, nullptr, nullptr, depths.at(depth), setup.fetches);
+    }
   }
 }
 
@@ -135,7 +134,7 @@ void RecordCover::prepare(SDL_GPUCommandBuffer *cmd, const gpu::RecordRasterPlan
       }
       draw.view = {camera.focal, camera.centreX, camera.centreY, view.nearest};
       draw.eye = {view.eye[0], view.eye[1], view.eye[2], view.reach};
-      draw.map = {shape.corners[0].x, shape.corners[0].y, shape.corners[0].u, 0.0F};
+      draw.map = {shape.corners[0].x, shape.corners[0].y, shape.corners[0].u, run.tested ? view.nearer : 0.0F};
       draw.nearDepth = run.nearDepth;
       draw.farDepth = run.farDepth;
       draw.firstCell = firstCell;
@@ -200,8 +199,7 @@ bool RecordCover::draw(SDL_GPURenderPass *pass,
                        std::size_t plane,
                        std::size_t from,
                        std::size_t end,
-                       bool depthTarget,
-                       bool object,
+                       Depth depth,
                        bool reads,
                        SDL_GPUBuffer *ops,
                        const SDL_Rect &whole,
@@ -225,7 +223,7 @@ bool RecordCover::draw(SDL_GPURenderPass *pass,
   }
   scissor.w = x1 - scissor.x;
   scissor.h = y1 - scissor.y;
-  const std::size_t index = (reads ? kReadingSet : 0) + (!depthTarget ? 0 : object ? 1 : 2);
+  const std::size_t index = (reads ? kDepths : 0) + static_cast<std::size_t>(depth);
   SDL_BindGPUGraphicsPipeline(pass, pipelines_.at(index));
   ++work.pipelineBinds;
   SDL_GPUBuffer *buffers[3] = {ops, triangles_, draws_};

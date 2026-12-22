@@ -26,7 +26,6 @@ constexpr int kCascades = 2;
 // this many texels of the depth its surface gains across a texel (capped at this slope).
 constexpr float kDepthBias = 0.004F;
 constexpr float kSlopeTexels = 3.0F;
-constexpr float kSlopeCap = 4.0F;
 // What a texel without a caster holds: deeper than any receiver.
 constexpr float kNoCaster = 1.0e30F;
 
@@ -35,6 +34,7 @@ struct Placement {
   std::array<float, 4> area{};
   std::array<std::array<float, 4>, 3> rows{};
   std::array<std::uint32_t, 4> first{};
+  std::array<float, 4> behind{};
 };
 
 // Where the map lies across the light's view: its corner in the light's view x and y, and its texels a world unit.
@@ -76,8 +76,9 @@ RecordShadowMap::RecordShadowMap(RenderDevice &device) : device_(device) {
   // 1/z: nearer larger.
   nearest.state.compare_op = SDL_GPU_COMPAREOP_GREATER;
   pipeline_ = device_.makePipeline(kShadowVertex, kShadowFragment, kMapFormat, nullptr, nullptr, &nearest);
-  map_ = device_.makeTexture(
-      {kMapWidth, kCascades * kMapHeight}, kMapFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+  map_ = device_.makeTexture({kMapWidth, kCascades * kMapHeight},
+                             kMapFormat,
+                             SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
   depth_ = device_.makeTexture({kMapWidth, kCascades * kMapHeight}, depth, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
 }
 
@@ -196,6 +197,7 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
   SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &colour, 1, &depth);
   if (!scene->placed.empty() || !scene->casters.empty()) {
     Placement uniform;
+    uniform.behind[0] = scene->light.behind;
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
     SDL_BindGPUVertexStorageBuffers(pass, 0, &corners_, 1);
     ++work.pipelineBinds;
@@ -210,35 +212,35 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
     // The light's view position of a world point: Rl world + Tl; of a placed corner, Rl (R corner + t) + Tl.
     const present::SceneCamera &light = scene->light.camera;
     for (cascade = 0; cascade < kCascades; ++cascade) {
-    const MapFrame map = frame(scene->light, cascade == 0);
-    uniform.area = {map.originX,
-                    map.originY,
-                    static_cast<float>(kMapWidth) / map.texels,
-                    static_cast<float>(kMapHeight) / map.texels};
-    const SDL_Rect scissor = {0, static_cast<int>(cascade) * kMapHeight, kMapWidth, kMapHeight};
-    SDL_SetGPUScissor(pass, &scissor);
-    for (const present::ShadowPlacement &placement : scene->placed) {
-      for (std::size_t r = 0; r < 3; ++r) {
-        float offset = light.translation.at(r);
-        for (std::size_t c = 0; c < 3; ++c) {
-          float m = 0.0F;
-          for (std::size_t k = 0; k < 3; ++k) {
-            m += light.rotation.at((r * 3) + k) * placement.rotation.at((k * 3) + c);
+      const MapFrame map = frame(scene->light, cascade == 0);
+      uniform.area = {map.originX,
+                      map.originY,
+                      static_cast<float>(kMapWidth) / map.texels,
+                      static_cast<float>(kMapHeight) / map.texels};
+      const SDL_Rect scissor = {0, static_cast<int>(cascade) * kMapHeight, kMapWidth, kMapHeight};
+      SDL_SetGPUScissor(pass, &scissor);
+      for (const present::ShadowPlacement &placement : scene->placed) {
+        for (std::size_t r = 0; r < 3; ++r) {
+          float offset = light.translation.at(r);
+          for (std::size_t c = 0; c < 3; ++c) {
+            float m = 0.0F;
+            for (std::size_t k = 0; k < 3; ++k) {
+              m += light.rotation.at((r * 3) + k) * placement.rotation.at((k * 3) + c);
+            }
+            uniform.rows.at(r).at(c) = m;
+            offset += light.rotation.at((r * 3) + c) * placement.translation.at(c);
           }
-          uniform.rows.at(r).at(c) = m;
-          offset += light.rotation.at((r * 3) + c) * placement.translation.at(c);
+          uniform.rows.at(r).at(3) = offset;
         }
-        uniform.rows.at(r).at(3) = offset;
+        const Resident &at = residents_.at(placement.mesh.get());
+        if (at.count != 0) {
+          drawCorners(at.first, at.count);
+        }
       }
-      const Resident &at = residents_.at(placement.mesh.get());
-      if (at.count != 0) {
-        drawCorners(at.first, at.count);
+      if (!scene->casters.empty()) {
+        uniform.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+        drawCorners(casters, static_cast<std::uint32_t>(3 * scene->casters.size()));
       }
-    }
-    if (!scene->casters.empty()) {
-      uniform.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
-      drawCorners(casters, static_cast<std::uint32_t>(3 * scene->casters.size()));
-    }
     }
   }
   SDL_EndGPURenderPass(pass);
@@ -272,9 +274,13 @@ ShadowUniform RecordShadowMap::uniform(const present::SceneCamera &view, const p
   }
   const MapFrame near = frame(light, true);
   const MapFrame far = frame(light, false);
-  u.map = {near.originX, near.originY, near.texels, 0.0F};
+  u.map = {near.originX, near.originY, near.texels, light.behind};
   u.far = {far.originX, far.originY, far.texels, static_cast<float>(kMapHeight)};
-  u.bias = {kDepthBias, kSlopeTexels, kSlopeCap, 0.0F};
+  // A share of a depth near or behind the camera is no bias: there it is the near cascade's reach's.
+  u.bias = {kDepthBias,
+            kSlopeTexels,
+            light.grazing,
+            light.behind > 0.0F ? kDepthBias * static_cast<float>(kNearReach) : 0.0F};
   return u;
 }
 

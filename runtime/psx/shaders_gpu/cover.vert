@@ -154,7 +154,11 @@ void main() {
     vec2 pixel = screen * map.x + map.yz;
     float w = 1.0 / p.z;
     // Offscreen targets are Y-up; depth is 1/z (record.vert).
-    gl_Position = vec4(pixel.x / target.size.x * 2.0 - 1.0, -(pixel.y / target.size.y * 2.0 - 1.0), w, 1.0);
+    // A tested run's depth is brought nearer as the model it stands before is (present::CoverRun).
+    gl_Position = vec4(pixel.x / target.size.x * 2.0 - 1.0,
+                       -(pixel.y / target.size.y * 2.0 - 1.0),
+                       map.w > 0.0 ? 1.0 / max(p.z - map.w, 1.0) : w,
+                       1.0);
     uint bits = texel[corner];
     v_uv = vec2(float(bits & 0xFFu), float((bits >> 8u) & 0xFFu)) * w;
     v_w = w;

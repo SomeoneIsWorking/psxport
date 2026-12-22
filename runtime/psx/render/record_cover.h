@@ -21,14 +21,23 @@ namespace psx::render {
 
 class RecordCover {
 public:
-  // The fragment variants (writing, reading the target) and depth states a cover draw uses: an Object's over the
-  // scene, and a slot draw's (no test, no write). With `fetches`, pipelines draw in passes that read in-pass.
+  // How a run meets the depth buffer.
+  enum class Depth : std::uint8_t {
+    None,   // no depth target
+    Object, // over the scene, leaving its depth
+    Slot,   // no test, no write
+    Tested, // over an Object amid cover where that is no nearer, leaving none
+  };
+  static constexpr std::size_t kDepths = 4;
+  // The fragment variants (writing, reading the target) and depth states a cover draw uses, one a Depth. With
+  // `fetches`, pipelines draw in passes that read in-pass.
   struct Setup {
     const ShaderCode *writing = nullptr;
     const ShaderCode *reading = nullptr;
     SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_INVALID;
     RenderDevice::DepthTarget object;
     RenderDevice::DepthTarget slot;
+    RenderDevice::DepthTarget tested;
     bool fetches = false;
   };
   RecordCover(RenderDevice &device, const Setup &setup);
@@ -45,7 +54,7 @@ public:
     return static_cast<std::uint32_t>(drawWords_.size());
   }
   // Plane `plane`'s consecutive kShapeCover shapes [from, end) of plan.shapes, one draw scissored to their bounds'
-  // union (each bound holds every triangle its run draws), as an Object (`object`) or in slot order. `ops` is the
+  // union (each bound holds every triangle its run draws), meeting depth as `depth` says. `ops` is the
   // plan's op buffer; the pass's scissor is `whole` again after it. Whether it drew: then its pipeline and vertex
   // storage are left for the record shapes after it to bind again.
   bool draw(SDL_GPURenderPass *pass,
@@ -53,8 +62,7 @@ public:
             std::size_t plane,
             std::size_t from,
             std::size_t end,
-            bool depthTarget,
-            bool object,
+            Depth depth,
             bool reads,
             SDL_GPUBuffer *ops,
             const SDL_Rect &whole,
@@ -65,7 +73,7 @@ public:
     std::array<std::array<float, 4>, 3> rows{}; // the view's camera: view = rows . world + w
     std::array<float, 4> view{};                // focal, centre (drawing coordinates), nearest
     std::array<float, 4> eye{};                 // world, reach
-    std::array<float, 4> map{};                 // target pixel = drawing coordinate * x + (y, z)
+    std::array<float, 4> map{};                 // target pixel = drawing coordinate * x + (y, z); depth nearer by w
     float nearDepth = 0.0F;                     // the run's first-corner view depths [near, far)
     float farDepth = 0.0F;
     std::uint32_t firstCell = 0; // its first cell in the uploaded cells, and how many
@@ -96,8 +104,8 @@ private:
   std::uint32_t claim(const gpu::RecordRasterPlan &plan);
 
   RenderDevice &device_;
-  // Without a depth target, as an Object, in slot order; each writing, then reading.
-  std::array<SDL_GPUGraphicsPipeline *, 6> pipelines_{};
+  // By Depth, writing, then reading.
+  std::array<SDL_GPUGraphicsPipeline *, 2 * kDepths> pipelines_{};
   SDL_GPUBuffer *triangles_ = nullptr;
   std::uint32_t triangleCapacity_ = 0;
   // The pieces the buffer holds, by piece; triangles past `laidEnd_` are free.

@@ -61,6 +61,7 @@ struct CoverView {
   std::array<float, 3> eye{}; // world
   float reach = 1.0F;         // world units the triangles' whole and gone shares are of
   float nearest = 1.0F;       // view depth each corner of a drawn triangle lies at or past
+  float nearer = 0.0F;        // view units a tested CoverRun's depths are brought nearer by
   std::vector<CoverCell> cells;
   // Motion: the sway's phase (radians), its amplitude and a blade's reach to a foot, all in world units shares of a
   // tip's height; and the feet a blade within `bend` world units of leans away from and sinks under.

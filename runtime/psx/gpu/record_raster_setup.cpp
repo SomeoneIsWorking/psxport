@@ -1711,6 +1711,9 @@ void RecordPlanner::Builder::addCoverGroup(const DrawPrimitive &primitive) {
   const std::optional<present::DepthMark> mark = depthTest_ != nullptr ? depthTest_->tests(primitive) : std::nullopt;
   if (mark && mark->order == present::DepthOrder::Object) {
     op[kOpFlags] |= kOpDepthTest | kOpDepthObject;
+    if (plan_.shadow != nullptr && mark->shadowed) {
+      op[kOpFlags] |= kOpShadow | kOpStanding;
+    }
   }
   coverState_ = primitive.state;
   if (primitive.textured) {
@@ -1774,7 +1777,8 @@ void RecordPlanner::Builder::addCoverRun(const present::CoverRun &run) {
                              .cells = run.cells,
                              .nearDepth = run.nearDepth,
                              .farDepth = run.farDepth,
-                             .groups = static_cast<std::uint32_t>(coverOps_.size())});
+                             .groups = static_cast<std::uint32_t>(coverOps_.size()),
+                             .tested = run.tested});
   if (crops_) {
     pass_ = Pass::Crop;
     for (const RecordCanvas &canvas : canvases_) {
@@ -1792,13 +1796,21 @@ void RecordPlanner::Builder::addCoverRun(const present::CoverRun &run) {
     return;
   }
   opReads_ = coverReads_;
-  const std::uint32_t flags = coverOps_.front()[kOpFlags];
+  // A tested run reads the depth left before it and leaves none (present::DepthOrder::Tested).
+  const auto opOf = [&run](RecordOp op) {
+    if (run.tested && (op[kOpFlags] & kOpDepthObject) != 0u) {
+      op[kOpFlags] = (op[kOpFlags] & ~(kOpDepthTest | kOpDepthObject)) | kOpDepthRead;
+    }
+    return op;
+  };
+  const RecordOp front = opOf(coverOps_.front());
+  const std::uint32_t flags = front[kOpFlags];
   const std::size_t first = plan_.ops.size();
-  commit(coverOps_.front(), (flags & (kOpSemi | kOpMaskCheck)) != 0u, 0);
+  commit(front, (flags & (kOpSemi | kOpMaskCheck)) != 0u, 0);
   // The other groups' ops follow the first's, where cover.vert finds them.
   if (plan_.ops.size() > first) {
     for (std::size_t group = 1; group < coverOps_.size(); group++) {
-      plan_.ops.push_back(coverOps_[group]);
+      plan_.ops.push_back(opOf(coverOps_[group]));
       plan_.depthRuns.push_back(0);
     }
   }
@@ -1890,11 +1902,13 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
     flags |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                              : mark->order == present::DepthOrder::Model ? kOpDepthModel
                                                                          : 0u);
-    if (plan_.shadow != nullptr && sharesNearer(primitive, firstVertex)) {
+    if (plan_.shadow != nullptr && mark->shadowed && sharesNearer(primitive, firstVertex)) {
       flags |= kOpShadow;
     }
     if (mark->order == present::DepthOrder::Model) {
       modelRun_ = modelId(mark->model);
+    } else if (mark->order == present::DepthOrder::Object && mark->amidCover) {
+      modelRun_ = kAmidCoverId;
     }
   }
   // psx-spx: vertex positions are signed 11-bit, so the triangle draws moved by the wrap of its top-left corner. A

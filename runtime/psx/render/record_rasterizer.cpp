@@ -100,7 +100,8 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
 constexpr std::uint32_t kDepthRunFlags =
     gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel | gpu::kOpDepthRead;
 // Stencil: the high bit marks where a run's test draw passed, until its write draw clears it; the low bits name the
-// Model whose depth a pixel holds (gpu::kModelIds), 0 for any other.
+// Model whose depth a pixel holds (gpu::kModelIds) or an Object amid ground cover (gpu::kAmidCoverId), 0 for any
+// other.
 constexpr std::uint8_t kPassed = 0x80;
 constexpr std::uint8_t kModelBits = 0x7F;
 // The stale rects execute() tracks per plane before merging them into a Region.
@@ -344,6 +345,11 @@ RecordRasterizer::RecordRasterizer(RenderDevice &device)
                                                SDL_GPU_COMPAREOP_ALWAYS,
                                                SDL_GPU_STENCILOP_ZERO),
                          .slot = depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, false),
+                         // Over the Object amid it alone: elsewhere it shows already, with what was blended over it.
+                         .tested = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false),
+                                               SDL_GPU_COMPAREOP_EQUAL,
+                                               SDL_GPU_STENCILOP_KEEP,
+                                               {.compare = kModelBits, .write = 0}),
                          .fetches = fetches_});
 }
 
@@ -359,9 +365,9 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
                   SDL_GPU_STENCILOP_REPLACE);
   const RenderDevice::DepthTarget marks = withStencil(
       depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_EQUAL, SDL_GPU_STENCILOP_ZERO);
-  // An Object's depth is no Model's.
+  // An Object's depth is no Model's: it leaves 0, or that cover stands about it.
   const RenderDevice::DepthTarget covers = withStencil(
-      depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_ALWAYS, SDL_GPU_STENCILOP_ZERO);
+      depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_ALWAYS, SDL_GPU_STENCILOP_REPLACE);
   // A Model part tests where another's depth lies and paints over its own model's, marking where it drew.
   const RenderDevice::DepthTarget modelTests =
       withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false),
@@ -1454,17 +1460,25 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     }
     const Pipelines *set = &pipelines(key.reads, key.shader);
     if (key.cover) {
+      const bool tested = (key.flags & gpu::kOpDepthRead) != 0u;
+      if (tested) {
+        // It tests the depth the open group's marks have yet to leave.
+        flushMarks();
+      }
       // Consecutive cover shapes draw as one. Cover draws as an Object or in slot order, testing no depth: a slot draw
       // writes neither depth nor stencil, and an Object zeroes the stencil where it writes its depth, so a group's
       // marks held past it leave the depth a flush before it would have. Marks span it, covering nothing in it
       // (record.vert).
+      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(gpu::kAmidCoverId));
       if (cover_->draw(pass,
                        plan,
                        plane,
                        firstShape + run,
                        firstShape + end,
-                       depthTarget,
-                       (key.flags & gpu::kOpDepthObject) != 0u,
+                       !depthTarget                              ? RecordCover::Depth::None
+                       : tested                                  ? RecordCover::Depth::Tested
+                       : (key.flags & gpu::kOpDepthObject) != 0u ? RecordCover::Depth::Object
+                                                                 : RecordCover::Depth::Slot,
                        key.reads && fetches_,
                        ops_.buffer,
                        whole,
@@ -1488,6 +1502,7 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       draw(set->modelClear, run, end, true);
     } else if ((key.flags & gpu::kOpDepthObject) != 0u) {
       flushMarks();
+      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(key.run));
       draw(set->object, run, end, false);
     } else if ((key.flags & gpu::kOpDepthRead) != 0u) {
       // It tests the depth the open group's marks have yet to leave.
