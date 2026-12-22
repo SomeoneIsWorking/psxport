@@ -1,5 +1,5 @@
 // disc_provision.cpp — the disc backend's host-file side: `readDiscFile`, the one ISO-file-to-bytes reader
-// (disc_file.h), and the *.chd drop-in scan through Fs.
+// (disc_file.h), and the drop-in image scan through Fs.
 #include "cd_position.h"
 #include "disc.h"
 #include "disc_file.h"
@@ -51,7 +51,13 @@ bool readDiscFileRange(
 }
 
 bool findDropinImage(char *out, unsigned out_cap) {
-  std::string found = Fs::findFirstWithExtension(".", ".chd");
+  std::string found;
+  for (const char *extension : {".chd", ".cue", ".bin"}) {
+    found = Fs::findFirstWithExtension(".", extension);
+    if (!found.empty()) {
+      break;
+    }
+  }
   if (found.empty() || found.size() + 1 > out_cap) {
     return false;
   }

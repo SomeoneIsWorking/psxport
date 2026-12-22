@@ -493,7 +493,7 @@ void xaDump(const Call &call) {
   auto stream = std::make_unique<psx::audio::XaStream>();
   stream->disc = &disc;
   stream->drive = &call.core.game->cdc;
-  stream->play(static_cast<std::uint8_t>(*channel), *startLba, disc.hunk_count * disc.frames_per_hunk - 1u, false);
+  stream->play(static_cast<std::uint8_t>(*channel), *startLba, disc.sectorCount() - 1u, false);
   const std::uint32_t frames = seconds * SpuFieldCadence::kSampleRateHz;
   std::vector<std::int16_t> out;
   out.reserve(std::size_t{frames} * 2u);

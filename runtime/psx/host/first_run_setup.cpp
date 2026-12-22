@@ -45,7 +45,8 @@ public:
   }
 
 private:
-  static constexpr std::array<SDL_DialogFileFilter, 2> kFilters{{{"Disc image (CHD)", "chd"}, {"All files", "*"}}};
+  static constexpr std::array<SDL_DialogFileFilter, 2> kFilters{
+      {{"Disc image (CHD, CUE, BIN)", "chd;cue;bin"}, {"All files", "*"}}};
 
   static void SDLCALL selected(void *userdata, const char *const *files, int /*filter*/) {
     auto &picker = *static_cast<DiscPicker *>(userdata);
@@ -67,8 +68,8 @@ private:
 };
 
 #if defined(__ANDROID__)
-// Android's picker answers with a content:// document, and libchdr reads a path, so the image is copied
-// into the title's own storage first.
+// Android's picker answers with a content:// document, and the disc readers need a path, so the image is
+// copied into the title's own storage first; its bytes, not this name, say what kind it is.
 std::optional<std::filesystem::path> localCopy(const std::filesystem::path &document, const TitleIdentity &title) {
   const std::optional<std::filesystem::path> directory = lucent::platform::user_data_directory(title.slug);
   std::string error = "no user-data directory";
@@ -118,7 +119,7 @@ FirstRunSetup::FirstRunSetup(const TitleIdentity &title) : title_(title) {}
 std::string FirstRunSetup::judge(const std::filesystem::path &image) const {
   TitleDisc disc(image);
   if (!disc.opened()) {
-    return image.filename().string() + " is not a CHD disc image";
+    return image.filename().string() + ": " + disc.state().refusal();
   }
   const SelectionResult selection = selectDiscExecutable(disc.state(), title_);
   if (!selection) {
@@ -133,7 +134,7 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
   setup_ui::Config config;
   config.title = name + " setup";
   config.message = name + " needs your " + std::string(title_.serial) + " disc image.";
-  config.hint = "A .chd image of the original disc. It is checked before anything is saved.";
+  config.hint = "A .chd, .cue or .bin image of the original disc. It is checked before anything is saved.";
   config.footer = "The original game is not included.";
   config.files = {setup_ui::FileSpec{.key = "disc", .name = "", .label = "Game disc"}};
   config.placement = setup_ui::Placement::Adopt;

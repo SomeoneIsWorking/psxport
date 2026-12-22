@@ -66,11 +66,11 @@ first probe). It opens the title's disc on its own `DiscState` keyed by `discEnv
 writes them only on a match. A present file is never read or rewritten. Only `ProductHost` calls it.
 
 The disc is resolved in one order everywhere (`runtime/psx/cd/disc.cpp`): the title's key, `PSXPORT_DISC`
-(environment, then `./.env`), the player's saved first-run choice, a `*.chd` drop-in. `SavedDisc::bind`
+(environment, then `./.env`), the player's saved first-run choice, a `*.chd`, `*.cue` or `*.bin` drop-in. `SavedDisc::bind`
 sets the first and third on a `DiscState`; `TitleSession::boot` and `TitleDisc` both use it.
 
 With no argument a one-title product provisions its executable. If it is neither there nor extractable, `FirstRunSetup` shows the shared setup-ui screen (one judged image, adopted, not
-copied): the chosen image must open as a CHD and its `discExecutablePath` must authenticate as the
+copied): the chosen image must open as a CHD, cue sheet or raw .bin and its `discExecutablePath` must authenticate as the
 title; an accepted path is saved and provisioning runs again. Closing the screen exits 0. With the
 window not shown (`psx::config::show_window()` false) it renders one offscreen frame, logs the key to set and
 exits 2, so a test run never waits on a player. A selector with no available title shows each title's

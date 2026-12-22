@@ -184,6 +184,9 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/state/device_bus.cpp
   ${PSXPORT_ROOT}/runtime/psx/state/state_command.cpp
   ${PSXPORT_ROOT}/runtime/psx/cd/disc.cpp
+  ${PSXPORT_ROOT}/runtime/psx/cd/disc_open.cpp # which reader a chosen image needs
+  ${PSXPORT_ROOT}/runtime/psx/cd/chd_image.cpp
+  ${PSXPORT_ROOT}/runtime/psx/cd/cue_image.cpp # a cue sheet over raw .bin files, or a bare .bin
   ${PSXPORT_ROOT}/runtime/psx/cd/disc_provision.cpp
   ${PSXPORT_ROOT}/runtime/psx/cd/cd_position.cpp
   ${PSXPORT_ROOT}/runtime/psx/cd/cd_ready_delivery.cpp

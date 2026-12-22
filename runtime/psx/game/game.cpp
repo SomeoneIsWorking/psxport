@@ -104,7 +104,7 @@ Game::~Game() {
   // Unconditional, because the interesting answer is often "nothing was ever read". A run that
   // stalled three seconds in one chd_read and a run that never touched the disc are different
   // facts, and only the denominators tell them apart (Spyro issue 0115).
-  disc.readReport("disc hunk cache at shutdown");
+  disc.readReport("disc reads at shutdown");
   // Same reason: without a syscall count a run that reached gameplay through the save menu and one
   // that stalled in the title produce identical card output.
   memcard.syscallLog().report("at shutdown");
