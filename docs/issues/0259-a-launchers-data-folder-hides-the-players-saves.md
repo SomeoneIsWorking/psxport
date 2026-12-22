@@ -18,4 +18,7 @@ Fix: a title with no card in the launcher's folder starts from a copy of the usu
 there is neither a card nor an autosave, and the card takes its name last, so one cut short runs again whole. Settings are
 not copied.
 
-To be shown with a packaged build before the next release.
+Shown 2026-12-22: the packaged Tekken 3 with no, own, shared, both, newer and cut-short cards. Tomba! 2: the autosave on
+the card came across and Continue loaded it, but none of its three `.sav` copies did, as its save files are named
+`BASCUSP94454...` and the copy looked for `SCUS94454`. The copy now looks for the number alone. This also held for copies
+moved from the shared folder since `1fb80e71`.

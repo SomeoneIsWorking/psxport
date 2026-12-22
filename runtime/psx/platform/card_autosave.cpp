@@ -8,9 +8,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -105,22 +105,14 @@ void CardAutosave::adoptEarlier(const std::filesystem::path &earlierCard,
     lucent::error("card", "{} not copied to {}: {}", earlierCard.string(), unfinished.string(), error.message());
     return;
   }
-  // A save file name carries its game's serial: "BASCUS-94228..." for SCUS_942.28.
-  const auto serialKey = [](std::string_view text) {
-    std::string key;
-    for (const char c : text) {
-      if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
-        key.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-      }
-    }
-    return key;
-  };
-  const std::string wanted = serialKey(serial);
+  // A save file name carries its game's number: "BASCUS-94228..." for SCUS_942.28, "BASCUSP94454..." for SCUS_944.54.
+  std::string number;
+  std::ranges::copy_if(serial, std::back_inserter(number), [](char c) { return c >= '0' && c <= '9'; });
   int kept = 0;
-  for (int age = 0; !wanted.empty() && age <= kBackups; ++age) {
+  for (int age = 0; !number.empty() && age <= kBackups; ++age) {
     const std::filesystem::path from = copyPathOf(earlierCard, age);
     const std::optional<Copy> copy = readCopy(from);
-    if (!copy || serialKey(copy->fileName).find(wanted) == std::string::npos) {
+    if (!copy || copy->fileName.find(number) == std::string::npos) {
       continue;
     }
     if (!std::filesystem::copy_file(from, copyPathOf(card, kept), kReplace, error)) {

@@ -28,3 +28,7 @@ target-platform has a shared manifest since `1689aa0`. When its pin next moves: 
 links it, and call `target_platform_utf8_manifest(${target})` in `psxport_add_product` after `enable_language(RC)`. The
 new pin rebuilds the Windows library prefix once. cpp-build from re-harness `9e093f9` needs target-platform `52ee8d9` or
 newer, so a title's `build.lock` moves both pins together.
+
+Wine 11 only: `GetEnvironmentVariableA` returns the UTF-16 length for a UTF-8 value, so a path with such letters given in
+an environment variable loses its end (Lucent `config.cpp` reads them that way). A disc picked or dropped is not affected.
+Reading the wide value in Lucent would avoid it.
