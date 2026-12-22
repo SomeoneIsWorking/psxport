@@ -16,10 +16,10 @@ enum class CpuTicks : uint64_t {};
 // diagnostics, not a second clock implementation.
 uint64_t displayFieldCpuTicks(uint32_t fields, uint32_t parts, uint32_t fieldRateMilliHz);
 
-// Save-state form of the 128-bit Q32 clock; values are truncated to 64 bits.
+// The Q32 clock for a save state. It passes 64 bits after 127 seconds.
 struct EmulatedTimeQ32 {
-  uint64_t now = 0;
-  uint64_t displayBoundary = 0;
+  unsigned __int128 now = 0;
+  unsigned __int128 displayBoundary = 0;
 };
 
 class EmulatedTime {
@@ -43,11 +43,11 @@ public:
   [[nodiscard]] uint64_t hSyncsSinceBoundary(uint32_t fieldRateMilliHz, uint32_t linesPerField) const;
 
   [[nodiscard]] EmulatedTimeQ32 q32() const {
-    return {static_cast<uint64_t>(mNowQ32), static_cast<uint64_t>(mDisplayBoundaryQ32)};
+    return {mNowQ32, mDisplayBoundaryQ32};
   }
   void restore(EmulatedTimeQ32 state) {
-    mNowQ32 = static_cast<unsigned __int128>(state.now);
-    mDisplayBoundaryQ32 = static_cast<unsigned __int128>(state.displayBoundary);
+    mNowQ32 = state.now;
+    mDisplayBoundaryQ32 = state.displayBoundary;
     mIntervalPart = 0;
   }
 

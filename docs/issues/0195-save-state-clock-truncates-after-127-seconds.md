@@ -1,14 +1,14 @@
 ---
 id: 0195
 title: The save-state clock truncates after 127 seconds
-status: open
+status: resolved
 created: 2026-10-28
-updated: 2026-12-05
+updated: 2026-12-22
 ---
 
 # 0195 — The save-state clock truncates after 127 seconds
 
-Status: open (2026-10-28). Owner: `frame/emulated_time.h:EmulatedTime::q32`.
+Status: resolved 2026-12-22 (found 2026-10-28). Owner: `frame/emulated_time.h:EmulatedTime::q32`.
 
 ## Observed
 `EmulatedTimeQ32` holds the Q32 clock and display boundary as `uint64_t`, so `q32()` drops every bit above 2^64: a
@@ -21,7 +21,9 @@ A save state taken past two minutes restores `now` and the display boundary modu
 (`state/device_bus.cpp` writes them as `u64`), so the restored clock, HSync count and every device deadline jump back.
 
 ## Fix
-Serialise the two 128-bit values in full (two `u64` each) in `device_bus.cpp`, with the save-state version bumped.
+`EmulatedTimeQ32` holds both readings whole, and `device_bus.cpp` layout 11 writes their high halves after the fields it
+had. Layouts 8 to 10 still load, with the low 64 bits they carry.
 
-## Session transcripts (2026-12-05)
-Transcripts: filed 2026-10-28 by the dispatch-cost pass; no session reports the 128-bit serialisation (`device_bus.cpp` still writes `u64` at HEAD).
+## Shown (2026-12-22)
+Tomba! 2 from boot, saved at guest tick 4,478,696,825 (past 2^32), run on to 4,681,965,113 and loaded: the next field
+carries on from the saved tick. Before the fix it would have restored 183,729,529.

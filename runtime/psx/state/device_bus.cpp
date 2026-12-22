@@ -22,7 +22,9 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 10;
+constexpr std::uint8_t kBusLayoutVersion = 11;
+// 10: the clock's two readings carry their low 64 bits only, so they wrap every 127 seconds.
+constexpr std::uint8_t kBusWholeClockLayout = 11;
 // 9: sio carries no DualShock state; it loads as a digital pad out of configuration mode.
 // 8: card descriptors carry no async flag; every open file was synchronous.
 constexpr std::uint8_t kBusOldestLayout = 8;
@@ -162,16 +164,19 @@ void writeTimingSection(Game &game, psx::platform::BlobWriter &out) {
   out.u64(timing.rootCounter2OriginTicks);
   out.u64(timing.rootCounter1Offset);
   const psx::frame::Timing::ClockSnapshot clock = timing.clockSnapshot();
-  out.u64(clock.time.now);
-  out.u64(clock.time.displayBoundary);
+  out.u64(static_cast<std::uint64_t>(clock.time.now));
+  out.u64(static_cast<std::uint64_t>(clock.time.displayBoundary));
   out.u64(clock.displayPhaseNumerator);
   out.u64(clock.displayPhaseDenominator);
   out.u32(clock.vsyncWaitFields);
   out.u32(clock.fieldsSinceVSyncWait);
+  out.u64(static_cast<std::uint64_t>(clock.time.now >> 64u));
+  out.u64(static_cast<std::uint64_t>(clock.time.displayBoundary >> 64u));
 }
 
 bool readTimingSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
-  if (!busLayout(in, "timing", error)) {
+  const std::optional<std::uint8_t> layout = busLayout(in, "timing", error);
+  if (!layout) {
     return false;
   }
   psx::frame::Timing &timing = game.timing;
@@ -190,6 +195,10 @@ bool readTimingSection(Game &game, psx::platform::BlobReader &in, std::string &e
   clock.displayPhaseDenominator = in.u64();
   clock.vsyncWaitFields = in.u32();
   clock.fieldsSinceVSyncWait = in.u32();
+  if (*layout >= kBusWholeClockLayout) {
+    clock.time.now |= static_cast<unsigned __int128>(in.u64()) << 64u;
+    clock.time.displayBoundary |= static_cast<unsigned __int128>(in.u64()) << 64u;
+  }
   if (!in.decoded("timing", error)) {
     return false;
   }
