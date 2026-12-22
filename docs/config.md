@@ -26,7 +26,7 @@ shared autosave copies whose save file names carry its serial (`CardAutosave::ad
 `PSXPORT_USER_DATA` (an absolute path, read once by `Config::fromEnvironment`) replaces the OS user-data root for
 the whole process: each title's folder, the settings file's folder and a packaged run's working directory are then
 named directories inside it. RecompLauncher sets it to its `{data}` folder through each title's
-`packaging/recomplauncher.json`, so it can back up the cards, autosaves and settings.
+`recomplauncher.json`, so it can back up the cards, autosaves and settings.
 
 ## Precedence
 

@@ -41,7 +41,7 @@ class Title:
     metainfo: Path | None
     licence: Path
     game_hashes: frozenset[str]
-    launcher_manifest: Path | None  # packaging/recomplauncher.json, placed beside the program in every package
+    launcher_manifest: Path | None  # recomplauncher.json, placed beside the program in every package
 
 
 def sha256(path: Path) -> str:
@@ -74,8 +74,8 @@ def game_hashes(root: Path) -> frozenset[str]:
 
 
 def launcher_manifest(root: Path) -> Path | None:
-    """The title's RecompLauncher file (recomplauncher.com/sdk), if it has one."""
-    path = root / "packaging" / LAUNCHER_MANIFEST
+    """The title's RecompLauncher file (recomplauncher.com/sdk), if it has one, at the root where Quiver Launcher reads it."""
+    path = root / LAUNCHER_MANIFEST
     if not path.is_file():
         return None
     values = read_json(path)

@@ -32,6 +32,6 @@ Asked for 2026-12-22 (Fedora PC): players have asked for .bin/.cue support.
 
 ## Left
 
-- Each title's `packaging/recomplauncher.json` and README name only `.chd`: they change with the title's next release,
+- Each title's `recomplauncher.json` and README name only `.chd`: they change with the title's next release,
   since the released builds read only CHD.
 - On Android a sheet cannot reach its .bin files through the picker, so the player is told to choose the .bin.
