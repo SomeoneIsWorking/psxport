@@ -49,9 +49,9 @@ above. A title whose list is empty after its autosave work is done says so here.
 
 | title | state |
 |---|---|
-| C-12 | in-level save points first (psx-c12), then the rest |
 | Tomba! 1/2, Vagrant Story, Spider-Man 1/2 | done (2026-12-22), in their v0.3.0 |
-| Spyro 1/2/3, Toy Story 2 | in progress |
+| Spyro 1/2/3, C-12 | done (2026-12-23), out with their next releases |
+| Toy Story 2 | in progress |
 | Crash 1/2/3 (psx-crash plan 0003), Mega Man X4 | to do |
 | Crash Bash, CTR, Tekken 3 | to list; no autosave goal recorded yet |
 
