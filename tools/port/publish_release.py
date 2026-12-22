@@ -1,5 +1,5 @@
 """Publish a title's GitHub release from this machine: the AppImage and the Windows archive are built here, the
-macOS app by the hosted workflow on an Intel Mac.
+macOS apps by the hosted workflow, on an Apple-silicon and an Intel Mac.
 
     uv run --frozen python external/psxport/tools/port/publish_release.py --product <product> --tag vX.Y.Z
 

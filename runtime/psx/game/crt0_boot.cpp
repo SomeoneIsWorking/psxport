@@ -2,6 +2,7 @@
 #include "crt0_boot.h"
 
 #include "core.h"
+#include "failure_notice.h"
 #include "guest_call.h"
 
 #include <cstdlib>
@@ -23,7 +24,8 @@ Crt0Plan planCrt0(const Crt0Scan &scan, std::uint32_t stackTopWord, std::uint32_
     return p;
   }
   if (scan.bssHi <= scan.bssLo || (scan.bssLo & 3u) != 0u || (scan.bssHi & 3u) != 0u) {
-    lucent::error("crt0", "{}: refusing: .bss [0x{:08X}, 0x{:08X}) is not a word-aligned span", who, scan.bssLo, scan.bssHi);
+    lucent::error(
+        "crt0", "{}: refusing: .bss [0x{:08X}, 0x{:08X}) is not a word-aligned span", who, scan.bssLo, scan.bssHi);
     return p;
   }
   // v0 = mem[stackTop] + bias; sp = fp = v0 | KSEG0; a1 = (v0 - mem[reserve]) - (heapBase & 0x1FFFFFFF).
@@ -31,16 +33,17 @@ Crt0Plan planCrt0(const Crt0Scan &scan, std::uint32_t stackTopWord, std::uint32_
   const std::uint32_t heapBaseMasked = scan.heapBase & 0x1FFFFFFFu;
   const std::uint32_t heapSize = (v0 - stackReserveWord) - heapBaseMasked;
   if (heapSize == 0 || heapSize >= kCrt0MaxPlausibleHeap) {
-    lucent::error("crt0",
-                  "{}: refusing: heap size 0x{:X} from mem[0x{:08X}]=0x{:08X} bias {} - mem[0x{:08X}]=0x{:08X} - 0x{:08X}",
-                  who,
-                  heapSize,
-                  scan.stackTopBase,
-                  stackTopWord,
-                  scan.bias,
-                  scan.stackTopBase2,
-                  stackReserveWord,
-                  heapBaseMasked);
+    lucent::error(
+        "crt0",
+        "{}: refusing: heap size 0x{:X} from mem[0x{:08X}]=0x{:08X} bias {} - mem[0x{:08X}]=0x{:08X} - 0x{:08X}",
+        who,
+        heapSize,
+        scan.stackTopBase,
+        stackTopWord,
+        scan.bias,
+        scan.stackTopBase2,
+        stackReserveWord,
+        heapBaseMasked);
     return p;
   }
   p.ok = true;
@@ -85,7 +88,7 @@ void Crt0Boot::run(Core &core) const {
   const Crt0Plan p = planCrt0(scan, core.mem_r32(scan.stackTopBase), core.mem_r32(scan.stackTopBase2), "Crt0Boot");
   if (!p.ok) {
     lucent::error("crt0", "boot aborted at crt0 0x{:08X}; no guest state was modified", image_.entry);
-    std::exit(1);
+    psx::platform::failure_notice::end(1);
   }
   struct CoreWriter {
     Core &c;

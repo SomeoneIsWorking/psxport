@@ -4,6 +4,7 @@
 #include "core.h"
 #include "dbg_server.h"
 #include "executor_trace.h"
+#include "failure_notice.h"
 #include "field_turn.h"
 #include "frame_loop_shell.h"
 #include "game.h"
@@ -123,7 +124,7 @@ bool TitleSession::boot() {
     services_.configuredStatePending = false;
     if (std::string error; !psx::state::applyConfiguredState(core, error)) {
       lucent::error("boot", "{}", error);
-      std::exit(1);
+      psx::platform::failure_notice::end(1);
     }
   }
   // The play check measures the run, not the gap between the boot's clear and the first step.

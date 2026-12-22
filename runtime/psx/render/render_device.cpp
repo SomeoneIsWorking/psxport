@@ -3,6 +3,7 @@
 
 #include "config_vars.h"
 #include "diagnostic_config.h"
+#include "failure_notice.h"
 #include "number_text.h"
 #include "psxport_generated/render_shaders.h"
 #include "render_check.h"
@@ -136,7 +137,7 @@ void RenderDevice::bringUp() {
   }
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     lucent::error("render", "SDL_Init(VIDEO) failed: {}", SDL_GetError());
-    std::exit(2);
+    psx::platform::failure_notice::end(2);
   }
   window_.create(shown(), windowTitle_ != nullptr ? windowTitle_ : "psxport (untitled game)", sinkSize(), namedSink_);
   reportRecordedFault();
@@ -156,7 +157,14 @@ void RenderDevice::bringUp() {
     lucent::warn("render", "no {} device ({}); letting SDL choose", wanted, SDL_GetError());
     device_ = SDL_CreateGPUDevice(formats, psx::config::gpu_validation(), nullptr);
   }
-  GPUCHK(device_, "SDL_CreateGPUDevice");
+  if (device_ == nullptr) {
+    lucent::error(
+        "render",
+        "No graphics driver this game can use was found. It needs Vulkan; a newer graphics driver may bring it "
+        "(SDL_CreateGPUDevice: {})",
+        SDL_GetError());
+    psx::platform::failure_notice::end(2);
+  }
   const char *driver = SDL_GetGPUDeviceDriver(device_);
   // Metal's framebuffer fetch reads in raster order; SDL's Vulkan reads through an input attachment.
   const bool metal = driver != nullptr && std::strcmp(driver, "metal") == 0;

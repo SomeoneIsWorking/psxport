@@ -10,7 +10,7 @@ owner, and `docs/appimage.md` the title identity, version and content audit (`to
 | `tools/port/release_platform.py` | that provisioning under psxport's dependency root |
 | `tools/port/consumer_build.py --platform macos` | the title's build in `build/macos`, natively for the Mac's own architecture (arm64 on Apple silicon) |
 | `tools/port/macos_package.py` | `<Name>-<version>-macos-<arch>.zip` (`arm64` or `x86_64`) holding `<Name>.app`, signed ad hoc, and beside it the title's `recomplauncher.json` when it has one |
-| `.github/workflows/title-release.yml` `macos` | the same build and package on `macos-15-intel` (so `x86_64`), uploaded to the title's release |
+| `.github/workflows/title-release.yml` `macos` | the same build and package on `macos-15` (`arm64`) and on `macos-15-intel` (`x86_64`), each uploaded to the title's release |
 
 ## Inputs and outputs
 In: a clean title commit, its desktop entry (`Name=`, app id, SVG icon) and licence. Out:
@@ -28,11 +28,11 @@ In: a clean title commit, its desktop entry (`Name=`, app id, SVG icon) and lice
   MoltenVK's Apache-2.0 licence ships as `Resources/MoltenVK-LICENSE`.
 - `--wrap=memcpy` is off: ld64 has no `--wrap` (`PSXPORT_WRAP_MEMCPY`), so `memcensus.cpp` compiles no
   `__wrap_*` and `PSXPORT_MEMCENSUS` only warns.
-- The app is built for the Mac that builds it. An Apple-silicon Mac makes an arm64 app; distributing an
-  Intel build needs an Intel Mac (or the `macos-15-intel` runner).
+- The app is built for the Mac that builds it. An Apple-silicon Mac makes an arm64 app; an Intel
+  build needs an Intel Mac (or the `macos-15-intel` runner).
 
 ## Check
-On a Mac or the `macos-15-intel` runner, from a title root:
+On a Mac or one of the two runners, from a title root:
 `consumer_build.py --platform macos --target <product>`, then `macos_package.py --binary
 build/macos/bin/<product>`. The run prints the link and content audits and verifies the signature.
 

@@ -2,6 +2,7 @@
 
 #include "watchdog.h"
 
+#include "first_run_setup.h"
 #include "run_budget.h"
 #include "title_availability.h"
 #include "title_catalog.h"
@@ -32,6 +33,8 @@ public:
   int run(int argc, char **argv);
 
 private:
+  // run() without its message to the player.
+  int start(int argc, char **argv);
   // The process-wide state a run needs; the watchdog is armed for exactly its lifetime.
   struct Process {
     Process(const TitleCatalog &catalog, std::string_view buildIdentity, const psx::config::Config &launch);
@@ -58,8 +61,9 @@ private:
   // A packaged run keeps its working files (provisioned executables, cards) in the product's user data, beside its
   // settings.
   bool enterUserData(const std::filesystem::path &packageRoot) const;
-  // With no title provisioned: each title's first-run screen; false when the player gave no disc.
-  bool firstRun() const;
+  // With no title provisioned: each title's first-run screen. Accepted when one disc came; else Unavailable when a
+  // screen or a disc failed, Declined when the player closed them.
+  FirstRunSetup::Outcome firstRun() const;
   int runExecutable(const std::filesystem::path &executable);
   // Runs the title whose executable `image` holds, with that disc for this run.
   int runDisc(const std::filesystem::path &image);

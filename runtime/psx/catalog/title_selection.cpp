@@ -4,6 +4,7 @@
 #include "psx_exe_image.h"
 
 #include <lucent/content.h>
+#include <lucent/log.h>
 
 #include <algorithm>
 #include <array>
@@ -125,11 +126,17 @@ SelectionResult selectDiscExecutable(psx::cd::Disc &disc, const TitleIdentity &t
   const std::string discPath(title.discExecutablePath);
   std::vector<std::uint8_t> bytes;
   if (discPath.empty() || !psx::cd::readDiscFile(disc, discPath.c_str(), bytes)) {
-    return {SelectionStatus::MissingExecutable, &title, "cannot read '" + discPath + "' from the disc"};
+    return {SelectionStatus::MissingExecutable, &title, "it has no " + discPath + " on it"};
   }
   SelectionResult selection = selectExecutable(title.serial, bytes, std::span(&title, 1));
   if (selection) {
     selection.bytes = std::move(bytes);
+  } else if (selection.status == SelectionStatus::IdentityMismatch) {
+    lucent::info("disc", "{}", selection.detail);
+    selection.detail = "it is another revision of the game; this one needs " +
+                       (title.discName.empty() ? "the disc whose " + std::string(title.serial) + " has SHA-256 " +
+                                                     std::string(title.sha256)
+                                               : std::string(title.discName));
   }
   return selection;
 }

@@ -147,6 +147,7 @@ sources = [
   "runtime/psx/input/pad_recording.cpp",
   "runtime/psx/input/pad_phase_replay.cpp",
   "runtime/psx/input/pad_record_replay.cpp",
+  "runtime/psx/platform/failure_notice.cpp",
   "runtime/psx/platform/memcard.cpp",
   "runtime/psx/platform/card_syscall_log.cpp",
   "runtime/psx/movie/native_fmv.cpp",

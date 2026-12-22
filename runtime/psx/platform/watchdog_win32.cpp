@@ -1,5 +1,6 @@
 // watchdog_win32.cpp — watchdog_host over a timer thread, the unhandled-exception filter and the console
 // control handler.
+#include "failure_notice.h"
 #include "watchdog_host.h"
 
 #include <windows.h>
@@ -37,12 +38,14 @@ LONG WINAPI onException(EXCEPTION_POINTERS *exception) {
   char line[] = "[watchdog] exception = 0x00000000\n";
   writeHex(line + 25, exception->ExceptionRecord->ExceptionCode, 8);
   s_reporters.fault(line, sizeof(line) - 1);
+  failure_notice::showCrash();
   return EXCEPTION_EXECUTE_HANDLER;
 }
 
 void onAbort(int) {
   constexpr char line[] = "[watchdog] abort\n";
   s_reporters.fault(line, sizeof(line) - 1);
+  failure_notice::showCrash();
 }
 
 bool writeAll(HANDLE file, const char *bytes, std::size_t length) {

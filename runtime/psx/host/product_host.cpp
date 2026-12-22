@@ -5,6 +5,7 @@
 #include "core.h"
 #include "dbg_server.h"
 #include "executable_provisioner.h"
+#include "failure_notice.h"
 #include "first_run_setup.h"
 #include "game.h"
 #include "memcensus.h"
@@ -59,6 +60,17 @@ ProductHost::Process &ProductHost::process() {
 }
 
 int ProductHost::run(int argc, char **argv) {
+  if (psx::config::show_window()) {
+    psx::platform::failure_notice::arm(std::string(catalog_.productName()));
+  }
+  const int code = start(argc, argv);
+  if (code != 0 && code != kDrawFaultExit) { // a draw fault has told the player
+    psx::platform::failure_notice::show();
+  }
+  return code;
+}
+
+int ProductHost::start(int argc, char **argv) {
   const char *program = argc > 0 ? argv[0] : "product";
   if (config_.package) {
     psx::config::applyPackagedDefaults(config_.package->assetParent);
@@ -117,8 +129,11 @@ int ProductHost::runSelector() {
     provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot()));
   }
   const TitleAvailabilityProbe probe(catalog_.provisioningRoot(), catalog_.titles());
-  if (std::ranges::none_of(probe.probe(), &TitleAvailability::available) && !firstRun()) {
-    return 0;
+  if (std::ranges::none_of(probe.probe(), &TitleAvailability::available)) {
+    const FirstRunSetup::Outcome outcome = firstRun();
+    if (outcome != FirstRunSetup::Outcome::Accepted) {
+      return outcome == FirstRunSetup::Outcome::Unavailable ? 2 : 0;
+    }
   }
   // Probed once: a session holds its title's entry for its whole run.
   const std::vector<TitleAvailability> titles = probe.probe();
@@ -188,14 +203,14 @@ int ProductHost::runDisc(const std::filesystem::path &image) {
   const std::filesystem::path path = std::filesystem::absolute(image, unresolved);
   TitleDisc disc(path);
   if (!disc.opened()) {
-    lucent::error("cli", "{} is neither a disc image nor one of this product's executables", image.string());
+    lucent::error("cli", "{} is not a disc image this program can read: {}", image.string(), disc.state().refusal());
     return 2;
   }
   std::string refusal;
   for (const TitleIdentity &title : catalog_.titles()) {
     const SelectionResult selection = selectDiscExecutable(disc.state(), title);
     if (!selection) {
-      refusal += lucent::format("; {}: {}", title.displayName, selection.detail);
+      refusal += lucent::format(" {} ({}): {}.", title.displayName, title.serial, selection.detail);
       continue;
     }
     if (config_.package.has_value() && !enterUserData(config_.package->root)) {
@@ -205,21 +220,25 @@ int ProductHost::runDisc(const std::filesystem::path &image) {
     const std::filesystem::path executable = title.defaultExecutable(catalog_.provisioningRoot());
     return provisionExecutable(title, executable) == Provisioning::Unavailable ? 2 : runExecutable(executable);
   }
-  lucent::error("cli", "{} holds none of this product's titles{}", path.string(), refusal);
+  lucent::error("cli", "{} is not a disc this program can play.{}", path.filename().string(), refusal);
   return 2;
 }
 
-bool ProductHost::firstRun() const {
-  bool provided = false;
+FirstRunSetup::Outcome ProductHost::firstRun() const {
+  FirstRunSetup::Outcome ended = FirstRunSetup::Outcome::Declined;
   for (const TitleIdentity &title : catalog_.titles()) {
-    if (FirstRunSetup(title).run(psx::config::show_window()) != FirstRunSetup::Outcome::Accepted) {
-      continue;
+    FirstRunSetup::Outcome outcome = FirstRunSetup(title).run(psx::config::show_window());
+    if (outcome == FirstRunSetup::Outcome::Accepted &&
+        provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot())) == Provisioning::Unavailable) {
+      outcome = FirstRunSetup::Outcome::Unavailable;
     }
-    provided =
-        provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot())) != Provisioning::Unavailable ||
-        provided;
+    // One accepted disc is enough to start; otherwise a screen that failed is told over one the player closed.
+    if (outcome == FirstRunSetup::Outcome::Accepted ||
+        (outcome == FirstRunSetup::Outcome::Unavailable && ended == FirstRunSetup::Outcome::Declined)) {
+      ended = outcome;
+    }
   }
-  return provided;
+  return ended;
 }
 
 bool ProductHost::enterUserData(const std::filesystem::path &packageRoot) const {

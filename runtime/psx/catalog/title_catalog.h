@@ -31,6 +31,8 @@ struct TitleIdentity {
   const char *discEnvVar = nullptr;
   // The boot executable's ISO9660 path on the disc, "/"-separated: SCUS_942.28, TEKKEN3/SLUS_004.02.
   std::string_view discExecutablePath;
+  // The disc a player needs, in the words that tell it from the game's other revisions; may be empty.
+  std::string_view discName;
 
   // Where the provisioned executable lives.
   std::filesystem::path defaultExecutable(const std::filesystem::path &provisioningRoot) const {

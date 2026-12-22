@@ -135,6 +135,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/input/pad_recording.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/pad_phase_replay.cpp
   ${PSXPORT_ROOT}/runtime/psx/input/pad_record_replay.cpp
+  ${PSXPORT_ROOT}/runtime/psx/platform/failure_notice.cpp
   ${PSXPORT_ROOT}/runtime/psx/platform/memcard.cpp
   ${PSXPORT_ROOT}/runtime/psx/platform/card_syscall_log.cpp
   ${PSXPORT_ROOT}/runtime/psx/movie/native_fmv.cpp

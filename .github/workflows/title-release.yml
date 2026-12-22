@@ -106,10 +106,16 @@ jobs:
         run: gh release upload "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --clobber build/release/*-windows-x86_64.zip
 
   macos:
-    name: macOS (x86-64)
+    name: macOS (${{ matrix.architecture }})
     needs: release
     if: contains(inputs.platforms, 'macos')
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { architecture: arm64, runner: macos-15 }
+          - { architecture: x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -137,4 +143,4 @@ jobs:
       - name: Publish the app
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --clobber build/release/*-macos-x86_64.zip
+        run: gh release upload "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --clobber build/release/*-macos-"${{ matrix.architecture }}".zip
