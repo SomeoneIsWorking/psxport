@@ -6,8 +6,9 @@ acceptance gates live in `docs/migration.md`; atomic work lives in `docs/issues/
 
 ## G001 — Native/interpreter guest execution
 
-Provide one game-agnostic PSX executor in which verified native overrides cooperate with psxport's own
-R3000 interpreter (`runtime/cpu/guest_executor.*`) for every remaining MIPS R3000A instruction.
+Provide one game-agnostic PSX executor in which verified native overrides cooperate with psxport's own guest
+executor (`runtime/cpu/guest_executor.*`) for every remaining MIPS R3000A instruction: a run-time recompiler, with the
+R3000 interpreter as its reference and the path on hosts without a backend (decided 2026-11-17, to cut CPU use).
 
 Why it matters: a port should consume the user's original game image at runtime and behave as a
 maintainable native application without generating and compiling a title-sized source corpus.
@@ -16,17 +17,17 @@ Success conditions:
 
 - One executor is owned by each live `Core`, with no implicit process-global CPU, image,
   override, clock, or invalidation state.
-- Gameplay objects and links contain no second engine, recompiler, translation cache, fallback tier,
-  offline guest bodies, dispatch table, or engine-selection surface.
+- Gameplay objects and links contain no offline guest bodies, prebuilt dispatch table, or engine-selection surface.
+- The recompiler leaves `Core` and memory exactly as the interpreter would, checked by the differential
+  (`docs/migration.md`); translations live only in memory and are dropped through the one invalidation owner.
 - Native overrides use complete image/module-generation-plus-address identity. A scoped original call
-  bypasses only its current override and executes the guest body on the interpreter without recursion.
+  bypasses only its current override and executes the guest body without recursion.
 - The executor runs directly on `Core`'s architectural state and reads code from guest memory as it
   runs. psxport owns bounded exits, block entries, native dispatch, and invalidation.
 - CPU writes, DMA, module loads, debugger writes, and savestate restore invalidate every stale
   dispatch decision.
 
-Non-goals: a recompiler or block cache (make the interpreter faster in place instead), an engine
-choice for players, or retaining offline guest-code generation as a compatibility mode.
+Non-goals: a third-party CPU engine, a saved or ahead-of-time translation, an engine choice for players, or retaining offline guest-code generation as a compatibility mode.
 
 Contributing state items: S012–S016.
 

@@ -1,5 +1,5 @@
 ---
-id: 0223
+id: 0239
 title: Online netplay
 status: planned
 created: 2026-11-11

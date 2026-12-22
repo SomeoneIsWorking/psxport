@@ -6,7 +6,8 @@ runtime work is specified in `migration.md`.
 ## Comparison baseline
 
 The baseline is the previous native PSX host framework with no usable product CPU executor. The tree
-now runs guest code on psxport's own R3000 interpreter (`runtime/cpu/guest_executor.*`) on every host;
+now runs guest code on psxport's own executor (`runtime/cpu/guest_executor.*`): a run-time recompiler on ARM64 and System V
+x86-64 hosts, the R3000 interpreter elsewhere;
 the intended complete delta is a native/interpreter hybrid that executes authenticated user images at
 runtime and retains the existing native device, rendering, audio, input, HLE, and enhancement owners.
 
@@ -19,7 +20,7 @@ guest control flow without restoring an offline dispatch substrate.
 
 | ID | Capability | State | Dependencies | Goals |
 | --- | --- | --- | --- | --- |
-| S012 | Per-`Core` guest interpreter | partial | — | G001, G004 |
+| S012 | Per-`Core` guest executor (recompiler, interpreter as reference) | partial | — | G001, G004 |
 | S013 | Explicit architectural state and bounded exits | partial | S012 | G001, G003 |
 | S014 | Image/generation-scoped native and original calls | partial | S012, S013 | G001, G002, G003 |
 | S015 | Central executable-code invalidation | partial | S012 | G001, G003 |
@@ -34,15 +35,16 @@ guest control flow without restoring an offline dispatch substrate.
 | S024 | In-app bug report (B key: freeze, present shot + GPU device render of the same frame, pad recording + start card, replay command, RmlUi form) | partial | S017, S020 | G003 |
 | S025 | Online input netplay for multi-pad titles (`docs/plans/online-netplay.md`: deterministic stepping, per-frame savestates, pads at the input boundary, rollback or lockstep over any IP path) | missing | S023, S024 | G003 |
 
-### S012 — Per-`Core` guest interpreter
+### S012 — Per-`Core` guest executor
 
 `psx::cpu::GuestExecutor` (`runtime/cpu/guest_executor.*`, `Core::executor()`) runs every guest
 instruction no native override claims, directly on `Core`'s registers, reading code from guest memory as
 it runs. It has real branch and load delay slots and one guest clock tick per instruction. Its ledger
 reports calls, executed blocks and instructions, host dispatches, memory accesses, device clock commits,
-invalidations by source, faults and budget exits. The same executor builds on every host; there is no
-recompiler, translation cache or fallback tier. Gap: the evidence in the sections below was gathered on
-the recompiler the interpreter replaced, and multi-`Core` qualification remains open.
+invalidations by source, faults and budget exits. Blocks run on psxport's own recompiler
+(`runtime/cpu/recompiler/`, ARM64 since 2026-11-17, x86-64 since 2026-12-09), checked against the interpreter with
+`tools/exec_trace_compare.py`; Windows and other hosts interpret. Gap: a Windows x86-64 calling convention, and
+multi-`Core` qualification.
 
 ### S013 — Explicit architectural state and bounded exits
 
@@ -76,9 +78,9 @@ with device traffic replayed, continues from the original, and writes its report
 
 ### S015 — Central executable-code invalidation
 
-Range normalization, image generations, dispatch revocation and counters exist. The executor reads code
-from guest memory as it runs, so self-modifying code needs no cache flush and its invalidation calls are
-only counted. Public `Core::mem_w8/16/32`, the span store `Core::mem_write` (CD and archive loads:
+Range normalization, image generations, dispatch revocation and counters exist. An invalidation drops every
+translated block read from the changed bytes; a store skips the owner only when it reaches no translated word
+(`GuestExecutor::storeReachesCode`). Public `Core::mem_w8/16/32`, the span store `Core::mem_write` (CD and archive loads:
 bookkeeping and rollback once over the span, one copy) and guest CPU stores share one post-write
 notification owner in `guest_memory.cpp`. Gap: complete DMA/debugger/savestate mutation coverage still
 requires proof.
@@ -86,7 +88,7 @@ requires proof.
 ### S016 — Product path excludes offline guest generation and engine choices
 
 Evidence: the product source/link boundary scan rejects offline guest source, CPU-engine selectors,
-and player-selectable engines. The one guest interpreter is the only executor.
+and player-selectable engines. Translation happens only at run time, from guest memory, and is never saved.
 
 ### S017 — Reusable native PSX platform services
 

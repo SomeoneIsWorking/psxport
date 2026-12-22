@@ -1,5 +1,5 @@
 ---
-id: 0222
+id: 0240
 title: Hardware triangles and fixed-function blending
 status: in-progress
 created: 2026-11-16

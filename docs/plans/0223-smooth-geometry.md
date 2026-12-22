@@ -1,3 +1,10 @@
+---
+id: 0223
+title: Smooth geometry
+status: in-progress
+created: 2026-12-15
+---
+
 # 0223 — Smooth geometry
 
 User, 2026-12-15, Fedora: some sort of vertex smoothing for every game.
