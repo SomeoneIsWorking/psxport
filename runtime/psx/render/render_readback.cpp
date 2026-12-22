@@ -12,8 +12,10 @@
 
 #include <SDL3/SDL_gpu.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace psx::render {
@@ -65,6 +67,43 @@ void RenderState::presentShot(const char *path) {
   }
   writePresentShot(
       "present_shot", path, rgba.bytes(), size, device_.sinkFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM);
+}
+
+std::optional<present::ArtImage> RenderState::presentPicture(int maxHeight) {
+  settle();
+  if (!device_.up() || presentImage_ == nullptr) {
+    return std::nullopt;
+  }
+  const PixelSize from = presentImageSize_;
+  const int height = std::min(from.height, maxHeight);
+  const PixelSize size{from.width * height / from.height, height};
+  SDL_GPUTexture *small = device_.makeTexture(size, kPresentImageFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+  present::ArtImage picture{.width = size.width, .height = size.height, .rgba = {}};
+  const std::size_t bytes = static_cast<std::size_t>(size.width) * static_cast<std::size_t>(size.height) * 4;
+  SDL_GPUTransferBuffer *readback =
+      device_.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, static_cast<std::uint32_t>(bytes));
+  SDL_GPUBlitInfo blit = {};
+  blit.source.texture = presentImage_;
+  blit.source.w = static_cast<Uint32>(from.width);
+  blit.source.h = static_cast<Uint32>(from.height);
+  blit.destination.texture = small;
+  blit.destination.w = static_cast<Uint32>(size.width);
+  blit.destination.h = static_cast<Uint32>(size.height);
+  blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+  blit.filter = SDL_GPU_FILTER_LINEAR;
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  SDL_BlitGPUTexture(cmd, &blit);
+  device_.submit(cmd, "present picture");
+  if (const MappedTransfer rgba =
+          device_.download(small, {0, 0, size.width, size.height}, readback, "present picture")) {
+    picture.rgba.assign(rgba.bytes(), rgba.bytes() + bytes);
+    for (std::size_t alpha = 3; alpha < bytes; alpha += 4) {
+      picture.rgba[alpha] = 0xFF;
+    }
+  }
+  device_.release(small);
+  device_.release(readback);
+  return picture.rgba.empty() ? std::nullopt : std::optional(std::move(picture));
 }
 
 void RenderState::shot(const char *path) {

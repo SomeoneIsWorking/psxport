@@ -1,5 +1,6 @@
 // render_state.h — RenderState: one Game's present targets on the RenderDevice it presents through.
 #pragma once
+#include "art_scene.h"
 #include "depth_test.h"
 #include "drawn_pixels.h"
 #include "pixel_size.h"
@@ -18,9 +19,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 class Game;
@@ -60,8 +63,19 @@ public:
   void buildImage(const std::uint8_t *rgba, PixelSize size, float fade);
   // A host screen assembled from panes, drawn in order (render_panes.cpp).
   void buildPanes(std::span<const Pane> panes);
-  // Shows the last build when it went to the window; nothing otherwise.
+  // Shows the last build in the window, or hands it to the host it was given to (presentToHost).
   void show();
+  // From here every present is built into the present image and `shown` is called in place of the window: another Game
+  // draws this one's picture in its own.
+  void presentToHost(std::function<void()> shown) {
+    hostShown_ = std::move(shown);
+  }
+  // The present image; what a host draws. Null before the first present.
+  SDL_GPUTexture *presentedImage() const {
+    return presentImage_;
+  }
+  // The present image read back, opaque and at most `maxHeight` lines high; none before the first present.
+  std::optional<present::ArtImage> presentPicture(int maxHeight);
   // Re-shows the last build without building anything (debug-server pause loop).
   void repaint();
   // What the window shows: the letterboxed picture with the overlay, at the sink's size, either leg.
@@ -180,6 +194,7 @@ private:
   PixelSize screenImageSize_;
 
   bool showPending_ = false;
+  std::function<void()> hostShown_;
 
   std::uint64_t presentSerial_ = 0;
 

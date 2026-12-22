@@ -10,8 +10,8 @@
 #include "game.h"
 #include "memcensus.h"
 #include "number_text.h"
-#include "panel_art.h"
 #include "picker_content.h"
+#include "picker_panels.h"
 #include "picker_runtime.h"
 #include "picker_session.h"
 #include "title_availability.h"
@@ -128,30 +128,27 @@ int ProductHost::runSelector() {
   for (const TitleIdentity &title : catalog_.titles()) {
     provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot()));
   }
-  const TitleAvailabilityProbe probe(catalog_.provisioningRoot(), catalog_.titles());
-  if (std::ranges::none_of(probe.probe(), &TitleAvailability::available)) {
+  // Probed once: a session holds its title's entry for its whole run.
+  std::vector<TitleAvailability> titles = probeTitles();
+  if (std::ranges::none_of(titles, &TitleAvailability::available)) {
     const FirstRunSetup::Outcome outcome = firstRun();
     if (outcome != FirstRunSetup::Outcome::Accepted) {
       return outcome == FirstRunSetup::Outcome::Unavailable ? 2 : 0;
     }
+    titles = probeTitles();
   }
-  // Probed once: a session holds its title's entry for its whole run.
-  const std::vector<TitleAvailability> titles = probe.probe();
   // Empty (the default) is every provisioned title.
   const std::string panelList = psx::config::picker_titles();
   const std::vector<std::string_view> panelSlugs = psx::config::splitList(panelList, psx::config::kListSeparators);
   const PickerContent content(titles, panelSlugs);
-  std::vector<std::unique_ptr<PanelArt>> art;
-  std::vector<const PanelArt *> panelArt;
-  for (int panel = 0; panel < content.panelCount(); ++panel) {
-    const TitleAvailability &title = content.panelTitle(panel);
-    art.push_back(PanelArt::read(catalog_.runtime(title.index), *title.identity));
-    panelArt.push_back(art.back().get());
+  if (const std::string missing = content.missingNotice(); !missing.empty()) {
+    lucent::warn("picker", "{}", missing);
   }
+  PickerPanels panels(catalog_, content);
   psx::config::load_settings();
   int selected = std::max(content.panelOf(psx::config::last_title()), 0);
   for (;;) {
-    PickerSession picker(pickerRuntime, catalog_, content, panelArt, selected, state.services);
+    PickerSession picker(pickerRuntime, catalog_, content, panels, selected, state.services);
     const PickerSession::Result choice = picker.run();
     if (choice.outcome == PickerSession::Outcome::DrawFault) {
       return endOnDrawFault();
@@ -175,6 +172,18 @@ int ProductHost::runSelector() {
       return 0; // a quit or the spent run budget ends the process
     }
   }
+}
+
+std::vector<TitleAvailability> ProductHost::probeTitles() const {
+  std::vector<TitleAvailability> titles =
+      TitleAvailabilityProbe(catalog_.provisioningRoot(), catalog_.titles()).probe();
+  for (TitleAvailability &title : titles) {
+    if (title.available() && !TitleDisc(*title.identity).opened()) {
+      title.status = AvailabilityStatus::DiscMissing;
+      title.reason = "Disc not found";
+    }
+  }
+  return titles;
 }
 
 int ProductHost::runOnlyTitle() {

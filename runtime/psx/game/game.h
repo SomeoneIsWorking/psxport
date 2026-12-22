@@ -96,9 +96,9 @@ public:
   psx::present::OutlineText outlineText;             // the title's font cells as outline glyphs (plan 0207)
   psx::present::TextureReplacements textureReplacements; // art standing in for uploaded texels (plan 0204)
   psx::mods::VisualPack visualPack; // the player's texture and model packs, while Mods::visualPacks is on
-  // A resume replay: the pacer does not sleep, movies run uncapped, audio is dropped.
+  // A resume replay or a selector scene on its way: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
-    return pad.fastForwarding();
+    return reachingScene || posing || pad.fastForwarding();
   }
   SpuAudio spu_audio;       // host audio output sink (SDL3 device + optional WAV capture)
   RmlOverlay rml_overlay;   // in-app mod/debug HTML UI + live world-position HUD
@@ -123,6 +123,12 @@ public:
   // `<app describe>+psxport-<framework describe>` of the product's build; UNKNOWN(<reason>) is no identity.
   std::string_view buildIdentity = "UNKNOWN(no-product)";
   const psx::host::TitleIdentity *title = nullptr;
+  // This run is a picture of the title in the selector: no player, so no prompt for one.
+  bool nobodyPlays = false;
+  // That picture's scene is not up yet: the run is unpaced, unheard and unseen (GameRuntime::panelSceneShowing).
+  bool reachingScene = false;
+  // That picture's scene is up and its first pictures are being made: composed, still unpaced and unheard.
+  bool posing = false;
   // The authenticated executable the title booted from; empty for the selector.
   std::filesystem::path executable;
 

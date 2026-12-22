@@ -28,6 +28,8 @@ public:
   // The available title with this slug, for `pick <slug>`.
   const TitleAvailability *findAvailable(std::string_view slug, std::string &refusal) const;
   std::string listing() const;
+  // The titles left out for want of a disc, for the band; empty when none are.
+  std::string missingNotice() const;
 
 private:
   std::span<const TitleAvailability> titles_;

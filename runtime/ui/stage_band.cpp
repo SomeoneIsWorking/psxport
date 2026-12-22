@@ -13,12 +13,22 @@ StageBand::StageBand(Rml::ElementDocument *doc, const psx::input::GlyphSet *glyp
   if (mTitles == nullptr) {
     lucent::error("rmlui", "stage.rml has no #stage-titles; the band shows no titles");
   }
+  mNotice = doc->GetElementById("stage-notice");
   adopt<MenuPrompts>(doc, glyphs);
 }
 
 void StageBand::setTitles(std::span<const std::string> titles) {
   mNames.assign(titles.begin(), titles.end());
   draw();
+}
+
+void StageBand::setNotice(std::string_view notice) {
+  if (mNotice == nullptr) {
+    lucent::error("rmlui", "stage.rml has no #stage-notice; the band does not say: {}", notice);
+    return;
+  }
+  set_markup(mNotice, rmlTextMarkup(std::string(notice)));
+  mNotice->SetClass("on", !notice.empty());
 }
 
 void StageBand::select(int title) {

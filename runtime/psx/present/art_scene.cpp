@@ -49,7 +49,8 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
   }
   ArtImage image{canvas.width,
                  canvas.height,
-                 std::vector<std::uint8_t>(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0)};
+                 std::vector<std::uint8_t>(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0),
+                 scene.pixelAspect};
   bool written = false;
   // A raw textured sprite (psx-spx GP0(65h)) at the canvas origin, clipped to the canvas: u and v wrap at 256 and
   // texel 0 writes nothing. The texels come from the uploads, which the canvas overlaps none of.

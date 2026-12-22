@@ -298,7 +298,7 @@ void RmlOverlay::recordGpu(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int
 }
 
 // ---- the selector's band -------------------------------------------------------------------------------
-bool RmlOverlay::showStageBand(std::span<const std::string> titles) {
+bool RmlOverlay::showStageBand(std::span<const std::string> titles, std::string_view notice) {
   Rml::Context *c = ctx_(mCtx);
   if (!mInited || !c) {
     return false;
@@ -317,6 +317,7 @@ bool RmlOverlay::showStageBand(std::span<const std::string> titles) {
     d->PushToBack();
   }
   mStage->setTitles(titles);
+  mStage->setNotice(notice);
   mStage->show();
   mStageShown = true;
   return true;

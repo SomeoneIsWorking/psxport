@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace psx::host {
 
@@ -56,6 +57,8 @@ private:
   void printUsage(const char *program) const;
   Process &process();
   int runSelector();
+  // The catalog's titles with their executables, each needing its disc to be available.
+  std::vector<TitleAvailability> probeTitles() const;
   // The zero-argument run of a one-title product: its executable (from a disc asked for at first run), then the title.
   int runOnlyTitle();
   // A packaged run keeps its working files (provisioned executables, cards) in the product's user data, beside its

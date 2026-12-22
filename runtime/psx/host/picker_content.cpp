@@ -64,6 +64,16 @@ const TitleAvailability *PickerContent::findAvailable(std::string_view slug, std
   return nullptr;
 }
 
+std::string PickerContent::missingNotice() const {
+  std::string names;
+  for (const TitleAvailability &title : titles_) {
+    if (!title.available()) {
+      names += (names.empty() ? "" : ", ") + std::string(title.identity->displayName);
+    }
+  }
+  return names.empty() ? names : "No disc found for " + names;
+}
+
 std::string PickerContent::listing() const {
   std::string out;
   for (const TitleAvailability &title : titles_) {

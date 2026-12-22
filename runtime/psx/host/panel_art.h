@@ -29,11 +29,16 @@ public:
   PanelArt(const PanelArt &) = delete;
   PanelArt &operator=(const PanelArt &) = delete;
 
+  // The picture's shape, in square pixels.
   int width() const {
-    return image_.width;
+    return width_;
   }
   int height() const {
     return image_.height;
+  }
+  // Shown at any size, smoothed: art whose pixels are not square. Other art only at whole texels.
+  bool scalesFreely() const {
+    return scalesFreely_;
   }
   // A full picture, with no transparent pixel, fills its panel; anything else (a wordmark) is shown whole.
   bool fillsPanel() const {
@@ -44,6 +49,8 @@ public:
 
 private:
   psx::present::ArtImage image_;
+  int width_;
+  bool scalesFreely_;
   bool opaque_;
   mutable psx::render::RenderDevice *textureDevice_ = nullptr;
   mutable SDL_GPUTexture *texture_ = nullptr;

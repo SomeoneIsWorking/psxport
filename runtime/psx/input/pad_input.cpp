@@ -33,8 +33,8 @@ void Pad::pumpHostInput() {
   const psx::input::HostPads pads = mHost.poll(game->renderDevice.shown(), game->core.runtime.padPorts());
   mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
   // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
-  const std::uint16_t stickDirections[psx::input::kPadPorts] = {
-      mAnalog ? pads.stickDirections[0] : std::uint16_t{0}, mAnalog ? pads.stickDirections[1] : std::uint16_t{0}};
+  const std::uint16_t stickDirections[psx::input::kPadPorts] = {mAnalog ? pads.stickDirections[0] : std::uint16_t{0},
+                                                                mAnalog ? pads.stickDirections[1] : std::uint16_t{0}};
   buttons = pads.masks[0] | stickDirections[0];
   mPort2Buttons = pads.masks[1] | stickDirections[1];
   sticks = mAnalog ? psx::input::analogSticks(pads.leftSticks[0], pads.rightSticks[0]) : psx::input::AnalogSticks{};
@@ -117,6 +117,9 @@ void Pad::serviceFrame() {
     mPort2Buttons = psx::input::kNoButtons;
     sticks = {};
     mPort2Sticks = {};
+  }
+  if (game->reachingScene) {
+    buttons = static_cast<std::uint16_t>(~c->runtime.panelSceneButtons(*c, mFc));
   }
   const auto held = static_cast<uint16_t>(~buttons);
   if (mTakeHeldOver) {

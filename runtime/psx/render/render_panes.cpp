@@ -61,7 +61,8 @@ void RenderState::buildPanes(std::span<const Pane> panes) {
     const PanePc pc{{pane.tintR, pane.tintG, pane.tintB, pane.desaturation},
                     {pane.seamLeftTop, pane.seamLeftBottom, pane.seamRightTop, pane.seamRightBottom}};
     SDL_PushGPUFragmentUniformData(cmd, 0, &pc, sizeof pc);
-    const SDL_GPUTextureSamplerBinding binding = {source, device_.nearestSampler()};
+    const SDL_GPUTextureSamplerBinding binding = {source,
+                                                  pane.smooth ? device_.linearSampler() : device_.nearestSampler()};
     SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
     SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
     ++drawn;

@@ -6,7 +6,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `build.toml`, `build.lock` — psxport for re-harness's `cpp_build.py` (`docs/cpp-build.md` there), beside CMake until every title has moved: a new source file goes in both this and `cmake/psxport.cmake`
 - `runtime/psx/host/product_host.*`, `product_main.cpp` — the one `main`, process top level, command line, window and GPU device lifetime across sessions, quit request, title selector then title then selector loop
 - `runtime/psx/host/title_session.*` — one title's session: shared boot steps for every product, one field step, session services, load-state at first boot
-- `runtime/psx/host/picker_*`, `panel_art.*` — the title selector, a host screen built through the host Game's present: panel-to-title mapping, panel layout, seams and the pick's slide, panes of each title's disc art at one shared scale or a tile, `picker` / `pick` / `select` commands
+- `runtime/psx/host/picker_*`, `panel_art.*` — the title selector, a host screen built through the host Game's present: panel-to-title mapping, panel layout, seams and the pick's slide, panes of each title's disc art, title screen or tile, the titles' own title screens reached and run in their panels (`picker_panels.*`), `picker` / `pick` / `select` commands
 - `runtime/psx/host/run_budget.*` — run length cap in presentation-fence steps, frame limit
 - `runtime/psx/host/first_run_setup.*`, `saved_disc.*`, `title_disc.*`, `title_user_file.*` — first-run disc picker (setup-ui), remembered disc image choice, a title's disc opened for one read, a title user-data file replaced whole
 - `runtime/psx/host/executable_provisioner.*` — extract and authenticate a missing boot executable (SCUS/SLUS) from the title's own disc

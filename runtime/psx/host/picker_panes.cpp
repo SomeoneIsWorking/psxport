@@ -2,11 +2,16 @@
 
 #include "panel_art.h"
 
+#include "pixel_size.h"
+
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 
 namespace psx::host {
 namespace {
+
+using psx::present::PixelSize;
 
 // An unselected panel is pure greyscale.
 constexpr float kUnselectedDesaturation = 1.0f;
@@ -49,7 +54,7 @@ int ceilDivide(int value, int divisor) {
 int pictureScale(const PickerLayout &layout, std::span<const PanelArt *const> art, int surfaceHeight) {
   int scale = 1;
   for (const PanelArt *panel : art) {
-    if (panel != nullptr && panel->fillsPanel()) {
+    if (panel != nullptr && panel->fillsPanel() && !panel->scalesFreely()) {
       scale = std::max(
           {scale, ceilDivide(surfaceHeight, panel->height()), ceilDivide(layout.selectedCoverWidth(), panel->width())});
     }
@@ -70,12 +75,19 @@ int wordmarkScale(const PickerLayout &layout, std::span<const PanelArt *const> a
   return std::max(scale, 1);
 }
 
+// The size at which a picture of this shape covers a selected panel, and so every narrower one.
+PixelSize coverSize(const PickerLayout &layout, PixelSize shape, int surfaceHeight) {
+  const double scale = std::max(static_cast<double>(surfaceHeight) / shape.height,
+                                static_cast<double>(layout.selectedCoverWidth()) / shape.width);
+  return {static_cast<int>(std::ceil(shape.width * scale)), static_cast<int>(std::ceil(shape.height * scale))};
+}
+
 } // namespace
 
 int PickerPanes::pictureWidth(std::span<const PanelArt *const> art, int surfaceHeight) {
   int width = 0;
   for (const PanelArt *panel : art) {
-    if (panel != nullptr && panel->fillsPanel()) {
+    if (panel != nullptr && panel->fillsPanel() && !panel->scalesFreely()) {
       width = std::max(width, panel->width() * ceilDivide(surfaceHeight, panel->height()));
     }
   }
@@ -84,6 +96,7 @@ int PickerPanes::pictureWidth(std::span<const PanelArt *const> art, int surfaceH
 
 std::span<const psx::render::Pane> PickerPanes::build(const PickerLayout &layout,
                                                       std::span<const PanelArt *const> art,
+                                                      std::span<const std::optional<Live>> scenes,
                                                       int selected,
                                                       psx::render::RenderDevice &device) {
   panes_.clear();
@@ -111,17 +124,31 @@ std::span<const psx::render::Pane> PickerPanes::build(const PickerLayout &layout
     tile.tintB *= kTileBlue;
     panes_.push_back(tile);
 
-    // Centred on the panel's cover at whole texels, so the nearest sampler keeps it sharp; the seams cut it.
-    if (picture != nullptr) {
-      int width = picture->width() * (picture->fillsPanel() ? pictures : wordmarks);
-      int height = picture->height() * (picture->fillsPanel() ? pictures : wordmarks);
-      if (picture->fillsPanel() && width < geometry.cover.w) {
+    // Centred on the panel's cover, art at whole texels so the nearest sampler keeps it sharp; the seams cut it.
+    const std::optional<Live> &live = scenes[index];
+    const bool runs = live.has_value();
+    if (runs || picture != nullptr) {
+      const bool scales = runs || picture->scalesFreely();
+      const bool fills = runs || picture->fillsPanel();
+      const int texels = fills ? pictures : wordmarks;
+      const PixelSize shape = runs ? PixelSize{static_cast<int>(std::lround(live->size.width * live->litWidth)),
+                                               static_cast<int>(std::lround(live->size.height * live->litHeight))}
+                                   : PixelSize{picture->width(), picture->height()};
+      auto [width, height] =
+          scales ? coverSize(layout, shape, surfaceHeight) : PixelSize{shape.width * texels, shape.height * texels};
+      if (fills && width < geometry.cover.w) {
         // A picked panel outgrows its picture on the way to the whole window; the picture grows with it.
         height = height * geometry.cover.w / width;
         width = geometry.cover.w;
       }
+      if (runs) {
+        // The whole present, its lit part where the shape above was fitted.
+        width = static_cast<int>(std::lround(width / live->litWidth));
+        height = static_cast<int>(std::lround(height / live->litHeight));
+      }
       psx::render::Pane pane{};
-      pane.texture = picture->texture(device);
+      pane.texture = runs ? live->texture : picture->texture(device);
+      pane.smooth = scales;
       pane.x = static_cast<float>(geometry.cover.x + (geometry.cover.w - width) / 2);
       pane.y = static_cast<float>(geometry.cover.y + (geometry.cover.h - height) / 2);
       pane.width = static_cast<float>(width);

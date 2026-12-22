@@ -296,6 +296,11 @@ void RenderState::show() {
     return;
   }
   showPending_ = false;
+  if (hostShown_) {
+    buildDirectImage();
+    hostShown_();
+    return;
+  }
   showPresentImage(device_.acquire());
 }
 

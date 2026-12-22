@@ -28,6 +28,9 @@
 
 // PSXPORT_CARD, else card.mcr in the title's user-data directory (Game::userDataDirectory); empty when neither.
 std::string Memcard::resolvePath() const {
+  if (!mOwnFile.empty()) {
+    return mOwnFile;
+  }
   const std::string configured = psx::config::card_path();
   if (!configured.empty()) {
     return configured;
@@ -49,7 +52,7 @@ void Memcard::init() {
     return;
   }
   Fs::ensureParentDirs(mPath);
-  if (psx::config::card_path().empty() && game != nullptr && game->title != nullptr &&
+  if (mOwnFile.empty() && psx::config::card_path().empty() && game != nullptr && game->title != nullptr &&
       game->userDataName() != Game::kSharedUserDataName) {
     // Where the player's saves may already be, newest place first; the first card found starts this one.
     std::vector<std::filesystem::path> earlier;

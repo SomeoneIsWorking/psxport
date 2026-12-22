@@ -14,6 +14,7 @@ enum class AvailabilityStatus : std::uint8_t {
   Available,
   NotProvisioned,
   IdentityMismatch,
+  DiscMissing, // the executable is there, the disc it plays from is not
 };
 
 // One catalog title as the selector may offer it. `identity` is the catalog entry (serial and

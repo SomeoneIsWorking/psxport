@@ -9,7 +9,10 @@
 #include "typed_config.h"
 
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 class Core;
@@ -37,6 +40,14 @@ struct SessionServices {
   bool configuredStatePending = true;
 };
 
+// A title running in its selector panel with nobody playing it: it takes no input, has an empty card of its own, and
+// goes to its title scene unseen (Game::reachingScene), then hands every present to the selector. The process's budget,
+// quit and control channel stay the selector's.
+struct PanelRun {
+  std::filesystem::path card;
+  std::function<void()> shown; // called for each present, with the picture in RenderState::presentedImage
+};
+
 // One boot-to-exit run of one title as a steppable owner: boot() brings the Game and guest up,
 // step() advances one step, and destruction is the whole teardown. The window and presentation
 // device are the product's and survive every session.
@@ -57,7 +68,8 @@ public:
   TitleSession(const TitleCatalog &catalog,
                const TitleAvailability &title,
                bool selectorAvailable,
-               SessionServices &services);
+               SessionServices &services,
+               std::optional<PanelRun> panel = std::nullopt);
   ~TitleSession();
   TitleSession(const TitleSession &) = delete;
   TitleSession &operator=(const TitleSession &) = delete;
@@ -75,6 +87,8 @@ public:
   const TitleAvailability &title() const {
     return title_;
   }
+  // The running title; null before boot().
+  Game *game() const;
   // A claim does not outlive a Game, and the selector's Game held the channel before this one, so the session
   // claims it or later commands time out on a healthy run. See psxport::DbgServer::claimEndpoint.
   void claimDebugEndpoint();
@@ -88,6 +102,7 @@ private:
   const TitleAvailability &title_;
   bool selectorAvailable_;
   SessionServices &services_;
+  std::optional<PanelRun> panel_;
   std::unique_ptr<Parts> parts_;
   End end_ = End::Running;
   std::uint64_t steps_ = 0;

@@ -30,6 +30,7 @@ catalog contract a title implements (`title_catalog.h`, `single_title_catalog`, 
 | `picker_layout.{h,cpp}` | `PickerLayout`: panel geometry, seams, the width animation, the pick's slide and the selected panel's clear width |
 | `picker_panes.{h,cpp}` | `PickerPanes`: the panes one selector frame draws: each panel's tile, its art, the dividers |
 | `panel_art.{h,cpp}` | `PanelArt`: a title's art read from its disc (`GameRuntime::panelArt`, drawn by `present/art_scene`) and its lazily uploaded texture |
+| `picker_panels.{h,cpp}` | `PickerPanels`: every panel's picture, and the title screens that run in those that are scenes |
 | `product_host.{h,cpp}` | `ProductHost`: the process top level; owns the command line and help, the window and device, the `QuitScope`, the `RunBudget` and the process watchdog |
 | `product_main.cpp` | The framework's only `main`: builds the title's catalog and calls `ProductHost::run`; compiled into each product by `psxport_add_product` |
 
@@ -128,7 +129,7 @@ for the title; `runToEnd` boots it, claims the debug endpoint, and steps it unti
 
 ### The selector
 
-Nothing runs until a title is picked: each title is a still picture from its own disc.
+Each title is a picture from its own disc; one whose title screen is a scene runs that screen in its panel.
 
 - **Every title has a panel.** The available titles stand side by side across the window, split by slanted
   seams (`PickerLayout`); three titles are three panels. The selected panel's share of the width is at
@@ -136,11 +137,30 @@ Nothing runs until a title is picked: each title is a still picture from its own
   every other panel a fifth of the width (`PickerLayout::widenSelectedTo`); the others share the rest. The selector opens
   on the title picked last (`last_title` in the settings file). Left and right (or `select left|right`,
   `select <slug>`) move the selection round the ring and the seams ease to the new widths.
-- **The art.** A panel draws its title's art (`PanelArt`) centred on the panel and cut by its seams, at a whole
-  texel scale. A full picture (no transparent pixel) covers the panel: the smallest scale at which every full picture
-  covers a selected panel. A wordmark is shown whole on the tile: the largest scale at which every wordmark fits the
-  window's height and the selected panel's clear width. Selection changes widths and colour, never the scale.
-  The selected panel is in colour, the others pure greyscale. A title with no art is a plain tile.
+- **The picture.** Each title gives what suits it (plan 0253), shown by `PanelArt`, centred on the panel and cut by
+  its seams; a title with nothing is a plain tile. Selection changes widths and colour, never a picture's scale; the
+  selected panel is in colour, the others pure greyscale.
+  - *Art from the disc* (`GameRuntime::panelArt`), at a whole texel scale: a full picture (no transparent pixel)
+    covers the panel, at the smallest scale at which every full picture covers a selected panel; a wordmark is shown
+    whole on the tile, at the largest scale at which every wordmark fits the window's height and the selected panel's
+    clear width.
+  - *A scene* (`GameRuntime::panelScene`, `panelSceneShowing`) for a title whose title screen is not a painting: that
+    screen, running, covers the panel at any scale in place of the art once it is up.
+- **The scene.** `PickerPanels` starts each such title behind its art while the panels stand still and runs it from
+  power-on, for a few milliseconds of every selector frame: unpaced, unheard and with nothing composed
+  (`Game::reachingScene`). The title takes the shortest way it has (`panelSceneButtons`, and hooks of its own), ending
+  its logos and holds as a press would. The selected panel's scene comes first and is shown from
+  its first moment; another one goes on to where it makes a good still (`PanelScene::settleMs`) and shows that, in grey.
+  That still is kept in `<user data>/<slug>/panel-scene.png`, at most 1080 lines high, and stands in the panel from
+  the selector's first frame the next time, until the scene itself is there. While a scene has none, the first time,
+  the scenes get most of every second field and their pictures come all together.
+  A selected scene that is up paces itself, and
+  each of its presents draws the selector around it; it takes no player input, has the speakers, and keeps an empty card
+  in `<user data>/<slug>/panel-card.mcr`. Another panel's scene waits where it was. Left alone, the title goes on into
+  its own attract demo. It draws no "press start" (`Game::nobodyPlays`). A pick ends every scene and boots the title from
+  the start.
+- **Missing discs.** A title whose disc does not open has no panel, even with its executable extracted before; the
+  band names the titles left out (`PickerContent::missingNotice`).
 - **The band.** A dark band along the bottom (`assets/rml/stage.rml`, `psx::ui::StageBand`, drawn by the
   selector Game's `RmlOverlay` like the menu, under it) lists every title, the selected one bright, and the
   hint line in the glyphs of the device last pressed (`MenuPrompts`). It is sized in `vh`, from the window.

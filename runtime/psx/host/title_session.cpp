@@ -12,6 +12,7 @@
 #include "host_input.h"
 #include "host_turn.h"
 #include "psx_exe_image.h"
+#include "render_state.h"
 #include "run_end_report.h"
 #include "saved_disc.h"
 #include "state/state_command.h"
@@ -21,6 +22,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace psx::host {
 namespace {
@@ -51,9 +53,10 @@ struct TitleSession::Parts {
 TitleSession::TitleSession(const TitleCatalog &catalog,
                            const TitleAvailability &title,
                            bool selectorAvailable,
-                           SessionServices &services)
+                           SessionServices &services,
+                           std::optional<PanelRun> panel)
     : catalog_(catalog), title_(title), selectorAvailable_(selectorAvailable), services_(services),
-      parts_(std::make_unique<Parts>()) {}
+      panel_(std::move(panel)), parts_(std::make_unique<Parts>()) {}
 
 TitleSession::~TitleSession() {
   if (!parts_->booted) {
@@ -61,7 +64,9 @@ TitleSession::~TitleSession() {
   }
   Game &game = *parts_->game;
   game.core.hostTurn.reset();
-  psx::RunEndReport{game}.emit(steps_);
+  if (!panel_) {
+    psx::RunEndReport{game}.emit(steps_);
+  }
   services_.frameLoop.forgetCore(game.core);
 }
 
@@ -82,6 +87,13 @@ bool TitleSession::boot() {
   game.buildIdentity = services_.buildIdentity;
   game.title = title_.identity;
   game.executable = title_.executable;
+  if (panel_) {
+    game.nobodyPlays = true;
+    game.reachingScene = true;
+    game.pad.setPlayerInputSuppressed(true);
+    game.memcard.keepIn(panel_->card.string());
+    game.render().presentToHost(panel_->shown);
+  }
   SavedDisc(*title_.identity).bind(game.disc);
   // Open now, so the first guest read does not pay for the image's hunk map inside a field.
   game.disc.open();
@@ -109,18 +121,22 @@ bool TitleSession::boot() {
   game.mods.offerNativeDepth(core.depthTest.marksAny());
   game.mods.offerCrop(runtime.cropUiLayers(core) != nullptr);
   services_.frameLoop.prepareProduct(game);
-  // The selector's Game started the channel first; this session claims it after boot (claimDebugEndpoint).
-  game.dbg_server.start();
+  if (!panel_) {
+    // The selector's Game started the channel first; this session claims it after boot (claimDebugEndpoint).
+    game.dbg_server.start();
+  }
   psx::cpu::configureStoreObserver(core);
   psx::cpu::configureExecutorDiagnostics(core);
   lucent::info("boot",
                "live control channel {}, store observer armed",
                psx::debug::debugServerLive() ? "attached" : "not requested");
-  // Black before the title builds, so its first frames never composite over a stale splash.
-  game.display.build(psx::present::PresentCompletion::Transition);
-  game.display.show();
+  if (!panel_) {
+    // Black before the title builds, so its first frames never composite over a stale splash.
+    game.display.build(psx::present::PresentCompletion::Transition);
+    game.display.show();
+  }
   runtime.startProgram(core);
-  if (services_.configuredStatePending) {
+  if (!panel_ && services_.configuredStatePending) {
     services_.configuredStatePending = false;
     if (std::string error; !psx::state::applyConfiguredState(core, error)) {
       lucent::error("boot", "{}", error);
@@ -148,6 +164,9 @@ bool TitleSession::endRequested(Game &game) {
     end_ = End::TitleEnded;
     return true;
   }
+  if (panel_) {
+    return false;
+  }
   if (services_.quit.take() || game.dbg_server.takeQuitRequest()) {
     lucent::info("session", "{} was asked to quit after {} step(s)", title_.identity->displayName, steps_);
     end_ = End::Quit;
@@ -169,7 +188,7 @@ void TitleSession::step() {
   if (endRequested(game)) {
     return;
   }
-  if (game.config.repl && !game.repl.beforeStep(&game.core, static_cast<std::uint32_t>(steps_))) {
+  if (!panel_ && game.config.repl && !game.repl.beforeStep(&game.core, static_cast<std::uint32_t>(steps_))) {
     end_ = End::Quit;
     return;
   }
@@ -179,10 +198,16 @@ void TitleSession::step() {
   fieldTurn.beginField(game.core);
   ++steps_;
   services_.frameLoop.step(game.core, static_cast<std::uint32_t>(steps_));
-  services_.budget.step();
-  game.repl.afterStep();
+  if (!panel_) {
+    services_.budget.step();
+    game.repl.afterStep();
+  }
   fieldTurn.endField(game.core, static_cast<std::uint32_t>(steps_));
   endRequested(game);
+}
+
+Game *TitleSession::game() const {
+  return parts_->game.get();
 }
 
 void TitleSession::claimDebugEndpoint() {

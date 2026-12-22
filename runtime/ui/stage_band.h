@@ -7,6 +7,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace psx::input {
@@ -25,6 +26,8 @@ public:
   StageBand(Rml::ElementDocument *doc, const psx::input::GlyphSet *glyphs);
 
   void setTitles(std::span<const std::string> titles);
+  // A line over the titles; empty hides it.
+  void setNotice(std::string_view notice);
   // The selected title's index; -1 dims every title.
   void select(int title);
   void show();
@@ -35,6 +38,7 @@ private:
 
   Rml::ElementDocument *mDoc = nullptr;
   Rml::Element *mTitles = nullptr;
+  Rml::Element *mNotice = nullptr;
   std::vector<std::string> mNames;
   int mSelected = -1;
 };

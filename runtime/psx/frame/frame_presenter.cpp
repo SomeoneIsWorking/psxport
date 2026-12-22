@@ -135,6 +135,13 @@ void FramePresenter::commitSealed(Core &core, const present::FrameRecord &sealed
   }
   holdUndrawnWrites(*current_);
   ++fence_;
+  if (core.game->reachingScene) {
+    // The fields elapse and the record reaches the image; nothing is composed or shown.
+    shownSequence_.reset();
+    shownMoment_.reset();
+    core.runtime.presentDeadline(core, {guestFields, 1});
+    return;
+  }
   if (interpolates) {
     presentRecords(core, guestFields);
   } else {

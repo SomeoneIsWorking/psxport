@@ -35,3 +35,11 @@ environment and then `./.env`, then the first-run choice, then a drop-in; with n
 - [ ] The other users: `desktop_shortcut.py` (`PSXPORT_RUN_BUILT` becomes `cpp-build run --built`), `remote_install.py`
       (`PSXPORT_LAUNCH_PLAN`)
 - [ ] The other titles
+
+## Linux packages without the container
+
+`build-tooling` (2026-12-22): `cpp-build build --platform linux-release --profile player`, then
+`tools/port/appimage.py --binary build/linux-release/bin/<product>` on the host replaces `appimage_container.py`
+(target-platform b3b4de5, cpp-build 8d8bae8 or later). Tekken 3 ed09b1e: newest glibc symbol 2.35, and one paused fight
+matched the Fedora build in instructions and pixels. Before a release uses it: another distribution, the other titles,
+sound, 60 fps and widescreen.

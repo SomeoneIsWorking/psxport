@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 struct Core;
 class Game;
@@ -37,6 +38,10 @@ public:
   static constexpr uint8_t kDirFree = 0xA0u;
   static constexpr uint8_t kDirUsedFirst = 0x51u;
 
+  // The card is this file, whatever the player's is: for a run nobody plays. Before init().
+  void keepIn(std::string file) {
+    mOwnFile = std::move(file);
+  }
   // Physical-layer card I/O — host-file backed.
   void init();
   // Open the card and publish it as the BIOS "bu" device.
@@ -155,6 +160,7 @@ public:
 private:
   FILE *mCard = nullptr;
   std::string mPath;
+  std::string mOwnFile; // keepIn
   psx::platform::card::SyscallLog mSyscallLog;
   McFd mFd[kFdMax] = {};
   char mScanPat[64] = {0};     // firstfile/nextfile pattern, device prefix already stripped

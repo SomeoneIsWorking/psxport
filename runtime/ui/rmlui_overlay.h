@@ -76,7 +76,7 @@ public:
   // ---- the title selector's band (assets/rml/stage.rml) ----------------------------------------------
   // Drawn over the window like the menu, under it when both are up. False when the overlay is not up or
   // the document did not load.
-  bool showStageBand(std::span<const std::string> titles);
+  bool showStageBand(std::span<const std::string> titles, std::string_view notice);
   // The selected title's index in the band; -1 dims every title.
   void selectStageTitle(int title);
   void hideStageBand();

@@ -7,6 +7,7 @@
 <body>
 	<!-- The selector's band: psx::ui::StageBand fills #stage-titles; the prompts are drawn by MenuPrompts. -->
 	<div id="band">
+		<p id="stage-notice"></p>
 		<div id="stage-titles"></div>
 		<p class="hint"><glyph button="left"/><glyph button="right"/> choose &#183; <glyph button="cross"/> play</p>
 	</div>

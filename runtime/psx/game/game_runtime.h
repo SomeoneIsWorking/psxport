@@ -46,6 +46,15 @@ namespace psx::game {
 class TitleDebugMenu;
 
 // Where a title's player files live: Game::userDataDirectory, its memory card and bug reports.
+// A title screen that is a scene (GameRuntime::panelScene): the share of each side inside the black borders the game
+// leaves around it, which stay outside the panel.
+struct PanelScene {
+  double litWidth = 1.0;
+  double litHeight = 1.0;
+  // Guest time from `panelSceneShowing` until it makes a good still picture: its fade or its logo's flight is over.
+  std::uint32_t settleMs = 0;
+};
+
 struct HostIdentity {
   const char *userDataName = nullptr; // one path component under the OS user-data root; null is "psxport"
 };
@@ -219,6 +228,20 @@ public:
   virtual std::optional<psx::present::ArtScene> panelArt(psx::cd::Disc &disc) const {
     (void)disc;
     return std::nullopt;
+  }
+
+  // For a title whose title screen is a scene and not a painting: its selector panel is that screen, running. None by
+  // default, which keeps `panelArt`. While `Game::reachingScene` the title takes the shortest way of its own from
+  // power-on to `panelSceneShowing`; while `Game::nobodyPlays` it draws no "press start".
+  virtual std::optional<PanelScene> panelScene() const {
+    return std::nullopt;
+  }
+  virtual bool panelSceneShowing(Core & /*core*/) const {
+    return false;
+  }
+  // The buttons (kButton bits, active high) this title holds down at pad frame `padFrame` of that way.
+  virtual std::uint16_t panelSceneButtons(Core & /*core*/, std::uint32_t /*padFrame*/) const {
+    return 0;
   }
 
   // The guest picture covers only the native width, so the present samples those columns alone.
