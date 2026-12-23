@@ -49,7 +49,8 @@ void writeScene(Core &core, FILE *out, uint32_t madr) {
   int nenv = 0;
   int nhost = 0;
   fprintf(out, "[scene] f%d OT@0x%08X — classified display list:\n", frame, psx::gpu::guestAddressOf(madr));
-  const auto classify = [&](std::span<const uint32_t> words) {
+  // Every polygon in the order it is drawn, with its node and whether the packet is the guest's or the host's.
+  const auto classify = [&](std::span<const uint32_t> words, const char *source, uint32_t node) {
     const auto word = [words](unsigned index) {
       return index < words.size() ? words[index] : 0u;
     };
@@ -86,10 +87,18 @@ void writeScene(Core &core, FILE *out, uint32_t madr) {
         nenv++;
       } else if (command.isPolygon()) {
         npoly++;
-        if (command.flags().semiTransparent && !command.flags().textured) {
-          fprintf(
-              out, "  POLY semi flat rgb=(%d,%d,%d) [fade/overlay?]\n", c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
+        const bool textured = command.flags().textured;
+        const unsigned step = 1u + (textured ? 1u : 0u) + (command.flags().gouraud ? 1u : 0u);
+        fprintf(out, "  POLY %02X %s 0x%08X", c >> 24, source, node);
+        for (unsigned corner = 0; corner != (command.flags().quadOrPolyLine ? 4u : 3u); ++corner) {
+          const uint32_t xy = word(i + 1 + corner * step);
+          fprintf(out, " (%d,%d)", static_cast<int16_t>(xy), static_cast<int16_t>(xy >> 16));
         }
+        fprintf(out, " rgb=%06X", c & 0xFFFFFFu);
+        if (textured) {
+          fprintf(out, " clut=%04X page=%04X", w2 >> 16, word(i + 2 + step) >> 16);
+        }
+        fprintf(out, "\n");
       } else if (command.isRectangleOrSprite()) {
         nrect++;
       } else if (command.isLineOrPolyLine()) {
@@ -103,9 +112,9 @@ void writeScene(Core &core, FILE *out, uint32_t madr) {
   do {
     walk.hostPacketsBefore([&](std::span<const uint32_t> words) {
       nhost++;
-      classify(words);
+      classify(words, "host ", walk.node().guestAddress());
     });
-    classify(walk.words());
+    classify(walk.words(), "guest", walk.node().guestAddress());
   } while (walk.advance());
   fprintf(out,
           "[scene] f%d totals: poly=%d rect=%d line=%d fill=%d vramcopy=%d upload=%d env=%d host-packets=%d\n",
