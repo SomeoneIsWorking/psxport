@@ -2458,6 +2458,13 @@ constexpr int kFieldRows = 256;
 
 } // namespace
 
+bool sameBuffer(const RecordRect &a, const RecordRect &b) {
+  const auto within = [](const RecordRect &inner, const RecordRect &outer) {
+    return inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1;
+  };
+  return within(a, b) || within(b, a);
+}
+
 bool canvasHolds(const RecordCanvas &canvas, const RecordRect &display, int reach) {
   const RecordRect &buffer = canvas.buffer;
   return !canvas.crop() && canvas.reach == reach &&

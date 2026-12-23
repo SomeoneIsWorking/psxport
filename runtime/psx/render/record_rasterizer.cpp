@@ -662,9 +662,8 @@ void RecordRasterizer::showCanvas(const RecordView &view, const present::RecordW
 
 RecordRasterizer::Canvas &RecordRasterizer::addCanvas(const RecordCanvas &shape,
                                                       const present::RecordWindows &windows) {
-  // Buffers never share pixels, so a margin canvas over these is of a layout the title left.
   std::erase_if(canvases_, [&](Canvas &canvas) {
-    const bool left = !shape.crop() && gpu::rectsOverlap(canvas.shape.buffer, shape.buffer);
+    const bool left = !shape.crop() && gpu::sameBuffer(canvas.shape.buffer, shape.buffer);
     if (left) {
       releasePlane(canvas.plane);
     }
@@ -711,7 +710,7 @@ void RecordRasterizer::growCanvases(const present::FrameRecord &record) {
   for (Canvas &canvas : canvases_) {
     const RecordRect rows = gpu::canvasRowsDrawn(canvas.shape, record);
     if (rows == canvas.shape.buffer || std::ranges::any_of(canvases_, [&](const Canvas &other) {
-          return &other != &canvas && gpu::rectsOverlap(other.shape.buffer, rows);
+          return &other != &canvas && gpu::sameBuffer(other.shape.buffer, rows);
         })) {
       continue;
     }

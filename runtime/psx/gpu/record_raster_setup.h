@@ -324,6 +324,10 @@ struct RecordCanvas {
 // title may differ in height, so each keeps its own canvas and only a widening or width change retires one.
 bool canvasSurvives(const RecordCanvas &canvas, int displayWidth, int reach);
 
+// Whether display buffers `a` and `b` are one buffer shown at two heights: one lies within the other. The title's two
+// buffers may share edge rows, as Spyro 2's do: 240 rows shown from row 0 and from row 228.
+bool sameBuffer(const RecordRect &a, const RecordRect &b);
+
 // Whether margin canvas `canvas` holds `display`: the same columns and reach, and rows around its rows. A display
 // shorter than its draw area, as a title's opening and closing bars make it, keeps the canvas its frame drew into. A
 // canvas taller than one field's rows holds only its exact display, never one of two buffers stacked in those rows.

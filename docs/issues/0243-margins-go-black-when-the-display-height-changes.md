@@ -35,3 +35,13 @@ Hidden, `ires=0`, `fps60=1`, sink 3840x2160, old and new build on the same saved
   give both. Report 20261218-154437: 15 to 17 of 8.3 million pixels differ, the same ones in both runs, all in the left
   margin. Each takes the colour of the texel beside it, a tie at a texel edge (likely the taller canvas's rounding, not
   traced). Nothing is missing or moved.
+
+## Regression: two buffers that share edge rows (2026-12-23)
+
+The first form dropped every canvas that overlapped a new one, on the belief that a title's two buffers never share
+pixels. Spyro 2 and 3 show 240 rows from row 0 and from row 228, so each present dropped the other buffer's canvas and
+both games were shown at 4:3. Found on the unpublished Spyro v0.3.1 package. A canvas is now dropped, and a growth
+refused, only when one buffer lies within the other (`gpu::sameBuffer`): one buffer at two heights.
+
+Shown hidden at 16:9: Spyro 1, 2 and 3 fill the screen from the title into play, and Toy Story 2's report
+20261219-110100 keeps its margins while the bars open.
