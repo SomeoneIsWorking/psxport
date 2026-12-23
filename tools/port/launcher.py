@@ -302,6 +302,8 @@ def build_targets(build: Path, targets: Sequence[str], environment: Mapping[str,
 def configure_consumer(root: Path, build: Path, build_type: str, definitions: Sequence[str],
                        environment: Mapping[str, str], *, platform: str = "host", quiet: bool = False) -> None:
     """Configure a title repository against this framework checkout."""
+    if unfetched := psxport_fetch.init_title_maps(str(root)):
+        raise ToolError(f"could not fetch {', '.join(unfetched)}, which the build reads; check the network and try again")
     configure(root, build, build_type, [f"-DPSXPORT_DIR={FRAMEWORK}", *definitions], environment,
               platform=platform, quiet=quiet)
 

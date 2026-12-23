@@ -24,6 +24,8 @@ DEFAULT_BRANCH = "main"
 # The build's submodules are every `.gitmodules` path under vendor/, init'd non-recursively (beetle has a
 # URL-less nested gitlink that makes `--recursive` fail outright), then that nested gitlink.
 VENDOR_PREFIX = "vendor/"
+# The generator of a title's guest addresses; a title that pins it builds from its decomp's maps.
+SYMBOL_CONSTANTS = "external/symbol-constants"
 NESTED_SUBMODULES = (("vendor/beetle-psx", "deps/libchdr"),)
 
 
@@ -132,11 +134,25 @@ def do_clone(link):
             shutil.rmtree(staging, ignore_errors=True)
 
 
+def declared_submodules(root):
+    """The submodule paths `root` declares."""
+    paths, code = git(["config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"], root)
+    return [line.split(None, 1)[1] for line in paths.splitlines()] if code == 0 else []
+
+
+def init_title_maps(root):
+    """Check out the submodules a title's build reads its guest addresses from, where they are missing: the generator
+    and the decomps beside it. A title without the generator reads none. Returns the paths git could not fetch."""
+    declared = declared_submodules(root)
+    if SYMBOL_CONSTANTS not in declared:
+        return []
+    missing = [path for path in declared if not os.path.exists(os.path.join(root, path, ".git"))]
+    return [path for path in missing if git(["submodule", "update", "--init", "--depth", "1", path], root)[1] != 0]
+
+
 def submodules(root):
     """(parent, child) pairs to init in `root`: its declared vendor submodules, then the nested ones."""
-    paths, code = git(["config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$"], root)
-    declared = [line.split(None, 1)[1] for line in paths.splitlines()] if code == 0 else []
-    return [(".", path) for path in declared if path.startswith(VENDOR_PREFIX)] + list(NESTED_SUBMODULES)
+    return [(".", path) for path in declared_submodules(root) if path.startswith(VENDOR_PREFIX)] + list(NESTED_SUBMODULES)
 
 
 def init_submodules(root):

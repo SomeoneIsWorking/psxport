@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import psxport_fetch
 from port.appimage_container import Refused, origin_repository
 
 PORT_TOOLS = Path(__file__).resolve().parent
@@ -74,6 +75,9 @@ def build(root: Path, product: str, tag: str) -> None:
             stale.unlink()
     if run(["git", "status", "--porcelain"], PORT_TOOLS).strip():
         raise Refused("the framework tree is dirty; a release is built from a clean commit")
+    # The container has no use for the network or git, so the title's maps are fetched here.
+    if unfetched := psxport_fetch.init_title_maps(str(root)):
+        raise Refused(f"could not fetch {', '.join(unfetched)}")
     built_from = sources(root)
     run(tool("appimage_container.py", "--product", product, "--version", tag), root)
     run(tool("consumer_build.py", "--platform", "windows", "--target", product), root)
