@@ -173,6 +173,7 @@ runtime/psx/render/render_panes.cpp # a present image built from panes (the titl
 runtime/psx/present/picture_announce.cpp
 runtime/psx/debug/gpu_perf.cpp
 runtime/psx/frame/frame_time_histogram.cpp # the frame-time distribution gpu_perf reports percentiles from
+runtime/psx/game/infinite_lives.cpp
 runtime/psx/game/mods.cpp
 runtime/psx/config/config.cpp
 runtime/psx/config/number_text.cpp

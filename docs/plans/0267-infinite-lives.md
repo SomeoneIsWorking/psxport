@@ -1,7 +1,7 @@
 ---
 id: 0267
 title: Infinite lives in the games that count them
-status: planned
+status: in-progress
 created: 2026-12-23
 ---
 
@@ -18,3 +18,18 @@ that takes the life.
 - To check for lives: Toy Story 2, Tomba! 1 and 2, the rest of the workspace's titles.
 - To decide per game: whether the counter is still shown, and what an extra life picked up is worth. In Crash the life
   crates still count towards a level's box total, so they stay.
+
+## Progress (2026-12-23)
+
+`psx::game::infiniteLivesSetting()` is the shared row ("Infinite lives", Off/On, off by default) and
+`psx::game::SpareLife` the shared change around a routine. Done and seen in the running games, each with the count set to
+0 and the player killed; with the setting off the same steps reach the game over in the games marked *:
+
+| game | place |
+|---|---|
+| Mega Man X4 * | respawn `0x800200D4` |
+| Spyro 1 *, 2 *, 3 * | the end of the death's fade: `0x8002C85C`, `0x80032E74`, `0x800498C0` |
+| Crash 1 *, 2, 3 | the player's script, `crash::SpareLife` (Crash 3's game over was seen from an earlier attempt that left one life) |
+
+The counter is still shown and keeps its number; extra lives picked up still count. Left: look for lives in Toy Story 2,
+Tomba! 1 and 2 and the other titles.
