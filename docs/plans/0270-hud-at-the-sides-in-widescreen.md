@@ -1,7 +1,7 @@
 ---
 id: 0270
 title: HUD at the sides of the widescreen picture in every game
-status: in-progress
+status: done
 created: 2026-12-23
 ---
 
@@ -24,4 +24,4 @@ puts the clip at the drawn picture's edge. An element that slides in from off sc
 | Tekken 3 | has it, decided with 16:9 pictures of its fight modes: the bars, names, round marks and texts are one block around the timer and stay; Tekken Force's progress bar spans the centre and stays; Tekken Ball's two charge gauges move to the bottom corners (`game/widescreen/ball_gauges`) |
 | C-12, Vagrant Story | has it (`game/render/hud_anchor`, `game/render/battle_hud`), the clip of an element that has one included |
 
-Next step for each remaining title is a 16:9 picture in play, then its anchor and a new README picture.
+Every title has it (2026-12-24).
