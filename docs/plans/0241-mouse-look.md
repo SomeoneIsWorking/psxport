@@ -24,7 +24,7 @@ Titles: Vagrant Story (psx-vagrant-story plan 0066), Spyro 1/2/3 and C-12.
   relative mode) while the Game holding the player's input serves pad frames and its menu is closed, and only when
   shown and focused. The menu, a pause, a movie, a lost focus and the hand-over to another title let it go and drop the
   motion not taken. An unmapped window never takes the mouse; `mouse move` on the control channel reaches it.
-- Settings: Mouse Look (default on), Mouse Sensitivity (25-400%), Invert Mouse Y, added to the Mods tab of a title
+- Settings: Mouse Look (default on), Mouse Sensitivity (25-400%), Invert Mouse Up/Down and Left/Right (plan 0271), added to the Mods tab of a title
   whose `mouseLook()` is true.
 
 Mouse buttons press nothing: binding them to pad buttons is left out.

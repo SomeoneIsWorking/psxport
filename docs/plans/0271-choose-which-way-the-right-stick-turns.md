@@ -1,7 +1,7 @@
 ---
 id: 0271
 title: The player chooses which way the right stick turns the camera
-status: planned
+status: done
 created: 2026-12-23
 ---
 
@@ -31,17 +31,18 @@ change with them. The settings above do not wait for this.
 
 ## Where it lives
 
-One owner in psxport beside the mouse look: the two settings and the signed stick reading a title's camera takes. A title
-declares which axes its camera has and applies no sign of its own.
+`runtime/psx/input/camera_stick.*`, beside the mouse look: the two settings and the signed reading a title's camera takes
+(`Pad::cameraStick()`, + right and + up; `cameraLookFrom` for C-12, whose guest reads the stick itself). A title declares
+its axes with `GameRuntime::cameraStickAxes` and never asks about inversion. The rows are on the Mods tab, above the mouse's.
 
 ## Titles
 
-| title | camera | today |
+| title | camera | before |
 |---|---|---|
-| Toy Story 2 | turn | right turns as L2 |
-| C-12 | turn, tilt | through the guest's own stick reading, y negated |
-| Spyro 1/2/3 | turn, tilt | to measure |
-| Vagrant Story | turn, tilt, first-person look | to measure |
+| Toy Story 2 | turn | right looked right (as L2); unchanged |
+| C-12 | turn, tilt | right looked left; now right |
+| Spyro 1/2/3 | turn, tilt | right looked left, and so did the mouse; both now right |
+| Vagrant Story | turn, tilt, first-person look | right looked right; unchanged |
 
 Others (Tomba, Crash, Crash Bash, CTR, Spider-Man, Mega Man X4, Tekken 3) have no right-stick camera of ours.
 Spider-Man's own analog controls are still to be checked.
@@ -49,3 +50,21 @@ Spider-Man's own analog controls are still to be checked.
 ## Proof
 
 Each title in both positions of each setting: the camera angle read before and after a held stick, and pictures.
+
+Done 2026-12-23, hidden, 1920x1080, with an injected stick and mouse, in all six games and in Vagrant Story's first-person
+look. Angle steps (4096 to a turn) for right then left, or up then down:
+
+| game | stick turn, off | on | stick tilt, off | on |
+|---|---|---|---|---|
+| Toy Story 2 | +567 / -576 | -567 / +608 | | |
+| C-12 | +697 / -780 | -650 / +616 | +299 / -501 | -462 / +468 |
+| Spyro 1 | +286 / -226 | -210 / +207 | -264 / +160 | +58 / -273 |
+| Spyro 2 | -424 / +357 | +357 / -392 | -192 / +602 (held 1 s) | +105 / -261 |
+| Spyro 3 | -392 / +357 | +357 / -392 | -538 / +348 (held 1 s) | +105 / -261 |
+| Vagrant Story | +600 / -600 | -600 / +600 | +315 / -315 | 0 (at its limit) / +315 |
+
+In the pictures right looks right and up looks up with every setting off. 200 mouse counts turn each camera about 200 steps,
+reversed by the mouse's own pair. A row switched in the menu was written to the settings file (Vagrant Story).
+Not checked: a real pad or mouse in a shown window.
+
+L2/R2 keep their retail job in every title: nothing clearly better was found, and no title was studied for it.

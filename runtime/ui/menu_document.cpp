@@ -1,5 +1,6 @@
 #include "menu_document.h"
 
+#include "camera_stick.h"
 #include "game.h"
 #include "host_input.h"
 #include "mod_row_model.h"
@@ -115,11 +116,12 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
 
 MenuDocument::~MenuDocument() = default;
 
-std::array<std::span<const psx::game::TitleIntSetting>, 2> MenuDocument::title_settings() const {
+std::array<std::span<const psx::game::TitleIntSetting>, 3> MenuDocument::title_settings() const {
   if (!mGame) {
     return {};
   }
   return {mGame->runtime.titleIntSettings(),
+          psx::input::cameraStickSettings(mGame->runtime.cameraStickAxes()),
           mGame->runtime.mouseLook() ? psx::input::mouseLookSettings() : std::span<const psx::game::TitleIntSetting>()};
 }
 

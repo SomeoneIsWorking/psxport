@@ -46,7 +46,10 @@ void Pad::pumpHostInput() {
   mPort2Sticks =
       mAnalog ? psx::input::analogSticks(pads.leftSticks[1], pads.rightSticks[1]) : psx::input::AnalogSticks{};
   mPort2Present = pads.port2Present;
-  mRightStick = mPlayerInputSuppressed || replaying() ? psx::input::StickAxes{} : pads.rightSticks[0];
+  const psx::input::StickAxes camera =
+      mPlayerInputSuppressed || replaying() ? psx::input::StickAxes{} : pads.rightSticks[0];
+  mCameraStick = psx::input::cameraLookFrom(
+      {.x = psx::input::stickDeflection(camera.x), .y = -psx::input::stickDeflection(camera.y)});
   // The debug keys act on the one Game the host gave the player's input.
   if (mPlayerInputSuppressed) {
     return;

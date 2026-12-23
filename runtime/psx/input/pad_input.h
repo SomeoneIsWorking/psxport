@@ -3,6 +3,7 @@
 // and delivers the packet; HostInput owns the host.
 #pragma once
 #include "active_low_edges.h"
+#include "camera_stick.h"
 #include "diagnostic_config.h"
 #include "host_input.h"
 #include "pad_record_replay.h"
@@ -50,10 +51,11 @@ public:
     return mPort2Buttons;
   }
 
-  // Port 1's right stick for a title's host feature (a camera). Centred while a pad replay feeds the guest or another
-  // Game holds the player's input; the .pad recording carries it only as the analog packet's bytes.
-  psx::input::StickAxes rightStick() const {
-    return mRightStick;
+  // Port 1's right stick as a title camera's look, -1..1 an axis past the dead zone, after the player's inversion; +x
+  // looks right, +y up. Centred while a pad replay feeds the guest or another Game holds the player's input; the .pad
+  // recording carries the stick only as the analog packet's bytes.
+  psx::input::CameraLook cameraStick() const {
+    return mCameraStick;
   }
 
   // How far the mouse turned a title's camera this pad frame, in counts after the player's sensitivity and inversion;
@@ -126,7 +128,7 @@ private:
   uint16_t mHostButtons = psx::input::kNoButtons;
   uint16_t mPort2Buttons = psx::input::kNoButtons;
   psx::input::AnalogSticks mPort2Sticks;
-  psx::input::StickAxes mRightStick;
+  psx::input::CameraLook mCameraStick;
   psx::input::MouseMotion mMouseLook;
   bool mAnalog = false;
   bool mPort2Present = false;

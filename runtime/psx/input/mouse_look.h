@@ -30,8 +30,8 @@ private:
 bool mouseLookOn();
 // Sensitivity and inversion applied: what Pad::mouseLook hands a title.
 MouseMotion mouseLookFrom(MouseMotion counts);
-// Mouse Look, Mouse Sensitivity and Invert Mouse Y, on the settings menu of every title whose GameRuntime::mouseLook
-// is true.
+// Mouse Look, Mouse Sensitivity and Invert Mouse Left/Right and Up/Down, on the settings menu of every title whose
+// GameRuntime::mouseLook is true.
 std::span<const psx::game::TitleIntSetting> mouseLookSettings();
 
 } // namespace psx::input

@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "art_scene.h"
+#include "camera_stick.h"
 #include "execution_exit.h"
 #include "field_cadence.h"
 #include "guest_address_range.h"
@@ -146,10 +147,15 @@ public:
   virtual bool analogPad() const {
     return false;
   }
-  // A title feature (a camera) reads port 1's right stick through Pad::rightStick(); the analog packet then carries
+  // A title feature (a camera) reads port 1's right stick through Pad::cameraStick(); the analog packet then carries
   // it centred, so the guest does not act on it too.
   virtual bool hostOwnsRightStick() const {
     return false;
+  }
+  // What the right stick does to the title's camera; the settings menu gains an inversion row for each axis. Fixed for
+  // the title's life.
+  virtual psx::input::CameraStickAxes cameraStickAxes() const {
+    return psx::input::CameraStickAxes::None;
   }
   // A title camera turns by Pad::mouseLook(): the window holds the mouse while the title is played, and the settings
   // menu gains the mouse rows. Fixed for the title's life.
