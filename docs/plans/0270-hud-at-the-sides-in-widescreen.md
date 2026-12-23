@@ -21,7 +21,7 @@ puts the clip at the drawn picture's edge. An element that slides in from off sc
 | Crash Bash, CTR (races and adventure hub), Tomba! 1, Tomba! 2, Spider-Man 1/2, Mega Man X4, Toy Story 2 | has it (each title's HUD anchor) |
 | Crash 1/2/3 | no owner found: fruit, crates and lives |
 | Spyro 1/2/3 | has it (each title's `hud_anchor`): the counters, and each level's own HUD (flights, speedways, bosses, map) since psx-spyro issue 0281 |
-| Tekken 3 | no owner found: the health bars run from the centre outwards, so decide with a picture |
+| Tekken 3 | has it, decided with 16:9 pictures of its fight modes: the bars, names, round marks and texts are one block around the timer and stay; Tekken Force's progress bar spans the centre and stays; Tekken Ball's two charge gauges move to the bottom corners (`game/widescreen/ball_gauges`) |
 | C-12, Vagrant Story | has it (`game/render/hud_anchor`, `game/render/battle_hud`), the clip of an element that has one included |
 
 Next step for each remaining title is a 16:9 picture in play, then its anchor and a new README picture.

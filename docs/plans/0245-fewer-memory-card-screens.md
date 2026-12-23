@@ -55,7 +55,7 @@ above. A title whose list is empty after its autosave work is done says so here.
 | Mega Man X4 | done (2026-12-23), out with its next release; quitting from the title and pause menus is left |
 | Crash Bash | done (2026-12-23), out with its next release; the autosave and Continue are left |
 | CTR | done (2026-12-23), out with its next release; the cup question and quitting from the menus are left |
-| Tekken 3 | to list: its card screens are not in the executable's plain text, so they are read from the running game |
+| Tekken 3 | done (2026-12-24, psx-tekken-3 plan 0039), out with its next release; it has no game in progress, so no Continue |
 
 ## Done when
 
