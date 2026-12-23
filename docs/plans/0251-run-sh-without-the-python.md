@@ -30,11 +30,13 @@ environment and then `./.env`, then the first-run choice, then a drop-in; with n
 
 - [x] The three gaps, in psxport (2026-12-22): shown on Tekken 3 with a disc argument, a wrong and a missing file, a quoted
       `.env` value and a shown run's log; `~` in a path is not taken yet
-- [ ] Tekken 3: `run_environment` in `build.toml`, `run.sh` on Linux, `tools/provision_executable.py` gone; `--prepare-only`
-      becomes `cpp-build build`. Its records and README follow.
+- [x] Tekken 3 (2026-12-23): `run_environment` in `build.toml`, `run.sh` is `cpp-build run` on Linux,
+      `tools/provision_executable.py` gone. Shown: the disc from `.env`, from an argument, a missing file refused, and a
+      fresh clone with no psxport beside it, which fetched and built everything. macOS and `PSXPORT_RUN_BUILT` still go
+      through `bootstrap.py` and `build/player`, without the provisioning.
 - [ ] The other users: `desktop_shortcut.py` (`PSXPORT_RUN_BUILT` becomes `cpp-build run --built`), `remote_install.py`
       (`PSXPORT_LAUNCH_PLAN`)
-- [ ] The other titles
+- [ ] The other titles: each needs a `build.toml` first; only Tekken 3 has one
 
 ## Linux packages without the container
 
