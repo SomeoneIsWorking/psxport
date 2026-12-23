@@ -19,7 +19,7 @@ An element that slides in from off screen starts beyond the wide picture's edge.
 |---|---|
 | Crash Bash, CTR (races and adventure hub), Tomba! 1, Tomba! 2, Spider-Man 1/2, Mega Man X4, Toy Story 2 | has it (each title's HUD anchor) |
 | Crash 1/2/3 | no owner found: fruit, crates and lives |
-| Spyro 1/2/3 | no owner found in the code: check the gem, dragon and life counters |
+| Spyro 1/2/3 | has it (each title's `hud_anchor`): the counters, and each level's own HUD (flights, speedways, bosses, map) since psx-spyro issue 0281 |
 | Tekken 3 | no owner found: the health bars run from the centre outwards, so decide with a picture |
 | C-12, Vagrant Story | no owner found: check their gauges |
 
