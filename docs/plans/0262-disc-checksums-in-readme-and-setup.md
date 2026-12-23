@@ -23,3 +23,4 @@ CHD, and the text says so.
   sectors, computed from the user's disc and equal to the published dump's), in its README too. The other titles are to do, and
   so is the one table that both would come from.
 - 2026-12-23: Mega Man X4 (84774766) and Toy Story 2 (5942DB1F, 269,186 sectors, equal to the published dump's) have it.
+- 2026-12-23: Spyro 1 (D5E11056), Spyro 2 (BC8734F8) and Spyro 3 (B515DD0D) have it, each equal to the published dump's.
