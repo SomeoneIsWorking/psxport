@@ -16,9 +16,18 @@ these games turn the camera with the shoulder buttons in the inverted sense, and
   right stick turns. Up/down is shown only where the stick tilts the camera.
 - Off: stick right looks right and stick up looks up, as the mouse does. On reverses that axis. Default off. The default
   is not the user's words; it changes the direction where the stick is inverted today, so the release notes name it.
-- Only the right stick is affected. L2/R2 keep the game's own sense and the mouse has its own setting (0241).
+- The mouse gets the same pair of its own, "Invert mouse left/right" and "Invert mouse up/down", off by default, shown
+  where the mouse turns the camera. It has only Invert Mouse Y today (0241), whose saved value is kept.
+- Neither pair changes what L2/R2 do.
 - First-person look by the right stick (Vagrant Story) follows the same two settings: it is the same stick
   and the same question. C-12's visor aims with the left stick and keeps the game's sense.
+
+## L2/R2
+
+Where the right stick turns the camera, L2/R2 may be given to something more useful in that game (the user, 2026-12-23).
+It is allowed, not required: chosen title by title, and left alone where nothing fits better. They are freed only while the
+right-stick camera is on, so a pad or keyboard without a right stick can still turn the camera. Button hints and the README
+change with them. The settings above do not wait for this.
 
 ## Where it lives
 
