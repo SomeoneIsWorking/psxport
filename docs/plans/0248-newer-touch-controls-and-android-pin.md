@@ -1,7 +1,7 @@
 ---
 id: 0248
 title: A thumb slides between d-pad directions, and the pinned Android build pieces
-status: planned
+status: in-progress
 created: 2026-12-22
 ---
 
@@ -21,3 +21,9 @@ Both pins are on main, Tomba! 2 builds and plays from them on Linux, and a slide
 setup-ui `f6d3e6d` (2026-12-22), after the releases that follow v0.2.1: the setup screen shows in red why a file was
 refused, a dropped file counts as chosen, and choosing again after a refusal starts over. No call has to change; a dropped
 file reaches `FirstRunSetup` only through the session's status and its validator.
+
+## Progress
+
+- 2026-12-23: touch-ui 879ce8f, setup-ui ec189df and target-platform 376b622 are taken. Tomba! 2 and Tekken 3 build and run
+  from them on Linux, and Tekken 3's Windows program, built by cpp-build, plays under Wine. Not tried: the slide on a
+  touch d-pad, and the setup screen's new refusals.

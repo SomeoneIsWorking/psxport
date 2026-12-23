@@ -23,7 +23,7 @@ wheels = [
 [[package]]
 name = "cpp-build"
 version = "0.1.0"
-source = { git = "https://github.com/SomeoneIsWorking/re-harness.git?subdirectory=tools#ad08b999d87aeff63bba36cadcb45a6f54788434" }
+source = { git = "https://github.com/SomeoneIsWorking/re-harness.git?subdirectory=tools#bd125237bc5a1017ac6fd065402dfdba3b5520bd" }
 
 [[package]]
 name = "fonttools"

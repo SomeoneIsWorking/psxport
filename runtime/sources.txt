@@ -1,0 +1,248 @@
+# psxport's own sources, one path a line: read by cmake/psxport.cmake and build.toml. A new source goes here only.
+runtime/psx/core/core.cpp
+runtime/psx/game/game.cpp
+runtime/psx/game/game_runtime.cpp
+runtime/psx/game/title_debug_menu.cpp
+runtime/cpu/execution_exit.cpp
+runtime/cpu/execution_ledger.cpp
+runtime/cpu/execution_control.cpp
+runtime/cpu/execution_services.cpp
+runtime/cpu/function_reach.cpp # PSXPORT_REACH_REPORT: guest entry pcs reached, by image
+runtime/cpu/image_identity.cpp
+runtime/cpu/guest_call.cpp # dispatchGuest{0..4}, callGuestNow — the finite single-turn call
+runtime/cpu/guest_call_census.cpp # per-Core tally of calls that crossed a host turn
+runtime/cpu/resumable_guest_call.cpp # one guest call across display fields: latch, cap, classify
+runtime/cpu/invalidation.cpp
+runtime/cpu/guest_executor.cpp
+runtime/cpu/executor_state.cpp # loads in flight, segment clock, the memory/COP access both engines share
+runtime/cpu/guest_interpreter.cpp # R3000 interpreter, one block at a time
+runtime/cpu/executor_trace.cpp # block-entry state trace for the recompiler differential
+runtime/cpu/recompiler/recompiler.cpp # run-time recompiler: translate, run, invalidate
+runtime/cpu/recompiler/block_scan.cpp
+runtime/cpu/recompiler/block_cache.cpp
+runtime/cpu/recompiler/code_memory.cpp
+runtime/cpu/recompiler/arm64_translator.cpp
+runtime/cpu/recompiler/x86_64_translator.cpp
+runtime/cpu/machine_snapshot.cpp # CPU/GTE/RAM capture and invalidating restore
+runtime/cpu/native_dispatch.cpp
+runtime/cpu/override_differential.cpp # per-function override differential (shadow mode)
+runtime/cpu/override_differential_config.cpp
+runtime/cpu/override_differential_contract.cpp
+runtime/cpu/override_differential_report.cpp
+runtime/cpu/segment_clock.cpp # per-segment emulated-clock commitment ledger
+runtime/cpu/side_effect_journal.cpp # device/host-service journal for the differential
+runtime/cpu/store_observe.cpp # arms the dynarec store observer from PSXPORT_STORE_OBSERVE
+runtime/psx/frame/frame_loop_shell.cpp
+runtime/psx/frame/frame_presenter.cpp
+runtime/psx/present/guest_widescreen_projection.cpp
+runtime/psx/platform/fs_util.cpp # generic std::filesystem host-I/O wrapper (class Fs), no game types
+runtime/psx/platform/coro.cpp
+runtime/psx/debug/memcensus.cpp # --wrap=memcpy call-site attribution (PSXPORT_MEMCENSUS)
+runtime/psx/platform/io_peripherals.cpp
+runtime/psx/input/sio_pad.cpp
+runtime/psx/platform/dma_linked_list.cpp
+runtime/psx/core/mem.cpp
+runtime/psx/core/guest_memory.cpp
+runtime/psx/platform/dma_callbacks.cpp # direct-runtime per-Game DMACallback registration state
+runtime/psx/cpu/cpu_divide.cpp # R3000 DIV/DIVU quotient/remainder semantics
+runtime/psx/cpu/vertex_places.cpp # places of projected vertices stored to guest words
+runtime/psx/hle/bios_interrupt.cpp
+runtime/psx/hle/bios_pad_work_area.cpp
+runtime/psx/hle/bios_libc_leaf.cpp
+runtime/psx/hle/bios_kanji_font.cpp # B0:0x51 Krom2RawAdd glyphs
+runtime/psx/hle/hle_heap.cpp
+runtime/psx/hle/bios_load_exec.cpp # A0:0x51 LoadAndExecute: load a CD executable and start it
+runtime/psx/hle/hle.cpp
+runtime/psx/hle/hle_interrupt.cpp
+runtime/psx/hle/syscall_exception.cpp
+runtime/psx/hle/kernel_syscall.cpp
+runtime/cpu/host_turn.cpp
+runtime/psx/gpu/ordering_table.cpp # the guest DrawOTag chain and the tables a walk attributes to
+runtime/psx/gpu/host_packets.cpp # packets a title draws inside a walk without guest RAM
+runtime/psx/gpu/draw_list_cycle.cpp # a draw list that never ends, refused before the GPU
+runtime/psx/debug/image_writer.cpp # one checked image-file boundary: captures, clips and art
+runtime/psx/debug/texture_verbs.cpp # the tex verbs over TextureReplacements (plan 0204)
+runtime/psx/debug/model_verbs.cpp # the model verbs over ModelSlots and VisualPack (plan 0204)
+runtime/psx/mods/model_mesh.cpp # a replacement model's triangles and their .glb form
+runtime/psx/mods/model_slots.cpp # the guest models a title lets a pack replace
+runtime/psx/mods/visual_pack.cpp # the player's visual packs on disk
+runtime/psx/debug/gpu_debug.cpp
+runtime/psx/debug/renderdoc_capture.cpp # RenderDoc captures of chosen presents (Linux)
+runtime/psx/debug/text_capture.cpp # a FILE*-writing view captured as text
+runtime/psx/debug/host_backtrace.cpp # host call stacks for fault and watch reports
+runtime/psx/audio/spu_audio.cpp
+runtime/psx/audio/host_audio_output.cpp
+runtime/psx/audio/wav_writer.cpp
+runtime/psx/input/glyph_set.cpp
+runtime/psx/input/host_input.cpp
+runtime/psx/input/input_injection.cpp
+runtime/psx/input/mouse_look.cpp
+runtime/psx/input/touch_pad.cpp # the on-screen pad of a touchscreen
+runtime/psx/input/pad_input.cpp
+runtime/psx/input/stock_pad_buffers.cpp
+runtime/psx/input/pad_recording.cpp
+runtime/psx/input/pad_phase_replay.cpp
+runtime/psx/input/pad_record_replay.cpp
+runtime/psx/platform/failure_notice.cpp
+runtime/psx/platform/memcard.cpp
+runtime/psx/platform/card_syscall_log.cpp
+runtime/psx/movie/native_fmv.cpp
+runtime/psx/movie/movie_clock.cpp
+runtime/psx/movie/fmv_decode.cpp
+runtime/psx/cpu/gte.cpp # one Core's GTE: register file, engine and projection places
+runtime/psx/cpu/gte/gte_engine.cpp # the GTE's ports and commands, bit for bit
+runtime/psx/cpu/gte/gte_op_log.cpp # the gteops channel's sampled commands
+runtime/psx/gpu/gpu_device.cpp
+runtime/psx/gpu/gpu_registers.cpp # GP1 registers and GPUSTAT as gpu.c answers them
+runtime/psx/gpu/display_registers.cpp # GP1 display registers and the display area
+runtime/psx/gpu/scanline_clock.cpp # the scanline, vblank and interlaced-field clock
+runtime/psx/gpu/gpu_read_port.cpp # GPUREAD: VRAM read words and GP1(10) answers
+runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
+runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
+runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
+runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord
+runtime/psx/gpu/vram_mirror.cpp # the VRAM pixels the CPU side writes, and which a draw may have written
+runtime/psx/gpu/resolved_vram.cpp # VRAM read from the mirror, drawn pixels resolved from the image
+runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
+runtime/psx/present/frame_record.cpp # one logic frame's GPU work in execution order
+runtime/psx/present/art_scene.cpp # a title's still art drawn on the CPU from its uploads and sprites
+runtime/psx/present/owner_ledger.cpp # owner of every RAM word: scope instance or unowned writer
+runtime/psx/present/owner_journal.cpp # rows of unowned draws and held intervals
+runtime/psx/present/emit_memory.cpp # guest or host bytes a packet-emitting body runs over
+runtime/psx/present/gte_control.cpp # the GTE control registers a render runs under
+runtime/psx/present/packet_chains.cpp # packets a body linked into tag chains, as primitives
+runtime/psx/present/palette_cycle.cpp # the CLUT rows a title cycles, cross-faded between ticks
+runtime/psx/present/record_cluts.cpp # the CLUTs a record sampled, for primitives drawn into a copy of it
+runtime/psx/present/motion_set.cpp # the guest words an in-between moves, sampled and blended into a replay
+runtime/psx/present/outline_text.cpp # a title's font cells as outline glyphs (plan 0207)
+runtime/psx/present/texture_replacements.cpp # art standing in for uploaded texels (plan 0204)
+runtime/psx/present/replay_frame.cpp # in-betweens drawn by replaying a title's draw section
+runtime/psx/present/guest_redraw.cpp # a guest draw routine re-run for an in-between, then undone
+runtime/psx/present/shadow_scene.cpp # shadow casters from the draw section run from the light
+runtime/psx/movie/mdec_device.cpp
+runtime/psx/audio/spu_beetle.cpp
+runtime/psx/state/state_file.cpp
+runtime/psx/state/beetle_device_state.cpp
+runtime/psx/state/machine_state.cpp
+runtime/psx/state/device_cpu.cpp
+runtime/psx/state/device_gpu.cpp
+runtime/psx/state/device_bus.cpp
+runtime/psx/state/state_command.cpp
+runtime/psx/cd/disc.cpp
+runtime/psx/cd/disc_open.cpp # which reader a chosen image needs
+runtime/psx/cd/chd_image.cpp
+runtime/psx/cd/cue_image.cpp # a cue sheet over raw .bin files, or a bare .bin
+runtime/psx/cd/disc_provision.cpp
+runtime/psx/cd/cd_position.cpp
+runtime/psx/cd/cd_ready_delivery.cpp
+runtime/psx/cd/cd_stock_read_completion.cpp
+runtime/psx/cd/stock_cd_work_area.cpp
+runtime/psx/cd/stock_libcd.cpp
+runtime/psx/cd/disc_toc.cpp
+runtime/psx/cd/hunk_reader.cpp
+runtime/psx/cd/stock_cd_response.cpp
+runtime/psx/cd/cdc_command_phase.cpp
+runtime/psx/cd/cdc_native.cpp
+runtime/psx/audio/xa_stream.cpp
+runtime/psx/audio/xa_adpcm.cpp
+runtime/psx/frame/emulated_time.cpp
+runtime/psx/debug/field_digest.cpp
+runtime/psx/frame/frame_pacer.cpp
+runtime/psx/frame/timing.cpp
+runtime/psx/render/render_api.cpp # the resolution plan
+runtime/psx/render/render_readback.cpp # present shot, the pane hold probe and the VRAM captures
+runtime/psx/render/render_device.cpp # the SDL GPU device: bring-up, samplers, pipelines, transfers
+runtime/psx/render/render_submit.cpp # command-buffer submit and the persisted GPU fault latch
+runtime/psx/render/gpu_timer.cpp # `gputime`: GPU time per submit label from timestamps
+runtime/psx/render/render_present.cpp # a Game's present: build the present image, show it
+runtime/psx/render/present_worker.cpp # the render thread a record present builds on
+runtime/psx/render/present_clip.cpp # the last second of window presents for a bug report clip
+runtime/psx/gpu/gpu_ports.cpp # GP1 writes and DMA2 into the GPU device
+runtime/psx/present/display_presenter.cpp # the guest display to the screen, once per present
+runtime/psx/render/render_shader.cpp # SPIR-V shader creation
+runtime/psx/gpu/record_geometry.cpp # write extents of record entries
+runtime/psx/gpu/record_raster_setup.cpp # FrameRecord to record-raster quads and ops
+runtime/psx/gpu/record_entry_order.cpp # the order a record's entries are planned in: fire after the walls over it
+runtime/psx/gpu/record_smooth.cpp # smooth geometry: welded meshes and their curved patches
+runtime/psx/render/record_rasterizer.cpp # FrameRecord rasterized into one VRAM image
+runtime/psx/render/record_shadow_map.cpp # shadow casters drawn into a map from the light
+runtime/psx/render/record_cover.cpp # ground cover meshes kept on the GPU, drawn by cover.vert
+runtime/psx/render/record_present.cpp # RenderPath::Record present, shot and recordcheck
+runtime/psx/render/render_window.cpp # the one window for the whole product run
+runtime/psx/render/render_panes.cpp # a present image built from panes (the title selector)
+runtime/psx/present/picture_announce.cpp
+runtime/psx/debug/gpu_perf.cpp
+runtime/psx/frame/frame_time_histogram.cpp # the frame-time distribution gpu_perf reports percentiles from
+runtime/psx/game/mods.cpp
+runtime/psx/config/config.cpp
+runtime/psx/config/number_text.cpp
+runtime/psx/config/diagnostic_config.cpp # the opt-in diagnostic knobs
+runtime/psx/config/diagnostic_run.cpp
+runtime/psx/config/enhancement_gate.cpp
+runtime/psx/hle/platform_hle.cpp
+runtime/psx/hle/stock_dma_callbacks.cpp
+runtime/psx/hle/stock_libgpu.cpp
+runtime/psx/hle/stock_libgte.cpp
+runtime/psx/hle/stock_vsync.cpp
+runtime/psx/boot/run_end_report.cpp # the one report a finished run owes
+runtime/psx/host/product_host.cpp # the multi-title product: picker, then the chosen title, then the picker
+runtime/psx/host/title_session.cpp # one steppable boot-to-exit run of one catalog title
+runtime/psx/catalog/single_title_catalog.cpp # the catalog of a one-title product
+runtime/psx/host/run_budget.cpp # the run's cap in presentation-fence steps
+runtime/psx/host/panel_art.cpp # a title's selector picture from its disc and its lazy GPU texture
+runtime/psx/host/picker_panels.cpp # the selector's pictures and live title scenes
+runtime/psx/host/picker_session.cpp
+runtime/psx/host/picker_runtime.cpp
+runtime/psx/host/picker_layout.cpp
+runtime/psx/host/picker_panes.cpp
+runtime/psx/host/picker_content.cpp
+runtime/psx/host/executable_provisioner.cpp
+runtime/psx/host/title_disc.cpp # a title's disc, keyed or one exact image
+runtime/psx/host/saved_disc.cpp # the first-run disc choice in user data
+runtime/psx/host/title_user_file.cpp # a title user-data file, replaced whole
+runtime/psx/host/first_run_setup.cpp # the setup-ui screen that asks for the disc
+runtime/psx/catalog/title_availability.cpp
+runtime/psx/catalog/title_selection.cpp
+runtime/psx/frame/field_turn.cpp # psx::FieldTurn: the per-field services a loop owes
+runtime/psx/frame/logic_frame.cpp # psx::frame::LogicFrame: the host side of a title logic frame
+runtime/psx/game/crt0_boot.cpp # Crt0Boot — the derived crt0 plan's shipping applier
+runtime/psx/present/proj_params.cpp
+runtime/psx/debug/ot_attr.cpp
+runtime/psx/game/guest_packet_pool_windows.cpp
+runtime/psx/core/guest_code_module.cpp
+runtime/psx/audio/spu_device.cpp
+runtime/psx/debug/command_args.cpp
+runtime/psx/debug/pad_frame_probes.cpp
+runtime/psx/debug/snapshot.cpp
+runtime/psx/debug/store_watch.cpp
+runtime/psx/debug/repl.cpp
+runtime/psx/debug/dbg_server.cpp
+runtime/psx/debug/debug_commands.cpp
+runtime/psx/debug/bug_report_session.cpp
+runtime/psx/debug/crash_report.cpp
+runtime/psx/debug/draw_list_report.cpp
+runtime/psx/platform/spin_detector.cpp
+runtime/psx/platform/watchdog.cpp
+runtime/psx/game/psx_exe_image.cpp
+runtime/psx/game/disc_executable.cpp # a boot stub's hand-off to an executable on its disc
+runtime/ui/rmlui_library.cpp # RmlUi process state on the render device
+runtime/ui/rmlui_overlay.cpp # a Game's RmlUi context and menu document
+runtime/ui/rmlui_render_gpu.cpp
+runtime/ui/touch_painter.cpp # touch-ui's painter over that renderer
+runtime/ui/rml_text.cpp # DATA -> RML markup boundary (see rml_text.h)
+# ---- runtime/ui: the overlay's component tree. One file pair per responsibility.
+runtime/ui/ui_event.cpp # ScopedEventListener — registration IS lifetime
+runtime/ui/ui_component.cpp # Component base + the ONE data->DOM text boundary
+runtime/ui/ui_file_interface.cpp # RmlUi's files: a title's embedded menu, or disk
+runtime/ui/ui_assets.cpp # asset resolution that REFUSES to report success
+runtime/ui/mod_row_model.cpp # what a Mods toggle row means
+runtime/ui/title_debug_rows.cpp # the Debug tab rows a title's debug menu declares
+runtime/ui/menu_row.cpp # one <select-button> + its binding
+runtime/ui/menu_pane.cpp # one tab's page of rows
+runtime/ui/menu_tab_bar.cpp # the <tab> row and which one is selected
+runtime/ui/menu_prompts.cpp # the button prompts in the active pad's glyphs
+runtime/ui/menu_readouts.cpp # the live video, debug status and title readout lines
+runtime/ui/menu_pages.cpp # the submenu stack of a document with no tab bar
+runtime/ui/menu_document.cpp # the tree over a title's menu.rml or assets/rml/menu.rml
+runtime/psx/platform/card_autosave.cpp # a title's autosave copies and backups beside the card
+runtime/ui/stage_band.cpp # the selector band over assets/rml/stage.rml

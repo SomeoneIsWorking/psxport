@@ -3,7 +3,7 @@
 Dependency direction: title repo → `runtime/psx/game/` (the title interface) → CPU, device, frame and present owners → `vendor/` libraries; the executor reaches services only through typed exits, `runtime/psx/{boot,host}/` are private to psxport (titles never include them), and `tools/oracle/` never links into the product.
 
 - `runtime/psx/host/product_entry.h`, `product_entry.cpp.in` (written per product by `cmake/build_id.cmake`) — a product's catalog and its build identity, handed to `ProductHost` and `Game::buildIdentity`
-- `build.toml`, `build.lock` — psxport for re-harness's `cpp_build.py` (`docs/cpp-build.md` there), beside CMake until every title has moved: a new source file goes in both this and `cmake/psxport.cmake`
+- `build.toml`, `build.lock` — psxport for re-harness's `cpp_build.py` (`docs/cpp-build.md` there), beside CMake until every title has moved. Both read the sources from `runtime/sources.txt`: a new source file goes there only
 - `runtime/psx/host/product_host.*`, `product_main.cpp` — the one `main`, process top level, command line, window and GPU device lifetime across sessions, quit request, title selector then title then selector loop
 - `runtime/psx/host/title_session.*` — one title's session: shared boot steps for every product, one field step, session services, load-state at first boot
 - `runtime/psx/host/picker_*`, `panel_art.*` — the title selector, a host screen built through the host Game's present: panel-to-title mapping, panel layout, seams and the pick's slide, panes of each title's disc art, title screen or tile, the titles' own title screens reached and run in their panels (`picker_panels.*`), `picker` / `pick` / `select` commands

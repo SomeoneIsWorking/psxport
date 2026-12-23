@@ -31,17 +31,17 @@
   },
   "setup-ui": {
     "git": "https://github.com/SomeoneIsWorking/setup-ui.git",
-    "ref": "068d38d7481fb7c92afc335bfd75f0a2bb9dd2e7",
-    "revision": "068d38d7481fb7c92afc335bfd75f0a2bb9dd2e7"
+    "ref": "ec189df25a079e5887d2da45d7d7edf4889d8252",
+    "revision": "ec189df25a079e5887d2da45d7d7edf4889d8252"
   },
   "target-platform": {
     "git": "https://github.com/SomeoneIsWorking/target-platform.git",
-    "ref": "51b432a399484a6f65892df6936f360a662b72c2",
-    "revision": "51b432a399484a6f65892df6936f360a662b72c2"
+    "ref": "376b622b9a82f947916574c89e64234bf38ec6bf",
+    "revision": "376b622b9a82f947916574c89e64234bf38ec6bf"
   },
   "touch-ui": {
     "git": "https://github.com/SomeoneIsWorking/touch-ui.git",
-    "ref": "3823e4b4bfc629601808a783a56ef24003b9dea7",
-    "revision": "3823e4b4bfc629601808a783a56ef24003b9dea7"
+    "ref": "879ce8fa52d1fd065ab72c2829c91c546ce269dc",
+    "revision": "879ce8fa52d1fd065ab72c2829c91c546ce269dc"
   }
 }
