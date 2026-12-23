@@ -358,10 +358,7 @@ bool CardAutosave::keptThrough(const std::function<bool()> &save, bool showIcon)
     const char *name = reinterpret_cast<const char *>(now + 10);
     std::string fileName(name, strnlen(name, Memcard::kDirEntNameLen));
     std::vector<std::uint8_t> bytes(kMaxBytes);
-    std::copy_n(after.begin() +
-                    static_cast<std::ptrdiff_t>(Memcard::dataFrame(static_cast<int>(block), 0) * Memcard::kFrameSize),
-                kMaxBytes,
-                bytes.begin());
+    std::copy_n(after.begin() + static_cast<std::ptrdiff_t>(block * Memcard::kBlockBytes), kMaxBytes, bytes.begin());
     return keptBytes(fileName.c_str(), bytes, showIcon);
   }
   lucent::warn("autosave", "the title's save routine took no directory entry");

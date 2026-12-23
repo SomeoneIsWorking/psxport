@@ -37,6 +37,8 @@ public:
   static constexpr uint32_t kBlockFrames = 64u;
   static constexpr uint8_t kDirFree = 0xA0u;
   static constexpr uint8_t kDirUsedFirst = 0x51u;
+  static constexpr uint8_t kDirUsedMiddle = 0x52u;
+  static constexpr uint8_t kDirUsedLast = 0x53u;
 
   // The card is this file, whatever the player's is: for a run nobody plays. Before init().
   void keepIn(std::string file) {
@@ -68,14 +70,17 @@ public:
   // above it announced I/O-END for a save that never landed.
   bool readFrame(uint32_t frame, uint8_t *out128);
   bool writeFrame(uint32_t frame, const uint8_t *in128);
-  // A file's data is every frame of its block, its byte 0 (the "SC" title frame) at the block's frame 0.
+  // A file's data is every frame of its blocks, its byte 0 (the "SC" title frame) at its first block's frame 0. The
+  // blocks are linked through their directory entries and need not be neighbours.
   static constexpr uint32_t kBlockBytes = kBlockFrames * kFrameSize;
-  static constexpr uint32_t dataFrame(int block, uint32_t offset) {
-    return static_cast<uint32_t>(block) * kBlockFrames + offset / kFrameSize;
-  }
+  // The card frame holding `offset` of the file whose first entry is `block`; kFrames, which no transfer accepts,
+  // past the file's last block.
+  uint32_t dataFrame(int block, uint32_t offset);
   // Moves the files an older port wrote one frame into their blocks, with 63 frames a block in their directory
   // entries, to the card's layout; run on every image the card takes in (its file, a save state's card).
   void adoptFileLayout();
+  // Frees every block of the file whose first entry is `block`.
+  void dirErase(int block);
   // Bytes of the file whose directory entry is `block`, from `offset`; false if a frame did not move.
   bool readFile(int block, uint32_t offset, std::span<uint8_t> out);
   // `in` into the file whose directory entry is `block`, from `offset`; false if a frame did not move.
@@ -83,6 +88,7 @@ public:
 
   // PSX card-filesystem helpers (directory scan + free-block allocation).
   int dirFind(const char *name);
+  // -1 when the card has fewer free blocks than `size` takes.
   int dirCreate(const char *name, uint32_t size);
   // When the guest last wrote the file at `block`, in Unix seconds: a u64 in its directory frame's unused bytes,
   // which the BIOS leaves zero. Empty for a file written before stamping existed or by another program.
@@ -167,4 +173,10 @@ private:
   uint32_t mScanBlk = kBlocks; // next directory block to examine; kBlocks = scan exhausted/unarmed
 
   std::string resolvePath() const;
+  // The blocks of a file in order, from its first entry.
+  std::vector<uint32_t> fileBlocks(uint32_t first);
+  std::vector<uint32_t> freeBlocks();
+  void linkBlocks(std::span<const uint32_t> blocks);
+  // Gives a file of several blocks that an older port recorded as one its other entries.
+  void adoptFileChains();
 };

@@ -10,6 +10,7 @@
 #include "game.h" // c->game->hle.deliverEvent — Hle subsystem lives on Game
 #include "title_catalog.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <lucent/content.h>
@@ -147,6 +148,155 @@ void Memcard::adoptFileLayout() {
     sealFrame(e);
     writeFrame(blk, e);
     lucent::info("card", "block {}: moved a {}-block file to its block's first frame", blk, blocks);
+  }
+  adoptFileChains();
+}
+
+namespace {
+
+uint32_t entrySize(const uint8_t *entry) {
+  return static_cast<uint32_t>(entry[4]) | (static_cast<uint32_t>(entry[5]) << 8) |
+         (static_cast<uint32_t>(entry[6]) << 16) | (static_cast<uint32_t>(entry[7]) << 24);
+}
+
+uint32_t blocksFor(uint32_t size) {
+  return std::max(1u, (size + Memcard::kBlockBytes - 1u) / Memcard::kBlockBytes);
+}
+
+void setNext(uint8_t *entry, uint32_t link) {
+  entry[8] = static_cast<uint8_t>(link);
+  entry[9] = static_cast<uint8_t>(link >> 8u);
+}
+
+constexpr uint32_t kNoNext = 0xFFFFu;
+
+} // namespace
+
+std::vector<uint32_t> Memcard::fileBlocks(uint32_t first) {
+  std::vector<uint32_t> blocks;
+  uint8_t e[kFrameSize];
+  // An entry names the next block counted from 0, the directory's block left out.
+  for (uint32_t blk = first; blk >= 1u && blk < kBlocks && blocks.size() < kBlocks && readFrame(blk, e);
+       blk = (static_cast<uint32_t>(e[8]) | (static_cast<uint32_t>(e[9]) << 8u)) + 1u) {
+    blocks.push_back(blk);
+  }
+  return blocks;
+}
+
+std::vector<uint32_t> Memcard::freeBlocks() {
+  std::vector<uint32_t> blocks;
+  uint8_t e[kFrameSize];
+  for (uint32_t blk = 1; blk < kBlocks; blk++) {
+    if (readFrame(blk, e) && e[0] == kDirFree) {
+      blocks.push_back(blk);
+    }
+  }
+  return blocks;
+}
+
+void Memcard::linkBlocks(std::span<const uint32_t> blocks) {
+  for (size_t i = 0; i < blocks.size(); i++) {
+    const bool last = i + 1u == blocks.size();
+    uint8_t e[kFrameSize] = {};
+    if (i == 0u) {
+      readFrame(blocks[0], e);
+    } else {
+      e[0] = last ? kDirUsedLast : kDirUsedMiddle;
+    }
+    setNext(e, last ? kNoNext : blocks[i + 1u] - 1u);
+    sealFrame(e);
+    writeFrame(blocks[i], e);
+  }
+}
+
+uint32_t Memcard::dataFrame(int block, uint32_t offset) {
+  const std::vector<uint32_t> blocks = fileBlocks(static_cast<uint32_t>(block));
+  const uint32_t index = offset / kBlockBytes;
+  return index < blocks.size() ? blocks[index] * kBlockFrames + offset % kBlockBytes / kFrameSize : kFrames;
+}
+
+void Memcard::dirErase(int block) {
+  for (const uint32_t blk : fileBlocks(static_cast<uint32_t>(block))) {
+    uint8_t e[kFrameSize] = {};
+    e[0] = kDirFree;
+    setNext(e, kNoNext);
+    sealFrame(e);
+    writeFrame(blk, e);
+  }
+}
+
+void Memcard::adoptFileChains() {
+  // The older port wrote such a file into the blocks after its entry, whoever held them.
+  const auto unlinkedBlocks = [this](uint32_t blk) -> uint32_t {
+    uint8_t e[kFrameSize];
+    if (!readFrame(blk, e) || e[0] != kDirUsedFirst || fileBlocks(blk).size() != 1u) {
+      return 0;
+    }
+    const uint32_t blocks = blocksFor(entrySize(e));
+    return blocks > 1u ? blocks : 0u;
+  };
+  const auto startsAFile = [this](uint32_t blk) {
+    uint8_t title[kFrameSize];
+    return readFrame(blk * kBlockFrames, title) && std::toupper(title[0]) == 'S' && std::toupper(title[1]) == 'C';
+  };
+  bool any = false;
+  for (uint32_t blk = 1; blk < kBlocks; blk++) {
+    any = any || unlinkedBlocks(blk) != 0u;
+  }
+  if (!any) {
+    return;
+  }
+  if (!mPath.empty()) {
+    std::error_code error;
+    const std::filesystem::path card(mPath);
+    std::filesystem::copy_file(card, card.parent_path() / (card.stem().string() + ".before-repair.mcr"), error);
+    if (error) {
+      lucent::warn("card", "no copy of the card kept before its repair: {}", error.message());
+    }
+  }
+  // A file whose first block holds another's data is gone.
+  for (uint32_t blk = 1; blk < kBlocks; blk++) {
+    for (uint32_t other = blk + 1u; other < std::min(blk + unlinkedBlocks(blk), kBlocks); other++) {
+      uint8_t e[kFrameSize];
+      if (readFrame(other, e) && e[0] == kDirUsedFirst && !startsAFile(other)) {
+        lucent::warn(
+            "card", "block {}: this file was overwritten by the {}-block file before it", other, unlinkedBlocks(blk));
+        dirErase(static_cast<int>(other));
+      }
+    }
+  }
+  // The last file first: of two that overlap, the later block's file holds the data.
+  for (uint32_t blk = kBlocks - 1u; blk >= 1u; blk--) {
+    const uint32_t count = unlinkedBlocks(blk);
+    if (count == 0u) {
+      continue;
+    }
+    std::vector<uint32_t> blocks{blk};
+    std::vector<uint32_t> spare = freeBlocks();
+    uint32_t lost = 0;
+    for (uint32_t i = 1; i < count; i++) {
+      const auto own = std::ranges::find(spare, blk + i);
+      if (own != spare.end()) {
+        blocks.push_back(*own);
+        spare.erase(own);
+      } else {
+        blocks.push_back(0u);
+        lost++;
+      }
+    }
+    if (lost > spare.size()) {
+      lucent::warn("card", "block {}: a {}-block file lost {} blocks and is removed", blk, count, lost);
+      dirErase(static_cast<int>(blk));
+      continue;
+    }
+    for (uint32_t &block : blocks) {
+      if (block == 0u) {
+        block = spare.back();
+        spare.pop_back();
+      }
+    }
+    linkBlocks(blocks);
+    lucent::info("card", "block {}: a {}-block file has its own blocks now, {} of them overwritten", blk, count, lost);
   }
 }
 
@@ -314,29 +464,23 @@ void Memcard::stampWritten(int block) {
 
 int Memcard::dirCreate(const char *name, uint32_t size) {
   const char *bare = mc_strip_dev(name);
-  for (uint32_t blk = 1; blk < kBlocks; blk++) {
-    uint8_t e[kFrameSize];
-    readFrame(blk, e);
-    if (e[0] != kDirFree) {
-      continue;
-    }
-    memset(e, 0, sizeof e);
-    e[0] = kDirUsedFirst;
-    e[4] = (uint8_t)(size & 0xFF);
-    e[5] = (uint8_t)((size >> 8) & 0xFF);
-    e[6] = (uint8_t)((size >> 16) & 0xFF);
-    e[7] = (uint8_t)((size >> 24) & 0xFF);
-    e[8] = 0xFF;
-    e[9] = 0xFF; // no next-block link
-    size_t k = 0;
-    for (; bare[k] && (0x0A + k) < kFrameSize - 1; k++) {
-      e[0x0A + k] = (uint8_t)bare[k];
-    }
-    sealFrame(e);
-    writeFrame(blk, e);
-    return (int)blk;
+  std::vector<uint32_t> blocks = freeBlocks();
+  const uint32_t count = blocksFor(size);
+  if (blocks.size() < count) {
+    return -1;
   }
-  return -1;
+  blocks.resize(count);
+  uint8_t e[kFrameSize] = {};
+  e[0] = kDirUsedFirst;
+  for (uint32_t i = 0; i < 4u; i++) {
+    e[4 + i] = static_cast<uint8_t>(size >> (8u * i));
+  }
+  for (size_t k = 0; bare[k] && (0x0A + k) < kFrameSize - 1; k++) {
+    e[0x0A + k] = static_cast<uint8_t>(bare[k]);
+  }
+  writeFrame(blocks[0], e);
+  linkBlocks(blocks);
+  return static_cast<int>(blocks[0]);
 }
 
 namespace {
@@ -421,8 +565,7 @@ bool Memcard::dirScanNext(Core *c, uint32_t direntVa) {
 int Memcard::fdAlloc(int block, bool async) {
   uint8_t entry[kFrameSize];
   readFrame(static_cast<uint32_t>(block), entry);
-  const uint32_t size = static_cast<uint32_t>(entry[4]) | (static_cast<uint32_t>(entry[5]) << 8) |
-                        (static_cast<uint32_t>(entry[6]) << 16) | (static_cast<uint32_t>(entry[7]) << 24);
+  const uint32_t size = entrySize(entry);
   for (int i = kFdBase; i < kFdMax; i++) {
     if (!mFd[i].used) {
       mFd[i].used = 1;
@@ -440,16 +583,14 @@ int Memcard::fdAlloc(int block, bool async) {
 
 bool Memcard::readFile(int block, uint32_t offset, std::span<uint8_t> out) {
   uint8_t fr[kFrameSize];
-  uint32_t loaded = 0xFFFFFFFFu;
   bool ok = true;
-  for (size_t i = 0; i < out.size(); i++) {
+  std::size_t i = 0;
+  while (i < out.size()) {
     const uint32_t off = offset + static_cast<uint32_t>(i);
-    const uint32_t frame = Memcard::dataFrame(block, off);
-    if (frame != loaded) {
-      ok = readFrame(frame, fr) && ok;
-      loaded = frame;
+    ok = readFrame(dataFrame(block, off), fr) && ok;
+    for (uint32_t at = off % kFrameSize; at < kFrameSize && i < out.size(); ++at, ++i) {
+      out[i] = fr[at];
     }
-    out[i] = fr[off % kFrameSize];
   }
   return ok;
 }
@@ -460,7 +601,7 @@ bool Memcard::writeFile(int block, uint32_t offset, std::span<const uint8_t> in)
   std::size_t i = 0;
   while (i < in.size()) {
     const uint32_t off = offset + static_cast<uint32_t>(i);
-    const uint32_t frame = Memcard::dataFrame(block, off);
+    const uint32_t frame = dataFrame(block, off);
     ok = readFrame(frame, fr) && ok;
     for (uint32_t at = off % kFrameSize; at < kFrameSize && i < in.size(); ++at, ++i) {
       fr[at] = in[i];
@@ -687,24 +828,11 @@ void file_write(Core *c) {
     c->r[psx::cpu::kV0] = 0xFFFFFFFFu;
     return;
   }
-  uint8_t fr[Memcard::kFrameSize];
-  uint32_t cur_frame = 0xFFFFFFFFu;
-  bool ok = true;
+  std::vector<uint8_t> bytes(len);
   for (uint32_t i = 0; i < len; i++) {
-    uint32_t off = f->pos + i;
-    uint32_t gframe = Memcard::dataFrame(f->block, off), boff = off % Memcard::kFrameSize;
-    if (gframe != cur_frame) { // read-modify-write frames
-      if (cur_frame != 0xFFFFFFFFu) {
-        ok = m.writeFrame(cur_frame, fr) && ok;
-      }
-      ok = m.readFrame(gframe, fr) && ok;
-      cur_frame = gframe;
-    }
-    fr[boff] = c->mem_r8(buf + i);
+    bytes[i] = c->mem_r8(buf + i);
   }
-  if (cur_frame != 0xFFFFFFFFu) {
-    ok = m.writeFrame(cur_frame, fr) && ok; // flush the last partial frame
-  }
+  const bool ok = m.writeFile(f->block, f->pos, bytes);
   f->pos += len;
   if (ok) {
     m.stampWritten(f->block);
@@ -748,13 +876,7 @@ void file_erase(Core *c) {
 
     return;
   }
-  uint8_t e[Memcard::kFrameSize];
-  memset(e, 0, sizeof e);
-  e[0] = Memcard::kDirFree;
-  e[8] = 0xFF;
-  e[9] = 0xFF;
-  Memcard::sealFrame(e);
-  m.writeFrame((uint32_t)blk, e);
+  m.dirErase(blk);
   c->r[psx::cpu::kV0] = 1;
   lucent::debug("card", "erase '{}' (block {}) -> ok", name, blk);
 }
