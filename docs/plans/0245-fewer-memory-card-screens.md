@@ -1,7 +1,7 @@
 ---
 id: 0245
 title: The ports behave like PC games, saves first
-status: planned
+status: in-progress
 created: 2026-12-22
 ---
 
@@ -53,7 +53,9 @@ above. A title whose list is empty after its autosave work is done says so here.
 | Spyro 1/2/3, C-12, Toy Story 2 | done (2026-12-23), out with their next releases |
 | Crash 1/2/3 | done (2026-12-23), out with their next release; every overwrite asks, which the original did not do |
 | Mega Man X4 | done (2026-12-23), out with its next release; quitting from the title and pause menus is left |
-| Crash Bash, CTR, Tekken 3 | to list; no autosave goal recorded yet |
+| Crash Bash | listed (2026-12-23): psx-crash-bash plan 0053, with its autosave plan |
+| CTR | listed (2026-12-23): psx-crash-team-racing plan 0052, autosave and Continue included |
+| Tekken 3 | to list: its card screens are not in the executable's plain text, so they are read from the running game |
 
 ## Done when
 
