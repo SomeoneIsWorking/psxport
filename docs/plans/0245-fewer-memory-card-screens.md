@@ -51,7 +51,8 @@ above. A title whose list is empty after its autosave work is done says so here.
 |---|---|
 | Tomba! 1/2, Vagrant Story, Spider-Man 1/2 | done (2026-12-22), in their v0.3.0 |
 | Spyro 1/2/3, C-12, Toy Story 2 | done (2026-12-23), out with their next releases |
-| Crash 1/2/3 (psx-crash plan 0003), Mega Man X4 | to do |
+| Crash 1/2/3 | done (2026-12-23), out with their next release; every overwrite asks, which the original did not do |
+| Mega Man X4 | to do |
 | Crash Bash, CTR, Tekken 3 | to list; no autosave goal recorded yet |
 
 ## Done when
