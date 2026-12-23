@@ -43,6 +43,14 @@ gpu::RecordRect displayedBuffer(Core &core) {
   return gpu::clampedVramRect(present::DisplayPresenter::presentedRect(core));
 }
 
+// How wide a texel drawn one to one is on a 4:3 screen, in its heights: 1 at 320 columns and one field's lines.
+double texelWidth(const gpu::DisplayArea &area) {
+  constexpr double kSquareColumns = 320;
+  constexpr int kFieldLines = 288; // PAL's; more is both fields
+  const double rows = area.height > kFieldLines ? 2 : 1;
+  return area.width > 0 ? kSquareColumns * rows / area.width : 1;
+}
+
 void buildReal(Core &core) {
   core.game->display.build(present::PresentCompletion::MainFrame);
 }
@@ -74,7 +82,8 @@ void FramePresenter::commit(Core *core, int guestFields) {
                       slot.entries(),
                       core->game->outlineText,
                       core->gpuDevice().vram(),
-                      core->game->hostInput.glyphs());
+                      core->game->hostInput.glyphs(),
+                      texelWidth(core->gpuDevice().displayArea()));
   core->game->visualPack.sync(
       core->game->mods.visualPacks != 0, core->game->userDataDirectory(), core->game->textureReplacements);
   core->game->textureReplacements.track(slot);

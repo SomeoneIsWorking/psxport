@@ -248,6 +248,45 @@ std::u32string_view GlyphSet::keyLabel(char32_t glyph) {
   }
 }
 
+PadLabel GlyphSet::padLabel(char32_t glyph) {
+  switch (glyph) {
+  case 0x21D3:
+    return {.shape = PadShape::Disc, .text = U"A"};
+  case 0x21D2:
+    return {.shape = PadShape::Disc, .text = U"B"};
+  case 0x21D0:
+    return {.shape = PadShape::Disc, .text = U"X"};
+  case 0x21D1:
+    return {.shape = PadShape::Disc, .text = U"Y"};
+  case 0x2198:
+    return {.shape = PadShape::Bumper, .text = U"LB"};
+  case 0x2199:
+    return {.shape = PadShape::Bumper, .text = U"RB"};
+  case 0x2196:
+    return {.shape = PadShape::Trigger, .text = U"LT"};
+  case 0x2197:
+    return {.shape = PadShape::Trigger, .text = U"RT"};
+  case 0x21B0:
+    return {.shape = PadShape::Bumper, .text = U"L1"};
+  case 0x21B1:
+    return {.shape = PadShape::Bumper, .text = U"R1"};
+  case 0x21B2:
+    return {.shape = PadShape::Trigger, .text = U"L2"};
+  case 0x21B3:
+    return {.shape = PadShape::Trigger, .text = U"R2"};
+  case 0x219C:
+    return {.shape = PadShape::Bumper, .text = U"L"};
+  case 0x219D:
+    return {.shape = PadShape::Bumper, .text = U"R"};
+  case 0x219A:
+    return {.shape = PadShape::Trigger, .text = U"ZL"};
+  case 0x219B:
+    return {.shape = PadShape::Trigger, .text = U"ZR"};
+  default:
+    return {};
+  }
+}
+
 std::optional<FaceColour> GlyphSet::faceColour(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
   if (family_ == PadFamily::Xbox) {

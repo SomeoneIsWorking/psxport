@@ -81,10 +81,17 @@ struct FieldKey {
   int y1 = 0;
   bool shadowed = false;
   std::u32string text; // a word glyph's
-  std::u32string cap;  // a keyboard key's letters (GlyphSet::keyLabel)
+  std::u32string cap;  // the letters on a keyboard key (GlyphSet::keyLabel) or on a pad button (GlyphSet::padLabel)
+  psx::input::PadShape shape = psx::input::PadShape::None; // that pad button's
+  int padHeight = 0;                                       // a button glyph's: how tall its font's buttons are
+  double texelWidth = 1;                                   // and how wide a texel is on screen, in its heights
   // A typeset glyph's font line (OutlineFont::typeset): the rows of its capitals' top and of its baseline.
   int capTop = 0;
   int baseline = 0;
+
+  bool keyCap() const {
+    return !cap.empty() && shape == psx::input::PadShape::None;
+  }
 
   bool operator==(const FieldKey &) const = default;
 };
@@ -222,6 +229,22 @@ FontLine lineOf(const OutlineFont &font, std::span<const std::uint16_t> words) {
   return {.capTop = modalRow(tops), .baseline = modalRow(bases)};
 }
 
+// How tall the bitmap buttons of `font` are in `words`: the height most of its face buttons have (of all its buttons
+// where it has no face button), so one font's buttons share one size whatever each one's own bitmap measures.
+int padHeightOf(const OutlineFont &font, std::span<const std::uint16_t> words) {
+  std::vector<int> face;
+  std::vector<int> other;
+  for (const OutlineGlyph &glyph : font.glyphs) {
+    if (glyph.button == 0) {
+      continue;
+    }
+    if (const BitmapGlyph bitmap = readGlyph(font, words, glyph); !bitmap.empty()) {
+      ((glyph.button & kFaceButtons) != 0 ? face : other).push_back(bitmap.y1 - bitmap.y0);
+    }
+  }
+  return modalRow(face.empty() ? other : face);
+}
+
 // The page texels a font's glyphs cover: the box of their rectangles, `originX`/`originY` across VRAM.
 OutlineAtlasFont placeOf(const OutlineFont &font) {
   int x0 = std::numeric_limits<int>::max();
@@ -304,29 +327,44 @@ constexpr double kCapRadius = 12.5; // the outer edge's corners
 constexpr double kCapLetters = 27;  // a capital's height
 constexpr double kCapPadding = 12;  // from the box to the letters of a long name
 constexpr double kCapPerLetter = 26;
-constexpr double kCapEnds = 34; // a long name's cap is this wide plus kCapPerLetter a letter
-constexpr const char *kCapFace = "NotoSans-Bold-keys.ttf";
+constexpr double kCapEnds = 34;                            // a long name's cap is this wide plus kCapPerLetter a letter
+constexpr const char *kCapFace = "NotoSans-Bold-keys.ttf"; // also of a pad button's letters
 
-// A keycap's box in its glyph's cell, texels: as high as the bitmap button's ink, centred on it, inside the cell.
+// A pad button's body and letters, in heights of a face button's disc as seen on screen: every button's capitals are as
+// tall, a shoulder button is as wide as the cell allows up to kShoulderWidth.
+constexpr double kBadgeLetters = 0.5;  // a capital's height
+constexpr double kBadgePadding = 0.09; // from the body's side to its letters
+constexpr double kShoulderWidth = 1.16;
+constexpr double kTriggerWidth = 1.08;
+constexpr double kBumperHeight = 0.78;
+constexpr double kShoulderCorner = 0.2;
+constexpr double kTriggerFoot = 0.42; // a trigger's lower corners
+
+// A button's box in its glyph's cell, texels: centred on the bitmap button's ink, inside the cell.
 struct CapBox {
   double left = 0;
   double top = 0;
   double width = 0;
   double height = 0;
 };
-CapBox capBoxOf(const FieldKey &key, int cellWidth) {
-  const double height = key.y1 - key.y0;
-  const double units =
-      key.cap.size() > 1 ? kCapEnds + (kCapPerLetter * static_cast<double>(key.cap.size())) : kCapUnits;
-  const double width = std::min<double>(height * units / kCapUnits, cellWidth);
-  return {.left = std::clamp(((key.x0 + key.x1) - width) / 2.0, 0.0, cellWidth - width),
-          .top = static_cast<double>(key.y0),
+CapBox buttonBox(const FieldKey &key, double width, double height, double roomX, double roomY) {
+  return {.left = std::clamp(((key.x0 + key.x1) - width) / 2.0, 0.0, roomX - width),
+          .top = std::clamp(((key.y0 + key.y1) - height) / 2.0, 0.0, roomY - height),
           .width = width,
           .height = height};
 }
+// A keycap's: as high as its font's bitmap buttons.
+CapBox capBoxOf(const FieldKey &key, int cellWidth, int cellHeight) {
+  const double height = key.padHeight;
+  const double units =
+      key.cap.size() > 1 ? kCapEnds + (kCapPerLetter * static_cast<double>(key.cap.size())) : kCapUnits;
+  const double width = height * units / kCapUnits / key.texelWidth;
+  return buttonBox(key, std::min<double>(width, cellWidth), height, cellWidth, cellHeight);
+}
 
-// How far inside a round rectangle centred on the origin (x, y) lies.
-double insideRound(double x, double y, double halfWidth, double halfHeight, double radius) {
+// How far inside a round rectangle centred on the origin (x, y) lies, y up, its lower corners of radius `foot`.
+double insideRound(double x, double y, double halfWidth, double halfHeight, double top, double foot) {
+  const double radius = y < 0 ? foot : top;
   const double dx = std::abs(x) - (halfWidth - radius);
   const double dy = std::abs(y) - (halfHeight - radius);
   return radius - std::hypot(std::max(dx, 0.0), std::max(dy, 0.0)) - std::min(std::max(dx, dy), 0.0);
@@ -409,7 +447,7 @@ public:
       return letter(job);
     }
     if (!key.cap.empty()) {
-      return keyCap(job);
+      return key.keyCap() ? keyCap(job) : badge(job);
     }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
@@ -443,7 +481,8 @@ public:
     const double bottom = h - (key.y1 * kFieldScale);
     const double top = h - (key.y0 * kFieldScale);
     const int shiftX = key.shadowed ? job.shadowX * kFieldScale : 0;
-    const Fit fit = key.baseline != 0 ? typesetFit(handle, job, bounds, advance)
+    const Fit fit = key.baseline != 0    ? typesetFit(handle, job, bounds, advance)
+                    : key.padHeight != 0 ? buttonFit(job, bounds)
                     : job.typeset ? inkCentredFit(handle, job, bounds, std::max<double>(std::min(w, w - shiftX), right))
                                   : Fit{.scale = msdfgen::Vector2((right - left) / (bounds.r - bounds.l),
                                                                   (top - bottom) / (bounds.t - bounds.b)),
@@ -504,12 +543,8 @@ private:
     double top = 0;
   };
 
-  // A keyboard key's tile (OutlineAtlas): cap.svg in the cell, its letters centred on it.
-  std::vector<std::uint8_t> keyCap(const FieldJob &job) {
-    msdfgen::FontHandle *handle = face(job.face, 0, 0);
-    if (handle == nullptr) {
-      return {};
-    }
+  // The letters of `job.key.cap` laid out along the baseline from 0, in ems; no contours where the face lacks one.
+  static msdfgen::Shape capLetters(msdfgen::FontHandle *handle, const FieldJob &job) {
     msdfgen::Shape name;
     double pen = 0;
     for (const char32_t codepoint : job.key.cap) {
@@ -528,42 +563,146 @@ private:
       }
       pen += advance;
     }
+    return name;
+  }
+
+  // The distance field of `name`, whose points are field pixels of a w x h tile, over `range` of them.
+  static msdfgen::Bitmap<float, 1> letterField(msdfgen::Shape &name, int w, int h, double range) {
+    name.normalize();
+    const msdfgen::SDFTransformation placed(msdfgen::Projection(msdfgen::Vector2(1.0), msdfgen::Vector2(0.0)),
+                                            msdfgen::DistanceMapping(msdfgen::Range(range)));
+    msdfgen::Bitmap<float, 1> field(w, h);
+    msdfgen::generateSDF(field, name, placed);
+    msdfgen::distanceSignCorrection(field, name, placed, msdfgen::FILL_NONZERO);
+    return field;
+  }
+
+  // The scale that makes `em` (a letter's height, ems) about `texels` high, in whole texels, and the middle nearest to
+  // `middle` that puts its lower edge between two texel rows: a letter's bars then fall on pixels at native resolution.
+  static double wholeRowsScale(double em, double texels) {
+    return std::max(1.0, std::round(texels)) * kFieldScale / em;
+  }
+  static double onRows(double middle, double tall) {
+    return (std::round((middle - (tall / 2)) / kFieldScale) * kFieldScale) + (tall / 2);
+  }
+
+  // The size a face button's disc has in its cell, texel rows: its font's buttons' height, or the cell's room where
+  // that is smaller.
+  static double discSize(const FieldJob &job) {
+    return std::min<double>(job.key.padHeight, std::min<double>(roomOf(job) * job.key.texelWidth, job.height));
+  }
+  static int roomOf(const FieldJob &job) {
+    return job.width - (job.key.shadowed ? job.shadowX : 0);
+  }
+
+  // A pad button with letters: its body with the letters cut out of it, as PromptFont draws one, but every body of one
+  // font lettered at one size and in proportion in the cell.
+  std::vector<std::uint8_t> badge(const FieldJob &job) {
+    using psx::input::PadShape;
+    msdfgen::FontHandle *handle = face(job.face, 0, 0);
+    if (handle == nullptr) {
+      return {};
+    }
+    msdfgen::Shape name = capLetters(handle, job);
     if (name.contours.empty()) {
       return {};
     }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
-    const CapBox box = capBoxOf(job.key, job.width);
+    const PadShape shape = job.key.shape;
+    const double disc = discSize(job);
+    const double across = disc / job.key.texelWidth; // the same in texel columns
+    const double room = roomOf(job);
+    const CapBox box = buttonBox(job.key,
+                                 shape == PadShape::Disc      ? across
+                                 : shape == PadShape::Trigger ? std::min(across * kTriggerWidth, room)
+                                                              : std::min(across * kShoulderWidth, room),
+                                 shape == PadShape::Bumper ? std::round(disc * kBumperHeight) : disc,
+                                 room,
+                                 job.height);
+    const double unit = disc * kFieldScale;
+    const double width = box.width * kFieldScale;
+    const double height = box.height * kFieldScale;
+    const double midX = (box.left * kFieldScale) + (width / 2);
+    const double midY = h - (box.top * kFieldScale) - (height / 2); // up from the tile's bottom
+    const msdfgen::Shape::Bounds bounds = name.getBounds();
+    const double capitals = capHeight(handle);
+    const double scaleY = wholeRowsScale(capitals, kBadgeLetters * disc);
+    const double lettersY = onRows(midY, capitals * scaleY);
+    const double aspect = job.key.texelWidth;
+    const double scaleX =
+        std::min(scaleY / aspect, (width - (2 * kBadgePadding * unit / aspect)) / (bounds.r - bounds.l));
+    movePoints(name, [&](msdfgen::Point2 point) {
+      return msdfgen::Point2(midX + ((point.x - ((bounds.l + bounds.r) / 2)) * scaleX),
+                             lettersY + ((point.y - (capitals / 2)) * scaleY));
+    });
+    const msdfgen::Bitmap<float, 1> letters = letterField(name, w, h, kFieldRange);
+    const double corner = shape == PadShape::Disc ? unit / 2 : kShoulderCorner * unit;
+    const double foot = shape == PadShape::Trigger ? kTriggerFoot * unit : corner;
+    const auto body = [&](int x, int y) {
+      const double inside =
+          insideRound((x + 0.5 - midX) * aspect, y + 0.5 - midY, width * aspect / 2, height / 2, corner, foot);
+      return (inside / kFieldRange) + 0.5;
+    };
+    const int shiftX = job.shadowX * kFieldScale;
+    const int shiftY = -job.shadowY * kFieldScale;
+    std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
+        const double face = std::min(body(x, y), 1.0 - static_cast<double>(*letters(x, y)));
+        std::fill_n(pixel, 3, fieldByte(static_cast<float>(face)));
+        if (job.key.shadowed) { // the body's alone, so it shows through the letters in one piece
+          pixel[3] = fieldByte(static_cast<float>(body(x - shiftX, y - shiftY)));
+        }
+      }
+    }
+    return rgba;
+  }
+
+  // A keyboard key's tile (OutlineAtlas): cap.svg in the cell, its letters centred on it.
+  std::vector<std::uint8_t> keyCap(const FieldJob &job) {
+    msdfgen::FontHandle *handle = face(job.face, 0, 0);
+    if (handle == nullptr) {
+      return {};
+    }
+    msdfgen::Shape name = capLetters(handle, job);
+    if (name.contours.empty()) {
+      return {};
+    }
+    const int w = job.width * kFieldScale;
+    const int h = job.height * kFieldScale;
+    const CapBox box = capBoxOf(job.key, job.width, job.height);
     const double unit = box.height * kFieldScale / kCapUnits;
     const double width = box.width * kFieldScale;
     const double height = box.height * kFieldScale;
     const double midX = (box.left * kFieldScale) + (width / 2);
     const double midY = h - (box.top * kFieldScale) - (height / 2); // up from the tile's bottom
     const msdfgen::Shape::Bounds bounds = name.getBounds();
-    const double scaleY = kCapLetters * unit / capHeight(handle);
-    const double scaleX = std::min(scaleY, (width - (2 * kCapPadding * unit)) / (bounds.r - bounds.l));
+    const double scaleY = wholeRowsScale(capHeight(handle), kCapLetters * box.height / kCapUnits);
+    const double aspect = job.key.texelWidth;
+    const double scaleX =
+        std::min(scaleY / aspect, (width - (2 * kCapPadding * unit / aspect)) / (bounds.r - bounds.l));
     // Capitals stand centred; an arrow is centred on itself.
-    const double middle = job.key.cap.size() == 1 ? (bounds.b + bounds.t) / 2 : capHeight(handle) / 2;
+    const bool single = job.key.cap.size() == 1;
+    const double middle = single ? (bounds.b + bounds.t) / 2 : capHeight(handle) / 2;
+    const double lettersY = onRows(midY, (single ? bounds.t - bounds.b : capHeight(handle)) * scaleY);
     movePoints(name, [&](msdfgen::Point2 point) {
       return msdfgen::Point2(midX + ((point.x - ((bounds.l + bounds.r) / 2)) * scaleX),
-                             midY + ((point.y - middle) * scaleY));
+                             lettersY + ((point.y - middle) * scaleY));
     });
-    name.normalize();
-    const msdfgen::SDFTransformation placed(msdfgen::Projection(msdfgen::Vector2(1.0), msdfgen::Vector2(0.0)),
-                                            msdfgen::DistanceMapping(msdfgen::Range(kFieldRange)));
-    msdfgen::Bitmap<float, 1> field(w, h);
-    msdfgen::generateSDF(field, name, placed);
-    msdfgen::distanceSignCorrection(field, name, placed, msdfgen::FILL_NONZERO);
+    const msdfgen::Bitmap<float, 1> field = letterField(name, w, h, kFieldRange);
     const auto channel = [](double inside) {
       return fieldByte(static_cast<float>((inside / kFieldRange) + 0.5));
     };
     std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
     for (int y = 0; y < h; y++) {
       for (int x = 0; x < w; x++) {
-        const double cap = insideRound(x + 0.5 - midX,
+        const double cap = insideRound((x + 0.5 - midX) * aspect,
                                        y + 0.5 - midY,
-                                       (width / 2) - (kCapMargin * unit),
+                                       (width * aspect / 2) - (kCapMargin * unit),
                                        (height / 2) - (kCapMargin * unit),
+                                       kCapRadius * unit,
                                        kCapRadius * unit);
         std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
         pixel[0] = fieldByte(*field(x, y));
@@ -784,6 +923,21 @@ private:
             .bottom = static_cast<double>((job.height - key.y1) * kFieldScale)};
   }
 
+  // A pad button without letters: PromptFont's own proportions, as large as fits a face button's height and a shoulder
+  // button's width, centred on the bitmap button's ink.
+  static Fit buttonFit(const FieldJob &job, const msdfgen::Shape::Bounds &bounds) {
+    const double disc = discSize(job);
+    const double room = roomOf(job);
+    const double aspect = job.key.texelWidth;
+    const double scale =
+        std::min(disc / (bounds.t - bounds.b), std::min(disc * kShoulderWidth, room * aspect) / (bounds.r - bounds.l));
+    const CapBox box =
+        buttonBox(job.key, (bounds.r - bounds.l) * scale / aspect, (bounds.t - bounds.b) * scale, room, job.height);
+    return {.scale = msdfgen::Vector2(scale * kFieldScale / aspect, scale * kFieldScale),
+            .left = box.left * kFieldScale,
+            .bottom = (job.height - box.top - box.height) * kFieldScale};
+  }
+
   // The face's 'H' height, in ems.
   double capHeight(msdfgen::FontHandle *handle) {
     const auto [at, added] = capHeights_.try_emplace(handle, 0.0);
@@ -945,7 +1099,8 @@ public:
   void drew(std::span<const OutlineFont> fonts,
             const DrawnGlyphs &drawn,
             const gpu::DeviceVram &vram,
-            const psx::input::GlyphSet &pads) {
+            const psx::input::GlyphSet &pads,
+            double texelWidth) {
     if (!laidOut(fonts)) {
       layOut(fonts);
     }
@@ -976,7 +1131,8 @@ public:
       const std::span<const std::uint16_t> page = vram.settled(pageBox);
       pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
       vram.read(pageBox, pageWords_);
-      if (state.built && !wantedMore && codepoints == state.codepoints && pageWords_ == state.pageWords) {
+      if (state.built && !wantedMore && codepoints == state.codepoints && texelWidth == state.texelWidth &&
+          pageWords_ == state.pageWords) {
         continue;
       }
       std::swap(state.pageWords, pageWords_);
@@ -990,13 +1146,16 @@ public:
         return a.indices == b.indices;
       };
       const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
-      if (state.built && codepoints == state.codepoints && line == state.line &&
-          std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
+      const int padHeight = padHeightOf(font, page);
+      if (state.built && codepoints == state.codepoints && line == state.line && padHeight == state.padHeight &&
+          texelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
         continue;
       }
       state.bitmaps = std::move(bitmaps);
       state.codepoints = std::move(codepoints);
       state.line = line;
+      state.padHeight = padHeight;
+      state.texelWidth = texelWidth;
       state.built = true;
       draw(font, f);
       changed = true;
@@ -1036,6 +1195,8 @@ private:
     std::vector<char32_t> codepoints;
     std::vector<std::uint16_t> pageWords; // the font's page as its bitmaps were last read
     FontLine line;
+    int padHeight = 0;                        // padHeightOf
+    double texelWidth = 1;                    // FieldKey's
     std::map<std::size_t, GlyphField> fields; // by glyph: drawn by the worker
     std::map<std::size_t, FieldKey> asked;    // by glyph: asked of the worker and not yet landed
     std::vector<Tile> tiles;                  // by glyph
@@ -1188,6 +1349,10 @@ private:
       return std::nullopt;
     }
     const OutlineFace face = glyph.button != 0 ? OutlineFace::Prompt : glyph.face;
+    const std::u32string_view key =
+        glyph.button != 0 ? psx::input::GlyphSet::keyLabel(state.codepoints[i]) : std::u32string_view();
+    const psx::input::PadLabel pad =
+        glyph.button != 0 ? psx::input::GlyphSet::padLabel(state.codepoints[i]) : psx::input::PadLabel{};
     const bool typeset = font.typeset && face == OutlineFace::Text && state.line.baseline > state.line.capTop;
     return FieldKey{.codepoint = state.codepoints[i],
                     .face = face,
@@ -1196,8 +1361,10 @@ private:
                     .x1 = bitmap.x1,
                     .y1 = bitmap.y1,
                     .shadowed = bitmap.shadowed,
-                    .cap = std::u32string(glyph.button != 0 ? psx::input::GlyphSet::keyLabel(state.codepoints[i])
-                                                            : std::u32string_view()),
+                    .cap = std::u32string(key.empty() ? pad.text : key),
+                    .shape = pad.shape,
+                    .padHeight = glyph.button != 0 ? state.padHeight : 0,
+                    .texelWidth = glyph.button != 0 ? state.texelWidth : 1,
                     .capTop = typeset ? state.line.capTop : 0,
                     .baseline = typeset ? state.line.baseline : 0};
   }
@@ -1334,8 +1501,8 @@ private:
     const std::vector<int> shadowRows = rowIndices(bitmap, [&](int index) {
       return bitmap.shadowed && shadowTexel(font, index);
     });
-    const bool cap = !field.key.cap.empty();
-    const CapBox capBox = cap ? capBoxOf(field.key, glyph.width) : CapBox{};
+    const bool cap = field.key.keyCap();
+    const CapBox capBox = cap ? capBoxOf(field.key, glyph.width, glyph.height) : CapBox{};
     const auto downCap = [&](std::size_t y) {
       return static_cast<std::uint8_t>(
           std::clamp((static_cast<double>(y) + 0.5 - capBox.top) / capBox.height, 0.0, 1.0) * 255.0);
@@ -1404,8 +1571,9 @@ void OutlineText::prepare(std::span<const OutlineFont> fonts) {
 void OutlineText::drew(std::span<const OutlineFont> fonts,
                        const DrawnGlyphs &drawn,
                        const gpu::DeviceVram &vram,
-                       const psx::input::GlyphSet &pads) {
-  builder_->drew(fonts, drawn, vram, pads);
+                       const psx::input::GlyphSet &pads,
+                       double texelWidth) {
+  builder_->drew(fonts, drawn, vram, pads, texelWidth);
 }
 
 const OutlineAtlas *OutlineText::atlas() const {
@@ -1427,7 +1595,8 @@ void markGlyphs(std::span<const OutlineFont> fonts,
                 std::span<RecordEntry> entries,
                 OutlineText &text,
                 const gpu::DeviceVram &vram,
-                const psx::input::GlyphSet &pads) {
+                const psx::input::GlyphSet &pads,
+                double texelWidth) {
   text.prepare(fonts);
   if (fonts.empty() || glyphs == nullptr) {
     return;
@@ -1452,7 +1621,7 @@ void markGlyphs(std::span<const OutlineFont> fonts,
     }
   }
   if (any) {
-    text.drew(fonts, drawn, vram, pads);
+    text.drew(fonts, drawn, vram, pads, texelWidth);
   }
 }
 

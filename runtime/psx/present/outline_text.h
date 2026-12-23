@@ -186,11 +186,13 @@ public:
   void prepare(std::span<const OutlineFont> fonts);
   // A sealed frame drew the glyphs `drawn` names: the atlas takes the fields the worker has drawn since the last call
   // and asks it for every glyph drawn so far in `vram` and the pad family of `pads` whose field it lacks; a glyph
-  // without its field draws its bitmap. Never waits on the worker.
+  // without its field draws its bitmap. Never waits on the worker. `texelWidth` is a texel's width on screen in its
+  // heights, by which buttons keep their shape.
   void drew(std::span<const OutlineFont> fonts,
             const DrawnGlyphs &drawn,
             const gpu::DeviceVram &vram,
-            const psx::input::GlyphSet &pads);
+            const psx::input::GlyphSet &pads,
+            double texelWidth);
   // Null until a font's atlas is built.
   [[nodiscard]] const OutlineAtlas *atlas() const;
 
@@ -204,12 +206,14 @@ private:
 std::array<std::uint32_t, 4> buttonFaceColours(const OutlineAtlas &atlas, const psx::input::GlyphSet &pads);
 
 // Tags the primitives among a sealed frame's `entries` whose packets `glyphs` names with their font; when any, `text`'s
-// atlas follows those fonts' glyphs in `vram` and the pad family of `pads`. Nothing without both fonts and naming.
+// atlas follows those fonts' glyphs in `vram`, the pad family of `pads` and `texelWidth` (OutlineText::drew). Nothing
+// without both fonts and naming.
 void markGlyphs(std::span<const OutlineFont> fonts,
                 const OutlineGlyphs *glyphs,
                 std::span<RecordEntry> entries,
                 OutlineText &text,
                 const gpu::DeviceVram &vram,
-                const psx::input::GlyphSet &pads);
+                const psx::input::GlyphSet &pads,
+                double texelWidth);
 
 } // namespace psx::present

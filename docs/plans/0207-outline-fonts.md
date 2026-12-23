@@ -114,7 +114,10 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   the glyph above the baseline untouched, as pixel fonts draw them. `weight` and `stretch` set the text face's `wght`
   and `wdth` axes. A typeset font's symbol and button glyphs keep the outline's
   proportions at their ink box's height, centred on the ink, squeezed to its width where that is narrower but never
-  below the face's scale at the cell's line height. Fields take their sign from the outline's nonzero fill, then msdfgen's error correction (its scanline pass):
+  below the face's scale at the cell's line height. A pad button with letters on it (`GlyphSet::padLabel`) is not
+  PromptFont's drawing but a badge set here: a disc, a bumper or a trigger as tall as the font's face-button bitmaps, its
+  letters from the interface face at one height for the whole font (issue 0268); a button without letters keeps
+  PromptFont's drawing at its own proportions. Fields take their sign from the outline's nonzero fill, then msdfgen's error correction (its scanline pass):
   variable faces keep overlapping contours. A contour without corners is coloured white (`colourEdges`): with one
   two-channel colour, where it overlaps another contour msdfgen's combiner leaves its third channel unset, and the
   channels flip between neighbouring texels into an X at the crossing (Fredoka's t, f and 1, psx-tomba 0115). The fields are packed, one tile a glyph in shelves 2048 pixels wide with a

@@ -18,6 +18,13 @@ enum class PadFamily : std::uint8_t { Keyboard, Xbox, PlayStation, Nintendo };
 
 inline constexpr char32_t kNoGlyph = 0;
 
+// The body a pad button with letters on it is drawn with.
+enum class PadShape : std::uint8_t { None, Disc, Bumper, Trigger };
+struct PadLabel {
+  PadShape shape = PadShape::None;
+  std::u32string_view text;
+};
+
 struct FaceColour {
   std::uint8_t red = 0;
   std::uint8_t green = 0;
@@ -46,7 +53,10 @@ public:
   char32_t glyph(std::uint16_t button) const;
   // The letters on the keycap a keyboard glyph stands for, for a prompt that draws the cap itself; empty for any other.
   static std::u32string_view keyLabel(char32_t glyph);
-  // Whether that label is an arrow, which PromptFont draws; the key lettering has none.
+  // The shape and letters of the pad button a glyph stands for, for a prompt that draws the button itself; no shape for
+  // a button without letters.
+  static PadLabel padLabel(char32_t glyph);
+  // Whether a key label is an arrow, which PromptFont draws; the key lettering has none.
   static constexpr bool arrowLabel(std::u32string_view label) {
     return !label.empty() && label.front() >= 0x2190 && label.front() <= 0x2193;
   }
