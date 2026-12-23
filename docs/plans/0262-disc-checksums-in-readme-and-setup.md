@@ -1,7 +1,7 @@
 ---
 id: "0262"
 title: The README and the setup screen list each accepted disc's CRC32
-status: planned
+status: in-progress
 created: 2026-12-22
 ---
 
@@ -16,3 +16,9 @@ CHD, and the text says so.
 - The value is computed once from the user's own disc and compared with Redump's before it is written down.
 - The port keeps accepting a disc by its executable's identity; the CRC is for the player to compare.
 - Each title carries it from its next release after 2026-12-22. The v0.3.0 releases in hand do not wait for it.
+
+## Progress
+
+- 2026-12-23: `TitleIdentity::discCrc32`; the setup screen names it when a title has one. Vagrant Story has it (EB695A2E, 319,151
+  sectors, computed from the user's disc and equal to the published dump's), in its README too. The other titles are to do, and
+  so is the one table that both would come from.

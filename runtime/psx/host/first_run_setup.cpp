@@ -136,6 +136,10 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
   config.title = name + " setup";
   config.message = name + " needs your " + std::string(title_.serial) + " disc image.";
   config.hint = "A .chd, .cue or .bin image of the original disc. It is checked before anything is saved.";
+  if (!title_.discCrc32.empty()) {
+    config.hint +=
+        "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title_.discCrc32) + ".";
+  }
   config.footer = "The original game is not included.";
   config.files = {setup_ui::FileSpec{.key = "disc", .name = "", .label = "Game disc"}};
   config.placement = setup_ui::Placement::Adopt;

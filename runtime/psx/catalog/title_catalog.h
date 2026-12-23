@@ -33,6 +33,8 @@ struct TitleIdentity {
   std::string_view discExecutablePath;
   // The disc a player needs, in the words that tell it from the game's other revisions; may be empty.
   std::string_view discName;
+  // CRC32 of the disc's raw data track (2352-byte sectors) in hex, for the player to compare; may be empty.
+  std::string_view discCrc32;
 
   // Where the provisioned executable lives.
   std::filesystem::path defaultExecutable(const std::filesystem::path &provisioningRoot) const {
