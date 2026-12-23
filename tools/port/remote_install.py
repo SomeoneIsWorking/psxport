@@ -1,4 +1,4 @@
-"""Install this title on another machine over ssh, with its menu, Desktop and Steam shortcuts.
+"""Install this title on another machine over ssh, with its menu and Desktop shortcuts.
 
     uv run --frozen python external/psxport/tools/port/remote_install.py --host HOST --rom-map LOCAL=REMOTE \
         [--appimage PATH]
@@ -12,8 +12,8 @@ place under REMOTE (relative to the remote home). Files the product provisions a
 itself (``scratch/``) survive a reinstall. The player's settings are copied only when HOST has none.
 
 With ``--appimage`` the install is that release AppImage instead of the player build: ``play.sh`` exports
-the title's ``.env`` disc keys, mapped the same way, and runs it. While HOST's Steam runs, a non-Steam
-shortcut to ``play.sh`` is added or updated through it (re-harness ``steam_shortcut.py``) for game mode.
+the title's ``.env`` disc keys, mapped the same way, and runs it. openSU finds the game by itself: it scans
+``~/Games`` and knows each game by its program's path, so that path stays the same on a reinstall.
 """
 
 from __future__ import annotations
@@ -41,7 +41,6 @@ SYSTEM_LIBRARIES = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 HOST_KEYS = frozenset({"PSXPORT_ASSET_DIR", "PSXPORT_DIR", "PSXPORT_LOG_FILE", launcher.RUN_BUILT})
 # The product's runtime-provisioned files beside play.sh, kept across reinstalls.
 KEPT = "/scratch/"
-STEAM_SHORTCUT = launcher.FRAMEWORK.parent.parent / "shared" / "re-harness" / "tools" / "steam_shortcut.py"
 
 
 @dataclass(frozen=True)
@@ -247,11 +246,6 @@ def install_shortcut(root: Path, host: str, remote: str, data: str, desktop: str
         subprocess.run(["rsync", "--chmod=755", str(entry), f"{host}:{directory}/"], check=True)
     for command in desktop_shortcut.cache_commands(data):
         ssh(host, f"! command -v {command[0]} >/dev/null || {shlex.join(command)}")
-    name = desktop_shortcut.field(text, "Name")
-    steam = subprocess.run([sys.executable, "-I", str(STEAM_SHORTCUT), "--host", host, "add", "--name", name,
-                            "--exe", play], text=True, capture_output=True, check=False)
-    if steam.returncode != 0:
-        print(f"[remote-install] {host}: no Steam shortcut for {name}: {steam.stderr.strip()}")
     return f"{applications}/{entry.name}"
 
 

@@ -26,18 +26,16 @@ permissions:
 
 jobs:
   release:
-    name: Create the release
+    name: Find the release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Create the release when it does not exist
-        run: |
-          gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 \
-            || gh release create "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" \
-                 --title "${RELEASE_TAG}" --notes "Bring your own disc: the first-run screen asks for it."
+      # A release the workflow creates notifies its own owner; tools/port/publish_release.py creates it as the owner.
+      - name: Fail when the release does not exist
+        run: gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}"
 
   linux-appimage:
     name: Linux AppImage (x86-64)
