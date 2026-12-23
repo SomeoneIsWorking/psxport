@@ -82,8 +82,12 @@ std::optional<StockCommandWorkArea> findStockCommandWorkArea(Core &core, std::sp
       continue;
     }
     const RoutineScan scan = scanRoutine(core, entry);
-    if (!agrees(storedPosition(scan))) {
+    const std::optional<uint32_t> own = storedPosition(scan);
+    if (!agrees(own)) {
       return std::nullopt;
+    }
+    if (own) {
+      continue; // CD_cw itself: its callees store the interrupt flags, which can pass for the two bytes
     }
     for (const uint32_t callee : scan.calls) {
       if (!agrees(storedPosition(scanRoutine(core, callee)))) {
