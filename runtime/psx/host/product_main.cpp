@@ -4,6 +4,8 @@
 
 #ifdef PSXPORT_UPDATES
 #include "self_updater.h"
+
+#include <self_update/self_update.h>
 #endif
 
 #include <memory>
@@ -28,7 +30,9 @@ int main(int argc, char **argv) {
     return *ended;
   }
   psx::host::SelfUpdater &updates = psx::host::SelfUpdater::process();
-  return updates.finish(runProduct(argc, argv, &updates));
+  // A launcher that brings new versions itself gets a game without update rows.
+  psx::host::ProductUpdates *const offered = self_update::started_by_launcher() ? nullptr : &updates;
+  return updates.finish(runProduct(argc, argv, offered));
 #else
   return runProduct(argc, argv, nullptr);
 #endif

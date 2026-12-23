@@ -18,7 +18,8 @@ replacement; psxport gives it the title and draws the rows. Plan 0273.
 Only a package built for a release (`consumer_build.py --release-version vX.Y.Z`, which `appimage_container.py` and
 `publish_release.py` pass) of a title that turned it on, for Linux and Windows. Every other build has the values removed
 from its CMake cache and no updater code. A macOS app has none until an update has been tried on a Mac; the Android app
-has none. The menu's rows are hidden where there is no updater.
+has none. The menu's rows are hidden where there is no updater, and in a game that RecompLauncher or Quiver started
+(`RECOMPLAUNCHER=1`): they bring new versions themselves.
 
 ## What the player sees
 
