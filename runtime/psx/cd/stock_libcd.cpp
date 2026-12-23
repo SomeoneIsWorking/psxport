@@ -13,6 +13,7 @@
 #include "xa_state.h"
 
 #include <algorithm>
+#include <array>
 #include <lucent/log.h>
 #include <optional>
 
@@ -128,6 +129,25 @@ void StockLibcd::driveFiniteRead(Core &core) const {
   }
 }
 
+// CdLastCom, CdLastPos and CdLastMode answer from these bytes, and titles end, loop and resume their music on them,
+// so a replaced command entry must keep them.
+const StockCommandWorkArea &StockLibcd::workArea(Core &core) const {
+  std::optional<StockCommandWorkArea> &found = core.game->cd.commandWorkArea;
+  if (!found) {
+    const std::array entries{entries_.command, entries_.control, entries_.controlBlocking, entries_.controlFire};
+    found = findStockCommandWorkArea(core, entries);
+    if (!found) {
+      found = workArea_;
+    }
+    if (found->lastCommandAddress == 0) {
+      lucent::error("cd", "libcd's command bookkeeping was not found; CdLastCom() stays stale and music may not loop");
+    } else {
+      lucent::debug("cd", "libcd records its commands at 0x{:08X}", found->lastPositionAddress);
+    }
+  }
+  return *found;
+}
+
 // Everything a controller command does to native state, shared by the entries with and without a result.
 void StockLibcd::applyCommand(Core &core) const {
   const std::uint32_t cmd = core.r[psx::cpu::kA0] & 0xFF;
@@ -153,7 +173,7 @@ void StockLibcd::applyCommand(Core &core) const {
   Cd &cd = game.cd;
   const std::uint8_t p0 = param ? static_cast<std::uint8_t>(core.mem_r8(param)) : 0;
   // The replaced command-send recorded Setloc/Setmode in guest RAM; libcd reads them back later.
-  publishStockCommandWorkArea(core, workArea_, {static_cast<std::uint8_t>(cmd), param, 0u});
+  publishStockCommandWorkArea(core, workArea(core), {static_cast<std::uint8_t>(cmd), param, 0u});
   if (cmd == 0x02) {
     positionFromParam(core, param, "setloc");
   } else if (commandCarriesPosition(static_cast<std::uint8_t>(cmd))) {
@@ -205,20 +225,27 @@ void StockLibcd::applyCommand(Core &core) const {
   core.irqStatLatch();
 }
 
-void StockLibcd::command(Core &core) const {
+bool StockLibcd::sendCommand(Core &core, std::uint32_t result) const {
   applyCommand(core);
-  core.r[psx::cpu::kV0] = beginStockCommand(core, sentCommand(core, core.r[psx::cpu::kA2])) ? 0u : 1u;
+  const StockCdCommand sent = sentCommand(core, result);
+  if (!beginStockCommand(core, sent)) {
+    return false;
+  }
+  publishStockStatus(core, workArea(core), sent.command, core.game->cd.stockResponse.bytes());
+  return true;
+}
+
+void StockLibcd::command(Core &core) const {
+  core.r[psx::cpu::kV0] = sendCommand(core, core.r[psx::cpu::kA2]) ? 0u : 1u;
 }
 
 void StockLibcd::control(Core &core) const {
-  applyCommand(core);
-  core.r[psx::cpu::kV0] = beginStockCommand(core, sentCommand(core, core.r[psx::cpu::kA2])) ? 1u : 0u;
+  core.r[psx::cpu::kV0] = sendCommand(core, core.r[psx::cpu::kA2]) ? 1u : 0u;
 }
 
 // CdControlF(com, param) has no result: a2 is whatever the caller left there.
 void StockLibcd::controlFire(Core &core) const {
-  applyCommand(core);
-  core.r[psx::cpu::kV0] = beginStockCommand(core, sentCommand(core, 0u)) ? 1u : 0u;
+  core.r[psx::cpu::kV0] = sendCommand(core, 0u) ? 1u : 0u;
 }
 
 void StockLibcd::sync(Core &core) const {

@@ -29,7 +29,8 @@ public:
     std::uint32_t searchFile = 0;      // CdSearchFile(loc, name)
   };
 
-  // `readySlot` is libcd's CdReadyCallback pointer; zero means the title has none.
+  // `readySlot` is libcd's CdReadyCallback pointer; zero means the title has none. `workArea` is only for a title
+  // that calls the bodies from its own wrappers and binds no command entry; otherwise it is found in CD_cw.
   StockLibcd(const Entries &entries, const StockCommandWorkArea &workArea, std::uint32_t readySlot) noexcept
       : entries_(entries), workArea_(workArea), readySlot_(readySlot) {}
   virtual ~StockLibcd() = default;
@@ -81,6 +82,9 @@ protected:
   }
 
 private:
+  const StockCommandWorkArea &workArea(Core &core) const;
+  // Runs the command in a0/a1 and answers into `result`; false when the drive refuses it.
+  bool sendCommand(Core &core, std::uint32_t result) const;
   void applyCommand(Core &core) const;
   void driveFiniteRead(Core &core) const;
 

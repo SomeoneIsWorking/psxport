@@ -4,6 +4,7 @@
 
 #include "cd_position.h"
 #include "field_rate.h"
+#include "stock_cd_work_area.h"
 
 #include <array>
 #include <cstdint>
@@ -72,6 +73,9 @@ public:
   int stream_active = 0;
   // Guest-field pacing of a host-pumped stream; reset by every ReadN/ReadS.
   std::optional<psx::cd::StreamOrigin> stream_origin;
+
+  // Where the title's libcd records its commands, read out of its code at the first one (StockLibcd::workArea).
+  std::optional<psx::cd::StockCommandWorkArea> commandWorkArea;
 
   // CdGetSector pops one raw sector sequentially from past the sync, as the whole-sector data FIFO does.
   uint8_t sec_raw[psx::cd::kRawSectorBytes] = {};

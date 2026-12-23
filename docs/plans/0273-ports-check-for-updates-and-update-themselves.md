@@ -1,0 +1,26 @@
+---
+id: 0273
+title: The ports check for updates and update themselves
+status: planned
+created: 2026-12-23
+---
+
+# 0273 — The ports check for updates and update themselves
+
+The user asked on 2026-12-23 for the ports to check for updates and to update themselves.
+
+## Design
+
+- The shared `self-update` module (its docs and its plan 0001) does the check, the signature check and the
+  replacement. psxport integrates it once; each title gives its product name and version. Desktop only.
+- The shared settings menu shows a quiet line when there is a new version, with what is new, an update button and a
+  switch for the automatic check. Nothing appears during play. Any older "update available" code goes.
+- Benefactor is the model: `tools/release.py` signs and then updates the previous version, `tools/update_check.py`
+  presses the update in the game's own menu, and `self-update`'s `tools/local_release.py` tries one before a release.
+- The signing key stays on the release PC and is used only through the tool, never in CI. A kept CMake build folder
+  remembers a test's public key and test version: clear both, and check the package holds the real ones.
+
+## Order
+
+1. psxport and one title, proven from an installed older version to a new one on Linux and Windows.
+2. The others, each with its own next release and never all at once, so that one bad update cannot reach every game.
