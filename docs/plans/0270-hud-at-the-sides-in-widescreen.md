@@ -17,8 +17,7 @@ An element that slides in from off screen starts beyond the wide picture's edge.
 
 | Title | State |
 |---|---|
-| Crash Bash, CTR (races), Tomba! 1, Tomba! 2, Spider-Man 1/2, Mega Man X4 | has it (each title's HUD anchor); CTR's adventure hub counters remain (its issue 0049) |
-| Toy Story 2 | missing: lives, battery, coins and weapon gauge stand at their 4:3 places (seen 2026-12-23) |
+| Crash Bash, CTR (races and adventure hub), Tomba! 1, Tomba! 2, Spider-Man 1/2, Mega Man X4, Toy Story 2 | has it (each title's HUD anchor) |
 | Crash 1/2/3 | no owner found: fruit, crates and lives |
 | Spyro 1/2/3 | no owner found in the code: check the gem, dragon and life counters |
 | Tekken 3 | no owner found: the health bars run from the centre outwards, so decide with a picture |
