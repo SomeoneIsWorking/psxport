@@ -64,7 +64,10 @@ put in CI.
 2026-12-24, Tekken 3 with a test key, `update_check.py` on the packages the release tools make: the AppImage and, under Wine, the
 Windows archive (installed in a folder named `Spiele ż`) each found 1.1.0 from 1.0.0, fetched and checked it, replaced themselves,
 started as 1.1.0 and started again. A release signed with another key left every installed file as it was. With no network the game
-played on and said nothing until asked. Not tried: a real Windows PC, the public release page, macOS.
+played on and said nothing until asked. The same with both packages built under `release_signing.py build` and signed with
+`sign --built-here` and a test key; a package with one byte added was refused. A build with the real keys in the same kept build
+folders passed the audit with the right version and only the two real keys. Not tried:
+`compare` and the draft on GitHub, a real Windows PC, the public release page, macOS.
 
 ## Traps
 
