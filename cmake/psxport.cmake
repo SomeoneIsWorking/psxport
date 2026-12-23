@@ -248,7 +248,7 @@ set(PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/catalog/single_title_catalog.cpp # the catalog of a one-title product
   ${PSXPORT_ROOT}/runtime/psx/host/run_budget.cpp # the run's cap in presentation-fence steps
   ${PSXPORT_ROOT}/runtime/psx/host/panel_art.cpp # a title's selector picture from its disc and its lazy GPU texture
-  ${PSXPORT_ROOT}/runtime/psx/host/picker_panels.cpp # the selector's pictures and the demo that plays
+  ${PSXPORT_ROOT}/runtime/psx/host/picker_panels.cpp # the selector's pictures and live title scenes
   ${PSXPORT_ROOT}/runtime/psx/host/picker_session.cpp
   ${PSXPORT_ROOT}/runtime/psx/host/picker_runtime.cpp
   ${PSXPORT_ROOT}/runtime/psx/host/picker_layout.cpp

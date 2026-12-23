@@ -258,6 +258,7 @@ sources = [
   "runtime/psx/catalog/single_title_catalog.cpp",
   "runtime/psx/host/run_budget.cpp",
   "runtime/psx/host/panel_art.cpp",
+  "runtime/psx/host/picker_panels.cpp",
   "runtime/psx/host/picker_session.cpp",
   "runtime/psx/host/picker_runtime.cpp",
   "runtime/psx/host/picker_layout.cpp",

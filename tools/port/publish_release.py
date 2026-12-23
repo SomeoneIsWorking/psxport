@@ -30,7 +30,8 @@ PORT_TOOLS = Path(__file__).resolve().parent
 RELEASE_DIR = Path("build") / "release"
 RECORD = "packages.json"  # what `build` made, and from which commits
 NOTES = ("Bring your own disc: the first-run screen asks for it.\n\n"
-         "The macOS files, added a while after the others, have not been tried on a real Mac.")
+         "The macOS files are added a while after the others. The game starts on an Apple silicon Mac, but has not been "
+         "played there.")
 
 
 def run(command: Sequence[str], cwd: Path) -> str:
