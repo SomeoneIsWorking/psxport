@@ -14,7 +14,6 @@
 #include <limits>
 #include <lucent/log.h>
 #include <optional>
-#include <thread>
 
 namespace {
 
@@ -123,8 +122,7 @@ int Fmv::pace(double dueMs) {
     }
     feedAudio(now);
     const double wakeMs = std::min(dueMs, nextAudioQueueMs().value_or(dueMs));
-    std::this_thread::sleep_until(origin_ + std::chrono::duration_cast<psx::platform::HostClock::duration>(
-                                                std::chrono::duration<double, std::milli>(wakeMs)));
+    psx::platform::sleepUntilMs(psx::platform::hostMs(origin_) + wakeMs);
   }
   feedAudio(elapsedMs());
   return pressed;

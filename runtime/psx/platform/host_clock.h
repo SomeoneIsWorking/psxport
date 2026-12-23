@@ -1,9 +1,10 @@
 // host_clock.h — the host's monotonic wall clock.
 #pragma once
 
+#include <SDL3/SDL_timer.h>
+
 #include <chrono>
 #include <cstdint>
-#include <thread>
 
 namespace psx::platform {
 
@@ -23,11 +24,13 @@ inline double hostNowMs() {
   return hostMs(HostClock::now());
 }
 
-// Sleeps until the host clock reaches `dueMs`; a deadline already passed returns at once.
+// Sleeps until the host clock reaches `dueMs`; a deadline already passed returns at once. SDL's delay, not
+// std::this_thread: the Windows C++ library sleeps in whole milliseconds, which makes every present late by a
+// different amount (issue 0275).
 inline void sleepUntilMs(double dueMs) {
   const double waitMs = dueMs - hostNowMs();
   if (waitMs > 0.0) {
-    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(waitMs));
+    SDL_DelayNS(static_cast<Uint64>(waitMs * 1.0e6));
   }
 }
 
