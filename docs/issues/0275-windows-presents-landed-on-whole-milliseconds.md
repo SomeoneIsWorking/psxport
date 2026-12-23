@@ -33,8 +33,15 @@ rhythm breaks at random.
 The wait is `SDL_DelayNS`: a high-resolution waitable timer on Windows 10 1803 and later, `nanosleep` elsewhere. The movie
 player's wait is the same helper now.
 
-600 waits of 16.7153 ms under Wine, on a busy PC: median lateness 0.64 ms before, 0.20 ms after; median change from one
-step to the next 0.35 ms before, 0.10 ms after. Not measured on a Windows kernel.
+Measured on Windows (GitHub's hosted Windows Server 2025, build 26100), three turns each of 600 waits of 16.7153 ms:
+
+| | late p50 | late p99 | frame time p1 | p50 | p99 |
+|---|---|---|---|---|---|
+| before | 0.97-1.02 ms | 1.87-1.98 ms | 15.8-16.0 ms | 17.00 ms | 18.0 ms |
+| after | 0.29-0.30 ms | 0.70-1.11 ms | 16.0-16.3 ms | 16.55-16.59 ms | 17.3-17.4 ms |
+
+"Before" gives the player's own numbers, so this wait is what their log shows. What remains is the half-millisecond step of
+Windows' high-resolution timer.
 
 ## What stays
 
