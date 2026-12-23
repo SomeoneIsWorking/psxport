@@ -53,6 +53,10 @@ class RenderDevice;
 class RenderState;
 } // namespace psx::render
 
+namespace psx::host {
+class ProductUpdates;
+} // namespace psx::host
+
 class Game {
 public:
   const psx::config::Config config; // the launch configuration, fixed for this Game's life
@@ -122,6 +126,8 @@ public:
   std::string_view productName;
   // `<app describe>+psxport-<framework describe>` of the product's build; UNKNOWN(<reason>) is no identity.
   std::string_view buildIdentity = "UNKNOWN(no-product)";
+  // The product's updates for the menu; null in a build that has none.
+  psx::host::ProductUpdates *updates = nullptr;
   const psx::host::TitleIdentity *title = nullptr;
   // This run is a picture of the title in the selector: no player, so no prompt for one.
   bool nobodyPlays = false;

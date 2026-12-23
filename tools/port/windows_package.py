@@ -34,6 +34,7 @@ from port.release_package import (
     Refused,
     Title,
     audit_content,
+    package_name,
     release_version,
     resolve_title,
     run_checked,
@@ -97,7 +98,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[windows] import audit: {len(imports)} DLLs, all shipped with Windows")
         files = audit_content(title, work / title.name, "archive")
         print(f"[windows] content audit: {files} packaged files, 0 game files")
-        destination = (args.output or work / "out") / f"{title.name}-{version}-windows-x86_64.zip"
+        destination = (args.output or work / "out") / package_name(title, version, "windows-x86_64")
         archive(work / title.name, destination, epoch)
         print(f"[windows] artifact: {destination} ({destination.stat().st_size} bytes, sha256 {sha256(destination)})")
         return 0

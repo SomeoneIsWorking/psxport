@@ -74,6 +74,8 @@ Var<bool> cv_bug_report_clip("PSXPORT_BUG_REPORT_CLIP", true, kSaved);
 // Only a shown window reads it, so the player's window opens fullscreen.
 Var<bool> cv_fullscreen("fullscreen", true, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
 Var<bool> cv_touch_controls("touch_controls", true, {lucent::cvar::Persistence::Saved, "PSXPORT_TOUCH_CONTROLS"});
+Var<bool> cv_update_check("update_check", true, {lucent::cvar::Persistence::Saved, "PSXPORT_UPDATE_CHECK"});
+Var<std::string> cv_update_api("PSXPORT_UPDATE_API", "", kRunOnly);
 Var<std::string> cv_picker_titles("PSXPORT_PICKER_TITLES", "", kRunOnly);
 // The slug of the title last picked in the selector.
 Var<std::string> cv_last_title("last_title", "", kSaved);
@@ -114,6 +116,8 @@ const Registration kRegistration{
     cv_bug_report_clip,
     cv_fullscreen,
     cv_touch_controls,
+    cv_update_check,
+    cv_update_api,
     cv_picker_titles,
     cv_last_title,
     cv_nopace,
@@ -352,6 +356,20 @@ void setTouchControls(bool on) {
   cv_touch_controls.clear(Layer::Override);
   cv_touch_controls.set(on, Layer::Value);
   save_settings();
+}
+
+bool update_check() {
+  return cv_update_check.get() && (cv_show_window.get() || cv_update_check.has(Layer::Override));
+}
+
+void setUpdateCheck(bool on) {
+  cv_update_check.clear(Layer::Override);
+  cv_update_check.set(on, Layer::Value);
+  save_settings();
+}
+
+std::string update_api() {
+  return cv_update_api.get();
 }
 
 std::string picker_titles() {

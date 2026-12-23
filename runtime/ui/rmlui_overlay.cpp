@@ -210,6 +210,10 @@ void RmlOverlay::dumpMenu() const {
   }
 }
 
+std::string RmlOverlay::revealMenuRow(std::string_view id) {
+  return mMenu ? mMenu->reveal(id) : std::string();
+}
+
 // The menu's arrows and buttons would also drive the game, so an open menu holds the input.
 bool RmlOverlay::holdsInput() const {
   if (mBugReport) {

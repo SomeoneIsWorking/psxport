@@ -74,6 +74,9 @@ framework read these launch switches only there; they are not CVars and the runt
 | `repl` | `PSXPORT_REPL` | the stdin REPL drives the product loop, uncapped |
 | `fps60` | `PSXPORT_FPS60` | this run's 60 fps choice; unset leaves the saved setting |
 
+Updates (`docs/updates.md`): `PSXPORT_UPDATE_CHECK` turns the daily check on or off for a run (the player's choice is the
+settings file's `update_check=`), and `PSXPORT_UPDATE_API` names another release server for a trial.
+
 A set variable resolves exactly as a `BoolVar`'s environment layer does (`lucent::config::flag`). A setting the player changes
 at runtime is not config: 60 fps lives in `Mods::fps60` (`game.mods`), seeded from the settings file's
 `fps60=` line and overridden for the run by `Config::fps60`, which is never saved. A shown window's run (the

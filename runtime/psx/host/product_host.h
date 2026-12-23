@@ -3,6 +3,7 @@
 #include "watchdog.h"
 
 #include "first_run_setup.h"
+#include "product_updates.h"
 #include "run_budget.h"
 #include "title_availability.h"
 #include "title_catalog.h"
@@ -24,8 +25,9 @@ namespace psx::host {
 // The selector, then the chosen title, in one process; owns the window, device, watchdog and run budget.
 class ProductHost {
 public:
-  // `catalog` and `buildIdentity` must outlive the host; the product name is the window title.
-  ProductHost(const TitleCatalog &catalog, std::string_view buildIdentity);
+  // `catalog`, `buildIdentity` and `updates` (null in a build with none) must outlive the host; the product name is the
+  // window title.
+  ProductHost(const TitleCatalog &catalog, std::string_view buildIdentity, ProductUpdates *updates);
   ~ProductHost();
   ProductHost(const ProductHost &) = delete;
   ProductHost &operator=(const ProductHost &) = delete;
@@ -38,7 +40,10 @@ private:
   int start(int argc, char **argv);
   // The process-wide state a run needs; the watchdog is armed for exactly its lifetime.
   struct Process {
-    Process(const TitleCatalog &catalog, std::string_view buildIdentity, const psx::config::Config &launch);
+    Process(const TitleCatalog &catalog,
+            std::string_view buildIdentity,
+            const psx::config::Config &launch,
+            ProductUpdates *updates);
     Process(const Process &) = delete;
     Process &operator=(const Process &) = delete;
 
@@ -81,6 +86,7 @@ private:
 
   const TitleCatalog &catalog_;
   const std::string_view buildIdentity_;
+  ProductUpdates *const updates_;
   const psx::config::Config config_;
   std::unique_ptr<Process> process_;
 };

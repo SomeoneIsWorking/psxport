@@ -11,8 +11,8 @@
   },
   "lucent": {
     "git": "https://github.com/SomeoneIsWorking/lucent.git",
-    "ref": "2d9c49fc1c594ac11194bcaf0cdbed4b983d2487",
-    "revision": "2d9c49fc1c594ac11194bcaf0cdbed4b983d2487"
+    "ref": "a7b725a106678b26bb034712100c032c5e5d73ee",
+    "revision": "a7b725a106678b26bb034712100c032c5e5d73ee"
   },
   "msdfgen": {
     "git": "https://github.com/Chlumsky/msdfgen.git",
@@ -36,8 +36,8 @@
   },
   "target-platform": {
     "git": "https://github.com/SomeoneIsWorking/target-platform.git",
-    "ref": "376b622b9a82f947916574c89e64234bf38ec6bf",
-    "revision": "376b622b9a82f947916574c89e64234bf38ec6bf"
+    "ref": "1d77f23c11866e5f50351be7603f64577687a118",
+    "revision": "1d77f23c11866e5f50351be7603f64577687a118"
   },
   "touch-ui": {
     "git": "https://github.com/SomeoneIsWorking/touch-ui.git",

@@ -85,6 +85,7 @@ bool TitleSession::boot() {
   game.session.setReturnAvailable(selectorAvailable_);
   game.productName = catalog_.productName();
   game.buildIdentity = services_.buildIdentity;
+  game.updates = services_.updates;
   game.title = title_.identity;
   game.executable = title_.executable;
   if (panel_) {
@@ -200,6 +201,9 @@ void TitleSession::step() {
   services_.frameLoop.step(game.core, static_cast<std::uint32_t>(steps_));
   if (!panel_) {
     services_.budget.step();
+    if (services_.updates != nullptr) {
+      services_.updates->follow();
+    }
     game.repl.afterStep();
   }
   fieldTurn.endField(game.core, static_cast<std::uint32_t>(steps_));

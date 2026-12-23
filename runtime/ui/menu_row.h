@@ -113,6 +113,8 @@ public:
   }
   void set_editing(bool editing);
 
+  // The authored id of its action, toggle or adjust; empty for a row into a page.
+  std::string id() const;
   // The row as it stands: authored kind and id, label, and the decoded text in the DOM.
   std::string describe() const;
 

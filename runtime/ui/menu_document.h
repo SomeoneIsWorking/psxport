@@ -12,6 +12,7 @@
 //   <select-button open="<pane id>">                             a row that goes into a page (MenuPages)
 //   <pane id="..." title="...">                                  a page; with a <tab-bar>, the Nth tab's
 //   #page_title, #row_help                                       the open page's name and the focused row's help
+//   #updates, #update_notice                                    a release's updates (update_rows.h)
 //   #title_settings                                              every title setting no authored row shows
 //   #title_debug, #about, #debug_status, #video_readout          filled from the title's debug menu and the renderer
 // A setting or action the document leaves out is an error in the log at load: the menu must cover all of them.
@@ -74,6 +75,9 @@ public:
 
   // One page back; false on the root page or in a document of tabs.
   bool back();
+
+  // Shows the menu on the row wired to `id`, with the focus, and describes it; empty when no page has it.
+  std::string reveal(std::string_view id);
 
   // Every tab, pane and row with its kind, id, label and the text in the DOM, to the log.
   void dump() const;

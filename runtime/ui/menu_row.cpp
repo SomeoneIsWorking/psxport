@@ -13,6 +13,8 @@
 namespace psx::ui {
 namespace {
 
+constexpr const char *kIdAttributes[] = {"action", "toggle", "adjust"};
+
 class ModToggleBinding final : public RowBinding {
 public:
   ModToggleBinding(Mods *mods, std::string id) : mMods(mods), mId(std::move(id)) {}
@@ -219,12 +221,21 @@ bool MenuRow::move(int dir) {
   return true;
 }
 
+std::string MenuRow::id() const {
+  for (const char *attr : kIdAttributes) {
+    if (const std::string id = mRoot ? psx::ui::rmlAttributeText(*mRoot, attr, "") : std::string(); !id.empty()) {
+      return id;
+    }
+  }
+  return {};
+}
+
 std::string MenuRow::describe() const {
   if (!mRoot) {
     return "<no element>";
   }
   std::string kind = "INERT", id;
-  for (const char *attr : {"action", "toggle", "adjust"}) {
+  for (const char *attr : kIdAttributes) {
     const std::string v = psx::ui::rmlAttributeText(*mRoot, attr, "");
     if (!v.empty()) {
       kind = attr;

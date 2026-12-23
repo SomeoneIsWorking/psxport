@@ -23,6 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from port.launcher import APPIMAGE_BUILD
+from port.product_updates import origin_repository
+from port.release_package import Refused
 
 FRAMEWORK = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(FRAMEWORK / "vendor" / "ubuntu-build-image"))
@@ -31,26 +33,12 @@ import ubuntu_build_image  # noqa: E402
 # 22.04's libstdc++ 11 has no <format>; libc++ 20 is linked statically, so the package needs no newer GLIBCXX.
 CXX_RUNTIME = {"CXXFLAGS": "-stdlib=libc++", "LDFLAGS": "-stdlib=libc++ -static-libstdc++"}
 GLIBC_FLOOR = "2.35"
-GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
-
-
-class Refused(RuntimeError):
-    """The package could not be built."""
 
 
 def run(command: Sequence[str]) -> None:
     print(f"[appimage-container] {' '.join(command)}", flush=True)
     if subprocess.run(list(command), check=False).returncode != 0:
         raise Refused(f"{command[0]} failed")
-
-
-def origin_repository(root: Path) -> str:
-    completed = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, text=True,
-                               capture_output=True, check=False)
-    found = GITHUB_REMOTE.search(completed.stdout.strip()) if completed.returncode == 0 else None
-    if found is None:
-        raise Refused("the title has no GitHub origin to publish updates from; pass --update-repository")
-    return found.group(1)
 
 
 def in_container(engine: str, tag: str, root: Path, command: Sequence[str]) -> None:
@@ -73,6 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--engine", choices=("podman", "docker"), default="podman")
     parser.add_argument("--version", help="release version; defaults to git describe")
     parser.add_argument("--update-repository", metavar="OWNER/REPO", help="defaults to the title's origin")
+    parser.add_argument("--update-trial-key", metavar="KEY", help="consumer_build.py's, for update_check.py")
     parser.add_argument("--allow-dirty", action="store_true",
                         help="developer staging only; a release is built from a clean commit")
     args = parser.parse_args(argv)
@@ -89,8 +78,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         build = root / APPIMAGE_BUILD
         consumer = FRAMEWORK / "tools" / "port" / "consumer_build.py"
         packager = FRAMEWORK / "tools" / "port" / "appimage.py"
-        in_container(args.engine, tag, root, ["uv", "run", "--frozen", "python", str(consumer),
-                                              "--build", str(build), "--target", args.product])
+        compile_product = ["uv", "run", "--frozen", "python", str(consumer), "--build", str(build), "--target", args.product]
+        if args.version:
+            compile_product += ["--release-version", args.version]
+        if args.update_trial_key:
+            compile_product += ["--update-trial-key", args.update_trial_key]
+        in_container(args.engine, tag, root, compile_product)
         package = ["uv", "run", "--frozen", "python", str(packager), "--binary", str(build / "bin" / args.product),
                    "--max-glibc", GLIBC_FLOOR, "--output", str(root / "build" / "release"),
                    "--update-repository", args.update_repository or origin_repository(root)]

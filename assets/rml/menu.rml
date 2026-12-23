@@ -13,6 +13,8 @@
 			<tab>Game</tab>
 			<tab>About</tab>
 		</tab-bar>
+		<!-- A release's updates (runtime/ui/update_rows.h): this line shows only while a newer version is out. -->
+		<div id="update_notice"></div>
 		<content id="content">
 			<!-- NON-ASCII GLYPHS ARE NUMERIC CHARACTER REFERENCES: &#183; is "·", &#8212; is "—".
 			     Never write an HTML entity NAME here (middot, mdash, rarr, hellip, times, copy…).
@@ -83,6 +85,12 @@
 				<div class="section-heading">About</div>
 				<!-- Filled from the product, the title and its debug menu's About lines. -->
 				<div id="about"></div>
+				<div id="updates">
+					<div class="section-heading spaced">Updates</div>
+					<select-button action="update"><key>Newer Version</key><value></value></select-button>
+					<select-button toggle="update_check"><key>Look for Newer Versions Once a Day</key><value>On</value></select-button>
+					<div id="update_details" class="readout"></div>
+				</div>
 			</pane>
 		</content>
 	</window>

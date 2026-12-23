@@ -2,7 +2,8 @@
 
 Owns the x86-64 Windows archive of every title: the cross toolchain, the target libraries, the package
 and its audits. Rules it meets are the `release` skill's; `docs/appimage.md` is the Linux counterpart and
-shares its title identity, version and content audit (`tools/port/release_package.py`).
+shares its title identity, version and content audit (`tools/port/release_package.py`). A title with updates has no version
+in the archive's name (`docs/updates.md`).
 
 | piece | role |
 |---|---|

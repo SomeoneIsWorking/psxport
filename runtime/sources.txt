@@ -245,6 +245,7 @@ runtime/ui/menu_tab_bar.cpp # the <tab> row and which one is selected
 runtime/ui/menu_prompts.cpp # the button prompts in the active pad's glyphs
 runtime/ui/menu_readouts.cpp # the live video, debug status and title readout lines
 runtime/ui/menu_pages.cpp # the submenu stack of a document with no tab bar
+runtime/ui/update_rows.cpp # the product's updates: the row, the switch, the quiet line
 runtime/ui/menu_document.cpp # the tree over a title's menu.rml or assets/rml/menu.rml
 runtime/psx/platform/card_autosave.cpp # a title's autosave copies and backups beside the card
 runtime/ui/stage_band.cpp # the selector band over assets/rml/stage.rml

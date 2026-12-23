@@ -171,6 +171,11 @@ any non-system library (`docs/macos.md`); the release workflow builds it on `mac
 app is x86-64. Gaps: no run on a Mac, ad-hoc signature, and an arm64 release needs an Apple-silicon
 build machine. Android has none.
 
+Partial, updates: a title that turns them on checks for its next release and replaces itself from the menu
+(`docs/updates.md`). Evidence: Tekken 3's AppImage and its Windows archive under Wine updated from an older to a newer
+version, from a release on this computer signed with a test key. Gaps: no title has it on, no update from a public
+release yet, macOS has none.
+
 ### S022 — Mechanical structure/config/logging/tooling policy
 
 Canonical Python build/verification tooling runs through the checked-in `pyproject.toml`/`uv.lock`;

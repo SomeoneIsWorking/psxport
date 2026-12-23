@@ -16,7 +16,8 @@ doc is how psxport meets them.
 ## Inputs and outputs
 In: a clean title commit, its `packaging/linux/<app-id>.desktop` and SVG, its `LICENSE` or `COPYING`,
 optionally `<app-id>.metainfo.xml` (required when the licence is not MIT). Out:
-`build/release/<Name>-<version>-x86_64.AppImage` and its `.zsync`.
+`build/release/<Name>-<version>-x86_64.AppImage` and its `.zsync`; a title with updates has no version in the name
+(`docs/updates.md`).
 
 ## Invariants
 - No game content: the packager refuses disc-image suffixes, PS-X EXE headers and any file whose hash a

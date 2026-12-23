@@ -130,6 +130,9 @@ public:
   // With no QuitScope attached a window close ends the process.
   void drainEvents();
 
+  // End the run as a window close does.
+  void requestQuit();
+
   // The run that owns its end; null detaches.
   void attachQuitScope(QuitScope *scope) {
     mQuitScope = scope;

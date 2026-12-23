@@ -160,12 +160,17 @@ set(_psxport_lucent_options -DLUCENT_CHANNEL_ENV=PSXPORT_DEBUG -DLUCENT_LOG_FILE
 if(ANDROID)
   list(APPEND _psxport_lucent_options -DLUCENT_FORMAT_BACKEND=fmt "-Dfmt_DIR=${fmt_DIR}")
 endif()
+if(PSXPORT_UPDATE_VERSION AND WIN32)
+  list(APPEND _psxport_lucent_options -DLUCENT_BUILD_ZIP=ON "-DZLIB_LIBRARY=${ZLIB_LIBRARY}") # it unpacks a Windows package
+endif()
 psxport_dependency_prefix(lucent SOURCE "${PSXPORT_ROOT}/vendor/lucent" PACKAGE lucent RECIPE
   OPTIONS ${_psxport_lucent_options})
 # touch-ui (the on-screen pad) composes Lucent's touch router, so it is added once lucent::lucent exists.
 psxport_add_shared_dependency(touch-ui include/touch_ui/touch_ui.h)
 # bug-report's form edits a lucent::bug_report::Draft, so it is added once lucent::lucent exists too.
 psxport_add_shared_dependency(bug-report include/bug_report/form.h)
+
+include("${PSXPORT_ROOT}/cmake/product_updates.cmake")
 
 target_link_libraries(psxport PUBLIC
   lucent::lucent
@@ -220,6 +225,7 @@ function(psxport_add_product target)
     INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:psxport_internal,INTERFACE_INCLUDE_DIRECTORIES>")
   add_dependencies(${target} ${target}_product_entry)
   target_link_libraries(${target} PRIVATE psxport ${PRODUCT_LIBRARIES})
+  psxport_add_updates(${target})
   # <build>/bin/<target> is where the launcher, desktop shortcut and AppImage packager find the product;
   # exported symbols name the watchdog's backtrace frames.
   set_target_properties(${target} PROPERTIES

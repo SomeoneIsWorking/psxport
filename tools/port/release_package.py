@@ -18,6 +18,8 @@ from port import desktop_shortcut
 DISC_SUFFIXES = frozenset({".chd", ".cue", ".bin", ".iso", ".img", ".pbp", ".ccd", ".sub", ".mds", ".mdf"})
 PSX_EXE_MAGIC = b"PS-X EXE"
 LAUNCHER_MANIFEST = "recomplauncher.json"
+UPDATES_FIELD = "X-Psxport-Updates"
+PACKAGE_ENDINGS = {"linux-x86_64": "-x86_64.AppImage", "windows-x86_64": "-windows-x86_64.zip"}
 ARTIFACT_NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")
 
 
@@ -41,6 +43,7 @@ class Title:
     metainfo: Path | None
     licence: Path
     game_hashes: frozenset[str]
+    updates: bool  # its packages hold the updater (product_updates.py)
     launcher_manifest: Path | None  # recomplauncher.json, placed beside the program in every package
 
 
@@ -89,7 +92,8 @@ def resolve_title(root: Path) -> Title:
         entry = desktop_shortcut.resolve(root)
     except desktop_shortcut.ToolError as error:
         raise Refused(str(error)) from error
-    name = desktop_shortcut.field(entry.source.read_text(encoding="utf-8"), "Name")
+    text = entry.source.read_text(encoding="utf-8")
+    name = desktop_shortcut.field(text, "Name")
     artifact_name = "".join(c if c in ARTIFACT_NAME_CHARACTERS else "_" for c in name.replace(" ", "_")).strip("_")
     if not artifact_name:
         raise Refused(f"{entry.source} names no usable Name=")
@@ -103,9 +107,14 @@ def resolve_title(root: Path) -> Title:
                  metainfo=metainfo if metainfo.is_file() else None,
                  licence=licences[0],
                  game_hashes=game_hashes(root),
+                 updates=desktop_shortcut.field(text, UPDATES_FIELD) == "true",
                  launcher_manifest=launcher_manifest(root))
 
 
+def package_name(title: Title, version: str, platform: str) -> str:
+    """The file name of a release package. With updates it is the same in every release: the version before looks for
+    exactly that name."""
+    return (title.name if title.updates else f"{title.name}-{version}") + PACKAGE_ENDINGS[platform]
 
 
 def git_value(root: Path, arguments: Sequence[str]) -> str:

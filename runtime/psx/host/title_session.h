@@ -1,5 +1,6 @@
 #pragma once
 
+#include "product_updates.h"
 #include "run_budget.h"
 #include "title_availability.h"
 #include "title_catalog.h"
@@ -33,6 +34,7 @@ struct SessionServices {
   psx::input::QuitScope &quit;
   RunBudget &budget;
   std::string_view buildIdentity;
+  ProductUpdates *updates; // null in a build that has none
   // Tracks which Core the process-global devices are bound to across every session.
   psx::frame::FrameLoopShell frameLoop{};
   // PSXPORT_LOAD_STATE starts the process's first product session only; a title picked after a

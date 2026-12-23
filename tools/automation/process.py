@@ -10,7 +10,11 @@ class ToolError(RuntimeError):
 
 
 def cpu_jobs() -> int:
-    """Build parallelism from the affinity mask, so a cgroup-limited host is not oversubscribed."""
+    """Build parallelism: the caller's limit (a build queue's), else the affinity mask, so a cgroup-limited host is not
+    oversubscribed."""
+    limit = os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", "")
+    if limit.isdecimal() and int(limit) > 0:
+        return int(limit)
     if hasattr(os, "sched_getaffinity"):
         return max(1, len(os.sched_getaffinity(0)))
     return max(1, os.cpu_count() or 1)

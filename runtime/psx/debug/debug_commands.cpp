@@ -617,13 +617,17 @@ void session(const Call &call) {
                                                      : "session return REFUSED: this product has no title selector");
 }
 
-// Every row of the overlay with its live value; the menu itself is driven by injected keys and mouse.
+// Every row of the overlay with its live value, or the menu opened on one row; the menu itself is driven by injected
+// keys and mouse.
 void menu(const Call &call) {
-  const RmlOverlay &overlay = call.core.game->rml_overlay;
+  RmlOverlay &overlay = call.core.game->rml_overlay;
   if (!overlay.inited()) {
     call.reply("menu: overlay NOT initialised");
   } else if (!overlay.hasMenu()) {
     call.reply("menu: overlay is up but has NO DOCUMENT (check PSXPORT_ASSET_DIR)");
+  } else if (call.args.word(1) == "row") {
+    const std::string row = overlay.revealMenuRow(call.args.word(2));
+    call.reply(row.empty() ? "menu: no row has this id" : row);
   } else {
     overlay.dumpMenu();
     call.reply(lucent::format("menu dumped to the log ({})", overlay.visible() ? "shown" : "hidden"));
@@ -800,7 +804,10 @@ inline constexpr std::array kVerbs{
     Verb{"otwhere", "otwhere <packet> <ot-base> [entries]", "a packet's bucket in the last ordering table", &otWhere},
     Verb{"state", "state save|load <path>", "the whole machine, refused on any mismatch", &state},
     Verb{"session", "session return", "end this session and show the title selector", &session},
-    Verb{"menu", "menu", "every overlay row with its live value, to the log", &menu},
+    Verb{"menu",
+         "menu [row <id>]",
+         "every overlay row with its live value, to the log; or open the menu on a row and print it",
+         &menu},
     Verb{"key",
          "key <name|scancode> [down|up|tap] [frames]",
          "a keyboard key as SDL events (tap holds 6 input turns); a name with a space by number (224 Left Ctrl); hold "

@@ -87,6 +87,8 @@ public:
 
   // Every tab, pane and row with its live value, to the log (control channel `menu`).
   void dumpMenu() const;
+  // MenuDocument::reveal; empty with no menu too.
+  std::string revealMenuRow(std::string_view id);
 
 private:
   bool mInited = false;

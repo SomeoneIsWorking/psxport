@@ -106,6 +106,7 @@ PickerSession::Result PickerSession::run() {
   host_ = std::make_unique<Game>(runtime_, services_.presentation, services_.input, services_.config);
   host_->productName = catalog_.productName();
   host_->buildIdentity = services_.buildIdentity;
+  host_->updates = services_.updates;
   Core &core = host_->core;
   PickerLayout layout(content_.panelCount(),
                       PickerLayout::Motion{.selectedShare = host_->mods.pickerSelectedShare,
@@ -163,6 +164,9 @@ PickerSession::Result PickerSession::run() {
       host_->display.show();
     }
     services_.budget.step();
+    if (services_.updates != nullptr) {
+      services_.updates->follow();
+    }
     fieldTurn.endField(core, static_cast<std::uint32_t>(frame));
 
     if (picking && !settling_) {

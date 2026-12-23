@@ -1,0 +1,15 @@
+#include "update_identity.h"
+
+namespace psx::host {
+
+const UpdateIdentity kUpdateIdentity{
+    "@PSXPORT_UPDATE_VERSION@",
+    "@PSXPORT_UPDATE_PRODUCT@",
+    "@PSXPORT_UPDATE_REPOSITORY@",
+    "@PSXPORT_UPDATE_ASSET@",
+    "@PSXPORT_UPDATE_KEYS@",
+    "psxport-update|@PSXPORT_UPDATE_VERSION@|@PSXPORT_UPDATE_PRODUCT@|@PSXPORT_UPDATE_REPOSITORY@|"
+    "@PSXPORT_UPDATE_ASSET@|@PSXPORT_UPDATE_KEYS@|",
+};
+
+} // namespace psx::host

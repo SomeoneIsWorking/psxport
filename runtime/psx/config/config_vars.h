@@ -68,6 +68,10 @@ void setFullscreen(bool on);
 // The player's saved choice to show the on-screen pad on a touchscreen; PSXPORT_TOUCH_CONTROLS overrides it.
 bool touch_controls();
 void setTouchControls(bool on);
+// The player's saved choice to look for a newer version once a day; a hidden run looks only with PSXPORT_UPDATE_CHECK.
+bool update_check();
+void setUpdateCheck(bool on);
+std::string update_api();    // PSXPORT_UPDATE_API: where releases are read from, for a trial; empty is GitHub
 std::string picker_titles(); // PSXPORT_PICKER_TITLES: panel slugs, empty for every provisioned title
 // The slug of the title last picked in the selector, saved with the player's settings; empty before the first pick.
 std::string last_title();

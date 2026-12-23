@@ -40,6 +40,7 @@ from port.release_package import (
     Refused,
     Title,
     audit_content,
+    package_name,
     read_json,
     release_version,
     resolve_title,
@@ -289,7 +290,7 @@ def update_information(title: Title, repository: str) -> str:
     owner, separator, name = repository.partition("/")
     if not separator or not owner or not name or "/" in name or "|" in repository:
         raise Refused(f"--update-repository {repository!r} is not OWNER/REPO")
-    return f"gh-releases-zsync|{owner}|{name}|latest|{title.name}-*-x86_64.AppImage.zsync"
+    return f"gh-releases-zsync|{owner}|{name}|latest|{package_name(title, '*', 'linux-x86_64')}.zsync"
 
 
 def build_appimage(title: Title, space: Workspace, output: Path, version: str, epoch: int,
@@ -297,7 +298,7 @@ def build_appimage(title: Title, space: Workspace, output: Path, version: str, e
     appimagetool = space.extract(tools["appimagetool"])
     runtime = space.download(tools["runtime"])
     output.mkdir(parents=True, exist_ok=True)
-    destination = output / f"{title.name}-{version}-x86_64.AppImage"
+    destination = output / package_name(title, version, "linux-x86_64")
     destination.unlink(missing_ok=True)
     environment = os.environ.copy()
     environment.update({"ARCH": "x86_64", "VERSION": version, "SOURCE_DATE_EPOCH": str(epoch)})

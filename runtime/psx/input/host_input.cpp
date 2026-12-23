@@ -156,15 +156,18 @@ void psx::input::HostInput::drainEvents() {
       overlay->event(&event);
     }
     if (event.type == SDL_EVENT_QUIT) {
-      if (mQuitScope != nullptr) {
-        mQuitScope->request();
-      } else {
-        exit(0);
-      }
+      requestQuit();
     }
   }
   mInjection.afterDrain();
 #endif
+}
+
+void psx::input::HostInput::requestQuit() {
+  if (mQuitScope == nullptr) {
+    exit(0);
+  }
+  mQuitScope->request();
 }
 
 void psx::input::HostInput::followMouseLook(psx::render::RenderWindow &window, bool wanted) {

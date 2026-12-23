@@ -31,3 +31,6 @@
 [submodule "vendor/ubuntu-build-image"]
 	path = vendor/ubuntu-build-image
 	url = https://github.com/SomeoneIsWorking/ubuntu-build-image.git
+[submodule "vendor/self-update"]
+	path = vendor/self-update
+	url = https://github.com/SomeoneIsWorking/self-update.git

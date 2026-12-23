@@ -200,6 +200,21 @@ select-button value span.part.selected {
 	text-decoration: underline;
 }
 
+/* A newer version is out: one line under the tabs. */
+#update_notice {
+	display: block;
+	flex: 0 0 auto;
+	padding: 6dp 24dp;
+	font-size: 15dp;
+	color: #C2A42D;
+	border-bottom: 1dp rgba(146, 135, 91, 25%);
+}
+
+#update_details {
+	font-size: 17dp;
+	white-space: pre-line;
+}
+
 /* --- Scrollbar --------------------------------------------------------------------------- */
 scrollbarvertical {
 	width: 8dp;

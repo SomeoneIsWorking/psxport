@@ -7,6 +7,7 @@
 #include "mouse_look.h"
 #include "rml_text.h"
 #include "ui_component.h"
+#include "update_rows.h"
 
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -65,6 +66,7 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
 
   // Before the first tab selection below, which refreshes them.
   mReadouts = &adopt<MenuReadouts>(mDoc, mGame);
+  adopt<UpdateRows>(mDoc, mGame);
   adopt<MenuPrompts>(mDoc, mGame != nullptr ? &mGame->hostInput.glyphs() : nullptr);
 
   if (Rml::Element *bar = mDoc->QuerySelector("tab-bar")) {
@@ -207,7 +209,11 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
   if (id.empty()) {
     id = psx::ui::rmlAttributeText(*row, kAttrAdjust, "");
   }
-  mShownIds.insert(id.empty() ? psx::ui::rmlAttributeText(*row, kAttrToggle, "") : id);
+  const std::string shown = id.empty() ? psx::ui::rmlAttributeText(*row, kAttrToggle, "") : id;
+  mShownIds.insert(shown);
+  if (UpdateRows::knows(shown)) {
+    return UpdateRows::bind(shown, mGame);
+  }
   if (id.rfind(kTitleDebugPrefix, 0) == 0) {
     if (std::unique_ptr<RowBinding> binding = mDebugRows.bind(id)) {
       return binding;
@@ -292,6 +298,15 @@ void MenuDocument::report_uncovered() const {
   for (const char *host : {kTitleDebugHostId, kAboutHostId, "debug_status", "video_readout"}) {
     if (mDoc->GetElementById(host) == nullptr) {
       missing += std::string(" #") + host;
+    }
+  }
+  if (mGame != nullptr && mGame->updates != nullptr) {
+    need(UpdateRows::kUpdate);
+    need(UpdateRows::kCheck);
+    for (const char *element : UpdateRows::kElements) {
+      if (mDoc->GetElementById(element) == nullptr) {
+        missing += std::string(" #") + element;
+      }
     }
   }
   if (!missing.empty()) {
@@ -386,6 +401,29 @@ void MenuDocument::show() {
     }
     mPages->current()->focus_first_row();
   }
+}
+
+std::string MenuDocument::reveal(std::string_view id) {
+  for (std::size_t i = 0; i < mPanes.size(); ++i) {
+    for (MenuRow *row : mPanes[i]->rows()) {
+      if (row->id() != id) {
+        continue;
+      }
+      if (!mVisible) {
+        show();
+      }
+      if (mTabBar && mTabBar->active() != static_cast<int>(i)) {
+        mTabBar->select(static_cast<int>(i));
+      }
+      if (mPages && mPages->current() != mPanes[i]) {
+        open_page(mPanes[i]->root()->GetId());
+      }
+      row->focus();
+      row->root()->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
+      return row->describe();
+    }
+  }
+  return {};
 }
 
 void MenuDocument::hide() {
