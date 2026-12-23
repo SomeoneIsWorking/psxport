@@ -22,3 +22,4 @@ CHD, and the text says so.
 - 2026-12-23: `TitleIdentity::discCrc32`; the setup screen names it when a title has one. Vagrant Story has it (EB695A2E, 319,151
   sectors, computed from the user's disc and equal to the published dump's), in its README too. The other titles are to do, and
   so is the one table that both would come from.
+- 2026-12-23: Mega Man X4 (84774766) and Toy Story 2 (5942DB1F, 269,186 sectors, equal to the published dump's) have it.
