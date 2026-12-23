@@ -714,6 +714,7 @@ private:
   std::optional<ReadBackShift> readBackShift(const DrawPrimitive &primitive) const;
 
   PlaneClips planeClips(const RecordDrawState &state) const;
+  bool pushEdgeClips(const RecordDrawState &state, PlaneClips &clips) const;
   // A primitive's: a margins-only one (DrawPrimitive::marginsOnly) keeps only the margin canvases' margins.
   PlaneClips planeClips(const DrawPrimitive &primitive) const;
   void target(int plane);
@@ -863,6 +864,37 @@ private:
   bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
 };
 
+// The clips of a draw area standing at its buffer's drawn edge (RecordDrawState::areaEdge): the part still inside the
+// buffer, and the part in each margin. False when no margin canvas holds the area, or it is as wide as its buffer: an
+// element that puts the whole picture's area back.
+bool RecordPlanner::Builder::pushEdgeClips(const RecordDrawState &state, PlaneClips &clips) const {
+  const Clip area = nativeClip(state);
+  for (std::size_t i = 0; i < canvases_.size(); i++) {
+    const RecordCanvas &canvas = canvases_[i];
+    const RecordRect &buffer = canvas.buffer;
+    if (canvas.crop() || area.x0 < buffer.x0 || area.x1 >= buffer.x1 || area.y0 >= buffer.y1 || area.y1 < buffer.y0) {
+      continue;
+    }
+    if (area.x0 == buffer.x0 && area.x1 == buffer.x1 - 1) {
+      return false;
+    }
+    const int dx = state.areaEdge < 0 ? -canvas.left : canvas.right;
+    const int y0 = std::max(area.y0, buffer.y0);
+    const int y1 = std::min(area.y1, buffer.y1 - 1);
+    const auto push = [&](int plane, int x0, int x1) {
+      const Clip clip{std::max(area.x0 + dx, x0), y0, std::min(area.x1 + dx, x1), y1};
+      if (clip.x0 <= clip.x1 && clip.y0 <= clip.y1) {
+        clips.push_back(PlaneClip{plane, clip});
+      }
+    };
+    push(0, buffer.x0, buffer.x1 - 1);
+    push(1 + static_cast<int>(i), buffer.x0 - canvas.left, buffer.x0 - 1);
+    push(1 + static_cast<int>(i), buffer.x1, buffer.x1 - 1 + canvas.right);
+    return true;
+  }
+  return false;
+}
+
 PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) const {
   const Clip area = nativeClip(state);
   PlaneClips clips;
@@ -881,6 +913,9 @@ PlaneClips RecordPlanner::Builder::planeClips(const RecordDrawState &state) cons
         clips.push_back(PlaneClip{1 + static_cast<int>(i), clip});
       }
     }
+    return clips;
+  }
+  if (state.areaEdge != 0 && pushEdgeClips(state, clips)) {
     return clips;
   }
   clips.push_back({0, area});

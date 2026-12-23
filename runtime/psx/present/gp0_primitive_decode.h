@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -63,9 +64,25 @@ template <class Visit> void forEachPlacedWord(std::span<const std::uint32_t> wor
     visit(at);
   }
 }
-// Every vertex position of the GP0 commands in `words` moved `dx` columns, as the halfword add a guest store makes;
+// Every vertex position of the GP0 commands in `words` moved `dx` columns, as the halfword add a guest store makes, and
+// a drawing area marked as standing at the drawn picture's edge on that side (Gp0Command::drawAreaEdge);
 // false, with `words` untouched, when they end inside a command or a poly-line without its terminator.
 bool moveVerticesX(std::span<std::uint32_t> words, int dx);
+// The columns [left, right) everything the GP0 commands in `words` draw covers, before the draw offset; empty for
+// commands that draw nothing.
+struct PacketColumns {
+  int left = INT_MAX;
+  int right = INT_MIN;
+
+  [[nodiscard]] bool empty() const {
+    return left >= right;
+  }
+  void include(int first, int end) {
+    left = std::min(left, first);
+    right = std::max(right, end);
+  }
+};
+PacketColumns packetColumns(std::span<const std::uint32_t> words);
 // The polygon vertex at `words[index]`, advancing `index`; a flat polygon's later vertices take
 // `first`'s colour. Position is as written, before the draw offset.
 present::RecordVertex polygonVertex(std::span<const std::uint32_t> words,

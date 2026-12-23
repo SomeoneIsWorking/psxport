@@ -215,6 +215,15 @@ public:
                       static_cast<int>((word_ >> kDrawAreaAxisShift) & kSpriteWidthMask)};
   }
 
+  // E3/E4, bits 20 and 21, which the GPU ignores: a host move's mark that the area stands at the drawn picture's left
+  // (-1) or right (1) edge; 0 for the guest's own.
+  constexpr int drawAreaEdge() const {
+    return (word_ & kDrawAreaAtEdge) == 0u ? 0 : (word_ & kDrawAreaAtRightEdge) == 0u ? -1 : 1;
+  }
+  static constexpr std::uint32_t drawAreaEdgeBits(int edge) {
+    return edge == 0 ? 0u : kDrawAreaAtEdge | (edge > 0 ? kDrawAreaAtRightEdge : 0u);
+  }
+
   // A fill, copy or transfer corner: X in bits 0..9, Y in bits 16..24.
   constexpr Gp0VramPos rectCorner() const {
     return Gp0VramPos{static_cast<int>(word_ & kSpriteWidthMask),
@@ -368,6 +377,8 @@ private:
   static constexpr std::uint32_t kFillRectHeightMask = 0x1FFu; // 9 bits
   static constexpr unsigned kRectCornerAxisShift = 16;
   static constexpr unsigned kDrawAreaAxisShift = 10;
+  static constexpr std::uint32_t kDrawAreaAtEdge = 1u << 20;
+  static constexpr std::uint32_t kDrawAreaAtRightEdge = 1u << 21;
   static constexpr unsigned kDrawOffsetAxisShift = 11;
   static constexpr std::uint32_t kMaskSetBit = 0x1u;
   static constexpr std::uint32_t kMaskCheckBit = 0x2u;

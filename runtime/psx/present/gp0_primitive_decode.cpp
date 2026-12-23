@@ -1,6 +1,7 @@
 // gp0_primitive_decode.cpp — GP0 draw packet decoding.
 #include "gp0_primitive_decode.h"
 
+#include "record_geometry.h"
 #include "vram_pixel.h"
 
 #include <cmath>
@@ -36,6 +37,43 @@ void decodeLineEnds(std::span<const std::uint32_t> words, present::RecordVertex 
   const Gp0VertexPos p1 = Gp0Command(words[gouraud ? 3 : 2]).vertexPos();
   to.x = p1.x;
   to.y = p1.y;
+}
+
+// Calls `command(at, length)` for each GP0 command in `words` and `point(at)` for each position word of a poly-line;
+// false when they end inside a command or a poly-line without its terminator.
+template <class Command, class Point>
+bool walkPacket(std::span<const std::uint32_t> words, Command &&command, Point &&point) {
+  for (std::size_t at = 0; at < words.size();) {
+    const Gp0Command head(words[at]);
+    if (!head.isPolyLine()) {
+      const std::size_t length = Gp0Command::packetWordCount(words[at]);
+      if (at + length > words.size()) {
+        return false;
+      }
+      command(at, length);
+      at += length;
+      continue;
+    }
+    // Colour, point, then a point per word (flat) or a colour and point per pair (shaded), up to the terminator.
+    const bool gouraud = head.flags().gouraud;
+    std::size_t word = 1;
+    bool terminated = false;
+    for (; at + word < words.size(); ++word) {
+      if (Gp0Command::isPolyLineTerminatorSlot(static_cast<unsigned>(word), gouraud) &&
+          Gp0Command::isPolyLineTerminator(words[at + word])) {
+        terminated = true;
+        break;
+      }
+      if (!gouraud || (word & 1u) != 0u) {
+        point(at + word);
+      }
+    }
+    if (!terminated) {
+      return false;
+    }
+    at += word + 1;
+  }
+  return true;
 }
 
 } // namespace
@@ -75,44 +113,52 @@ bool moveVerticesX(std::span<std::uint32_t> words, int dx) {
   // Positions first, so a refused packet is left as it was.
   std::array<std::size_t, 256> positions{};
   std::size_t count = 0;
-  for (std::size_t at = 0; at < words.size();) {
-    const Gp0Command command(words[at]);
-    if (command.isPolyLine()) {
-      // Colour, point, then a point per word (flat) or a colour and point per pair (shaded), up to the terminator.
-      const bool gouraud = command.flags().gouraud;
-      std::size_t word = 1;
-      bool terminated = false;
-      for (; at + word < words.size(); ++word) {
-        if (Gp0Command::isPolyLineTerminatorSlot(static_cast<unsigned>(word), gouraud) &&
-            Gp0Command::isPolyLineTerminator(words[at + word])) {
-          terminated = true;
-          break;
+  std::array<std::size_t, 256> areas{};
+  std::size_t areaCount = 0;
+  const bool whole = walkPacket(
+      words,
+      [&](std::size_t at, std::size_t /*length*/) {
+        const Gp0Command command(words[at]);
+        if (command.opcode() == Gp0Opcode::SetDrawAreaTopLeft ||
+            command.opcode() == Gp0Opcode::SetDrawAreaBottomRight) {
+          areas[areaCount++] = at;
         }
-        if (!gouraud || (word & 1u) != 0u) {
+        forEachVertexWord(command, [&](std::size_t word) {
           positions[count++] = at + word;
-        }
-      }
-      if (!terminated) {
-        return false;
-      }
-      at += word + 1;
-      continue;
-    }
-    const std::size_t length = Gp0Command::packetWordCount(words[at]);
-    if (at + length > words.size()) {
-      return false;
-    }
-    forEachVertexWord(command, [&](std::size_t word) {
-      positions[count++] = at + word;
-    });
-    at += length;
+        });
+      },
+      [&](std::size_t point) {
+        positions[count++] = point;
+      });
+  if (!whole) {
+    return false;
   }
   for (std::size_t i = 0; i < count; ++i) {
     std::uint32_t &word = words[positions[i]];
     const auto x = static_cast<std::uint16_t>(static_cast<std::int16_t>(word & 0xFFFFu) + dx);
     word = (word & 0xFFFF0000u) | x;
   }
+  for (std::size_t i = 0; i < areaCount; ++i) {
+    words[areas[i]] |= Gp0Command::drawAreaEdgeBits(dx);
+  }
   return true;
+}
+
+PacketColumns packetColumns(std::span<const std::uint32_t> words) {
+  PacketColumns columns;
+  walkPacket(
+      words,
+      [&](std::size_t at, std::size_t length) {
+        if (const auto primitive = decodePacketPrimitive({.words = words.subspan(at, length), .places = {}})) {
+          const RecordRect bounds = primitiveBounds(*primitive);
+          columns.include(bounds.x0, bounds.x1);
+        }
+      },
+      [&](std::size_t point) {
+        const int x = Gp0Command(words[point]).vertexPos().x;
+        columns.include(x, x + 1);
+      });
+  return columns;
 }
 
 present::RecordVertex polygonVertex(std::span<const std::uint32_t> words,

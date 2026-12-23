@@ -13,7 +13,8 @@ unchanged, and menus keep their own layout.
 
 An element moves as one piece, by the margin on its side, at the place the title draws it: `anchorHudElement`
 (`runtime/psx/present/hud_anchor_packets.h`) for one the guest draws. The distance to the edge is the one it had in 4:3.
-An element that slides in from off screen starts beyond the wide picture's edge.
+An element with a drawing area of its own (C-12's visor panel, Vagrant Story's map) takes it along: moving its E3/E4 packet
+puts the clip at the drawn picture's edge. An element that slides in from off screen starts beyond the wide picture's edge.
 
 | Title | State |
 |---|---|
@@ -21,6 +22,6 @@ An element that slides in from off screen starts beyond the wide picture's edge.
 | Crash 1/2/3 | no owner found: fruit, crates and lives |
 | Spyro 1/2/3 | has it (each title's `hud_anchor`): the counters, and each level's own HUD (flights, speedways, bosses, map) since psx-spyro issue 0281 |
 | Tekken 3 | no owner found: the health bars run from the centre outwards, so decide with a picture |
-| C-12, Vagrant Story | no owner found: check their gauges |
+| C-12, Vagrant Story | has it (`game/render/hud_anchor`, `game/render/battle_hud`), the clip of an element that has one included |
 
 Next step for each remaining title is a 16:9 picture in play, then its anchor and a new README picture.

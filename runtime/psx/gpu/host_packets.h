@@ -91,7 +91,8 @@ public:
                    PacketView packet,
                    std::uint32_t site);
   // The walk from `rootGuestAddress` draws the packet of `nodeGuestAddress` with every vertex `dx` columns right;
-  // guest RAM keeps what the guest wrote. Moves of one node add up.
+  // guest RAM keeps what the guest wrote. Moves of one node add up. A drawing area in the packet goes to the drawn
+  // picture's edge on that side (RecordDrawState::areaEdge), so an element's move by that margin takes its clip along.
   void moveX(Core &core, std::uint32_t rootGuestAddress, std::uint32_t nodeGuestAddress, int dx);
   // The walk from `rootGuestAddress` draws `words`, as many as the node's packet holds, in place of the packet of
   // `nodeGuestAddress`; its moves apply to them and guest RAM keeps what the guest wrote. A later replacement of

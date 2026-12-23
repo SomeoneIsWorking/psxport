@@ -61,9 +61,11 @@ RecordRect primitiveBounds(const present::DrawPrimitive &primitive) {
 RecordRect drawBounds(const present::DrawPrimitive &primitive) {
   RecordRect rect = primitiveBounds(primitive);
   const present::RecordDrawState &state = primitive.state;
-  rect.x0 = std::max({rect.x0, state.clipX0, 0});
+  // An area at the drawn picture's edge clips past these corners; its rows and VRAM bound what it may reach.
+  const bool atEdge = state.areaEdge != 0;
+  rect.x0 = std::max(rect.x0, atEdge ? 0 : std::max(state.clipX0, 0));
   rect.y0 = std::max({rect.y0, state.clipY0, 0});
-  rect.x1 = std::min({rect.x1, state.clipX1 + 1, kVramWidth});
+  rect.x1 = std::min(rect.x1, atEdge ? kVramWidth : std::min(state.clipX1 + 1, kVramWidth));
   rect.y1 = std::min({rect.y1, state.clipY1 + 1, kVramHeight});
   if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0) {
     return {};

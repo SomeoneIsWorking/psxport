@@ -48,6 +48,9 @@ struct RecordDrawState {
   int windowOffsetY = 0;
   bool maskSet = false;
   bool maskCheck = false;
+  // The draw area stands as many columns past its corners as the margin at the drawn picture's left (-1) or right (1)
+  // edge is wide (HostPackets::moveX on a drawing-area packet). Not in a saved state: the next frame sets it again.
+  int areaEdge = 0;
 
   bool operator==(const RecordDrawState &) const = default;
 };

@@ -148,12 +148,14 @@ void Gp0DrawState::execute(std::span<const std::uint32_t> command) {
     const Gp0VramPos corner = head.drawAreaCorner();
     state.clipX0 = corner.x;
     state.clipY0 = corner.y;
+    state.areaEdge = head.drawAreaEdge();
     return;
   }
   case Gp0Opcode::SetDrawAreaBottomRight: {
     const Gp0VramPos corner = head.drawAreaCorner();
     state.clipX1 = corner.x;
     state.clipY1 = corner.y;
+    state.areaEdge = head.drawAreaEdge();
     return;
   }
   case Gp0Opcode::SetDrawOffset: {
@@ -193,9 +195,11 @@ std::array<std::uint32_t, 6> environmentWords(const Gp0DrawRegisters &registers)
                       axis(s.windowMaskX, 0x1Fu, 0) | axis(s.windowMaskY, 0x1Fu, 5) | axis(s.windowOffsetX, 0x1Fu, 10) |
                           axis(s.windowOffsetY, 0x1Fu, 15)),
       environmentWord(Gp0Opcode::SetDrawAreaTopLeft,
-                      axis(s.clipX0, kAreaAxisMask, 0) | axis(s.clipY0, kAreaAxisMask, 10)),
+                      axis(s.clipX0, kAreaAxisMask, 0) | axis(s.clipY0, kAreaAxisMask, 10) |
+                          Gp0Command::drawAreaEdgeBits(s.areaEdge)),
       environmentWord(Gp0Opcode::SetDrawAreaBottomRight,
-                      axis(s.clipX1, kAreaAxisMask, 0) | axis(s.clipY1, kAreaAxisMask, 10)),
+                      axis(s.clipX1, kAreaAxisMask, 0) | axis(s.clipY1, kAreaAxisMask, 10) |
+                          Gp0Command::drawAreaEdgeBits(s.areaEdge)),
       environmentWord(Gp0Opcode::SetDrawOffset,
                       axis(s.offsetX, kOffsetAxisMask, 0) | axis(s.offsetY, kOffsetAxisMask, 11)),
       environmentWord(Gp0Opcode::SetMaskBits, bit(s.maskSet, 1u) | bit(s.maskCheck, 2u)),
