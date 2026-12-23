@@ -27,7 +27,6 @@ public:
     std::uint32_t controlFire = 0;     // CdControlF(cmd, param)
     std::uint32_t sync = 0;            // CdSync(noblock, result)
     std::uint32_t searchFile = 0;      // CdSearchFile(loc, name)
-    std::uint32_t getSector = 0;       // CdGetSector(dest, words)
   };
 
   // `readySlot` is libcd's CdReadyCallback pointer; zero means the title has none.
@@ -52,7 +51,6 @@ public:
   void controlFire(Core &core) const; // no result buffer
   void sync(Core &core) const;        // v0 = 2
   void searchFile(Core &core) const;
-  void getSector(Core &core) const;
 
   std::uint32_t readySlot() const {
     return readySlot_;

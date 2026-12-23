@@ -73,7 +73,6 @@ void StockLibcd::bind(Game &game) const & {
   table.bindStock(entries_.controlFire, entry<&StockLibcd::controlFire>);
   table.bindStock(entries_.sync, entry<&StockLibcd::sync>);
   table.bindStock(entries_.searchFile, entry<&StockLibcd::searchFile>);
-  table.bindStock(entries_.getSector, entry<&StockLibcd::getSector>);
 }
 
 psx::cpu::ExecutionResult StockLibcd::callReady(Core &core, std::uint32_t callback) const {
@@ -225,59 +224,6 @@ void StockLibcd::controlFire(Core &core) const {
 void StockLibcd::sync(Core &core) const {
   core.game->cd.stockResponse.publish(core, core.r[psx::cpu::kA1]);
   core.r[psx::cpu::kV0] = 2;
-}
-
-// CdGetSector(dest, words): pops the sector at the Setloc position as the data FIFO presents it, the
-// header and subheader first (past the 12-byte sync), advancing the head per whole sector.
-void StockLibcd::getSector(Core &core) const {
-  const std::uint32_t dest = core.r[psx::cpu::kA0];
-  const std::uint32_t words = core.r[psx::cpu::kA1];
-  Cd &cd = core.game->cd;
-  if (cd.setloc_lba < 0) {
-    lucent::error("cd", "CdGetSector(dest=0x{:08X}, {} words) with no Setloc; no sector to serve", dest, words);
-    core.r[psx::cpu::kV0] = 1;
-    return;
-  }
-  const std::uint32_t need = words * 4u;
-  std::uint32_t done = 0;
-  while (done < need) {
-    constexpr int kSyncSkip = 12;
-    if (cd.sec_pos >= cd.sec_len) {
-      const auto lba = static_cast<std::uint32_t>(cd.setloc_lba);
-      if (!core.game->disc.readRaw(lba, cd.sec_raw, sizeof cd.sec_raw)) {
-        lucent::error(
-            "cd", "CdGetSector: LBA {} unreadable; {} of {} bytes delivered, rest not written", lba, done, need);
-        core.r[psx::cpu::kV0] = 1;
-        return;
-      }
-      cd.sec_lba = static_cast<std::int32_t>(lba);
-      lucent::debug("cd",
-                    "sector LBA {} header {:02X}:{:02X}:{:02X} mode {:02X}",
-                    lba,
-                    cd.sec_raw[12],
-                    cd.sec_raw[13],
-                    cd.sec_raw[14],
-                    cd.sec_raw[15]);
-      cd.sec_pos = kSyncSkip;
-      cd.sec_len = static_cast<int>(sizeof cd.sec_raw);
-      cd.setloc_lba = static_cast<std::int32_t>(lba + 1);
-    }
-    const auto avail = static_cast<std::uint32_t>(cd.sec_len - cd.sec_pos);
-    const std::uint32_t n = need - done < avail ? need - done : avail;
-    core.mem_write(dest + done,
-                   std::span<const std::uint8_t>(cd.sec_raw + cd.sec_pos, n),
-                   psx::cpu::ExecutableWriteSource::ModuleLoad);
-    cd.sec_pos += static_cast<int>(n);
-    done += n;
-  }
-  lucent::debug("cd",
-                "CdGetSector {} words -> 0x{:08X} (sector LBA {}, cursor {}/{})",
-                words,
-                dest,
-                cd.sec_lba,
-                cd.sec_pos,
-                cd.sec_len);
-  core.r[psx::cpu::kV0] = 0;
 }
 
 // CdRead(sectors, buf, mode): the whole read, synchronously, from the Setloc position, framed by the guest's mode.

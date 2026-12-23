@@ -15,7 +15,7 @@ rules are the `decomp-split` skill's; the overview over all projects is `DECOMP-
 | 1 | Mega Man X4: `SomeoneIsWorking/mmx4`, our fork of `sozud/mmx4` (AGPL-3.0, as the port itself; nothing of it enters psxport), holds the notes and the port's names | done 2026-12-23 |
 | 2 | Crash Bash: `SomeoneIsWorking/crash_bash_decomp`, our fork of `jake-r-r-w/crash_bash_decomp` (MIT), holds the notes and the port's names | done 2026-12-23 |
 | 3 | Tomba: the overlay names of `docs/guest-addresses.md` are in the decomps' maps; 25 wait for their overlay in the decomp's `docs/unplaced-overlay-names.md`. The list stays as the index of native owners | done 2026-12-23 |
-| 4 | Addresses generated from the pinned decomps at build time, title by title | C-12 done 2026-12-23 (`psx-c12`, `game/facts/title_facts.h`); then the title whose release comes next |
+| 4 | Addresses generated from the pinned decomps at build time, title by title | C-12 (`psx-c12`, `game/facts/title_facts.h`) and Crash 1/2/3 (`psx-crash` plan 0001) done 2026-12-23; then the title whose release comes next |
 
 ## How a title takes its addresses
 
