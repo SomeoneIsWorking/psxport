@@ -48,12 +48,19 @@ psxport_add_shared_dependency(setup-ui include/setup_ui/setup_ui.h)
 # same ignored file as their BYPRODUCT, so cleaning one build could delete another build's input.
 include(${PSXPORT_ROOT}/cmake/gpu_shaders.cmake)
 
+# <out> becomes the absolute paths of the sources <list> names, one a line from <root>, `#` before a note: the list a
+# build.toml reads too, so both builds have the same sources.
+function(psxport_read_sources out root list)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${root}/${list}")
+  file(STRINGS "${root}/${list}" sources REGEX "^[^#]" ENCODING UTF-8)
+  list(TRANSFORM sources REPLACE "[ \t]*#.*$" "")
+  list(TRANSFORM sources PREPEND "${root}/")
+  set(${out} "${sources}" PARENT_SCOPE)
+endfunction()
+
 # ---- framework source list (PSX-generic; no consumer title sources) ----------------------------
 # All of runtime/psx/** + the vendored Beetle MDEC/SPU C backends + the RmlUi SDL backend.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PSXPORT_ROOT}/runtime/sources.txt")
-file(STRINGS "${PSXPORT_ROOT}/runtime/sources.txt" PSXPORT_FRAMEWORK_SRC REGEX "^[^#]" ENCODING UTF-8)
-list(TRANSFORM PSXPORT_FRAMEWORK_SRC REPLACE "[ \t]*#.*$" "")
-list(TRANSFORM PSXPORT_FRAMEWORK_SRC PREPEND "${PSXPORT_ROOT}/")
+psxport_read_sources(PSXPORT_FRAMEWORK_SRC "${PSXPORT_ROOT}" runtime/sources.txt)
 list(APPEND PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/platform/$<IF:$<PLATFORM_ID:Windows>,watchdog_win32.cpp,watchdog_posix.cpp>
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/mdec.c
