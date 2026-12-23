@@ -227,7 +227,8 @@ the event drain, so it reaches the run-end report like a client `quit`.
   which the SDL fork treats as a Steam Deck controller; stock SDL sees no pad there until Steam runs.
 - A Core snapshots the installed `GameRuntime` when it is constructed, so `TitleSession::boot`
   installs `catalog.runtime(index)` immediately before building its `Game`.
-- No guest runs while the selector is up.
+- While the selector is up, the only guests that run are the panels' own title scenes, and every one ends before the picked
+  game boots.
 - Nothing under `runtime/psx/host/` names a title, a serial or a slug.
 
 ## Adopting it
