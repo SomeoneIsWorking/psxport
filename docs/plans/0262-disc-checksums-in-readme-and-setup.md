@@ -24,3 +24,7 @@ CHD, and the text says so.
   so is the one table that both would come from.
 - 2026-12-23: Mega Man X4 (84774766) and Toy Story 2 (5942DB1F, 269,186 sectors, equal to the published dump's) have it.
 - 2026-12-23: Spyro 1 (D5E11056), Spyro 2 (BC8734F8) and Spyro 3 (B515DD0D) have it, each equal to the published dump's.
+- 2026-12-23: every other title has it, each equal to the published dump's: Crash 1 to 3 (41B5F211, 395C0916, 05E3012B), C-12
+  (C6EF3D1F), Spider-Man 1 and 2 (BF1C7EFF, CBEE4C23), Tomba! (B00ECB0D), Tomba! 2 (1FB8C151), CTR (9A742438), Crash Bash
+  (69A6CD83), Tekken 3 (8131AF42). Players get it with each title's next release. Left: the one table for the README and the
+  setup screen.
