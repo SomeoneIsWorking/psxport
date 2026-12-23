@@ -53,7 +53,7 @@ above. A title whose list is empty after its autosave work is done says so here.
 | Spyro 1/2/3, C-12, Toy Story 2 | done (2026-12-23), out with their next releases |
 | Crash 1/2/3 | done (2026-12-23), out with their next release; every overwrite asks, which the original did not do |
 | Mega Man X4 | done (2026-12-23), out with its next release; quitting from the title and pause menus is left |
-| Crash Bash | listed (2026-12-23): psx-crash-bash plan 0053, with its autosave plan |
+| Crash Bash | done (2026-12-23), out with its next release; the autosave and Continue are left |
 | CTR | done (2026-12-23), out with its next release; the cup question and quitting from the menus are left |
 | Tekken 3 | to list: its card screens are not in the executable's plain text, so they are read from the running game |
 
