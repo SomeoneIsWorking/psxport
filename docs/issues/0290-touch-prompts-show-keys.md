@@ -21,5 +21,5 @@ pedals, punch and kick (left and right), a throw, a race item, spin, laser, web,
 
 ## Pictures still missing
 
-Dash (Tomba! 1/2 and Mega Man X4 show "turbo", two triangles, which reads as fast-forward), dash jump, talk, all four directions in one,
+Dash and dash jump are drawn since 2026-12-25 ("dash", "dash_jump"). Missing: talk, all four directions in one,
 mouse buttons. LT and RT are grey on black and hard to read on dark pictures.
