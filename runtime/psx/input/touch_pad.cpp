@@ -210,6 +210,7 @@ void TouchPad::arrange() {
   touchSeen_ = true;
   menuOpen_ = false;
   followSetting();
+  controls_.set_unavailable_actions(0U); // all of them can be moved, whatever the game stands at
   controls_.begin_edit([this](const touch_ui::Control &control) {
     savePlace(control);
   });
