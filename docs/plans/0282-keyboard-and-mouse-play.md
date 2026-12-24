@@ -117,5 +117,5 @@ needs, about five for the right thumb. One button does every action the game has
 only sometimes is away until then (`GameRuntime::touchButtonsShown`); a rare one is off until the player adds it (`TouchButton::spare`).
 The port's menu has no button of its own: the game's pause menu leads to it. A camera that turned by buttons turns by drag instead.
 
-**The top left corner is the game's** (2026-12-24): the user found it wrong that a gauge left that corner when nothing stands there. A gauge
+**The top left corner is the game's** (2026-12-24): no touch control stands there, so a gauge
 at the top left stays at the picture's edge beside touch (`HudRow::Top`); the other corners hold controls, so theirs stay at the 4:3 place.
