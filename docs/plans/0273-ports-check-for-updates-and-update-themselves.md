@@ -27,3 +27,7 @@ The user asked on 2026-12-23 for the ports to check for updates and to update th
 
 1. psxport and one title (Tekken 3), proven from an installed older version to a new one on Linux and Windows.
 2. The others, each with its own next release and never all at once, so that one bad update cannot reach every game.
+
+2026-12-25: Tekken 3 v0.4.0 was built on the second machine. Its files count for signing only when they come over through `release_signing.py fetch`,
+which brings the build record, and `sign` then needs `--checkout` for the tag; `publish_release.py` now passes it. v0.3.2 updated itself to
+v0.4.0 from the public page, on Linux and on Windows (Wine).
