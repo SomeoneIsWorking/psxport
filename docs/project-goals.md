@@ -19,7 +19,8 @@ Success conditions:
   override, clock, or invalidation state.
 - Gameplay objects and links contain no offline guest bodies, prebuilt dispatch table, or engine-selection surface.
 - The recompiler leaves `Core` and memory exactly as the interpreter would, checked by the differential
-  (`docs/migration.md`); translations live only in memory and are dropped through the one invalidation owner.
+  (`docs/migration.md`); translations are made on the player's device from their own
+  disc and are dropped through the one invalidation owner. They live in memory; plan 0285 adds a set prepared at setup.
 - Native overrides use complete image/module-generation-plus-address identity. A scoped original call
   bypasses only its current override and executes the guest body without recursion.
 - The executor runs directly on `Core`'s architectural state and reads code from guest memory as it
@@ -27,7 +28,7 @@ Success conditions:
 - CPU writes, DMA, module loads, debugger writes, and savestate restore invalidate every stale
   dispatch decision.
 
-Non-goals: a third-party CPU engine, a saved or ahead-of-time translation, an engine choice for players, or retaining offline guest-code generation as a compatibility mode.
+Non-goals: a third-party CPU engine, an engine choice for players, or retaining offline guest-code generation as a compatibility mode.
 
 Contributing state items: S012–S016.
 
