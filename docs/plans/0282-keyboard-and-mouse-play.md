@@ -105,4 +105,6 @@ C-12's scheme, shared with its third-person shooter mod (psx-c12 plan 0009), whi
 - 2026-12-24: the framework's part and C-12, complete: its page (`psx-c12/docs/controls.md`), keys, controller, touch layout and prompts. Seen
   in the first street on the Ally: every key and the wheel, changing a controller button, the touch buttons, their moving, aim that stays on after a tap, the camera
   drag and the left trigger. Not tried: a real phone, a real mouse in the hand, Windows.
-- Next: the user looks at C-12. Then a page and a layout for each other game, with its release.
+- 2026-12-24: the user looked at C-12 and is content with it. Seeing Cross, Circle and L1 listed on Tomba! 2's page: the menu maps actions, not
+  PlayStation buttons. A game without actions of its own has no key rows until it declares them.
+- Next: a page and a layout for each other game, with its release.

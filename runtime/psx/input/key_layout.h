@@ -49,13 +49,14 @@ inline constexpr KeyCode kMouseRight = kFirstMouseButton + 2;
 // button (fire, use and confirm); a prompt for the button shows the first key of the first of them that has one.
 struct KeyBinding {
   const char *id = nullptr;   // names it in the settings file; never changes
-  const char *name = nullptr; // its row in the menu
+  const char *name = nullptr; // what the player does, its row in the menu; none for a bare PSX button, which has no row
   std::uint16_t button = 0;   // kButton*, or 0 for an action of the title's own, read through Pad::actionDown
   std::array<KeyCode, 3> keys{};
   std::array<KeyCode, 2> pad{};
 };
 
-// A title's actions, in the menu's order. A button they leave out keeps the framework's action, after them.
+// A title's actions, in the menu's order. A button they leave out keeps the framework's keys and has no row; a title
+// that declares none has no rows at all, since the menu names what the player does, never a PSX button.
 using KeyLayout = std::span<const KeyBinding>;
 
 } // namespace psx::input

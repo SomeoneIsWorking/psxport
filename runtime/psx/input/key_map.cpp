@@ -36,18 +36,18 @@ constexpr std::array kFrameworkLayout{
     KeyBinding{"down", "Down", kButtonDown, {SDL_SCANCODE_DOWN, SDL_SCANCODE_S}, {kPadDown}},
     KeyBinding{"left", "Left", kButtonLeft, {SDL_SCANCODE_LEFT, SDL_SCANCODE_A}, {kPadLeft}},
     KeyBinding{"right", "Right", kButtonRight, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_D}, {kPadRight}},
-    KeyBinding{"cross", "Cross", kButtonCross, {SDL_SCANCODE_K, SDL_SCANCODE_SPACE}, {kPadSouth}},
-    KeyBinding{"circle", "Circle", kButtonCircle, {SDL_SCANCODE_L, SDL_SCANCODE_BACKSPACE}, {kPadEast}},
-    KeyBinding{"square", "Square", kButtonSquare, {SDL_SCANCODE_J}, {kPadWest}},
-    KeyBinding{"triangle", "Triangle", kButtonTriangle, {SDL_SCANCODE_I}, {kPadNorth}},
-    KeyBinding{"l1", "L1", kButtonL1, {SDL_SCANCODE_Q}, {kPadLeftShoulder}},
-    KeyBinding{"r1", "R1", kButtonR1, {SDL_SCANCODE_E}, {kPadRightShoulder}},
-    KeyBinding{"l2", "L2", kButtonL2, {SDL_SCANCODE_1}, {kPadLeftTrigger}},
-    KeyBinding{"r2", "R2", kButtonR2, {SDL_SCANCODE_3}, {kPadRightTrigger}},
-    KeyBinding{"l3", "L3", kButtonL3, {}, {kPadLeftStick}},
-    KeyBinding{"r3", "R3", kButtonR3, {}, {kPadRightStick}},
-    KeyBinding{"start", "Start", kButtonStart, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, {kPadStart}},
-    KeyBinding{"select", "Select", kButtonSelect, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_TAB}, {kPadBack}},
+    KeyBinding{"cross", nullptr, kButtonCross, {SDL_SCANCODE_K, SDL_SCANCODE_SPACE}, {kPadSouth}},
+    KeyBinding{"circle", nullptr, kButtonCircle, {SDL_SCANCODE_L, SDL_SCANCODE_BACKSPACE}, {kPadEast}},
+    KeyBinding{"square", nullptr, kButtonSquare, {SDL_SCANCODE_J}, {kPadWest}},
+    KeyBinding{"triangle", nullptr, kButtonTriangle, {SDL_SCANCODE_I}, {kPadNorth}},
+    KeyBinding{"l1", nullptr, kButtonL1, {SDL_SCANCODE_Q}, {kPadLeftShoulder}},
+    KeyBinding{"r1", nullptr, kButtonR1, {SDL_SCANCODE_E}, {kPadRightShoulder}},
+    KeyBinding{"l2", nullptr, kButtonL2, {SDL_SCANCODE_1}, {kPadLeftTrigger}},
+    KeyBinding{"r2", nullptr, kButtonR2, {SDL_SCANCODE_3}, {kPadRightTrigger}},
+    KeyBinding{"l3", nullptr, kButtonL3, {}, {kPadLeftStick}},
+    KeyBinding{"r3", nullptr, kButtonR3, {}, {kPadRightStick}},
+    KeyBinding{"start", nullptr, kButtonStart, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, {kPadStart}},
+    KeyBinding{"select", nullptr, kButtonSelect, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_TAB}, {kPadBack}},
 };
 #else
 constexpr std::array<KeyBinding, 0> kFrameworkLayout{};
@@ -236,7 +236,7 @@ void KeyMap::take(KeyCode key) {
   cv_keys.set(saved, Layer::Value);
   psx::config::save_settings();
   ++generation_;
-  lucent::info("input", "{} is now on code {}", binding->name, key);
+  lucent::info("input", "{} is now on code {}", binding->id, key);
 }
 
 void KeyMap::reset() {

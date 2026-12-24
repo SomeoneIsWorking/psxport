@@ -104,16 +104,20 @@ std::string heading(std::string_view text) {
 
 std::string KeyRows::markup(Game &game) {
   psx::input::KeyMap &keys = game.hostInput.keys();
-  keys.useLayout(game.runtime.keyLayout());
-  std::string rml = heading("Keyboard and Mouse");
-  for (const psx::input::KeyBinding &action : keys.bindings()) {
-    rml += row(kKeys, action.id, action.name);
+  const psx::input::KeyLayout title = game.runtime.keyLayout();
+  keys.useLayout(title);
+  std::string rml;
+  if (!title.empty()) {
+    for (const auto &[kind, head] : {std::pair{kKeys, "Keyboard and Mouse"}, std::pair{kPad, "Controller"}}) {
+      rml += heading(head);
+      for (const psx::input::KeyBinding &action : keys.bindings()) {
+        if (action.name != nullptr) {
+          rml += row(kind, action.id, action.name);
+        }
+      }
+    }
+    rml += row(kKeys, kReset, "Reset Keys and Buttons");
   }
-  rml += heading("Controller");
-  for (const psx::input::KeyBinding &action : keys.bindings()) {
-    rml += row(kPad, action.id, action.name);
-  }
-  rml += row(kKeys, kReset, "Reset Keys and Buttons");
 #ifdef PSXPORT_SDL
   for (const psx::game::TitleIntSetting &setting : psx::input::TouchPad::settings()) {
     rml += row(kTouch, setting.id, std::string("Touch ") + setting.label);
