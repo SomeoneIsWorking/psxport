@@ -121,6 +121,8 @@ struct OutlineFont {
   // rather than each ring's own; 0 keeps the index most of the button's own bitmap holds.
   int buttonInk = 0;
   OutlineLettering lettering; // for its word glyphs
+  // Display columns its drawers give one texel, so a pad button stays round where they stretch the picture.
+  double texelColumns = 1;
 };
 
 // The fonts a title's text drawers sample, at most this many (record_raster_setup.h kRecordOutlineFonts).

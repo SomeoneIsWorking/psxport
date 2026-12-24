@@ -1108,6 +1108,7 @@ public:
     for (std::size_t f = 0; f < fonts.size(); f++) {
       const OutlineFont &font = fonts[f];
       FontState &state = states_.at(f);
+      const double fontTexelWidth = texelWidth * font.texelColumns;
       if (std::ranges::find(drawn.at(f), true) == drawn.at(f).end()) {
         continue;
       }
@@ -1131,7 +1132,7 @@ public:
       const std::span<const std::uint16_t> page = vram.settled(pageBox);
       pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
       vram.read(pageBox, pageWords_);
-      if (state.built && !wantedMore && codepoints == state.codepoints && texelWidth == state.texelWidth &&
+      if (state.built && !wantedMore && codepoints == state.codepoints && fontTexelWidth == state.texelWidth &&
           pageWords_ == state.pageWords) {
         continue;
       }
@@ -1148,14 +1149,14 @@ public:
       const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
       const int padHeight = padHeightOf(font, page);
       if (state.built && codepoints == state.codepoints && line == state.line && padHeight == state.padHeight &&
-          texelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
+          fontTexelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
         continue;
       }
       state.bitmaps = std::move(bitmaps);
       state.codepoints = std::move(codepoints);
       state.line = line;
       state.padHeight = padHeight;
-      state.texelWidth = texelWidth;
+      state.texelWidth = fontTexelWidth;
       state.built = true;
       draw(font, f);
       changed = true;

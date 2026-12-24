@@ -180,3 +180,6 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   (`warp 0/0/0`, start, down, cross): letters and button glyphs sharp, shaded and shadowed as the bitmap; Help
   under `gamepad make xbox` and `gamepad make playstation` for the face colours. Tomba 2's Options screen (New Game,
   `warp 8/0`, start, cross) under both makes for its `padArt` buttons.
+
+A font whose drawers stretch its pictures says so with `OutlineFont::texelColumns` (2026-12-24), so a round button stays round in Toy Story
+2's 512-column screens.
