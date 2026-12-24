@@ -1,7 +1,7 @@
 """Films a hidden run of a port: every picture the player would see and the game's sound, exact at any host load.
 
     from film import Film
-    with Film(executable, Path("scratch/film"), disc={"PSXPORT_DISC": path}, settings={"aspect": "1", "fps60": "1"}) as film:
+    with Film(executable, Path("scratch/film"), disc=image, settings={"aspect": "1", "fps60": "1"}) as film:
         film.wait(300)                              # pictures shown, not seconds
         print(film.send("warp 1/0"))
         film.send("state save " + str(film.out / "start.state"))
@@ -37,7 +37,7 @@ FPS = 60
 
 
 class Film:
-    def __init__(self, executable: Path, out: Path, *, disc: Mapping[str, str], settings: Mapping[str, str] | None = None,
+    def __init__(self, executable: Path, out: Path, *, disc: str, settings: Mapping[str, str] | None = None,
                  size: tuple[int, int] = (1920, 1080), port: int = 5988, environment: Mapping[str, str] | None = None,
                  threads: int = 3) -> None:
         self.out = out.resolve()
@@ -47,8 +47,8 @@ class Film:
         seed.write_text("".join(f"{name}={value}\n" for name, value in (settings or {}).items()))
         self.log = (self.out / "run.log").open("w")
         env = agent_environment(os.environ, seed, card=self.out / "card.mcr")
-        env |= {"PSXPORT_PRESENT_SINK": "%dx%d" % size, "PSXPORT_DEBUG_SERVER": str(port), **disc, **(environment or {})}
-        self.game = subprocess.Popen([str(executable)], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        env |= {"PSXPORT_PRESENT_SINK": "%dx%d" % size, "PSXPORT_DEBUG_SERVER": str(port), **(environment or {})}
+        self.game = subprocess.Popen([str(executable), disc], env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.client = LiveClient(port)
         self._until_answers()
 
