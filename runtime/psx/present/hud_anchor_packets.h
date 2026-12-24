@@ -108,10 +108,12 @@ private:
 
 // An element wholly on one side of `centreColumn` moves to the drawn picture's edge on that side, through the host
 // packets of the walk from `walkRoot`; one across it stays. The columns it moved, which a partner drawn elsewhere takes
-// too. Guest RAM is unchanged, and with no margins drawn nothing moves.
-inline int anchorHudElement(Core &core, std::uint32_t walkRoot, HudElementPackets element, int centreColumn) {
+// too. `row` says whether it stands in the corner touch leaves free. Guest RAM is unchanged, and with no margins drawn
+// nothing moves.
+inline int anchorHudElement(
+    Core &core, std::uint32_t walkRoot, HudElementPackets element, int centreColumn, HudRow row = HudRow::Other) {
   using hud_anchor_detail::kRam;
-  const HorizontalMargins edges = hudMargins(core);
+  const HorizontalMargins edges = hudMargins(core, row);
   if (edges.total() == 0) {
     return 0;
   }
