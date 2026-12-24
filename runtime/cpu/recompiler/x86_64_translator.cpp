@@ -44,50 +44,20 @@ constexpr Reg kArg3 = kRcx;
 
 class Translator {
 public:
-  explicit Translator(const ScannedBlock &block) : block_(block), labels_(block.code.size()) {}
+  explicit Translator(const ScannedBlock &block)
+      : block_(block), labels_(block.code.size()), padLabels_(block.pads.size()) {}
 
   void translate() {
     prologue();
     a.bind(start_);
-    const std::vector<ScannedInstruction> &code = block_.code;
-    for (std::size_t i = 0; i < code.size(); ++i) {
-      const ScannedInstruction &ins = code[i];
-      const std::uint32_t inFlight = i > 0 ? delayedLoadTarget(code[i - 1].word) : 0u;
-      const Arrival arrival = arrivalAt(inFlight, ins.word);
-      if (arrival == Arrival::LandBefore) {
-        storeGpr(kHeld, inFlight);
+    for (std::size_t i = 0; i < block_.code.size(); ++i) {
+      if (block_.code[i].afterEnd) {
+        k_ = 0; // reached by a jump alone
       }
-      if (ins.target) {
-        syncExecuted();
-        a.bind(labels_[i]);
-      }
-      ++k_;
-      const Terminal terminal = body(ins, arrival);
-      if (arrival == Arrival::Hold && immediateGprWrite(ins.word) != inFlight) {
-        storeGpr(kHeld, inFlight);
-      }
-      if (delayedLoadTarget(ins.word) != 0) {
-        a.mov32(kHeld, kRax);
-      }
-      if (isStoreWord(ins.word) && !ins.delaySlot) {
-        a.test32(kRax, kRax);
-        a.jcc(kNe, stub(JitExit::Resume, ins.pc + 4u, 0));
-      }
-      if (terminal.ends && terminal.exit != JitExit::Entry) {
-        exitTo(terminal.exit, terminal.pc, 0); // a fault leaves at once, delay slot or not
-        break;
-      }
-      if (ins.delaySlot) {
-        edges(code[i - 1], ins);
-        if (isUnconditionalJump(code[i - 1].word) || endsBlock(ins.word)) {
-          break;
-        }
-        continue;
-      }
-      if (terminal.ends) {
-        exitTo(terminal.exit, terminal.pc, 0);
-        break;
-      }
+      instruction(i, block_.inFlightInto(i), block_.code[i].delaySlot, block_.code[i].target ? &labels_[i] : nullptr);
+    }
+    for (std::size_t p = 0; p < block_.pads.size(); ++p) {
+      pad(p);
     }
     for (Stub &s : stubs_) {
       a.bind(s.label);
@@ -120,6 +90,73 @@ private:
     std::uint32_t k = 0;
     std::uint32_t pendingReg = 0;
   };
+
+  // ---- Flow ----
+
+  // Instruction `i` with a load to `inFlight` still in flight, as a delay slot or not; `label` is bound where jumps
+  // join it. False when the flow does not go on to the next instruction.
+  bool instruction(std::size_t i, std::uint32_t inFlight, bool delaySlot, Label *label) {
+    const ScannedInstruction &ins = block_.code[i];
+    const Arrival arrival = arrivalAt(inFlight, ins.word);
+    if (arrival == Arrival::LandBefore) {
+      storeGpr(kHeld, inFlight);
+    }
+    if (label != nullptr) {
+      syncExecuted();
+      a.bind(*label);
+    }
+    ++k_;
+    const Terminal terminal = body(ins, arrival);
+    if (arrival == Arrival::Hold && immediateGprWrite(ins.word) != inFlight) {
+      storeGpr(kHeld, inFlight);
+    }
+    if (delayedLoadTarget(ins.word) != 0) {
+      a.mov32(kHeld, kRax);
+    }
+    if (isStoreWord(ins.word) && !delaySlot) {
+      a.test32(kRax, kRax);
+      a.jcc(kNe, stub(JitExit::Resume, ins.pc + 4u, 0));
+    }
+    if (terminal.ends && terminal.exit != JitExit::Entry) {
+      exitTo(terminal.exit, terminal.pc, 0); // a fault leaves at once, delay slot or not
+      return false;
+    }
+    if (delaySlot) {
+      const ScannedInstruction &branch = block_.code[i - 1u];
+      edges(branch, ins);
+      return !isUnconditionalJump(branch.word) && !endsBlock(ins.word);
+    }
+    if (terminal.ends) {
+      exitTo(terminal.exit, terminal.pc, 0);
+      return false;
+    }
+    return true;
+  }
+
+  // A landing's own copy of its instruction (and of a branch's delay slot), then on to the next landing.
+  void pad(std::size_t p) {
+    std::size_t i = block_.pads[p].index;
+    k_ = 0;
+    a.bind(padLabels_[p]);
+    bool goesOn = instruction(i, block_.pads[p].inFlight, false, nullptr);
+    if (goesOn && isBranchOrJump(block_.code[i].word)) {
+      ++i;
+      goesOn = instruction(i, 0, true, nullptr);
+    }
+    if (goesOn) {
+      jumpTo({i + 1u, delayedLoadTarget(block_.code[i].word)});
+    }
+  }
+
+  // Jumps to `landing` inside the block, counting the instructions run so far.
+  void jumpTo(const Landing &landing) {
+    const long pad = block_.padOf(landing);
+    if (pad < 0) {
+      storeGpr(kHeld, landing.inFlight);
+    }
+    a.aluImm64(Alu::Add, kExec, static_cast<std::int32_t>(k_));
+    a.jmp(pad < 0 ? labels_[landing.index] : padLabels_[static_cast<std::size_t>(pad)]);
+  }
 
   // ---- Frame ----
 
@@ -672,14 +709,13 @@ private:
     Label notTaken;
     a.test32(kCond, kCond);
     a.jcc(kE, notTaken);
-    const long landing = block_.indexOf(target);
     if (endsBlock(slot.word)) {
       exitTo(JitExit::Entry, target, 0);
       a.bind(notTaken);
       exitTo(JitExit::Entry, fallThrough, 0);
       return;
     }
-    if (landing >= 0) {
+    if (branch.takenStays) {
       // Stays in the block unless the segment's budget is spent or a stop was requested at the branch.
       a.mov64(kOffset, kExec);
       if (k_ > 1u) {
@@ -696,9 +732,7 @@ private:
         a.test32(kRax, kRax);
         a.jcc(kNe, stub(JitExit::Resume, target, 0));
       }
-      storeGpr(kHeld, inFlight);
-      a.aluImm64(Alu::Add, kExec, static_cast<std::int32_t>(k_));
-      a.jmp(labels_[static_cast<std::size_t>(landing)]);
+      jumpTo({static_cast<std::size_t>(block_.indexOf(target)), inFlight});
     } else {
       exitTo(JitExit::Entry, target, inFlight);
     }
@@ -712,6 +746,7 @@ private:
 
   const ScannedBlock &block_;
   std::vector<Label> labels_;
+  std::vector<Label> padLabels_;
   std::deque<Stub> stubs_;
   Label exit_;
   Label start_;

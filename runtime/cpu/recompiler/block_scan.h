@@ -20,9 +20,6 @@ enum class Refusal : std::uint8_t {
   TooLong,           // longer than the translation cap
   BranchInDelaySlot, // the interpreter faults there; it names the fault
   ExceptionInDelaySlot,
-  TargetIsDelaySlot,  // an in-block branch lands on a delay slot
-  TargetBeyondBlock,  // an in-block branch lands past a break or unknown instruction that ends the translation
-  LoadDelayAtTarget,  // a load in flight meets an in-block branch target that reads or writes its register
   PendingLoadAtEntry, // run time: a load in flight at entry meets the first instruction's registers
   StoreObserverArmed, // run time: the diagnostic store observer reads registers per store
   CodeMemoryBusy,     // run time: the code mapping is full while translated code is running
@@ -35,8 +32,20 @@ struct ScannedInstruction {
   std::uint32_t pc = 0;
   std::uint32_t word = 0;
   bool delaySlot = false;
-  // Reached by a taken branch inside the block (not only by falling through).
+  // Reached by a jump inside the translation (not only by falling through).
   bool target = false;
+  // A conditional branch whose taken side stays inside the block.
+  bool takenStays = false;
+  // Not reached by falling through: the instruction before it left the block.
+  bool afterEnd = false;
+};
+
+// Arriving at an instruction by a jump, with a load to `inFlight` (0 for none) still in flight.
+struct Landing {
+  std::size_t index = 0;
+  std::uint32_t inFlight = 0;
+
+  bool operator==(const Landing &) const = default;
 };
 
 struct ScannedBlock {
@@ -44,11 +53,20 @@ struct ScannedBlock {
   // Main-RAM offsets [ramBegin, ramEnd) of the words read.
   std::uint32_t ramBegin = 0;
   std::uint32_t ramEnd = 0;
+  // The block and, where a branch inside it lands on its last delay slot or past a break, the code that follows.
   std::vector<ScannedInstruction> code;
+  // Landings that cannot join the straight-line translation at their instruction: it is a delay slot there, or a
+  // load in flight on either way in meets a register the instruction uses. Each gets its own copy of the
+  // instruction, which then goes on to the next landing.
+  std::vector<Landing> pads;
   Refusal refusal = Refusal::None;
 
   // The index of the in-block instruction at `pc`, or -1.
   [[nodiscard]] long indexOf(std::uint32_t guestPc) const;
+  // The pad that takes `landing`, or -1 when it joins the straight line at its instruction.
+  [[nodiscard]] long padOf(const Landing &landing) const;
+  // The load in flight when the straight line falls through to instruction `index` (0 for none).
+  [[nodiscard]] std::uint32_t inFlightInto(std::size_t index) const;
 };
 
 // The block entered at `pc`, read the way the interpreter runs it: to the delay slot of the first unconditional
