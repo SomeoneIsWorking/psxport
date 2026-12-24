@@ -11,6 +11,12 @@ Asked for on 2026-12-24: what Tomba! 2 has (psx-tomba plan 0078, "One Options sc
 Today a player looks for resolution or 60 fps in the game's Options, finds only the 1990s settings, and has to know
 the key that opens the port's menu.
 
+## The form is chosen per game
+
+Decided by the user on 2026-12-24: the port's menu opened from Options, or rows added to the game's own option pages,
+whichever suits the game. What counts either way: Options leads to the PC options and the game's settings, and a setting
+has one home. The steps below describe the first form.
+
 ## What a title does
 
 1. Its own Options entry, on the title menu and in the pause menu, opens the port's menu over the screen it was
