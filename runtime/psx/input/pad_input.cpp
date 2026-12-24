@@ -154,12 +154,14 @@ void Pad::serviceFrame() {
   mButtonEdges.sample(buttons);
   game->padProbes.service(*game, mSession.frameIndex());
 
+  psx::input::PadDelivery delivery;
+  delivery.packet = c->runtime.padAnswer(*c, packet(buttons, sticks));
+  mAnswersDigital = mAnalog && delivery.packet.size == psx::input::PadPacket::kDigitalSize;
+
   // A BIOS InitPAD2 user is served only while its PadCardIrq handler is enqueued and enabled.
   if (!game->hle.biosPadShouldService()) {
     return;
   }
-  psx::input::PadDelivery delivery;
-  delivery.packet = packet(buttons, sticks);
   delivery.slot1Connected = mPort2Present;
   delivery.slot1Packet = packet(mPort2Buttons, mPort2Sticks);
   c->runtime.deliverPad(*c, delivery);

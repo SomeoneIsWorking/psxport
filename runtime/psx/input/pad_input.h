@@ -27,6 +27,10 @@ public:
   bool analog() const {
     return mAnalog;
   }
+  // The title turned this frame's analog packet into a digital one (GameRuntime::padAnswer).
+  bool answersDigital() const {
+    return mAnswersDigital;
+  }
   // The packet a pad answering `mask` and `sticks` sends.
   psx::input::PadPacket packet(uint16_t mask, psx::input::AnalogSticks padSticks) const {
     return mAnalog ? psx::input::PadPacket::analog(mask, padSticks) : psx::input::PadPacket::digital(mask);
@@ -131,6 +135,7 @@ private:
   psx::input::CameraLook mCameraStick;
   psx::input::MouseMotion mMouseLook;
   bool mAnalog = false;
+  bool mAnswersDigital = false;
   bool mPort2Present = false;
   psx::input::PadRecordReplay mSession;
   bool mLiveInputOnly = false;

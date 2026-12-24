@@ -45,7 +45,7 @@ uint64_t Sio0::byteTicks() const {
 }
 
 bool Sio0::sendsAnalog() const {
-  return padAnalog || game->core.runtime.analogPad();
+  return (padAnalog || game->core.runtime.analogPad()) && !game->pad.answersDigital();
 }
 
 uint32_t Sio0::replyLength() const {

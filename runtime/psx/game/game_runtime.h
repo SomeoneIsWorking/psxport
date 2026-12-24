@@ -142,6 +142,12 @@ public:
     (void)core;
     (void)delivery;
   }
+  // Port 1's packet for this pad frame as the title should see it, asked once a frame. A digital answer to an analog
+  // packet reaches the guest both ways, through deliverPad and from the pad on SIO0.
+  virtual psx::input::PadPacket padAnswer(Core &core, const psx::input::PadPacket &packet) {
+    (void)core;
+    return packet;
+  }
   // The title's pad decoder reads a DualShock's analog packet (ID 0x73 and its stick bytes), found in its own pad
   // code. The pad then answers in analog mode, and the left stick moves the stick bytes, not the d-pad.
   virtual bool analogPad() const {

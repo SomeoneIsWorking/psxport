@@ -21,11 +21,12 @@ struct AnalogSticks {
 // A controller's response after the address byte: ID, data marker, the active-low buttons, then in analog mode
 // (ID 0x73) the right and left sticks. A digital pad (ID 0x41) sends the first four bytes only.
 struct PadPacket {
+  static constexpr std::size_t kDigitalSize = 4;
   std::array<std::uint8_t, 8> bytes{};
   std::size_t size = 0;
 
   static PadPacket digital(std::uint16_t mask) {
-    return {{0x00, 0x41, static_cast<std::uint8_t>(mask & 0xFFu), static_cast<std::uint8_t>(mask >> 8)}, 4};
+    return {{0x00, 0x41, static_cast<std::uint8_t>(mask & 0xFFu), static_cast<std::uint8_t>(mask >> 8)}, kDigitalSize};
   }
   static PadPacket analog(std::uint16_t mask, AnalogSticks sticks) {
     return {{0x00,
