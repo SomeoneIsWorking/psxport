@@ -42,7 +42,11 @@ In psxport 2026-12-24 (`psx::state::QuickSave`), on per title through `GameRunti
 |---|---|
 | C-12 | on: seen in a briefing, in play, from another mission, from a fresh start, and undone |
 | Toy Story 2 | on in levels, and loads from the title (psx-toy-story-2 0091) |
-| the others | to be tried |
+| Crash 1/2/3 | on (psx-crash 0070) |
+| Spider-Man 1/2 | on (psx-spider-man 0065) |
+| Spyro 1/2/3 | on, and load from the title; Spyro 1 refuses a save on its pause, inventory and dragon screens (0292) |
+| Vagrant Story | on, over the pause menu too, and loads from the title; not tried in a fight or a scene |
+| the others | in work |
 
 ## The game stands still behind the menu
 

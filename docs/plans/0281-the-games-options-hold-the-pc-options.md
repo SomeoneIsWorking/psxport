@@ -44,9 +44,11 @@ before its next release.
 |---|---|
 | Tomba! 2 | done (psx-tomba 0078) |
 | Spyro 1/2/3 | done (psx-spyro 55feab0) |
+| Vagrant Story | done (psx-vagrant-story 0770883) |
 | Crash 1/2/3 | done (psx-crash 0066) |
 | Crash Team Racing | done |
 | Mega Man X4 | done (psx-mega-man-x4 0086) |
 | C-12 | done (psx-c12 0010) |
 | Toy Story 2 | done (psx-toy-story-2 0089) |
-| Tomba! 1 (psx-tomba 0173), Spider-Man 1/2, Crash Bash, Tekken 3, Vagrant Story | not started |
+| Spider-Man 1/2 | done (psx-spider-man 0064) |
+| Tomba! 1 (psx-tomba 0173), Crash Bash, Tekken 3 | not started |
