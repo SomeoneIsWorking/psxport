@@ -33,6 +33,7 @@ has one home. The steps below describe the first form.
 4. The menu is drawn in the game's own look, as Tomba! 2's is: colours, frame, a freely licensed font near the
    game's. No picture from a disc is committed.
 5. A setting has one home. Port rows a title added to its own pages before this move to the menu.
+6. A title with its own `menu.rml` carries the update rows too (`docs/updates.md`, "Turning a title on", step 2).
 
 ## Titles
 
