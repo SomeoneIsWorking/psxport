@@ -1,7 +1,7 @@
 ---
 id: 0281
 title: Every game's own Options entry opens one list with the PC options and the game's settings
-status: in-progress
+status: done
 created: 2026-12-24
 ---
 
@@ -52,4 +52,5 @@ before its next release.
 | Toy Story 2 | done (psx-toy-story-2 0089) |
 | Spider-Man 1/2 | done (psx-spider-man 0064) |
 | Tomba! 1 | done (psx-tomba 0173) |
-| Crash Bash, Tekken 3 | not started |
+| Crash Bash | done (psx-crash-bash 0056) |
+| Tekken 3 | done (psx-tekken-3 0042) |
