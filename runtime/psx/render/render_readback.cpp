@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -41,12 +42,7 @@ void writePresentShot(
       channel, "wrote {} ({}x{}) non-black {}/{} ({:.2f}%)", path, size.width, size.height, nonBlack, pixels, share);
 }
 
-void RenderState::presentShot(const char *path) {
-  settle();
-  if (!device_.enabled() || !device_.up() || (presentImage_ == nullptr && !direct_)) {
-    lucent::warn("present_shot", "no present image yet, nothing captured for {}", path);
-    return;
-  }
+MappedTransfer RenderState::screenPixels(const char *what) {
   const PixelSize size = device_.sinkSize();
   if (screenImage_ == nullptr || screenImageSize_ != size) {
     device_.release(screenImage_);
@@ -58,15 +54,57 @@ void RenderState::presentShot(const char *path) {
   }
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   recordScreen(cmd, screenImage_, size);
-  device_.submit(cmd, "present shot");
-  const MappedTransfer rgba =
-      device_.download(screenImage_, {0, 0, size.width, size.height}, screenReadback_, "present shot");
+  device_.submit(cmd, what);
+  return device_.download(screenImage_, {0, 0, size.width, size.height}, screenReadback_, what);
+}
+
+void RenderState::presentShot(const char *path) {
+  settle();
+  if (!device_.enabled() || !device_.up() || (presentImage_ == nullptr && !direct_)) {
+    lucent::warn("present_shot", "no present image yet, nothing captured for {}", path);
+    return;
+  }
+  const MappedTransfer rgba = screenPixels("present shot");
   if (!rgba) {
     lucent::error("present_shot", "the GPU refused the readback, nothing captured for {}", path);
     return;
   }
-  writePresentShot(
-      "present_shot", path, rgba.bytes(), size, device_.sinkFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM);
+  writePresentShot("present_shot",
+                   path,
+                   rgba.bytes(),
+                   screenImageSize_,
+                   device_.sinkFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM);
+}
+
+std::string RenderState::film(const std::string &path) {
+  settle();
+  const long filmed = std::exchange(filmed_, 0);
+  film_.reset();
+  if (path.empty()) {
+    return lucent::format("film: {} pictures", filmed);
+  }
+  film_.reset(std::fopen(path.c_str(), "wb"));
+  if (!film_) {
+    return lucent::format("film REFUSED: cannot open {}", path);
+  }
+  const PixelSize size = device_.sinkSize();
+  const bool bgra = device_.sinkFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+  return lucent::format("film: {}x{} {}", size.width, size.height, bgra ? "bgra" : "rgba");
+}
+
+void RenderState::filmScreen() {
+  if (!film_) {
+    return;
+  }
+  const MappedTransfer picture = screenPixels("film");
+  const std::size_t bytes =
+      static_cast<std::size_t>(screenImageSize_.width) * static_cast<std::size_t>(screenImageSize_.height) * 4;
+  if (!picture || std::fwrite(picture.bytes(), 1, bytes, film_.get()) != bytes) {
+    lucent::error("film", "the film ends after {} pictures: one could not be written", filmed_);
+    film_.reset();
+    return;
+  }
+  ++filmed_;
 }
 
 std::optional<present::ArtImage> RenderState::presentPicture(int maxHeight) {

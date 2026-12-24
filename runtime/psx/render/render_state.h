@@ -19,10 +19,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -80,6 +82,9 @@ public:
   void repaint();
   // What the window shows: the letterboxed picture with the overlay, at the sink's size, either leg.
   void presentShot(const char *path);
+  // Every picture the window shows from now on, as raw frames into one file or pipe, until an empty path. A pipe holds
+  // the game back until its reader has the picture. What was opened, or why nothing was.
+  std::string film(const std::string &path);
   // The last second of window presents as an animated PNG; false when none is held.
   bool writeClip(const char *path) {
     settle();
@@ -241,6 +246,18 @@ private:
   present::DepthTest buildDepth_;
   present::ShadowScenes buildShadows_;
   present::CoverViews buildCovers_;
+
+  // The window's picture, drawn again and read back; empty when the GPU refused.
+  MappedTransfer screenPixels(const char *what);
+  void filmScreen();
+
+  struct FileCloser {
+    void operator()(std::FILE *file) const {
+      std::fclose(file);
+    }
+  };
+  std::unique_ptr<std::FILE, FileCloser> film_;
+  long filmed_ = 0;
 
   int preseqLeft_ = 0;
   int preseqIndex_ = 0;

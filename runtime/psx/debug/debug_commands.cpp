@@ -15,6 +15,7 @@
 #include "guest_executor.h"
 #include "input_injection.h"
 #include "machine_state.h"
+#include "model_verbs.h"
 #include "ordering_table.h"
 #include "ot_attr.h"
 #include "render.h"
@@ -24,7 +25,6 @@
 #include "snapshot.h"
 #include "spu_field_cadence.h"
 #include "text_capture.h"
-#include "model_verbs.h"
 #include "texture_verbs.h"
 #include "title_debug_menu.h"
 #include "wav_writer.h"
@@ -385,6 +385,11 @@ void presentShot(const Call &call) {
   const std::string path = pathOr(call, 1, "scratch/screenshots/dbg_present.png");
   call.core.game->render().presentShot(path.c_str());
   call.reply(lucent::format("pshot -> {}", path));
+}
+
+// Trailers and checks of motion: the window's pictures, menus and touch buttons included (plan 0294).
+void film(const Call &call) {
+  call.reply(call.core.game->render().film(call.args.size() < 2 ? std::string() : call.args.text(1)));
 }
 
 // The next N presents, real and interpolated: the only headless view of a temporal artefact.
@@ -781,6 +786,7 @@ inline constexpr std::array kVerbs{
     Verb{"shot", "shot [path]", "the displayed picture: the record image, or the device's VRAM", &shot},
     Verb{"vkshot", "vkshot [path]", "the device's capture of the displayed picture", &deviceShot},
     Verb{"pshot", "pshot [path]", "the present image the player sees", &presentShot},
+    Verb{"film", "film [path]", "every picture the window shows, raw, into a file or pipe; bare ends it", &film},
     Verb{
         "preseq", "preseq <N> [dir]", "dump the next N presented frames, interpolated ones included", &presentSequence},
     Verb{"vram", "vram <path> [x y w h]", "a VRAM region (default all of it)", &vramRegion},

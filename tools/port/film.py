@@ -1,0 +1,149 @@
+"""Films a hidden run of a port: every picture the player would see and the game's sound, exact at any host load.
+
+    from film import Film
+    with Film(executable, Path("scratch/film"), disc={"PSXPORT_DISC": path}, settings={"aspect": "1", "fps60": "1"}) as film:
+        film.wait(300)                              # pictures shown, not seconds
+        print(film.send("warp 1/0"))
+        film.send("state save " + str(film.out / "start.state"))
+        film.take("run", 480, [(30, "press right"), (200, "tap x 20"), (400, "release right")])
+
+A take is ``out/<name>.mov``: 60 fps, near-lossless H.264 with 16-bit sound, for re-harness ``tools/trailer_cut.py``. Its events
+are control-channel commands (``help`` lists them: pad, key, mouse, touch, cvar, state) at a picture of the take; one
+lands a picture or two after its number. The game waits while a picture is encoded, so a slow host changes nothing. The sound stands
+still while a menu holds the game, so a take that opens one keeps its sound only up to there. ``settings`` are lines of the
+settings file. Two takes of one moment with different settings: load the same ``state`` before each.
+
+The run needs a display: headless gamescope on a machine without a session. Plan 0294.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from dbgclient import LiveClient  # noqa: E402
+from launch_environment import agent_environment  # noqa: E402
+
+FPS = 60
+
+
+class Film:
+    def __init__(self, executable: Path, out: Path, *, disc: Mapping[str, str], settings: Mapping[str, str] | None = None,
+                 size: tuple[int, int] = (1920, 1080), port: int = 5988, environment: Mapping[str, str] | None = None,
+                 threads: int = 3) -> None:
+        self.out = out.resolve()
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.threads = threads
+        seed = self.out / "settings.ini"
+        seed.write_text("".join(f"{name}={value}\n" for name, value in (settings or {}).items()))
+        self.log = (self.out / "run.log").open("w")
+        env = agent_environment(os.environ, seed, card=self.out / "card.mcr")
+        env |= {"PSXPORT_PRESENT_SINK": "%dx%d" % size, "PSXPORT_DEBUG_SERVER": str(port), **disc, **(environment or {})}
+        self.game = subprocess.Popen([str(executable)], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.client = LiveClient(port)
+        self._until_answers()
+
+    def __enter__(self) -> Film:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        if self.game.poll() is None:
+            self.client.quit()
+            try:
+                self.game.wait(20)
+            except subprocess.TimeoutExpired:
+                self.game.kill()
+        self.log.close()
+
+    def _until_answers(self) -> None:
+        for _ in range(240):
+            if self.game.poll() is not None:
+                break
+            try:
+                self.client.frame()
+                return
+            except (OSError, RuntimeError):
+                time.sleep(0.5)
+        raise RuntimeError(f"the game does not answer; see {self.out / 'run.log'}")
+
+    def send(self, line: str) -> str:
+        return self.client.send(line).strip()
+
+    def wait(self, pictures: int) -> None:
+        end = self.client.frames()["total"] + pictures
+        while self.client.frames()["total"] < end:
+            time.sleep(0.02)
+
+    def shot(self, name: str) -> Path:
+        path = self.out / f"{name}.png"
+        self.send(f"pshot {path}")
+        return path
+
+    def take(self, name: str, pictures: int, events: Iterable[tuple[int, str]] = ()) -> Path:
+        pipe, sound, picture = (self.out / f"{name}.{kind}" for kind in ("pipe", "wav", "video.mkv"))
+        pipe.unlink(missing_ok=True)
+        os.mkfifo(pipe)
+        script = sorted(events, key=lambda event: event[0])
+        shown, moved = 0, threading.Condition()
+        replies: list[str] = []
+
+        def play() -> None:
+            for at, line in script:
+                with moved:
+                    moved.wait_for(lambda at=at: shown >= at)
+                if at <= pictures:
+                    replies.append(f"{at} {line}: {self.send(line)}")
+            with moved:
+                moved.wait_for(lambda: shown >= pictures)
+            replies.append(self.send("film"))
+
+        self.send(f"wav {sound}")
+        opened: list[str] = []
+        opening = threading.Thread(target=lambda: opened.append(self.send(f"film {pipe}")))
+        opening.start()
+        with pipe.open("rb") as frames:
+            opening.join()
+            found = re.search(r"(\d+)x(\d+) (bgra|rgba)", opened[0])
+            if not found:
+                raise RuntimeError(opened[0])
+            width, height, order = int(found[1]), int(found[2]), found[3]
+            encoder = subprocess.Popen(
+                ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", order, "-s", f"{width}x{height}", "-r", str(FPS),
+                 "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "8", "-threads", str(self.threads),
+                 "-pix_fmt", "yuv444p", str(picture)], stdin=subprocess.PIPE)
+            assert encoder.stdin
+            player = threading.Thread(target=play)
+            player.start()
+            while len(frame := frames.read(width * height * 4)) == width * height * 4:
+                if shown < pictures:
+                    encoder.stdin.write(frame)
+                with moved:
+                    shown += 1
+                    moved.notify_all()
+            with moved:  # the game ended early: let the script run out
+                ended = shown
+                shown = max(shown, pictures, *(at for at, _ in script), 0)
+                moved.notify_all()
+            encoder.stdin.close()
+            player.join()
+        self.send(f"wav {self.out / 'rest.wav'}")
+        pipe.unlink()
+        if encoder.wait() or ended < pictures:
+            raise RuntimeError(f"{name}: {ended} of {pictures} pictures, encoder {encoder.returncode}")
+        film = self.out / f"{name}.mov"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(picture), "-i", str(sound), "-c:v", "copy", "-af",
+                        "aresample=48000,apad", "-shortest", "-c:a", "pcm_s16le", str(film)], check=True)
+        for rest in (picture, sound):
+            rest.unlink()
+        for reply in replies:
+            print(f"[film] {name}: {reply}", flush=True)
+        return film
