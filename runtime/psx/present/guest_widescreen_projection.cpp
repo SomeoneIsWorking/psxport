@@ -7,6 +7,9 @@
 #include "mods.h"
 #include "render_device.h"
 #include "vram_rect.h"
+#ifdef PSXPORT_SDL
+#include "touch_pad.h"
+#endif
 
 #include <lucent/log.h>
 
@@ -95,6 +98,15 @@ RecordWindows frameWindows(Core &core) {
   const PictureBeyondBuffer beyond =
       projection != nullptr ? projection->pictureBeyondBuffer(core) : PictureBeyondBuffer{};
   return fitWindows(beyond, plan.presentationHorizontalMargin);
+}
+
+HorizontalMargins hudMargins(Core &core) {
+#ifdef PSXPORT_SDL
+  if (core.game->hostInput.touchPad().visible()) {
+    return {};
+  }
+#endif
+  return frameWindows(core).drawn;
 }
 
 bool cropShowsUi(Core &core, std::uint32_t packet) {

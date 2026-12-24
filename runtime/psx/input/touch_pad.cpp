@@ -119,7 +119,7 @@ std::vector<Named> controlsOf(const TouchLayout &layout) {
   menu.placement = touch_ui::Placement::top_centre;
   menu.icon = "options";
   menu.actions = kMenuAction;
-  menu.spot = touch_ui::Spot{touch_ui::Anchor::top_right, 2.8F, 0.4F, 0.8F};
+  menu.spot = touch_ui::Spot{touch_ui::Anchor::top_right, 0.4F, 1.5F, 0.8F};
   named.push_back({"menu", menu});
   return named;
 }
@@ -201,7 +201,7 @@ void TouchPad::rebuild() {
     config.controls.push_back(named.control);
   }
   if (!layout_.buttons.empty()) {
-    config.stick = touch_ui::Spot{touch_ui::Anchor::bottom_left, 1.7F, 1.6F, 2.7F};
+    config.stick = touch_ui::Spot{touch_ui::Anchor::bottom_left, 1.1F, 1.6F, 2.7F};
     config.look = layout_.look;
   }
   config.scale = static_cast<float>(kSettings[0].range.clamp(cvSize.get())) / 100.0F;

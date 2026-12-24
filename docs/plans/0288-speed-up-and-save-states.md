@@ -34,13 +34,15 @@ In psxport 2026-12-24 (`psx::state::QuickSave`), on per title through `GameRunti
 - The newest and the one before it are kept beside the memory card, and the moment before a load, which "Undo Quick Load" goes back to.
 - They are apart from the game's saves: a load leaves the memory card as it is. A save or load waits while a card file is open.
 - A state that is refused leaves the game where it was, and a short notice says why. Older states keep loading as `MachineState` promises.
-- `GameRuntime::quickSaveReady` answers no on a screen whose native state is not in a state.
+- `GameRuntime::quickSaveReady` answers no on a screen whose native state is not in a state; `quickLoadReady` may still answer yes there, so a
+  quick save loads from the title. Such a load has no undo.
 - Numbered places with pictures are not planned: two quick saves and the undo do the same with less to manage.
 
 | title | state |
 |---|---|
 | C-12 | on: seen in a briefing, in play, from another mission, from a fresh start, and undone |
-| the others | to be tried; Toy Story 2's front end is known not to resume (psx-toy-story-2 0076) |
+| Toy Story 2 | on in levels, and loads from the title (psx-toy-story-2 0091) |
+| the others | to be tried |
 
 ## The game stands still behind the menu
 

@@ -313,9 +313,13 @@ public:
   virtual bool quickSaves() const {
     return false;
   }
-  // Whether a state saved, or replaced, at this moment resumes; no on a screen whose native state is not in one.
+  // Whether a state saved at this moment resumes; no on a screen whose native state is not in one.
   virtual bool quickSaveReady(Core &) const {
     return true;
+  }
+  // Whether a quick save may replace the game at this moment, which a front end that cannot be saved may still allow.
+  virtual bool quickLoadReady(Core &core) const {
+    return quickSaveReady(core);
   }
   // Stepped settings-menu rows; the span outlives every Game.
   virtual std::span<const TitleIntSetting> titleIntSettings() const {

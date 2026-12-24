@@ -108,3 +108,6 @@ C-12's scheme, shared with its third-person shooter mod (psx-c12 plan 0009), whi
 - 2026-12-24: the user looked at C-12 and is content with it. Seeing Cross, Circle and L1 listed on Tomba! 2's page: the menu maps actions, not
   PlayStation buttons. A game without actions of its own has no key rows until it declares them.
 - Next: a page and a layout for each other game, with its release.
+
+**Touch and the gauges** (2026-12-24): no control covers the game's own display. While touch shows, gauges stay at their 4:3 place
+(`psx::present::hudMargins`), the stick and the port's menu button stand in the margins beside it, and each title checks its own.

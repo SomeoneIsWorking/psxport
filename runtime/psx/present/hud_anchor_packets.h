@@ -111,7 +111,7 @@ private:
 // too. Guest RAM is unchanged, and with no margins drawn nothing moves.
 inline int anchorHudElement(Core &core, std::uint32_t walkRoot, HudElementPackets element, int centreColumn) {
   using hud_anchor_detail::kRam;
-  const HorizontalMargins edges = frameWindows(core).drawn;
+  const HorizontalMargins edges = hudMargins(core);
   if (edges.total() == 0) {
     return 0;
   }

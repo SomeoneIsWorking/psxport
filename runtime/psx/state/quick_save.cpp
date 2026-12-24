@@ -79,11 +79,13 @@ void QuickSave::atFieldBoundary(Core &core) {
   }
   const Request request = pending_;
   pending_ = Request::None;
-  if (cardFileOpen(game_.memcard) || !game_.runtime.quickSaveReady(core)) {
-    game_.rml_overlay.showNotice(request == Request::Save ? "Can't quick save here" : "Can't quick load here");
+  const bool saves = request == Request::Save;
+  if (cardFileOpen(game_.memcard) ||
+      !(saves ? game_.runtime.quickSaveReady(core) : game_.runtime.quickLoadReady(core))) {
+    game_.rml_overlay.showNotice(saves ? "Can't quick save here" : "Can't quick load here");
     return;
   }
-  if (request == Request::Save) {
+  if (saves) {
     save(core);
   } else {
     load(core, request);
@@ -119,6 +121,7 @@ void QuickSave::load(Core &core, Request request) {
                                                                  : "There is no quick load to undo");
     return;
   }
+  const bool resumes = game_.runtime.quickSaveReady(core);
   MachineState state(game_);
   const auto before = state.capture(error);
   if (!before) {
@@ -136,10 +139,19 @@ void QuickSave::load(Core &core, Request request) {
     return;
   }
   lucent::info("state", "quick load of {}", pathOf(request).string());
-  if (!Fs::writeFile(pathOf(Request::Undo).string(), before->data(), before->size(), error)) {
+  keepUndo(resumes ? std::span<const std::uint8_t>(*before) : std::span<const std::uint8_t>());
+  game_.rml_overlay.showNotice("Quick loaded");
+}
+
+void QuickSave::keepUndo(std::span<const std::uint8_t> before) {
+  const std::filesystem::path path = pathOf(Request::Undo);
+  std::string error;
+  if (before.empty()) {
+    std::error_code gone;
+    std::filesystem::remove(path, gone);
+  } else if (!Fs::writeFile(path.string(), before.data(), before.size(), error)) {
     lucent::warn("state", "the moment before the quick load was not kept: {}", error);
   }
-  game_.rml_overlay.showNotice("Quick loaded");
 }
 
 } // namespace psx::state

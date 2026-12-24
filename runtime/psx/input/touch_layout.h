@@ -9,6 +9,10 @@ namespace psx::input {
 
 enum class TouchCorner : std::uint8_t { BottomLeft, BottomRight, TopLeft, TopRight };
 
+// The controls stand in the margins beside the 4:3 picture on a phone, clear of the title's gauges, which stay there
+// while they show (psx::present::hudMargins): the stick at the left, the title's pause in the top right corner and the
+// port's menu under it. The buttons for the right thumb reach further in, where a title has no gauge.
+//
 // One button. Its place is its centre, inwards from a corner of the safe area, in units of a normal button's width.
 struct TouchButton {
   const char *id = nullptr;   // names it in the settings file; never changes

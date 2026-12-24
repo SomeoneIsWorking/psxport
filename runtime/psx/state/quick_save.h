@@ -5,7 +5,9 @@
 // to it. Requests come from the key map's actions or the menu and are served at the next field boundary.
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -36,6 +38,8 @@ private:
   void readActions();
   void save(Core &core);
   void load(Core &core, Request request);
+  // The moment before a load, or empty when a state of it would not resume: then there is nothing to undo.
+  void keepUndo(std::span<const std::uint8_t> before);
 
   Game &game_;
   Request pending_ = Request::None;
