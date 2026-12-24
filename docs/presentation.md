@@ -790,11 +790,14 @@ psx-mega-man-x4 issue 0044). Each record entry is planned once per plane:
   CPU and loads it as a texture page leaves the margins out. Its title declares the page with
   `GpuDevice::declareReadBack` (`present::ReadBackTexture`: read rect, page, texture mode, index weights)
   while the read rect still holds what was read. `RecordRasterizer` captures those canvas pixels at
-  scale, widened by M on a side that meets the buffer edge (`RecordCapture`). From the next record on, a
-  textured sprite or polygon mapping the page one texel per pixel samples the capture through the
+  scale, widened by M on a side that meets the buffer edge (`RecordCapture`). From then on, a
+  textured sprite or polygon mapping the page one texel per pixel (an edge at texel 256 is written 255; rows past the
+  draw area do not count) samples the capture through the
   weights (`RecordReadBack`, `record.frag` `readBackTexel`) and continues into a margin it reaches. A
-  write into the page, a resync or a scale change ends it; at 4:3 nothing is captured; an in-between
-  samples but never captures. User: Spyro 1's pause backdrop (psx-spyro issue 0212).
+  write into the page, a resync or a scale change ends it, a write later in the declaring record only until the next
+  record; a title that converts, loads and draws the page in one frame declares it after the load. At 4:3 nothing is
+  captured; an in-between samples but never captures. Users: Spyro 1's pause backdrop (psx-spyro issue 0212), Crash
+  Team Racing's (psx-crash-team-racing issue 0051).
 - **Recolour.** A guest that reads a displayed picture back, recolours it on the CPU and writes it back over
   itself gets native rows over the scaled image and never reaches the margins. Its title skips the read and
   the write and declares the map instead with `GpuDevice::recolour` (`present::Recolour`: rect, a 3x3 matrix

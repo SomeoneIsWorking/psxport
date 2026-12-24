@@ -861,7 +861,7 @@ private:
   std::vector<RecordRect> coverReads_;
   RecordDrawState coverState_;
   std::optional<ReadBackShift> sampling_; // the primitive being planned's
-  bool canvasReads_ = false;              // no capture was held when the record began, so none of its ops samples one
+  bool canvasReads_ = false;              // no capture held or taken yet in this record
 };
 
 // The clips of a draw area standing at its buffer's drawn edge (RecordDrawState::areaEdge): the part still inside the
@@ -1073,6 +1073,10 @@ std::optional<ReadBackShift> RecordPlanner::Builder::readBackShift(const DrawPri
   const int du = first.u - first.x;
   const int dv = first.v - first.y;
   RecordRect pixels{first.x, first.y, first.x, first.y};
+  // A texel is a byte, so a page's edge at 256 is written 255.
+  const auto onePerPixel = [this](int texel, int pixel, int offset) {
+    return texel - pixel == offset || (readBack_ && texel == 255 && pixel + offset == 256);
+  };
   if (primitive.kind == PrimitiveKind::Sprite) {
     if (primitive.flipX || primitive.flipY) {
       return std::nullopt;
@@ -1082,7 +1086,8 @@ std::optional<ReadBackShift> RecordPlanner::Builder::readBackShift(const DrawPri
   } else if (primitive.kind == PrimitiveKind::Polygon) {
     for (int i = 0; i < primitive.vertexCount; i++) {
       const present::RecordVertex &vertex = primitive.vertices[static_cast<std::size_t>(i)];
-      if (vertex.subX != 0.0f || vertex.subY != 0.0f || vertex.u - vertex.x != du || vertex.v - vertex.y != dv) {
+      if (vertex.subX != 0.0f || vertex.subY != 0.0f || !onePerPixel(vertex.u, vertex.x, du) ||
+          !onePerPixel(vertex.v, vertex.y, dv)) {
         return std::nullopt;
       }
       pixels = {std::min(pixels.x0, vertex.x),
@@ -1132,17 +1137,27 @@ std::optional<ReadBackShift> RecordPlanner::Builder::readBackShift(const DrawPri
     return std::nullopt;
   }
   const RecordReadBack &readBack = *readBack_;
-  if (!containsRect(readBack.page, texels)) {
+  // A page's last row of tiles may reach past the draw area, and past what was read.
+  const Clip area = nativeClip(state);
+  const RecordRect drawn{std::max(pixels.x0, area.x0),
+                         std::max(pixels.y0, area.y0),
+                         std::min(pixels.x1, area.x1 + 1),
+                         std::min(pixels.y1, area.y1 + 1)};
+  const int toTexelX = uAdd + du;
+  const int toTexelY = state.texPageY + dv;
+  if (drawn.x1 <= drawn.x0 || drawn.y1 <= drawn.y0 ||
+      !containsRect(readBack.page,
+                    {drawn.x0 + toTexelX, drawn.y0 + toTexelY, drawn.x1 + toTexelX, drawn.y1 + toTexelY})) {
     return std::nullopt;
   }
-  const ReadBackShift shift{.x = uAdd + du - readBack.page.x0 + readBack.read.x0,
-                            .y = state.texPageY + dv - readBack.page.y0 + readBack.read.y0,
+  const ReadBackShift shift{.x = toTexelX - readBack.page.x0 + readBack.read.x0,
+                            .y = toTexelY - readBack.page.y0 + readBack.read.y0,
                             .captured = readBack.captured,
                             .weights = readBack.weights,
                             .originX = readBack.captured.x0,
                             .originY = readBack.captured.y0};
   if (!containsRect(readBack.captured,
-                    {pixels.x0 + shift.x, pixels.y0 + shift.y, pixels.x1 + shift.x, pixels.y1 + shift.y})) {
+                    {drawn.x0 + shift.x, drawn.y0 + shift.y, drawn.x1 + shift.x, drawn.y1 + shift.y})) {
     return std::nullopt;
   }
   return shift;
@@ -2452,7 +2467,8 @@ void RecordPlanner::Builder::addReadBack(const present::ReadBackTexture &texture
     RecordRect captured = read;
     captured.x0 -= read.x0 == canvas.buffer.x0 ? canvas.left : 0;
     captured.x1 += read.x1 == canvas.buffer.x1 ? canvas.right : 0;
-    // The capture sees every op before it and replaces the one the rest of the record would sample.
+    // The capture sees every op before it and replaces the one the rest of the record would sample, which samples the
+    // new one: a page written after this ends that, for this record only.
     closeBatch();
     target(1 + static_cast<int>(i));
     const PlaneRect capturedPlane = planeRect(captured);
@@ -2472,6 +2488,11 @@ void RecordPlanner::Builder::addReadBack(const present::ReadBackTexture &texture
                                           (static_cast<std::uint32_t>(texture.green) << 8) |
                                           (static_cast<std::uint32_t>(texture.blue) << 16) |
                                           (static_cast<std::uint32_t>(texture.shift) << 24)};
+    // One source a record: a canvas read before this keeps the binding.
+    if (plan_.sampledCanvas == 0) {
+      readBack_ = declared_;
+      canvasReads_ = false;
+    }
     return;
   }
 }
