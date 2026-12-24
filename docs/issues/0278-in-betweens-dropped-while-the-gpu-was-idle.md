@@ -54,3 +54,13 @@ the next refresh:
 Without the simulated display the old rule dropped none, which is why no run here had shown it.
 
 **Not shown.** The player's machine, or any real Windows driver.
+
+## A second player, on a 100 Hz screen
+
+Report 229081 (Toy Story 2, Windows, RTX 3060 Ti, MAILBOX, `vsync=10.00ms`; the log has no `late:` line, so the build is
+older than this fix). In 18 minutes 64,892 presents were planned and 50,773 intervals reached the window: about 14,100
+pictures, 22%, were skipped, and the average was 46 a second. `records: in_betweens=30512` counts the pictures planned, not those shown.
+A window that gives no image logs `sinkidle`; the log has none, so every skip was this rule's.
+
+The fix does not change the other half: 60 pictures a second on a 100 Hz screen stand one or two refreshes each, in turn.
+That is plan 0257.

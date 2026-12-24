@@ -25,3 +25,6 @@ would need one of their own.
 
 OpenPete (MIT) does this up to the display's rate and describes how it spreads the pictures when it misses some:
 `docs/src/user/graphics/smoothness.md` there.
+
+Players this would help (2026-12-24): one on a 165 Hz screen (issue 0275) and one on a 100 Hz screen (issue 0278). 60 pictures
+a second divide into neither, so each stands for a changing number of refreshes even when none is late or skipped.
