@@ -329,6 +329,8 @@ def prepare(title: Title, system: str, folder: Path, package: Path, port: int) -
     if system == "windows":
         subprocess.run(["wineboot", "--init"], env=trial.environment(""), check=True, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
+        # That session has no display; the game's own must not join it.
+        subprocess.run(["wineserver", "-k", "-w"], env=trial.environment(""), check=False)
     return trial
 
 
