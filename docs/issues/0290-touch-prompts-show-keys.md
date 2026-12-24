@@ -18,3 +18,8 @@ one in a prompt's place.
 
 The icon set also lacks pictures the titles' own controls want, where another stands in for now: a flame, a roll, gas and brake
 pedals, punch and kick (left and right), a throw, a race item, spin, laser, web, swing, zip, yank and dome.
+
+## Pictures still missing
+
+Dash (Tomba! 1/2 and Mega Man X4 show "turbo", two triangles, which reads as fast-forward), dash jump, talk, all four directions in one,
+mouse buttons. LT and RT are grey on black and hard to read on dark pictures.
