@@ -5,6 +5,9 @@
 #include "game.h"
 #include "game_runtime.h"
 #include "render_device.h"
+#ifdef PSXPORT_SDL
+#include "touch_pad.h"
+#endif
 #include <lucent/log.h>
 
 void Pad::init() {
@@ -27,9 +30,27 @@ void Pad::followMouseLook(bool served) {
                        !game->rml_overlay.holdsInput();
   mHost.followMouseLook(game->renderDevice.window(), looking);
   mMouseLook = psx::input::mouseLookFrom(mHost.takeMouseMotion());
+#ifdef PSXPORT_SDL
+  // A finger's drag turns the same camera, with a speed of its own and whether or not the mouse does.
+  const psx::input::MouseMotion drag = mHost.touchPad().takeLook();
+  if (served && game->core.runtime.mouseLook() && !replaying() && !game->rml_overlay.holdsInput()) {
+    mMouseLook.x += drag.x;
+    mMouseLook.y += drag.y;
+  }
+#endif
+}
+
+bool Pad::actionDown(std::string_view id) const {
+  return !mPlayerInputSuppressed && !replaying() && mHost.actionDown(id);
 }
 
 void Pad::pumpHostInput() {
+  if (!mPlayerInputSuppressed) {
+    mHost.keys().useLayout(game->core.runtime.keyLayout());
+#ifdef PSXPORT_SDL
+    mHost.touchPad().useLayout(game->core.runtime.touchLayout());
+#endif
+  }
   const psx::input::HostPads pads = mHost.poll(game->renderDevice.shown(), game->core.runtime.padPorts());
   mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
   // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.

@@ -4,13 +4,15 @@
 
 #include <lucent/log.h>
 
-#ifdef PSXPORT_SDL
-#include "input_binding.h"
+#include <array>
 
+#ifdef PSXPORT_SDL
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_scancode.h>
 #endif
 
 #include <optional>
+#include <string>
 
 namespace psx::input {
 namespace {
@@ -100,18 +102,23 @@ std::optional<char32_t> faceGlyph(SDL_GamepadType type, SDL_GamepadButton button
   }
 }
 
-std::optional<char32_t> gamepadGlyph(SDL_GamepadType type, std::uint16_t bit) {
-  const std::optional<GamepadBinding> binding = gamepadBinding(bit);
-  if (!binding) {
-    return std::nullopt;
-  }
+SDL_GamepadButton padButton(KeyCode code) {
+  return code >= kFirstPadButton && code < kPadLeftTrigger ? static_cast<SDL_GamepadButton>(code - kFirstPadButton)
+                                                           : SDL_GAMEPAD_BUTTON_INVALID;
+}
+
+std::optional<char32_t> gamepadGlyph(SDL_GamepadType type, KeyCode code) {
   const FamilyGlyphs &glyphs = familyGlyphs(type);
-  switch (binding->button) {
+  if (code == kPadLeftTrigger || code == kPadRightTrigger) {
+    return code == kPadLeftTrigger ? glyphs.l2 : glyphs.r2;
+  }
+  const SDL_GamepadButton button = padButton(code);
+  switch (button) {
   case SDL_GAMEPAD_BUTTON_SOUTH:
   case SDL_GAMEPAD_BUTTON_EAST:
   case SDL_GAMEPAD_BUTTON_WEST:
   case SDL_GAMEPAD_BUTTON_NORTH:
-    return faceGlyph(type, binding->button);
+    return faceGlyph(type, button);
   case SDL_GAMEPAD_BUTTON_DPAD_UP:
     return 0x219F;
   case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
@@ -133,17 +140,12 @@ std::optional<char32_t> gamepadGlyph(SDL_GamepadType type, std::uint16_t bit) {
   case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
     return 0x21BB;
   default:
-    break;
-  }
-  return binding->trigger == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? glyphs.l2 : glyphs.r2;
-}
-
-std::optional<FaceColour> xboxFaceColour(SDL_GamepadType type, std::uint16_t bit) {
-  const std::optional<GamepadBinding> binding = gamepadBinding(bit);
-  if (!binding) {
     return std::nullopt;
   }
-  switch (SDL_GetGamepadButtonLabelForType(type, binding->button)) {
+}
+
+std::optional<FaceColour> xboxFaceColour(SDL_GamepadType type, KeyCode code) {
+  switch (SDL_GetGamepadButtonLabelForType(type, padButton(code))) {
   case SDL_GAMEPAD_BUTTON_LABEL_A:
     return kXboxA;
   case SDL_GAMEPAD_BUTTON_LABEL_B:
@@ -156,6 +158,9 @@ std::optional<FaceColour> xboxFaceColour(SDL_GamepadType type, std::uint16_t bit
     return std::nullopt;
   }
 }
+
+// The glyph of a key PromptFont has no picture for: private use, one a KeyCode. A prompt letters its cap from keyLabel.
+constexpr char32_t kKeyGlyphs = 0xF0000;
 
 std::optional<char32_t> keyGlyph(SDL_Scancode key) {
   if (key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_Z) {
@@ -178,17 +183,88 @@ std::optional<char32_t> keyGlyph(SDL_Scancode key) {
   case SDL_SCANCODE_RSHIFT:
     return 0x2450;
   default:
-    return std::nullopt;
+    return kKeyGlyphs + static_cast<char32_t>(key);
   }
 }
 
-std::optional<char32_t> keyboardGlyph(std::uint16_t bit) {
-  for (const KeyBinding &binding : kKeyboardBindings) {
-    if (binding.bit == bit) {
-      return keyGlyph(binding.key);
-    }
+// The lettering of a key PromptFont has no picture for, as a keycap prints it. A US layout's signs.
+std::u32string_view otherKeyLabel(KeyCode key) {
+  constexpr std::array<std::u32string_view, 12> kFunctionKeys{
+      U"F1", U"F2", U"F3", U"F4", U"F5", U"F6", U"F7", U"F8", U"F9", U"F10", U"F11", U"F12"};
+  constexpr std::array<std::u32string_view, kKeyCodes - kFirstMouseButton> kMouse{
+      U"LMB", U"MMB", U"RMB", U"M4", U"M5", U"Wheel", U"Wheel"};
+  constexpr std::array<std::u32string_view, 10> kPadDigits{
+      U"N1", U"N2", U"N3", U"N4", U"N5", U"N6", U"N7", U"N8", U"N9", U"N0"};
+  if (key >= kFirstMouseButton && key < kKeyCodes) {
+    return kMouse[key - kFirstMouseButton];
   }
-  return std::nullopt;
+  if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) {
+    return kFunctionKeys[key - SDL_SCANCODE_F1];
+  }
+  if (key >= SDL_SCANCODE_KP_1 && key <= SDL_SCANCODE_KP_0) {
+    return kPadDigits[key - SDL_SCANCODE_KP_1];
+  }
+  switch (key) {
+  case SDL_SCANCODE_SPACE:
+    return U"Space";
+  case SDL_SCANCODE_BACKSPACE:
+    return U"Back";
+  case SDL_SCANCODE_TAB:
+    return U"Tab";
+  case SDL_SCANCODE_CAPSLOCK:
+    return U"Caps";
+  case SDL_SCANCODE_LSHIFT:
+    return U"Shift";
+  case SDL_SCANCODE_LCTRL:
+  case SDL_SCANCODE_RCTRL:
+    return U"Ctrl";
+  case SDL_SCANCODE_LALT:
+  case SDL_SCANCODE_RALT:
+    return U"Alt";
+  case SDL_SCANCODE_INSERT:
+    return U"Ins";
+  case SDL_SCANCODE_DELETE:
+    return U"Del";
+  case SDL_SCANCODE_HOME:
+    return U"Home";
+  case SDL_SCANCODE_END:
+    return U"End";
+  case SDL_SCANCODE_PAGEUP:
+    return U"PgUp";
+  case SDL_SCANCODE_PAGEDOWN:
+    return U"PgDn";
+  case SDL_SCANCODE_KP_ENTER:
+    return U"Enter";
+  case SDL_SCANCODE_0:
+    return U"0";
+  case SDL_SCANCODE_MINUS:
+  case SDL_SCANCODE_KP_MINUS:
+    return U"-";
+  case SDL_SCANCODE_EQUALS:
+    return U"=";
+  case SDL_SCANCODE_KP_PLUS:
+    return U"+";
+  case SDL_SCANCODE_LEFTBRACKET:
+    return U"[";
+  case SDL_SCANCODE_RIGHTBRACKET:
+    return U"]";
+  case SDL_SCANCODE_BACKSLASH:
+    return U"\\";
+  case SDL_SCANCODE_SEMICOLON:
+    return U";";
+  case SDL_SCANCODE_APOSTROPHE:
+    return U"'";
+  case SDL_SCANCODE_GRAVE:
+    return U"`";
+  case SDL_SCANCODE_COMMA:
+    return U",";
+  case SDL_SCANCODE_PERIOD:
+    return U".";
+  case SDL_SCANCODE_SLASH:
+    return U"/";
+  default:
+    return U"?";
+  }
 }
 
 #endif
@@ -211,10 +287,11 @@ std::string_view padFamilyName(PadFamily family) {
 
 char32_t GlyphSet::glyph(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
-  const std::optional<char32_t> codepoint = family_ == PadFamily::Keyboard
-                                                ? keyboardGlyph(button)
-                                                : gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), button);
-  return codepoint.value_or(kNoGlyph);
+  if (family_ == PadFamily::Keyboard) {
+    const KeyCode key = keys_.keyFor(button);
+    return key == kNoKey ? kNoGlyph : keyGlyph(static_cast<SDL_Scancode>(key)).value_or(kNoGlyph);
+  }
+  return gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), keys_.padFor(button)).value_or(kNoGlyph);
 #else
   (void)button;
   return kNoGlyph;
@@ -244,6 +321,11 @@ std::u32string_view GlyphSet::keyLabel(char32_t glyph) {
   case 0x2450:
     return U"Shift";
   default:
+#ifdef PSXPORT_SDL
+    if (glyph >= kKeyGlyphs && glyph < kKeyGlyphs + kKeyCodes) {
+      return otherKeyLabel(static_cast<KeyCode>(glyph - kKeyGlyphs));
+    }
+#endif
     return {};
   }
 }
@@ -290,12 +372,68 @@ PadLabel GlyphSet::padLabel(char32_t glyph) {
 std::optional<FaceColour> GlyphSet::faceColour(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
   if (family_ == PadFamily::Xbox) {
-    return xboxFaceColour(static_cast<SDL_GamepadType>(sdlType_), button);
+    return xboxFaceColour(static_cast<SDL_GamepadType>(sdlType_), keys_.padFor(button));
   }
 #else
   (void)button;
 #endif
   return std::nullopt;
+}
+
+std::string GlyphSet::padName(KeyCode code) const {
+#ifdef PSXPORT_SDL
+  const auto type = static_cast<SDL_GamepadType>(sdlType_);
+  if (const std::optional<char32_t> glyph = gamepadGlyph(type, code)) {
+    switch (*glyph) {
+    case 0x21E3:
+      return "Cross";
+    case 0x21E2:
+      return "Circle";
+    case 0x21E0:
+      return "Square";
+    case 0x21E1:
+      return "Triangle";
+    default:
+      break;
+    }
+    if (const PadLabel label = padLabel(*glyph); label.shape != PadShape::None) {
+      return {label.text.begin(), label.text.end()}; // plain letters
+    }
+  }
+  const bool playStation = familyGlyphs(type).family == PadFamily::PlayStation;
+  const bool nintendo = familyGlyphs(type).family == PadFamily::Nintendo;
+  switch (padButton(code)) {
+  case SDL_GAMEPAD_BUTTON_BACK:
+    return nintendo ? "Minus" : playStation ? "Select" : "View";
+  case SDL_GAMEPAD_BUTTON_START:
+    return nintendo ? "Plus" : playStation ? "Start" : "Menu";
+  case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+    return "Left Stick Press";
+  case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+    return "Right Stick Press";
+  case SDL_GAMEPAD_BUTTON_DPAD_UP:
+    return "D-Pad Up";
+  case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+    return "D-Pad Down";
+  case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+    return "D-Pad Left";
+  case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+    return "D-Pad Right";
+  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
+    return "Back Right 1";
+  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
+    return "Back Left 1";
+  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
+    return "Back Right 2";
+  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
+    return "Back Left 2";
+  case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+    return "Touchpad";
+  default:
+    break;
+  }
+#endif
+  return "Button " + std::to_string(code - kFirstPadButton + 1);
 }
 
 void GlyphSet::noteKeyboard() {

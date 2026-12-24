@@ -2,9 +2,11 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 
 namespace setup_ui {
+struct Config;
 class Session;
 class View;
 } // namespace setup_ui
@@ -13,8 +15,8 @@ namespace psx::host {
 
 struct TitleIdentity;
 
-// The screen that asks the player for a title's disc image when no key or saved choice names one
-// (shared setup-ui). An accepted image is remembered through SavedDisc.
+// The screen that asks the player for a disc image (shared setup-ui): when no key or saved choice names one, and when
+// the one the program was started with cannot be played. An accepted image is remembered through SavedDisc.
 class FirstRunSetup {
 public:
   enum class Outcome : std::uint8_t {
@@ -23,19 +25,35 @@ public:
     Unavailable, // the window is not shown, or the screen could not open
   };
 
-  explicit FirstRunSetup(const TitleIdentity &title);
+  // A disc image and the title whose boot executable it holds, or no title and why not, in words for the player.
+  struct Judgement {
+    const TitleIdentity *title = nullptr;
+    std::filesystem::path image;
+    std::string refusal;
+  };
 
-  // Empty when `image` is a disc whose boot executable authenticates as this title; else why not.
-  std::string judge(const std::filesystem::path &image) const;
+  explicit FirstRunSetup(const TitleIdentity &title);
+  // A disc of any of `titles` will do. They outlive this.
+  explicit FirstRunSetup(std::span<const TitleIdentity> titles);
+
+  Judgement judge(const std::filesystem::path &image) const;
   // Shown: the screen until the player accepts or declines. Hidden: one offscreen frame and a
   // refusal naming the disc key, so a tool run never waits on a player.
-  Outcome run(bool shown) const;
+  Outcome run(bool shown);
+  // The same screen, headed by why `refused` cannot be played.
+  Outcome replace(const Judgement &refused, bool shown);
+  // The disc the player chose, once Accepted.
+  const Judgement &accepted() const {
+    return accepted_;
+  }
 
 private:
-  // The open screen until the player accepts or declines; `accepted` is the image the session judged good.
-  Outcome choose(setup_ui::Session &session, setup_ui::View &view, const std::filesystem::path &accepted) const;
+  Outcome show(const setup_ui::Config &config, bool shown);
+  // The open screen until the player accepts or declines.
+  Outcome choose(setup_ui::Session &session, setup_ui::View &view);
 
-  const TitleIdentity &title_;
+  std::span<const TitleIdentity> titles_;
+  Judgement accepted_;
 };
 
 } // namespace psx::host

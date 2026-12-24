@@ -88,19 +88,21 @@ C-12's scheme, shared with its third-person shooter mod (psx-c12 plan 0009), whi
 
 ## Design
 
-1. **Space and Backspace.** Space also presses Cross and Backspace also presses Circle, in every game. The keys of
-   before go on working.
-2. **`KeyMap`** (`runtime/psx/input/key_map.*`), owned by `HostInput`, replaces the table: for each PlayStation button up to
-   three inputs: a key, a mouse button or a turn of the wheel. It is saved in the settings file by name. The prompts show its first
-   input. A key given to one button leaves the other it was on.
-3. **Changing them.** The menu document fills `#key_bindings` with one row for each button; the row waits for the next key
-   or mouse button, Esc leaves it as it was, and a last row puts the defaults back. The framework's menu gets a Controls tab, a title's menu a Controls page.
-4. **Layouts of a game's own.** `GameRuntime::keyLayout()` declares each title's actions, their names and their keys.
-   A title that declares none keeps the framework's keys until its turn comes.
-5. **Enter** stays Start. Where a screen waits for Cross and Start does nothing (C-12's story text), the title makes Start go
-   on too.
-6. Pause, frame step and bug report give way to a key the player binds.
+1. **Actions.** `GameRuntime::keyLayout()` declares a title's actions: the name, the PlayStation button each presses (or an action
+   the title does itself, such as picking a weapon by number), its keys and its controller button. A title that declares none keeps the
+   framework's keys and buttons until its turn comes; those gained Space and Enter to go on, Backspace to go back.
+2. **`KeyMap`** (`runtime/psx/input/key_map.*`), owned by `HostInput`, holds what the player set: keys, mouse buttons and wheel turns, and
+   controller buttons, saved by name in the settings file. A key given to one action leaves the other it was on.
+3. **Changing them.** `KeyRows` (`runtime/ui/key_rows.*`) fills `#key_bindings` of a menu document: a row waits for the next key, mouse button or
+   controller button, Esc leaves it as it was, and a last row puts the defaults back. A title with a `menu.rml` of its own needs that element.
+4. **Touch.** `GameRuntime::touchLayout()` declares a title's touch buttons (`touch_layout.h`): place, size, picture, and whether a tap keeps the button
+   on. The player moves and resizes them; the buttons come up on the first touch.
+5. **Prompts** show the first key or button set for the device in use. A title whose prompts are pictures of its own names them (`OutlineGlyphs`).
 
 ## Progress
 
-- 2026-12-24: recorded, and the user's design added. The key map, the Controls page and C-12's first layout are written, not yet run.
+- 2026-12-24: recorded, and the user's design added.
+- 2026-12-24: the framework's part and C-12, complete: its page (`psx-c12/docs/controls.md`), keys, controller, touch layout and prompts. Seen
+  in the first street on the Ally: every key and the wheel, changing a controller button, the touch buttons, their moving, aim that stays on after a tap, the camera
+  drag and the left trigger. Not tried: a real phone, a real mouse in the hand, Windows.
+- Next: the user looks at C-12. Then a page and a layout for each other game, with its release.

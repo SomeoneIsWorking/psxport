@@ -55,6 +55,8 @@ public:
   }
   bool visible() const;
   void setVisible(bool v);
+  // What Esc does: opens the menu, goes back a level, or closes it. Nothing where the title owns its visibility.
+  void toggleMenu();
   void setOptionsMode(bool v) {
     mOptionsMode = v;
   }
@@ -91,6 +93,7 @@ public:
   std::string revealMenuRow(std::string_view id);
 
 private:
+  bool takeListenedKey(const SDL_Event &e);
   bool mInited = false;
   bool mOptionsMode = false; // stands in for the game's in-game Options menu
 

@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 #include <lucent/log.h>
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -53,6 +54,16 @@ std::string gamepadAxisNames() {
     }
   }
   return names;
+}
+
+// A gamepad's axis value as its joystick reports it: SDL reads a trigger's 0 to full over the joystick axis's whole
+// range, so a joystick axis at 0 is a trigger pulled halfway.
+std::int16_t joystickAxis(int axis, std::int16_t value) {
+  if (axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+    return value;
+  }
+  const int pulled = std::max<int>(value, 0);
+  return static_cast<std::int16_t>(std::min((pulled * 2) + SDL_JOYSTICK_AXIS_MIN, SDL_JOYSTICK_AXIS_MAX));
 }
 
 SDL_Keymod modifierOf(SDL_Scancode scancode) {
@@ -399,7 +410,7 @@ bool InputInjection::setGamepadAxis(std::uint32_t port, SDL_GamepadAxis axis, st
   }
   VirtualPad &pad = virtualPads_[port];
   pad.axes[axis] = value;
-  return !pad.opened || SDL_SetJoystickVirtualAxis(pad.joystick, axis, value);
+  return !pad.opened || SDL_SetJoystickVirtualAxis(pad.joystick, axis, joystickAxis(axis, value));
 }
 
 void InputInjection::afterGamepadOpened(std::uint32_t id) {
@@ -410,7 +421,7 @@ void InputInjection::afterGamepadOpened(std::uint32_t id) {
   VirtualPad &pad = virtualPads_[*port];
   pad.opened = true;
   for (int axis = 0; axis < kAxes; ++axis) {
-    SDL_SetJoystickVirtualAxis(pad.joystick, axis, pad.axes[axis]);
+    SDL_SetJoystickVirtualAxis(pad.joystick, axis, joystickAxis(axis, pad.axes[axis]));
   }
   for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; ++button) {
     if (pad.buttons[button]) {

@@ -77,6 +77,7 @@ runtime/psx/input/camera_stick.cpp
 runtime/psx/input/glyph_set.cpp
 runtime/psx/input/host_input.cpp
 runtime/psx/input/input_injection.cpp
+runtime/psx/input/key_map.cpp # the player's keys and mouse buttons for the PSX buttons
 runtime/psx/input/mouse_look.cpp
 runtime/psx/input/touch_pad.cpp # the on-screen pad of a touchscreen
 runtime/psx/input/pad_input.cpp
@@ -246,6 +247,7 @@ runtime/ui/menu_tab_bar.cpp # the <tab> row and which one is selected
 runtime/ui/menu_prompts.cpp # the button prompts in the active pad's glyphs
 runtime/ui/menu_readouts.cpp # the live video, debug status and title readout lines
 runtime/ui/menu_pages.cpp # the submenu stack of a document with no tab bar
+runtime/ui/key_rows.cpp # the menu's rows that change the keys
 runtime/ui/update_rows.cpp # the product's updates: the row, the switch, the quiet line
 runtime/ui/menu_document.cpp # the tree over a title's menu.rml or assets/rml/menu.rml
 runtime/psx/platform/card_autosave.cpp # a title's autosave copies and backups beside the card

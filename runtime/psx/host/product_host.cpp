@@ -250,27 +250,29 @@ int ProductHost::runDisc(const std::filesystem::path &image) {
   // Absolute, because a packaged run changes its working directory.
   std::error_code unresolved;
   const std::filesystem::path path = std::filesystem::absolute(image, unresolved);
-  TitleDisc disc(path);
-  if (!disc.opened()) {
-    lucent::error("cli", "{} is not a disc image this program can read: {}", image.string(), disc.state().refusal());
+  FirstRunSetup setup(catalog_.titles());
+  FirstRunSetup::Judgement disc = setup.judge(path);
+  if (disc.title == nullptr) {
+    lucent::error("cli", "{}", disc.refusal);
+  }
+  if (disc.title == nullptr && !psx::config::show_window()) {
     return 2;
   }
-  std::string refusal;
-  for (const TitleIdentity &title : catalog_.titles()) {
-    const SelectionResult selection = selectDiscExecutable(disc.state(), title);
-    if (!selection) {
-      refusal += lucent::format(" {} ({}): {}.", title.displayName, title.serial, selection.detail);
-      continue;
-    }
-    if (config_.package.has_value() && !enterUserData(config_.package->root)) {
-      return 2;
-    }
-    psx::config::set_launch_setting(title.discEnvVar != nullptr ? title.discEnvVar : "PSXPORT_DISC", path.string());
-    const std::filesystem::path executable = title.defaultExecutable(catalog_.provisioningRoot());
-    return provisionExecutable(title, executable) == Provisioning::Unavailable ? 2 : runExecutable(executable);
+  if (config_.package.has_value() && !enterUserData(config_.package->root)) {
+    return 2;
   }
-  lucent::error("cli", "{} is not a disc this program can play.{}", path.filename().string(), refusal);
-  return 2;
+  // A launcher starts the program with a disc and no terminal: the player learns here why it does not play.
+  if (disc.title == nullptr) {
+    const FirstRunSetup::Outcome outcome = setup.replace(disc, true);
+    if (outcome != FirstRunSetup::Outcome::Accepted) {
+      return outcome == FirstRunSetup::Outcome::Unavailable ? 2 : 0;
+    }
+    disc = setup.accepted();
+  }
+  const TitleIdentity &title = *disc.title;
+  psx::config::set_launch_setting(title.discEnvVar != nullptr ? title.discEnvVar : "PSXPORT_DISC", disc.image.string());
+  const std::filesystem::path executable = title.defaultExecutable(catalog_.provisioningRoot());
+  return provisionExecutable(title, executable) == Provisioning::Unavailable ? 2 : runExecutable(executable);
 }
 
 FirstRunSetup::Outcome ProductHost::firstRun() const {

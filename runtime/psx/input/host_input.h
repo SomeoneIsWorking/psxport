@@ -2,7 +2,8 @@
 //
 // WHAT IT OWNS, and nothing else:
 //   * the SDL event queue drain — every pump site goes through the same function;
-//   * the delivered host key state, one bit per SDL scancode;
+//   * the delivered host key and mouse button state, one bit per KeyCode;
+//   * the keys and controller buttons that press the PSX buttons (KeyMap);
 //   * the SDL gamepads: open, hotswap, close, and their contribution to the button mask;
 //   * the on-screen touch pad (TouchPad): it sees every event first, and its held buttons go to port 1;
 //   * the button glyphs of the device last pressed (GlyphSet);
@@ -20,6 +21,7 @@
 #pragma once
 #include "glyph_set.h"
 #include "input_injection.h"
+#include "key_map.h"
 #include "mouse_look.h"
 #include "pad_delivery.h"
 
@@ -148,6 +150,9 @@ public:
   // injected events reach, and opens only virtual gamepads, so a connected controller never steers a tool run.
   HostPads poll(bool shown, std::uint32_t ports);
 
+  // Whether a key, mouse button or controller button of the action is down, as the last poll found the game's input.
+  bool actionDown(std::string_view id) const;
+
   // Whether the Game holding the player's input looks with the mouse now. While it does, motion adds up here and a
   // shown window with the focus holds the mouse; an unmapped window never does, and only injected motion reaches it.
   // Letting go drops the motion not taken.
@@ -168,6 +173,9 @@ public:
   // The prompts' glyphs, of the keyboard or gamepad the player last pressed.
   const GlyphSet &glyphs() const {
     return mGlyphs;
+  }
+  KeyMap &keys() {
+    return mKeys;
   }
   // Take the P (pause / resume) edge a poll detected, and the '.' (freeze, advance one frame) edge.
   // Latched until taken, so one press is one action whichever Game's poll saw it. Taking is separate from asking
@@ -198,7 +206,14 @@ private:
   std::string padButton(std::uint16_t bit, InjectedPress press, int holdFrames, std::uint32_t port);
 #ifdef PSXPORT_SDL
   bool keyDown(int scancode) const;
+  // A debug key's state; false while the player has bound the key to a button.
+  bool debugKeyDown(int scancode) const;
   void noteHostKey(int scancode, bool down);
+  bool codeDown(KeyCode code) const;
+  // A notch of the wheel has no release: it holds its KeyCode for a moment, long enough for a 30 fps game to read, and
+  // then lets go for as long, so each notch is a press of its own.
+  void turnWheel();
+  bool wheelHeld(KeyCode key) const;
   void rescanControllers(bool shown);
   // PSXPORT_PAD_NOPAD: ignore every physical controller and use the keyboard only, for a machine where a
   // connected or phantom pad reports a drifting analog stick and cannot be unplugged. The virtual pad stays open.
@@ -217,14 +232,21 @@ private:
 
   std::vector<AttachedOverlay> mOverlays;
   InputInjection mInjection;
-  GlyphSet mGlyphs;
+  KeyMap mKeys;
+  GlyphSet mGlyphs{mKeys};
 
 #ifdef PSXPORT_SDL
   // The delivered host key state, fed from the events themselves rather than from SDL's keyboard array
-  // (see poll()). 512 is SDL_NUM_SCANCODES, spelled as a number so this header stays free of SDL
-  // types; every scancode that arrives is bounds-checked against it.
-  static constexpr int kHostKeyStates = 512;
+  // (see poll()), and the mouse buttons after the keys. Every code that arrives is bounds-checked.
+  static constexpr int kHostKeyStates = kKeyCodes;
   bool mKeyDown[kHostKeyStates] = {};
+  // Up and down: notches not yet played, and SDL_GetTicks when the one playing is let go.
+  struct Wheel {
+    int notches = 0;
+    std::uint64_t until = 0;
+  };
+  Wheel mWheel[2];
+  bool mGameOwnsInput = false; // as the last poll found it
 
   std::unique_ptr<TouchPad> mTouchPad;
 
@@ -235,15 +257,15 @@ private:
   // Physical controllers in the order they were first pressed; with two ports the first takes port 1. A device
   // nobody presses (a duplicate or phantom pad) never takes a port.
   std::vector<int> mPortClaims;
-  bool mGamepadSubsystem = false;                        // this owner's reference on SDL_INIT_GAMEPAD
-  bool mPadsChanged = true;                              // a gamepad was added or removed since the last scan
-  bool mPhysicalPadsScanned = false;                     // whether the last scan admitted physical pads
-  int mNoPad = -1;                                       // PSXPORT_PAD_NOPAD cache (-1 = not read)
-  bool mPrevPauseKey = false;                            // P / '.' debug-key edge detectors
+  bool mGamepadSubsystem = false;    // this owner's reference on SDL_INIT_GAMEPAD
+  bool mPadsChanged = true;          // a gamepad was added or removed since the last scan
+  bool mPhysicalPadsScanned = false; // whether the last scan admitted physical pads
+  int mNoPad = -1;                   // PSXPORT_PAD_NOPAD cache (-1 = not read)
+  bool mPrevPauseKey = false;        // P / '.' debug-key edge detectors
   bool mPrevStepKey = false;
   bool mPrevBugReportKey = false;
-  bool mPadDirsWarned = false;               // "controller is driving directions" once-notice
-  bool mOverlayHeldInput = false;            // the last poll's input was the overlay's
+  bool mPadDirsWarned = false;                // "controller is driving directions" once-notice
+  bool mOverlayHeldInput = false;             // the last poll's input was the overlay's
   std::uint16_t mMenuPresses[kPadPorts] = {}; // active high: down since the overlay let go
 #endif
 

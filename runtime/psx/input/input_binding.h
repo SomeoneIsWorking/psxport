@@ -1,42 +1,16 @@
-// input_binding.h — the one PSX button binding of the host's keyboard and SDL gamepads (SDL builds only).
-//
-// HostInput reads the devices through it and presses PSX buttons on the virtual pad through it; GlyphSet
-// names a button's prompt from it.
+// input_binding.h — where each PSX button stands on an SDL gamepad by custom (SDL builds only). The overlay's menu is
+// steered by it whatever the player changed; what a button does in the game is key_map.h's.
 #pragma once
 
 #include "host_input.h"
 
 #include <SDL3/SDL_gamepad.h>
-#include <SDL3/SDL_scancode.h>
 
 #include <array>
 #include <cstdint>
 #include <optional>
 
 namespace psx::input {
-
-// A PSX button on the keyboard: the keys that press it, the first the one a prompt shows.
-struct KeyBinding {
-  std::uint16_t bit;
-  SDL_Scancode key;
-  SDL_Scancode alternate;
-};
-inline constexpr std::array kKeyboardBindings{
-    KeyBinding{kButtonUp, SDL_SCANCODE_UP, SDL_SCANCODE_W},
-    KeyBinding{kButtonRight, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D},
-    KeyBinding{kButtonDown, SDL_SCANCODE_DOWN, SDL_SCANCODE_S},
-    KeyBinding{kButtonLeft, SDL_SCANCODE_LEFT, SDL_SCANCODE_A},
-    KeyBinding{kButtonStart, SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonSelect, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_TAB},
-    KeyBinding{kButtonCross, SDL_SCANCODE_K, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonCircle, SDL_SCANCODE_L, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonTriangle, SDL_SCANCODE_I, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonSquare, SDL_SCANCODE_J, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonL1, SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonR1, SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonL2, SDL_SCANCODE_1, SDL_SCANCODE_UNKNOWN},
-    KeyBinding{kButtonR2, SDL_SCANCODE_3, SDL_SCANCODE_UNKNOWN},
-};
 
 // A PSX button on an SDL gamepad: a button, or for L2/R2 a trigger axis. SDL's face buttons are positional,
 // so Cross is the south button whatever the pad prints on it.
@@ -77,16 +51,6 @@ inline std::optional<GamepadBinding> gamepadBinding(std::uint16_t bit) {
 inline std::uint16_t psxButtonOf(SDL_GamepadButton button) {
   for (const GamepadBinding &binding : kGamepadBindings) {
     if (binding.button == button) {
-      return binding.bit;
-    }
-  }
-  return 0;
-}
-
-// The PSX button a key presses, or 0.
-inline std::uint16_t psxButtonOfKey(SDL_Scancode key) {
-  for (const KeyBinding &binding : kKeyboardBindings) {
-    if (binding.key == key || binding.alternate == key) {
       return binding.bit;
     }
   }

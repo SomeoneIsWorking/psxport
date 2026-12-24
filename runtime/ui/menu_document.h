@@ -14,6 +14,7 @@
 //   #page_title, #row_help                                       the open page's name and the focused row's help
 //   #updates, #update_notice                                    a release's updates (update_rows.h)
 //   #title_settings                                              every title setting no authored row shows
+//   #key_bindings                                               the rows that change the keys (key_rows.h)
 //   #title_debug, #about, #debug_status, #video_readout          filled from the title's debug menu and the renderer
 // A setting or action the document leaves out is an error in the log at load: the menu must cover all of them.
 #ifndef PSXPORT_UI_MENU_DOCUMENT_H

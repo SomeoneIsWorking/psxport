@@ -122,7 +122,12 @@ void psx::input::HostInput::drainEvents() {
   SDL_PumpEvents();
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+    RmlOverlay *const overlay = liveOverlay();
+    mTouchPad->setMenuOpen(overlay != nullptr && overlay->holdsInput());
     if (mTouchPad->event(event)) {
+      if (mTouchPad->takeMenuRequest() && overlay != nullptr) {
+        overlay->toggleMenu();
+      }
       continue;
     }
     // The chord is the player's, not the game's: Enter would also press Start.
@@ -135,6 +140,18 @@ void psx::input::HostInput::drainEvents() {
     }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
       mGlyphs.noteKeyboard();
+    }
+    if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+        event.button.which != SDL_TOUCH_MOUSEID && event.button.button > 0 && event.button.button <= kMouseButtons) {
+      noteHostKey(kKeyboardCodes + event.button.button, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+      if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        mGlyphs.noteKeyboard();
+      }
+    }
+    if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.which != SDL_TOUCH_MOUSEID && event.wheel.y != 0.0f) {
+      constexpr int kMostNotches = 4;
+      Wheel &wheel = mWheel[event.wheel.y > 0.0f ? 0 : 1];
+      wheel.notches = std::min(wheel.notches + 1, kMostNotches);
     }
     if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
       mGlyphs.noteGamepad(SDL_GetGamepadTypeForID(event.gbutton.which));
@@ -152,7 +169,7 @@ void psx::input::HostInput::drainEvents() {
       mMouseMotion.x += static_cast<double>(event.motion.xrel);
       mMouseMotion.y += static_cast<double>(event.motion.yrel);
     }
-    if (RmlOverlay *overlay = liveOverlay()) {
+    if (overlay != nullptr) {
       overlay->event(&event);
     }
     if (event.type == SDL_EVENT_QUIT) {
@@ -191,23 +208,73 @@ void psx::input::HostInput::noteHostKey(int scancode, bool down) {
   }
 }
 
+bool psx::input::HostInput::wheelHeld(KeyCode key) const {
+  return (key == kWheelUp || key == kWheelDown) && SDL_GetTicks() < mWheel[key - kWheelUp].until;
+}
+
+void psx::input::HostInput::turnWheel() {
+  constexpr std::uint64_t kHoldMs = 50;
+  const std::uint64_t now = SDL_GetTicks();
+  for (Wheel &wheel : mWheel) {
+    if (wheel.notches > 0 && now >= wheel.until + kHoldMs) {
+      --wheel.notches;
+      wheel.until = now + kHoldMs;
+    }
+  }
+}
+
 bool psx::input::HostInput::keyDown(int scancode) const {
   if (scancode > 0 && scancode < kHostKeyStates && mKeyDown[scancode]) {
     return true;
   }
+  if (scancode >= kKeyboardCodes) {
+    return false;
+  }
   const bool *keys = SDL_GetKeyboardState(nullptr);
   return keys != nullptr && keys[scancode] != 0;
+}
+
+bool psx::input::HostInput::debugKeyDown(int scancode) const {
+  return !mKeys.bound(static_cast<KeyCode>(scancode)) && keyDown(scancode);
 }
 
 namespace {
 
 // OR one controller's buttons and analog sticks into the active-low PSX mask.
 //
-// Buttons through kGamepadBindings, the analog triggers thresholded; the d-pad AND the left stick are directions.
+// Buttons through the player's KeyMap, the analog triggers thresholded; the d-pad AND the left stick are directions.
 // The left stick's directions also go to `stickMask` alone, so a title reading the analog packet can drop them.
 //
 // Only a deliberate push registers; a resting or stale stick must not hold a direction.
 constexpr Sint16 kDirectionalDeflection = kDeliberateAxis;
+// A trigger is a button here, down from under half its travel.
+constexpr Sint16 kTriggerPressed = 12000;
+
+bool padDown(SDL_Gamepad *gamepad, psx::input::KeyCode code) {
+  if (code == psx::input::kPadLeftTrigger || code == psx::input::kPadRightTrigger) {
+    return SDL_GetGamepadAxis(gamepad,
+                              code == psx::input::kPadLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER
+                                                                  : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > kTriggerPressed;
+  }
+  return code >= psx::input::kFirstPadButton &&
+         SDL_GetGamepadButton(gamepad, static_cast<SDL_GamepadButton>(code - psx::input::kFirstPadButton));
+}
+
+// A stick's deliberate push as directions, active low.
+void steer(psx::input::StickAxes stick, std::uint16_t &stickMask) {
+  if (stick.y < -kDirectionalDeflection) {
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonUp);
+  }
+  if (stick.x > kDirectionalDeflection) {
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonRight);
+  }
+  if (stick.y > kDirectionalDeflection) {
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonDown);
+  }
+  if (stick.x < -kDirectionalDeflection) {
+    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonLeft);
+  }
+}
 
 // Two pads on one port: each axis takes the farther-pushed stick.
 std::int16_t fartherAxis(std::int16_t held, std::int16_t read) {
@@ -219,39 +286,56 @@ void applyStick(SDL_Gamepad *gamepad, SDL_GamepadAxis x, SDL_GamepadAxis y, psx:
   stick.y = fartherAxis(stick.y, SDL_GetGamepadAxis(gamepad, y));
 }
 
-void applyGamepad(SDL_Gamepad *gamepad, std::uint16_t &mask, std::uint16_t &stickMask) {
-  for (const psx::input::GamepadBinding &binding : psx::input::kGamepadBindings) {
-    const bool down = binding.button != SDL_GAMEPAD_BUTTON_INVALID
-                          ? SDL_GetGamepadButton(gamepad, binding.button)
-                          : SDL_GetGamepadAxis(gamepad, binding.trigger) > kDirectionalDeflection;
-    if (down) {
-      mask &= static_cast<std::uint16_t>(~binding.bit);
+void applyGamepad(SDL_Gamepad *gamepad, const psx::input::KeyMap &keys, std::uint16_t &mask, std::uint16_t &stickMask) {
+  for (const psx::input::KeyBinding &binding : keys.bindings()) {
+    if (std::ranges::any_of(binding.pad, [gamepad](psx::input::KeyCode code) {
+          return padDown(gamepad, code);
+        })) {
+      mask &= static_cast<std::uint16_t>(~binding.button);
     }
   }
-  const Sint16 lx = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
-  const Sint16 ly = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
-  if (ly < -kDirectionalDeflection) {
-    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonUp);
-  }
-  if (lx > kDirectionalDeflection) {
-    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonRight);
-  }
-  if (ly > kDirectionalDeflection) {
-    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonDown);
-  }
-  if (lx < -kDirectionalDeflection) {
-    stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonLeft);
-  }
+  steer({.x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX),
+         .y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY)},
+        stickMask);
 }
 
 } // namespace
 
+bool psx::input::HostInput::codeDown(KeyCode code) const {
+  if (code >= kFirstPadButton) {
+    return std::ranges::any_of(mGamepads, [code](SDL_Gamepad *gamepad) {
+      return gamepad != nullptr && padDown(gamepad, code);
+    });
+  }
+  return code != kNoKey && (keyDown(code) || wheelHeld(code));
+}
+
+bool psx::input::HostInput::actionDown(std::string_view id) const {
+  const KeyBinding *action = mGameOwnsInput ? mKeys.action(id) : nullptr;
+  const auto down = [this](KeyCode code) {
+    return codeDown(code);
+  };
+  return action != nullptr && (std::ranges::any_of(action->keys, down) || std::ranges::any_of(action->pad, down));
+}
+
 std::string
 psx::input::HostInput::padButton(std::uint16_t bit, InjectedPress press, int holdFrames, std::uint32_t port) {
-  if (const std::optional<GamepadBinding> binding = gamepadBinding(bit)) {
-    return binding->button != SDL_GAMEPAD_BUTTON_INVALID
-               ? mInjection.gamepadButton(binding->button, press, holdFrames, TapClock::PadFrames, port)
-               : mInjection.gamepadTrigger(binding->trigger, press, holdFrames, TapClock::PadFrames, port);
+  // The controller button that does it now, or where it stands by custom.
+  const std::optional<GamepadBinding> binding = gamepadBinding(bit);
+  const KeyCode code = mKeys.padFor(bit);
+  if (code >= kPadLeftTrigger || (code == kNoKey && binding && binding->button == SDL_GAMEPAD_BUTTON_INVALID)) {
+    const SDL_GamepadAxis trigger = code == kNoKey            ? binding->trigger
+                                    : code == kPadLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER
+                                                              : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    return mInjection.gamepadTrigger(trigger, press, holdFrames, TapClock::PadFrames, port);
+  }
+  if (code != kNoKey || binding) {
+    return mInjection.gamepadButton(code != kNoKey ? static_cast<SDL_GamepadButton>(code - kFirstPadButton)
+                                                   : binding->button,
+                                    press,
+                                    holdFrames,
+                                    TapClock::PadFrames,
+                                    port);
   }
   return lucent::format("pad: 0x{:04X} is not one PSX button", bit);
 }
@@ -332,9 +416,9 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
   // an overlay text field, though: there a "p" or a "b" is a letter, not a command.
   const RmlOverlay *overlay = liveOverlay();
   const bool typing = overlay != nullptr && overlay->typingText();
-  const bool pauseKey = keyDown(SDL_SCANCODE_P);
-  const bool stepKey = keyDown(SDL_SCANCODE_PERIOD);
-  const bool bugReportKey = keyDown(SDL_SCANCODE_B);
+  const bool pauseKey = debugKeyDown(SDL_SCANCODE_P);
+  const bool stepKey = debugKeyDown(SDL_SCANCODE_PERIOD);
+  const bool bugReportKey = debugKeyDown(SDL_SCANCODE_B);
   mPauseRequested = mPauseRequested || (!typing && pauseKey && !mPrevPauseKey);
   mFrameStepRequested = mFrameStepRequested || (!typing && stepKey && !mPrevStepKey);
   mBugReportRequested = mBugReportRequested || (!typing && bugReportKey && !mPrevBugReportKey);
@@ -343,14 +427,18 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
   mPrevBugReportKey = bugReportKey;
 
   std::uint16_t mask = kNoButtons;
+  turnWheel();
 
   // While the overlay holds input (its menu open, or a text field typing) the keyboard and the pads are its, so a
   // key or a button that moves the menu does not also move the guest.
   const bool gameOwnsInput = overlay == nullptr || !overlay->holdsInput();
+  mGameOwnsInput = gameOwnsInput;
   if (gameOwnsInput) {
-    for (const KeyBinding &binding : kKeyboardBindings) {
-      if (keyDown(binding.key) || (binding.alternate != SDL_SCANCODE_UNKNOWN && keyDown(binding.alternate))) {
-        mask &= static_cast<std::uint16_t>(~binding.bit);
+    for (const KeyBinding &binding : mKeys.bindings()) {
+      if (std::ranges::any_of(binding.keys, [this](KeyCode key) {
+            return codeDown(key);
+          })) {
+        mask &= static_cast<std::uint16_t>(~binding.button);
       }
     }
   }
@@ -365,6 +453,13 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
   HostPads pads;
   pads.masks[0] = mask;
   std::uint16_t stickMasks[kPadPorts] = {kNoButtons, kNoButtons};
+  if (gameOwnsInput) {
+    constexpr float kFull = 32767.0F;
+    const touch_ui::Point thumb = mTouchPad->stick();
+    pads.leftSticks[0] = {.x = static_cast<std::int16_t>(thumb.x * kFull),
+                          .y = static_cast<std::int16_t>(thumb.y * kFull)};
+    steer(pads.leftSticks[0], stickMasks[0]);
+  }
   for (int slot = 0; slot < kMaxGamepads; slot++) {
     if (!mGamepads[slot]) {
       continue;
@@ -380,19 +475,21 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
         if (claim == mPortClaims.end()) {
           std::uint16_t pressed = kNoButtons;
           std::uint16_t steered = kNoButtons;
-          applyGamepad(mGamepads[slot], pressed, steered);
+          applyGamepad(mGamepads[slot], mKeys, pressed, steered);
           if ((pressed & steered) == kNoButtons) {
             continue;
           }
           claim = mPortClaims.insert(mPortClaims.end(), mGamepadInstance[slot]);
-          lucent::info("pad", "controller {} takes port {}", mGamepadInstance[slot],
+          lucent::info("pad",
+                       "controller {} takes port {}",
+                       mGamepadInstance[slot],
                        std::min<std::size_t>(mPortClaims.size(), ports));
         }
         port = std::min(static_cast<std::uint32_t>(claim - mPortClaims.begin()), ports - 1);
       }
     }
     if (gameOwnsInput) {
-      applyGamepad(mGamepads[slot], pads.masks[port], stickMasks[port]);
+      applyGamepad(mGamepads[slot], mKeys, pads.masks[port], stickMasks[port]);
       applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, pads.leftSticks[port]);
       applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY, pads.rightSticks[port]);
     }
@@ -426,6 +523,10 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
 
 // No host input at all in a build without SDL: there is no window to read and no controller to open,
 // so the mask is "nothing pressed" and no debug-key edge can exist.
+bool psx::input::HostInput::actionDown(std::string_view) const {
+  return false;
+}
+
 psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports) {
   (void)shown;
   (void)ports;

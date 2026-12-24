@@ -3,6 +3,7 @@
 #include "camera_stick.h"
 #include "game.h"
 #include "host_input.h"
+#include "key_rows.h"
 #include "mod_row_model.h"
 #include "mouse_look.h"
 #include "rml_text.h"
@@ -62,6 +63,10 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
   }
   if (Rml::Element *host = mDoc->GetElementById(kAboutHostId)) {
     set_markup(host, mDebugRows.aboutMarkup());
+  }
+
+  if (Rml::Element *host = mDoc->GetElementById(KeyRows::kHostId); host != nullptr && mGame != nullptr) {
+    set_markup(host, KeyRows::markup(*mGame));
   }
 
   // Before the first tab selection below, which refreshes them.
@@ -214,6 +219,14 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
   if (UpdateRows::knows(shown)) {
     return UpdateRows::bind(shown, mGame);
   }
+  if (KeyRows::owns(id)) {
+    if (std::unique_ptr<RowBinding> binding = KeyRows::bind(id, mGame)) {
+      return binding;
+    }
+    mUnknownRows++;
+    lucent::error("rmlui", "menu row \"{}\" names no action of the title", id);
+    return nullptr;
+  }
   if (id.rfind(kTitleDebugPrefix, 0) == 0) {
     if (std::unique_ptr<RowBinding> binding = mDebugRows.bind(id)) {
       return binding;
@@ -295,7 +308,7 @@ void MenuDocument::report_uncovered() const {
       }
     });
   }
-  for (const char *host : {kTitleDebugHostId, kAboutHostId, "debug_status", "video_readout"}) {
+  for (const char *host : {kTitleDebugHostId, kAboutHostId, KeyRows::kHostId, "debug_status", "video_readout"}) {
     if (mDoc->GetElementById(host) == nullptr) {
       missing += std::string(" #") + host;
     }
@@ -550,6 +563,8 @@ bool MenuDocument::handle_key(SDL_Keycode sdl_keycode) {
   case SDLK_SPACE:
     activate_focused(+1);
     return true;
+  case SDLK_BACKSPACE:
+    return handle_button(psx::input::kButtonCircle);
   default:
     return false;
   }

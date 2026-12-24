@@ -113,52 +113,96 @@ std::optional<std::filesystem::path> localCopy(const std::filesystem::path &docu
 }
 #endif
 
-} // namespace
-
-FirstRunSetup::FirstRunSetup(const TitleIdentity &title) : title_(title) {}
-
-std::string FirstRunSetup::judge(const std::filesystem::path &image) const {
-  TitleDisc disc(image);
-  if (!disc.opened()) {
-    return image.filename().string() + ": " + disc.state().refusal();
-  }
-  const SelectionResult selection = selectDiscExecutable(disc.state(), title_);
-  if (!selection) {
-    return image.filename().string() + " is not " + std::string(title_.displayName) + " (" +
-           std::string(title_.serial) + "): " + selection.detail;
-  }
-  return {};
+// The version of the game this port plays, as a player looks for it: "Name, US version (SCUS_942.44)".
+std::string versionOf(const TitleIdentity &title) {
+  const std::string_view serial = title.serial;
+  const std::string_view region = serial.starts_with("SCUS") || serial.starts_with("SLUS")   ? ", US version"
+                                  : serial.starts_with("SCES") || serial.starts_with("SLES") ? ", European version"
+                                  : serial.starts_with("SCPS") || serial.starts_with("SLPS") ? ", Japanese version"
+                                                                                             : "";
+  return std::string(title.displayName) + std::string(region) + " (" + std::string(serial) + ")";
 }
 
-FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
-  const std::string name(title_.displayName);
+} // namespace
+
+FirstRunSetup::FirstRunSetup(const TitleIdentity &title) : titles_(&title, 1) {}
+
+FirstRunSetup::FirstRunSetup(std::span<const TitleIdentity> titles) : titles_(titles) {}
+
+FirstRunSetup::Judgement FirstRunSetup::judge(const std::filesystem::path &image) const {
+  Judgement judged{.image = image};
+  const std::string file = image.filename().string();
+  TitleDisc disc(image);
+  if (!disc.opened()) {
+    judged.refusal = file + " cannot be read: " + disc.state().refusal();
+    return judged;
+  }
+  std::string wanted;
+  for (const TitleIdentity &title : titles_) {
+    const SelectionResult selection = selectDiscExecutable(disc.state(), title);
+    if (selection) {
+      judged.title = &title;
+      judged.refusal.clear();
+      return judged;
+    }
+    lucent::info("setup", "{}: {}: {}", file, title.displayName, selection.detail);
+    const std::string name = versionOf(title);
+    wanted += (wanted.empty() ? "" : ", ") + name;
+    if (selection.status == SelectionStatus::IdentityMismatch) {
+      judged.refusal = file + " holds a changed copy or another version of the game. This port needs " + name + ".";
+    }
+  }
+  if (judged.refusal.empty()) {
+    judged.refusal = file + " is not a disc of " + wanted + ".";
+  }
+  return judged;
+}
+
+FirstRunSetup::Outcome FirstRunSetup::run(bool shown) {
+  const TitleIdentity &title = titles_.front();
+  const std::string name(title.displayName);
   setup_ui::Config config;
   config.title = name + " setup";
-  config.message = name + " needs your " + std::string(title_.serial) + " disc image.";
+  config.message = name + " needs your " + std::string(title.serial) + " disc image.";
   config.hint = "A .chd, .cue or .bin image of the original disc. It is checked before anything is saved.";
-  if (!title_.discCrc32.empty()) {
+  if (!title.discCrc32.empty()) {
     config.hint +=
-        "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title_.discCrc32) + ".";
+        "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title.discCrc32) + ".";
   }
+  return show(config, shown);
+}
+
+FirstRunSetup::Outcome FirstRunSetup::replace(const Judgement &refused, bool shown) {
+  setup_ui::Config config;
+  config.title = "This disc cannot be played";
+  config.message = refused.refusal;
+  config.hint = "Choose a .chd, .cue or .bin image of the original disc.";
+  for (const TitleIdentity &title : titles_) {
+    config.hint += "\n" + versionOf(title);
+    if (!title.discCrc32.empty()) {
+      config.hint += ", the data track (.bin) has the CRC32 " + std::string(title.discCrc32);
+    }
+  }
+  return show(config, shown);
+}
+
+FirstRunSetup::Outcome FirstRunSetup::show(const setup_ui::Config &asked, bool shown) {
+  const TitleIdentity &title = titles_.front();
+  const std::string name(title.displayName);
+  setup_ui::Config config = asked;
   config.footer = "The original game is not included.";
   config.files = {setup_ui::FileSpec{.key = "disc", .name = "", .label = "Game disc"}};
   config.placement = setup_ui::Placement::Adopt;
   config.browse_label = "Choose disc image";
   config.accepted_message = "Disc accepted.";
 
-  std::filesystem::path accepted;
-  setup_ui::Session session(
-      config, setup_ui::SessionOptions{}, [this, &accepted](const std::vector<setup_ui::StagedFile> &files) {
-        accepted.clear();
-        if (files.size() != 1) {
-          return std::string("choose one disc image");
-        }
-        std::string reason = judge(files.front().path);
-        if (reason.empty()) {
-          accepted = files.front().path;
-        }
-        return reason;
-      });
+  setup_ui::Session session(config, setup_ui::SessionOptions{}, [this](const std::vector<setup_ui::StagedFile> &files) {
+    if (files.size() != 1) {
+      return std::string("choose one disc image");
+    }
+    accepted_ = judge(files.front().path);
+    return accepted_.refusal;
+  });
   setup_ui::ViewOptions options;
   options.window_title = config.title;
   options.offscreen = !shown;
@@ -180,18 +224,17 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) const {
     lucent::error("setup",
                   "{} has no disc: set {}PSXPORT_DISC, or set PSXPORT_SHOW_WINDOW=1 to choose one",
                   name,
-                  title_.discEnvVar != nullptr ? std::string(title_.discEnvVar) + " or " : std::string());
+                  title.discEnvVar != nullptr ? std::string(title.discEnvVar) + " or " : std::string());
     return Outcome::Unavailable;
   }
   // The player may take as long as they like to find the disc.
   psx::platform::Watchdog::suspend();
-  const Outcome outcome = choose(session, view, accepted);
+  const Outcome outcome = choose(session, view);
   psx::platform::Watchdog::resume();
   return outcome;
 }
 
-FirstRunSetup::Outcome
-FirstRunSetup::choose(setup_ui::Session &session, setup_ui::View &view, const std::filesystem::path &accepted) const {
+FirstRunSetup::Outcome FirstRunSetup::choose(setup_ui::Session &session, setup_ui::View &view) {
   DiscPicker picker;
   while (view.running()) {
     for (const setup_ui::Request &request : view.poll()) {
@@ -199,7 +242,7 @@ FirstRunSetup::choose(setup_ui::Session &session, setup_ui::View &view, const st
         std::optional<std::filesystem::path> chosen = picker.choose();
 #if defined(__ANDROID__)
         if (chosen) {
-          chosen = localCopy(*chosen, title_);
+          chosen = localCopy(*chosen, titles_.front());
         }
 #endif
         if (chosen) {
@@ -216,12 +259,12 @@ FirstRunSetup::choose(setup_ui::Session &session, setup_ui::View &view, const st
     if (session.status() == setup_ui::Status::Accepted) {
       view.frame();
       view.close();
-      return SavedDisc(title_).save(accepted) ? Outcome::Accepted : Outcome::Unavailable;
+      return SavedDisc(*accepted_.title).save(accepted_.image) ? Outcome::Accepted : Outcome::Unavailable;
     }
     view.frame();
   }
   view.close();
-  lucent::info("setup", "{} setup was closed without a disc", title_.displayName);
+  lucent::info("setup", "{} setup was closed without a disc", titles_.front().displayName);
   return Outcome::Declined;
 }
 

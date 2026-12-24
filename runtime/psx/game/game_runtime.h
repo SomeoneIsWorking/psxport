@@ -15,9 +15,11 @@
 #include "guest_address_range.h"
 #include "guest_packet_pool_windows.h"
 #include "input_phase.h"
+#include "key_layout.h"
 #include "pad_delivery.h"
 #include "psx_exe_image.h"
 #include "title_settings.h"
+#include "touch_layout.h"
 
 class Core;
 class Game;
@@ -167,6 +169,15 @@ public:
   // menu gains the mouse rows. Fixed for the title's life.
   virtual bool mouseLook() const {
     return false;
+  }
+  // The title's keyboard, mouse and controller controls, planned for each (plan 0282). The player can
+  // change every one. Static, and fixed for the title's life; a title that names none gets the framework's.
+  virtual psx::input::KeyLayout keyLayout() const {
+    return {};
+  }
+  // The title's own touch controls; one that names none gets a PlayStation pad drawn on the screen.
+  virtual psx::input::TouchLayout touchLayout() const {
+    return {};
   }
   // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
   // instead of adding into port 1.

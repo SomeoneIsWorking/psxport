@@ -139,13 +139,21 @@ absences.
 
 ## Pads and button prompts
 
-The menu takes PSX buttons from the keyboard and the pads through the one binding (`input/input_binding.h`):
+The menu takes PSX buttons from the keyboard and the pads through fixed bindings (`input/input_binding.h`), so no change
+of the player's keys can lock them out of it:
 Up/Down move between rows and Left/Right change tab; Cross runs a row and Circle closes. Cross flips a row of two
 values (`RowBinding::values`). A choice or slider of more values, or a row of parts, takes Left/Right only while it
 is edited: Cross starts editing it (marked `.editing`), then Cross cycles the selected part or leaves a value row,
 and Circle, Up/Down or a tab change leave it. The pad's guide button, or L3 and R3 pressed
 together where Guide never reaches the game (a launcher's virtual pad), opens and closes the menu as ESC does, and Return and Space act as Cross. While it is open (`RmlOverlay::holdsInput`) `HostInput`
 keeps the keyboard and the pads from the guest.
+
+### Changing the keys
+
+A menu document with an element `#key_bindings` gets the title's actions there (`ui/key_rows.*`): for each one a row of its keys and a
+row of its controller buttons, then the touch screen's rows (arrange, put back) and the defaults. Picking a row makes it listen
+(`KeyMap::listen`); the next key, mouse button, wheel turn, controller button or trigger is taken from the action that had it
+and becomes this action's first. Esc leaves it as it was. A title's own `menu.rml` has to carry the element.
 
 A prompt is `<glyph button="cross"/>`: it names a PSX button. `psx::ui::MenuPrompts` draws it from
 `psx::input::GlyphSet`, which `HostInput` keeps on the device the player last pressed: the bound key's
@@ -156,8 +164,11 @@ family does. Check it headless with
 
 ## Touch controls
 
-`psx::input::TouchPad` (`input/touch_pad.*`) is the on-screen pad, the shared touch-ui `Controls` with a
-PSX layout: d-pad, the four face buttons, L1/L2/R1/R2, Select and Start. `HostInput` owns it and hands it
+`psx::input::TouchPad` (`input/touch_pad.*`) is the touch screen's controls, the shared touch-ui `Controls` with the buttons
+the title declares (`GameRuntime::touchLayout`): a stick where the left thumb lands, the buttons at their corners, and a drag
+beside them that turns the title's camera through `Pad::mouseLook()`. A title that declares none gets a PlayStation pad: d-pad, the four
+face buttons, L1/L2/R1/R2, Select and Start. A gear opens the port's menu. The player moves and hides buttons by arranging them
+(saved as `touch_places`) and sets their size and the drag's speed. `HostInput` owns it and hands it
 every event first; a finger it claims reaches neither the overlay nor the game, and SDL makes no mouse
 click of a touch (`SDL_HINT_TOUCH_MOUSE_EVENTS=0`). Its held buttons are ANDed into port 1 while the game
 holds input. A gamepad button or a deliberate stick push hides it until the next touch.

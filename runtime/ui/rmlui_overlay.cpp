@@ -148,15 +148,12 @@ void RmlOverlay::event(const SDL_Event *e) {
     RmlSDL::InputEventHandler(c, mLibrary->window(), ev);
     return;
   }
+  if (takeListenedKey(*e)) {
+    return;
+  }
   // In options-mode the game owns visibility; ESC toggles only a menu that exists.
   if (!mOptionsMode && e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_ESCAPE) {
-    if (!hasMenu()) {
-      lucent::warn("rmlui", "ESC ignored: no menu document loaded (see the LoadDocument error above)");
-      return;
-    }
-    if (!mMenu->back()) {
-      setVisible(!mMenu->visible());
-    }
+    toggleMenu();
     return;
   }
   // The pad's Esc is Guide, or L3 + R3 where Guide never reaches the game (issue 0216); no title presses both sticks.
@@ -177,7 +174,8 @@ void RmlOverlay::event(const SDL_Event *e) {
   // Menu open: the document takes arrows / Enter / Space; anything it does not claim falls
   // through to the SDL platform shim (hover, clicks, wheel, text).
   if (e->type == SDL_EVENT_KEY_DOWN &&
-      (mMenu->handle_key(e->key.key) || mMenu->handle_button(psx::input::psxButtonOfKey(e->key.scancode)))) {
+      (mMenu->handle_key(e->key.key) ||
+       mMenu->handle_button(game->hostInput.keys().buttonOf(static_cast<psx::input::KeyCode>(e->key.scancode))))) {
     return;
   }
   if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
@@ -187,6 +185,71 @@ void RmlOverlay::event(const SDL_Event *e) {
 
   SDL_Event ev = *e;
   RmlSDL::InputEventHandler(c, mLibrary->window(), ev);
+}
+
+void RmlOverlay::toggleMenu() {
+  if (mOptionsMode) {
+    return;
+  }
+  if (!hasMenu()) {
+    lucent::warn("rmlui", "Esc ignored: no menu document loaded (see the LoadDocument error above)");
+    return;
+  }
+  if (!mMenu->back()) {
+    setVisible(!mMenu->visible());
+  }
+}
+
+// The key, mouse button or controller button a row waits for. Esc, or a press on the other device, leaves it as it was.
+// Pulled on purpose, for a row that waits for a controller button.
+static constexpr int kTriggerPulled = 22000;
+
+bool RmlOverlay::takeListenedKey(const SDL_Event &e) {
+  psx::input::KeyMap &keys = game->hostInput.keys();
+  if (keys.listening().empty()) {
+    return false;
+  }
+  if (!visible()) {
+    keys.stopListening();
+    return false;
+  }
+  if (keys.listeningPad() && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    keys.take(static_cast<psx::input::KeyCode>(psx::input::kFirstPadButton + e.gbutton.button));
+    return true;
+  }
+  if (keys.listeningPad() && e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e.gaxis.value > kTriggerPulled &&
+      (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+    keys.take(e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? psx::input::kPadLeftTrigger
+                                                            : psx::input::kPadRightTrigger);
+    return true;
+  }
+  if (e.type == SDL_EVENT_KEY_DOWN) {
+    if (e.key.repeat) {
+      return true;
+    }
+    if (e.key.scancode == SDL_SCANCODE_ESCAPE || keys.listeningPad()) {
+      keys.stopListening();
+    } else {
+      keys.take(static_cast<psx::input::KeyCode>(e.key.scancode));
+    }
+    return true;
+  }
+  if (!keys.listeningPad() && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID) {
+    if (e.button.button <= psx::input::kMouseButtons) {
+      keys.take(static_cast<psx::input::KeyCode>(psx::input::kKeyboardCodes + e.button.button));
+    }
+    return true;
+  }
+  if (!keys.listeningPad() && e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.which != SDL_TOUCH_MOUSEID &&
+      e.wheel.y != 0.0f) {
+    keys.take(e.wheel.y > 0.0f ? psx::input::kWheelUp : psx::input::kWheelDown);
+    return true;
+  }
+  if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    keys.stopListening();
+    return true;
+  }
+  return false;
 }
 
 bool RmlOverlay::visible() const {

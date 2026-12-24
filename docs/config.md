@@ -73,6 +73,9 @@ framework read these launch switches only there; they are not CVars and the runt
 | `unpaced` | `PSXPORT_NOPACE` | never sleep to hold the present rate |
 | `repl` | `PSXPORT_REPL` | the stdin REPL drives the product loop, uncapped |
 | `fps60` | `PSXPORT_FPS60` | this run's 60 fps choice; unset leaves the saved setting |
+| `keys` | `PSXPORT_KEYS` | the player's changed keys and controller buttons, by action (`input/key_map.*`); empty is the title's layout |
+| `touch_places` | `PSXPORT_TOUCH_PLACES` | touch buttons the player moved or hid |
+| `PSXPORT_TOUCH_SIZE`, `PSXPORT_TOUCH_CAMERA_SPEED` | same | size of the touch buttons and speed of the camera drag, percent |
 
 Updates (`docs/updates.md`): `PSXPORT_UPDATE_CHECK` turns the daily check on or off for a run (the player's choice is the
 settings file's `update_check=`), and `PSXPORT_UPDATE_API` names another release server for a trial.

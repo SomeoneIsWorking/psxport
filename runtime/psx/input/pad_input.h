@@ -69,6 +69,9 @@ public:
   psx::input::MouseMotion mouseLook() const {
     return mMouseLook;
   }
+  // Whether an action of the title's own (a KeyLayout entry without a PSX button) is held. False while another Game
+  // holds the player's input and while a pad replay feeds the guest; the .pad recording does not carry it.
+  bool actionDown(std::string_view id) const;
 
   // Edges of the final mask; consumers decide what an edge means.
   void resetButtonEdges(uint16_t current = psx::input::kNoButtons) {

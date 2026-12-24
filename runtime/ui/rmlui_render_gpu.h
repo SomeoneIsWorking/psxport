@@ -69,6 +69,7 @@ private:
   std::unordered_map<Rml::TextureHandle, SDL_GPUTexture *> mTextures;
   std::vector<std::byte> mStaged;
   std::vector<PendingUpload> mPending;
+  std::vector<SDL_GPUBuffer *> mRetired; // released inside a frame, freed at its end
   SDL_GPUTransferBuffer *mUpload = nullptr;
   uint32_t mUploadSize = 0;
   Rml::CompiledGeometryHandle mNextGeometry = 1;

@@ -9,6 +9,7 @@
 		<tab-bar id="tab-bar">
 			<tab>Display</tab>
 			<tab id="mods_tab">Mods</tab>
+			<tab>Controls</tab>
 			<tab>Debug</tab>
 			<tab>Game</tab>
 			<tab>About</tab>
@@ -61,6 +62,12 @@
 				<select-button toggle="visual_packs"><key>Visual Packs</key><value>Off</value></select-button>
 				<div id="title_settings"></div>
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> edit, then <glyph button="left"/><glyph button="right"/> choose an effect and <glyph button="cross"/> change &#183; <glyph button="circle"/> back</p>
+			</pane>
+
+			<!-- The keys and controller buttons of the game's actions, and the touch controls, filled by runtime/ui/key_rows.h. -->
+			<pane>
+				<div id="key_bindings"></div>
+				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> then press the new key or button &#183; <glyph button="circle"/> close</p>
 			</pane>
 
 			<pane>

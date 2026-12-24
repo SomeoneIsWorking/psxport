@@ -105,6 +105,10 @@ RmlRenderInterfaceGpu::RmlRenderInterfaceGpu(psx::render::RenderDevice &device) 
 void RmlRenderInterfaceGpu::EndFrame() {
   FlushUploads();
   mActive = false;
+  for (SDL_GPUBuffer *buffer : mRetired) {
+    mDevice.release(buffer);
+  }
+  mRetired.clear();
 }
 
 void RmlRenderInterfaceGpu::BeginFrame(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *rp, int win_w, int win_h) {
@@ -208,11 +212,16 @@ void RmlRenderInterfaceGpu::ReleaseGeometry(Rml::CompiledGeometryHandle geometry
     return;
   }
   SDL_GPUBuffer *buffer = it->second.buffer;
+  mGeometries.erase(it);
+  // This frame may have drawn it, and its vertices go up at the frame's end.
+  if (mActive) {
+    mRetired.push_back(buffer);
+    return;
+  }
   std::erase_if(mPending, [buffer](const PendingUpload &upload) {
     return upload.buffer == buffer;
   });
-  mDevice.release(it->second.buffer);
-  mGeometries.erase(it);
+  mDevice.release(buffer);
 }
 
 // An <img> file (a bug report's captured frames): decoded by SDL_image, converted to the RGBA byte order
@@ -288,6 +297,9 @@ void RmlRenderInterfaceGpu::SetScissorRegion(Rml::Rectanglei region) {
 RmlRenderInterfaceGpu::~RmlRenderInterfaceGpu() {
   for (auto &[h, g] : mGeometries) {
     mDevice.release(g.buffer);
+  }
+  for (SDL_GPUBuffer *buffer : mRetired) {
+    mDevice.release(buffer);
   }
   mDevice.release(mUpload);
   for (auto &[h, t] : mTextures) {
