@@ -1,0 +1,41 @@
+---
+id: 0281
+title: Every game's own Options entry opens one list with the PC options and the game's settings
+status: in-progress
+created: 2026-12-24
+---
+
+# 0281: The game's Options hold the PC options
+
+Asked for on 2026-12-24: what Tomba! 2 has (psx-tomba plan 0078, "One Options screen") goes into the other games.
+Today a player looks for resolution or 60 fps in the game's Options, finds only the 1990s settings, and has to know
+the key that opens the port's menu.
+
+## What a title does
+
+1. Its own Options entry, on the title menu and in the pause menu, opens the port's menu over the screen it was
+   chosen on (`rml_overlay.setVisible(true)`; psx-tomba `GameMenus::openOptions`). Closing it returns there. The
+   screen behind waits: no attract timer runs and no press reaches it. A game with no Options entry gets one where
+   its menu is drawn by the port, or in the pause menu.
+2. The game's own settings (volumes, speakers, message speed, button layout and the like) are rows of that menu,
+   grouped by kind in the title's `assets/menu/menu.rml`. The settings file owns them and the guest's option block
+   follows (psx-tomba `game/ui/game_options.*`), through the game's own apply routine, so loading a save does not
+   bring old volumes back.
+3. Rows that do nothing on a PC are left out and named in the title's plan: screen position, and vibration while the
+   port drives no motor. What only the game can show (a button-mapping screen, a sound test) stays the game's, one
+   row away.
+4. The menu is drawn in the game's own look, as Tomba! 2's is: colours, frame, a freely licensed font near the
+   game's. No picture from a disc is committed.
+5. A setting has one home. Port rows a title added to its own pages before this move to the menu.
+
+## Titles
+
+| title | state |
+|---|---|
+| Tomba! 2 | done (psx-tomba 0078) |
+| Spyro 1/2/3 | in progress |
+| Crash 1/2/3 | in progress |
+| Crash Team Racing | in progress |
+| Mega Man X4 | has an options page in the pause menu (0074); the title menu's OPTION is retail's |
+| C-12 | two port rows in OPTIONS (0004) |
+| Toy Story 2, Tomba! 1 (psx-tomba 0173), Spider-Man 1/2, Crash Bash, Tekken 3, Vagrant Story | not started |
