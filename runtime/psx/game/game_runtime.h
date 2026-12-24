@@ -179,6 +179,11 @@ public:
   virtual psx::input::TouchLayout touchLayout() const {
     return {};
   }
+  // Which of its buttons mean something at this moment, a bit for each by its place in the layout: a weapon change once
+  // there are two weapons, a power once it is carried, one set in play and another in menus.
+  virtual std::uint32_t touchButtonsShown(Core &) const {
+    return ~0u;
+  }
   // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
   // instead of adding into port 1.
   virtual std::uint32_t padPorts() const {

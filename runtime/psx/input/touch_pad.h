@@ -27,6 +27,8 @@ public:
   }
   // The controls of the title being played.
   void useLayout(const TouchLayout &layout);
+  // The title layout's buttons that mean something now, a bit for each by its place in the layout; the rest are away.
+  void showButtons(std::uint32_t shown);
   // While the overlay's menu is open its rows take the fingers, and the controls are away.
   void setMenuOpen(bool open);
   // Port 1's held buttons, active-low.
@@ -70,7 +72,7 @@ private:
   void rebuild();
   void savePlace(const touch_ui::Control &control);
 
-  std::uint16_t held_ = 0; // active-high
+  std::uint32_t held_ = 0; // the actions of the held controls
   TouchLayout layout_;
   touch_ui::Point stick_{};
   MouseMotion look_{};

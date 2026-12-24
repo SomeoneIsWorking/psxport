@@ -108,19 +108,13 @@ std::vector<Named> controlsOf(const TouchLayout &layout) {
     touch_ui::Control control;
     control.id = ++id;
     control.icon = button.icon;
-    control.actions = button.button;
+    control.actions = 1U << named.size(); // TouchPad::showButtons names it by its place
     control.spot = touch_ui::Spot{anchorOf(button.corner), button.x, button.y, button.size};
     control.look = button.look;
     control.latch = button.latch;
+    control.hidden = button.spare;
     named.push_back({button.id, control});
   }
-  touch_ui::Control menu;
-  menu.id = ++id;
-  menu.placement = touch_ui::Placement::top_centre;
-  menu.icon = "options";
-  menu.actions = kMenuAction;
-  menu.spot = touch_ui::Spot{touch_ui::Anchor::top_right, 0.4F, 1.5F, 0.8F};
-  named.push_back({"menu", menu});
   return named;
 }
 
@@ -171,9 +165,8 @@ TouchPad::TouchPad()
           menuRequested_ = menuRequested_ || down;
           return;
         }
-        const auto bits = static_cast<std::uint16_t>(action);
-        held_ = down ? static_cast<std::uint16_t>(held_ | bits) : static_cast<std::uint16_t>(held_ & ~bits);
-        lucent::debug("touch", "pad 0x{:04X} {}: port 1 mask 0x{:04X}", bits, down ? "down" : "up", mask());
+        held_ = down ? held_ | action : held_ & ~action;
+        lucent::debug("touch", "control 0x{:04X} {}: port 1 mask 0x{:04X}", action, down ? "down" : "up", mask());
       }) {
   controls_.set_stick_sink([this](touch_ui::Point deflection) {
     stick_ = deflection;
@@ -191,6 +184,10 @@ void TouchPad::useLayout(const TouchLayout &layout) {
     layout_ = layout;
     rebuild();
   }
+}
+
+void TouchPad::showButtons(std::uint32_t shown) {
+  controls_.set_unavailable_actions(layout_.buttons.empty() || controls_.editing() ? 0U : ~shown);
 }
 
 void TouchPad::rebuild() {
@@ -283,7 +280,16 @@ bool TouchPad::event(const SDL_Event &event) {
 }
 
 std::uint16_t TouchPad::mask() const {
-  return static_cast<std::uint16_t>(~held_);
+  if (layout_.buttons.empty()) {
+    return static_cast<std::uint16_t>(~held_); // the framework's pad names its actions by their buttons
+  }
+  std::uint32_t buttons = 0;
+  for (std::size_t place = 0; place < layout_.buttons.size(); ++place) {
+    if ((held_ >> place & 1U) != 0U) {
+      buttons |= layout_.buttons[place].button;
+    }
+  }
+  return static_cast<std::uint16_t>(~buttons);
 }
 
 void TouchPad::layOut(SDL_Window *window, int width, int height) {

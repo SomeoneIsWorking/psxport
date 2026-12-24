@@ -110,4 +110,9 @@ C-12's scheme, shared with its third-person shooter mod (psx-c12 plan 0009), whi
 - Next: a page and a layout for each other game, with its release.
 
 **Touch and the gauges** (2026-12-24): no control covers the game's own display. While touch shows, gauges stay at their 4:3 place
-(`psx::present::hudMargins`), the stick and the port's menu button stand in the margins beside it, and each title checks its own.
+(`psx::present::hudMargins`), the stick stands in the margin beside it, and each title checks its own.
+
+**Few touch buttons** (the user, 2026-12-24): C-12 had too many, and its crouch picture did not read as one. A layout keeps what play
+needs, about five for the right thumb. One button does every action the game has on the same pad button; a button that means something
+only sometimes is away until then (`GameRuntime::touchButtonsShown`); a rare one is off until the player adds it (`TouchButton::spare`).
+The port's menu has no button of its own: the game's pause menu leads to it. A camera that turned by buttons turns by drag instead.
