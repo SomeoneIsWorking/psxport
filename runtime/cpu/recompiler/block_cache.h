@@ -5,6 +5,7 @@
 #include "block_scan.h"
 #include "guest_address_range.h"
 #include "host_dispatch_cache.h"
+#include "jit_context.h"
 
 #include <array>
 #include <cstddef>
@@ -14,9 +15,8 @@
 
 namespace psx::cpu::recompiler {
 
-struct JitContext;
 // A translated block: returns a BlockEnd code and leaves its exit pc in the context.
-using BlockCode = std::uint32_t (*)(JitContext *context);
+using BlockCode = std::uint32_t(PSXPORT_JIT_CALL *)(JitContext *context);
 
 // Block linking (opt-in per backend). A link site is one patchable direct exit of a translated block: unlinked it
 // leaves for the dispatcher like any exit; linked it jumps to the target block's linked entry, which repeats the

@@ -5,6 +5,14 @@
 #include <cstddef>
 #include <cstdint>
 
+// The x86-64 backend speaks System V on every host: on Windows its blocks and the helpers they call carry that
+// convention, and the compiler converts at each crossing.
+#if defined(_WIN32) && defined(__x86_64__)
+#define PSXPORT_JIT_CALL __attribute__((sysv_abi))
+#else
+#define PSXPORT_JIT_CALL
+#endif
+
 namespace psx::cpu::recompiler {
 
 // How a translated block ended. Entry, Syscall, Break and Fault are the interpreter's BlockEnd; Resume asks the

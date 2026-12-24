@@ -71,22 +71,28 @@ private:
   BlockOutcome interpret(std::uint32_t pc, SegmentLimits limits, Refusal reason);
 
   // Helpers called from translated code.
-  static std::uint32_t helperLoad(JitContext *context, std::uint32_t instruction, std::uint32_t address);
-  static std::uint32_t
-  helperLoadUnaligned(JitContext *context, std::uint32_t instruction, std::uint32_t address, std::uint32_t base);
-  static std::uint32_t
-  helperStore(JitContext *context, std::uint32_t instruction, std::uint32_t pc, std::uint32_t address);
-  static void helperLwc2(JitContext *context, std::uint32_t instruction, std::uint32_t address);
-  static void helperGteCommand(JitContext *context, std::uint32_t instruction);
-  static std::uint32_t helperMfc2(JitContext *context, std::uint32_t instruction);
-  static std::uint32_t helperCfc2(JitContext *context, std::uint32_t instruction);
-  static void helperMtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value);
-  static void helperCtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value);
-  static void helperMtc0(JitContext *context, std::uint32_t reg, std::uint32_t value);
-  static void helperRfe(JitContext *context);
-  static void helperDiv(JitContext *context, std::uint32_t numerator, std::uint32_t denominator);
-  static void helperDivu(JitContext *context, std::uint32_t numerator, std::uint32_t denominator);
-  static std::uint32_t helperEnterLinked(JitContext *context, std::uint32_t pc);
+  static std::uint32_t PSXPORT_JIT_CALL helperLoad(JitContext *context,
+                                                   std::uint32_t instruction,
+                                                   std::uint32_t address);
+  static std::uint32_t PSXPORT_JIT_CALL helperLoadUnaligned(JitContext *context,
+                                                            std::uint32_t instruction,
+                                                            std::uint32_t address,
+                                                            std::uint32_t base);
+  static std::uint32_t PSXPORT_JIT_CALL helperStore(JitContext *context,
+                                                    std::uint32_t instruction,
+                                                    std::uint32_t pc,
+                                                    std::uint32_t address);
+  static void PSXPORT_JIT_CALL helperLwc2(JitContext *context, std::uint32_t instruction, std::uint32_t address);
+  static void PSXPORT_JIT_CALL helperGteCommand(JitContext *context, std::uint32_t instruction);
+  static std::uint32_t PSXPORT_JIT_CALL helperMfc2(JitContext *context, std::uint32_t instruction);
+  static std::uint32_t PSXPORT_JIT_CALL helperCfc2(JitContext *context, std::uint32_t instruction);
+  static void PSXPORT_JIT_CALL helperMtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value);
+  static void PSXPORT_JIT_CALL helperCtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value);
+  static void PSXPORT_JIT_CALL helperMtc0(JitContext *context, std::uint32_t reg, std::uint32_t value);
+  static void PSXPORT_JIT_CALL helperRfe(JitContext *context);
+  static void PSXPORT_JIT_CALL helperDiv(JitContext *context, std::uint32_t numerator, std::uint32_t denominator);
+  static void PSXPORT_JIT_CALL helperDivu(JitContext *context, std::uint32_t numerator, std::uint32_t denominator);
+  static std::uint32_t PSXPORT_JIT_CALL helperEnterLinked(JitContext *context, std::uint32_t pc);
   static void unlinkIncoming(void *self, CompiledBlock &block);
   void link(CompiledBlock &target);
 

@@ -24,7 +24,7 @@ Recompiler &owner(JitContext *context) {
   return *static_cast<Recompiler *>(context->owner);
 }
 
-// The backends: AArch64, and x86-64 under the System V ABI (Windows keeps the interpreter).
+// The backends: AArch64 and x86-64 (PSXPORT_JIT_CALL).
 #if defined(__aarch64__)
 #define PSXPORT_RECOMPILER_BACKEND 1
 LinkedCode translateHost(const ScannedBlock &block, CodeMemory &memory) {
@@ -36,7 +36,7 @@ void patchLinkHost(CodeMemory &memory, void *site, const void *linkedEntry) {
 void unpatchLinkHost(CodeMemory &memory, void *site) {
   unpatchLinkArm64(memory, site);
 }
-#elif defined(__x86_64__) && !defined(_WIN32)
+#elif defined(__x86_64__)
 #define PSXPORT_RECOMPILER_BACKEND 1
 LinkedCode translateHost(const ScannedBlock &block, CodeMemory &memory) {
   return translateX86_64(block, memory);
@@ -266,7 +266,7 @@ void Recompiler::unlinkIncoming(void *self, CompiledBlock &block) {
 }
 
 // A linked exit reached `pc`'s block: the executor's block entry runs as the dispatcher would run it.
-std::uint32_t Recompiler::helperEnterLinked(JitContext *context, std::uint32_t pc) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperEnterLinked(JitContext *context, std::uint32_t pc) {
   auto &self = *static_cast<Recompiler *>(context->owner);
   CompiledBlock *const target = self.cache_.find(pc);
   if (self.enterBlock_ == nullptr || self.state_.storeReport.armed || target == nullptr || target->code == nullptr) {
@@ -343,19 +343,23 @@ void Recompiler::logReport() const {
 
 // ---- Helpers ---------------------------------------------------------------------------------
 
-std::uint32_t Recompiler::helperLoad(JitContext *context, std::uint32_t instruction, std::uint32_t address) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperLoad(JitContext *context,
+                                                      std::uint32_t instruction,
+                                                      std::uint32_t address) {
   return owner(context).state_.loadValue(instruction, address);
 }
 
-std::uint32_t Recompiler::helperLoadUnaligned(JitContext *context,
-                                              std::uint32_t instruction,
-                                              std::uint32_t address,
-                                              std::uint32_t base) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperLoadUnaligned(JitContext *context,
+                                                               std::uint32_t instruction,
+                                                               std::uint32_t address,
+                                                               std::uint32_t base) {
   return owner(context).state_.loadUnaligned(instruction, address, base);
 }
 
-std::uint32_t
-Recompiler::helperStore(JitContext *context, std::uint32_t instruction, std::uint32_t pc, std::uint32_t address) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperStore(JitContext *context,
+                                                       std::uint32_t instruction,
+                                                       std::uint32_t pc,
+                                                       std::uint32_t address) {
   Recompiler &self = owner(context);
   ExecutorState &state = self.state_;
   state.storeInstruction(instruction, pc, address, static_cast<std::uint32_t>(state.executed - self.segmentStart_));
@@ -366,54 +370,54 @@ Recompiler::helperStore(JitContext *context, std::uint32_t instruction, std::uin
   return 0;
 }
 
-void Recompiler::helperLwc2(JitContext *context, std::uint32_t instruction, std::uint32_t address) {
+void PSXPORT_JIT_CALL Recompiler::helperLwc2(JitContext *context, std::uint32_t instruction, std::uint32_t address) {
   owner(context).state_.loadToGte(instruction, address);
 }
 
-void Recompiler::helperGteCommand(JitContext *context, std::uint32_t instruction) {
+void PSXPORT_JIT_CALL Recompiler::helperGteCommand(JitContext *context, std::uint32_t instruction) {
   owner(context).state_.core.gte().execute(instruction);
 }
 
-std::uint32_t Recompiler::helperMfc2(JitContext *context, std::uint32_t instruction) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperMfc2(JitContext *context, std::uint32_t instruction) {
   ExecutorState &state = owner(context).state_;
   const std::uint32_t value = state.readGteData(rdField(instruction));
   state.cop2Transfer(instruction, value);
   return value;
 }
 
-std::uint32_t Recompiler::helperCfc2(JitContext *context, std::uint32_t instruction) {
+std::uint32_t PSXPORT_JIT_CALL Recompiler::helperCfc2(JitContext *context, std::uint32_t instruction) {
   ExecutorState &state = owner(context).state_;
   const std::uint32_t value = state.core.gte().readControl(rdField(instruction));
   state.cop2Transfer(instruction, value);
   return value;
 }
 
-void Recompiler::helperMtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {
+void PSXPORT_JIT_CALL Recompiler::helperMtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {
   owner(context).state_.moveToGte(instruction, value);
 }
 
-void Recompiler::helperCtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {
+void PSXPORT_JIT_CALL Recompiler::helperCtc2(JitContext *context, std::uint32_t instruction, std::uint32_t value) {
   ExecutorState &state = owner(context).state_;
   state.core.gte().writeControl(rdField(instruction), value);
   state.cop2Transfer(instruction, value);
 }
 
-void Recompiler::helperMtc0(JitContext *context, std::uint32_t reg, std::uint32_t value) {
+void PSXPORT_JIT_CALL Recompiler::helperMtc0(JitContext *context, std::uint32_t reg, std::uint32_t value) {
   owner(context).state_.writeCop0(reg, value);
 }
 
-void Recompiler::helperRfe(JitContext *context) {
+void PSXPORT_JIT_CALL Recompiler::helperRfe(JitContext *context) {
   owner(context).state_.returnFromException();
 }
 
-void Recompiler::helperDiv(JitContext *context, std::uint32_t numerator, std::uint32_t denominator) {
+void PSXPORT_JIT_CALL Recompiler::helperDiv(JitContext *context, std::uint32_t numerator, std::uint32_t denominator) {
   Core &core = owner(context).state_.core;
   const Division operands{numerator, denominator};
   core.lo = quotient(operands);
   core.hi = remainder(operands);
 }
 
-void Recompiler::helperDivu(JitContext *context, std::uint32_t numerator, std::uint32_t denominator) {
+void PSXPORT_JIT_CALL Recompiler::helperDivu(JitContext *context, std::uint32_t numerator, std::uint32_t denominator) {
   Core &core = owner(context).state_.core;
   core.lo = denominator == 0 ? 0xFFFFFFFFu : numerator / denominator;
   core.hi = denominator == 0 ? numerator : numerator % denominator;
