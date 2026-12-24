@@ -26,16 +26,23 @@ Done 2026-12-24 (`psx::frame::GameSpeed`), in every game:
 - Measured in C-12 at real pace: 120 game frames in 4 s, 359 at three times, 479 at four.
 - Timed things (races, countdowns) speed up with the game, since it is the game's own clock that runs faster.
 
-## Save states
+## Quick save
 
-- "Save State" and "Load State" as actions, F5 and F9, and as rows on the Game page, with a few numbered places that show a picture and the time.
-- They live apart from the game's own saves and autosaves and never replace them. Loading one asks nothing, so the state from just before the
-  load is kept as a way back.
-- A state belongs to one build and one disc: after an update an old state may be refused. The menu says so in words, and points to the game's saves.
-- First each game has to pass: a state saved on every kind of screen resumes there. Known not to: Toy Story 2's front end
-  (psx-toy-story-2 0076). Where a screen cannot be saved, the row says so.
-- Loading while a card write or a load is under way waits for its end.
+In psxport 2026-12-24 (`psx::state::QuickSave`), on per title through `GameRuntime::quickSaves`:
 
-## Order
+- "Quick Save" and "Quick Load" are actions of the key map, F5 and F9, and rows of the menu, as in PC games. No controller button by default.
+- The newest and the one before it are kept beside the memory card, and the moment before a load, which "Undo Quick Load" goes back to.
+- They are apart from the game's saves: a load leaves the memory card as it is. A save or load waits while a card file is open.
+- A state that is refused leaves the game where it was, and a short notice says why. Older states keep loading as `MachineState` promises.
+- `GameRuntime::quickSaveReady` answers no on a screen whose native state is not in a state.
+- Numbered places with pictures are not planned: two quick saves and the undo do the same with less to manage.
 
-1. Speed, in all games. 2. States in play, game by game. 3. The page with pictures.
+| title | state |
+|---|---|
+| C-12 | on: seen in a briefing, in play, from another mission, from a fresh start, and undone |
+| the others | to be tried; Toy Story 2's front end is known not to resume (psx-toy-story-2 0076) |
+
+## The game stands still behind the menu
+
+A menu the player opens with Esc in play now stops the game (`psx::frame::MenuPause`); it ran on behind it. Each changed setting lets a
+few steps pass so the picture shows it. A menu opened from the game's own title or pause screen is not held, since the game waits there itself.

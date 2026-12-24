@@ -4,7 +4,8 @@
 	<link type="text/rcss" href="autosave.rcss"/>
 </head>
 <body>
-	<!-- The autosave icon: RmlOverlay::showAutosaveIcon shows it while a title's autosave is written. -->
-	<div id="autosave"><div id="card"><div id="label"></div></div>Saving</div>
+	<!-- RmlOverlay::showAutosaveIcon shows the card and "Saving" while a title's autosave is written, and
+	     RmlOverlay::showNotice a few words without the card. -->
+	<div id="autosave"><div id="card"><div id="label"></div></div><span id="notice">Saving</span></div>
 </body>
 </rml>

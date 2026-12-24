@@ -19,8 +19,9 @@ class KeyMap {
 public:
   KeyMap();
 
-  // The layout of the title being played, over the framework's. The player's choice outranks both.
-  void useLayout(KeyLayout title);
+  // The layout of the title being played, over the framework's; `quickSaves` keeps the quick save actions. The
+  // player's choice outranks both.
+  void useLayout(KeyLayout title, bool quickSaves);
 
   const std::vector<KeyBinding> &bindings() const {
     return bindings_;

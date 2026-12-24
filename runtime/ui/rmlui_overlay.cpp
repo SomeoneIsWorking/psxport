@@ -160,6 +160,7 @@ void RmlOverlay::event(const SDL_Event *e) {
   if (!mOptionsMode && e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && isMenuPress(e->gbutton)) {
     if (hasMenu()) {
       setVisible(!mMenu->visible());
+      mByPlayer = mMenu->visible();
     }
     return;
   }
@@ -197,6 +198,7 @@ void RmlOverlay::toggleMenu() {
   }
   if (!mMenu->back()) {
     setVisible(!mMenu->visible());
+    mByPlayer = mMenu->visible();
   }
 }
 
@@ -260,6 +262,7 @@ void RmlOverlay::setVisible(bool v) {
   if (!mMenu) {
     return;
   }
+  mByPlayer = false;
   if (v) {
     mMenu->show();
   } else {
@@ -391,6 +394,14 @@ bool RmlOverlay::showStageBand(std::span<const std::string> titles, std::string_
 }
 
 void RmlOverlay::showAutosaveIcon() {
+  showCorner("Saving", true);
+}
+
+void RmlOverlay::showNotice(std::string_view text) {
+  showCorner(text, false);
+}
+
+void RmlOverlay::showCorner(std::string_view text, bool card) {
   Rml::Context *c = ctx_(mCtx);
   if (!mInited || !c) {
     return;
@@ -405,7 +416,10 @@ void RmlOverlay::showAutosaveIcon() {
       return;
     }
   }
-  static_cast<Rml::ElementDocument *>(mAutosave)->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+  auto *corner = static_cast<Rml::ElementDocument *>(mAutosave);
+  corner->GetElementById("card")->SetProperty("display", card ? "inline-block" : "none");
+  corner->GetElementById("notice")->SetInnerRML(psx::ui::rmlTextMarkup(std::string(text)));
+  corner->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
   mAutosavePresents = kAutosaveIconPresents;
 }
 

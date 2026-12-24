@@ -67,6 +67,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/frame/frame_presenter.*` — frame fence: seal the logic frame record, cut, compose, present, pace
 - `runtime/psx/frame/frame_pacer.*`, `pace_plan.h`, `field_cadence.h`, `field_rate.h`, `timing.*`, `emulated_time.*` — frame pacing, NTSC / PAL field rate, field cadence, emulated CPU clock, root counters 1 and 2
 - `runtime/psx/frame/game_speed.*` — the player's speed-up: the factor the pacer divides by, its key and its settings (plan 0288)
+- `runtime/psx/frame/menu_pause.*` — the game stands still behind a menu the player opened, asked by `TitleSession::step`
 - `runtime/psx/frame/frame_time_histogram.*` — frame time percentiles
 - `runtime/psx/gpu/gpu_device.*`, `gpu_display_mode.h`, `gpu_ports.*` — GPU device: GP0 into the record tap, GP1, GPUSTAT, GPUREAD, display area and mode, DMA2 blocks and ordering-table walk
 - `runtime/psx/gpu/gpu_registers.*`, `display_registers.*`, `scanline_clock.*`, `gpu_read_port.*` — the GP1 register file and GPUSTAT (psx-spx), the display area, the scanline / vblank / field clock, GPUREAD (VRAM read words, GP1(10) answers)
@@ -127,7 +128,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/audio/audio_queue_policy.h`, `wav_writer.*` — host queue buffering targets, WAV capture
 - `runtime/psx/movie/mdec_device.*` — MDEC (Beetle mdec.c) device: ports, DMA in/out
 - `runtime/psx/movie/fmv_decode.*`, `native_fmv.*`, `movie_clock.h` — STR frame assembly, BS decode, MDEC tables once per movie, macroblocks tiled to RGB24 or RGBA32, native movie playback and its sector clock
-- `runtime/psx/state/` — save states / machine state: state file container, device sections, Beetle device streams, native title section, load-state; a layout or title-version change keeps reading the one before it, so bug-report states load on later builds
+- `runtime/psx/state/` — save states / machine state: state file container, device sections, Beetle device streams, native title section, load-state; a layout or title-version change keeps reading the one before it, so bug-report states load on later builds; `quick_save.*` is the player's quick save, quick load and undo, card untouched (plan 0288)
 - `runtime/psx/config/config*`, `typed_config.*`, `number_text.*` — PSXPORT_* knobs / CVars, environment and .env, typed immutable launch config, strict number parsing
 - `runtime/psx/config/diagnostic_*`, `enhancement_gate.*`, `stepped_range.h` — diagnostic knobs, comparison run mode, pc_enh enhancement gates, stepped setting ranges
 - `runtime/psx/debug/debug_commands.*`, `command_args.*`, `control_surface_limits.h` — debug verbs table shared by transports, command words, reply caps

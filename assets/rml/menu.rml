@@ -80,6 +80,10 @@
 			<pane>
 				<div class="section-heading">Game</div>
 				<select-button action="close"><key>Resume</key><value></value></select-button>
+				<select-button action="quick_save"><key>Quick Save</key></select-button>
+				<select-button action="quick_load"><key>Quick Load</key></select-button>
+				<select-button action="quick_load_older"><key>Load Older Quick Save</key></select-button>
+				<select-button action="quick_load_undo"><key>Undo Quick Load</key></select-button>
 				<select-button action="restore_autosave_1"><key>Restore Last Autosave Backup</key><value>1</value></select-button>
 				<select-button action="restore_autosave_2"><key>Restore Autosave Backup</key><value>2</value></select-button>
 				<select-button action="restore_autosave_3"><key>Restore Oldest Autosave Backup</key><value>3</value></select-button>

@@ -127,6 +127,7 @@ runtime/psx/audio/spu_beetle.cpp
 runtime/psx/state/state_file.cpp
 runtime/psx/state/beetle_device_state.cpp
 runtime/psx/state/machine_state.cpp
+runtime/psx/state/quick_save.cpp
 runtime/psx/state/device_cpu.cpp
 runtime/psx/state/device_gpu.cpp
 runtime/psx/state/device_bus.cpp
@@ -152,6 +153,7 @@ runtime/psx/frame/emulated_time.cpp
 runtime/psx/debug/field_digest.cpp
 runtime/psx/frame/frame_pacer.cpp
 runtime/psx/frame/game_speed.cpp
+runtime/psx/frame/menu_pause.cpp
 runtime/psx/frame/timing.cpp
 runtime/psx/render/render_api.cpp # the resolution plan
 runtime/psx/render/render_readback.cpp # present shot, the pane hold probe and the VRAM captures

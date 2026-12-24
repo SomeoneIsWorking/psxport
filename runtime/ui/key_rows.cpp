@@ -105,7 +105,7 @@ std::string heading(std::string_view text) {
 std::string KeyRows::markup(Game &game) {
   psx::input::KeyMap &keys = game.hostInput.keys();
   const psx::input::KeyLayout title = game.runtime.keyLayout();
-  keys.useLayout(title);
+  keys.useLayout(title, game.runtime.quickSaves());
   std::string rml;
   if (!title.empty()) {
     for (const auto &[kind, head] : {std::pair{kKeys, "Keyboard and Mouse"}, std::pair{kPad, "Controller"}}) {

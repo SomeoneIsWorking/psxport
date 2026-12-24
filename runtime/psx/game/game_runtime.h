@@ -308,6 +308,15 @@ public:
   virtual bool autosaves() const {
     return false;
   }
+  // Whether the player has quick save and quick load here (psx::state::QuickSave): yes once a state saved in play is
+  // seen to resume in this title.
+  virtual bool quickSaves() const {
+    return false;
+  }
+  // Whether a state saved, or replaced, at this moment resumes; no on a screen whose native state is not in one.
+  virtual bool quickSaveReady(Core &) const {
+    return true;
+  }
   // Stepped settings-menu rows; the span outlives every Game.
   virtual std::span<const TitleIntSetting> titleIntSettings() const {
     return {};

@@ -2,6 +2,7 @@
 #pragma once
 #include "config_var.h"
 
+#include <cstdint>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -41,5 +42,7 @@ void note_runtime_debug_channels(std::string_view channels);
 // <user-data>/<executable>/settings.ini, else none.
 void load_settings();
 bool save_settings();
+// Goes up with every save_settings, that is with every setting the player changes.
+std::uint32_t settings_generation();
 
 } // namespace psx::config

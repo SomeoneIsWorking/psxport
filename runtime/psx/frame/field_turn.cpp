@@ -18,6 +18,7 @@ void FieldTurn::beginField(Core &core) const {
   }
   core.game->dbg_server.honourPause(&core);
   core.game->bugReport.atFieldBoundary(core);
+  core.game->quickSave.atFieldBoundary(core);
   psx::platform::Watchdog::resume();
 }
 

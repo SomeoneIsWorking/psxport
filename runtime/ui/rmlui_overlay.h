@@ -57,6 +57,10 @@ public:
   void setVisible(bool v);
   // What Esc does: opens the menu, goes back a level, or closes it. Nothing where the title owns its visibility.
   void toggleMenu();
+  // The menu is open because the player asked for it, not the game.
+  bool openedByPlayer() const {
+    return mByPlayer && visible();
+  }
   void setOptionsMode(bool v) {
     mOptionsMode = v;
   }
@@ -85,6 +89,8 @@ public:
 
   // The autosave icon, shown for the next kAutosaveIconPresents presents.
   void showAutosaveIcon();
+  // A few words in the same corner, for as long.
+  void showNotice(std::string_view text);
   static constexpr int kAutosaveIconPresents = 120;
 
   // Every tab, pane and row with its live value, to the log (control channel `menu`).
@@ -93,8 +99,10 @@ public:
   std::string revealMenuRow(std::string_view id);
 
 private:
+  void showCorner(std::string_view text, bool card);
   bool takeListenedKey(const SDL_Event &e);
   bool mInited = false;
+  bool mByPlayer = false;
   bool mOptionsMode = false; // stands in for the game's in-game Options menu
 
   psx::ui::RmlUiLibrary *mLibrary = nullptr;

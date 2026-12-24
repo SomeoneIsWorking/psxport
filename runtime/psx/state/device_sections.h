@@ -44,7 +44,8 @@ bool readHleSection(Game &game, psx::platform::BlobReader &in, std::string &erro
 void writeSioSection(Game &game, psx::platform::BlobWriter &out);
 bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &error);
 void writeCardSection(Game &game, psx::platform::BlobWriter &out, std::string &error);
-bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &error);
+// `contents`: the state's card is written over the host's; without it only the open files and the cursor are restored.
+bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &error, bool contents);
 void writeCdSection(Game &game, psx::platform::BlobWriter &out);
 bool readCdSection(Game &game, psx::platform::BlobReader &in, std::string &error);
 

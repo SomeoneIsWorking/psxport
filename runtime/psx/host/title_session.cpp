@@ -17,6 +17,7 @@
 #include "saved_disc.h"
 #include "state/state_command.h"
 #include "store_observe.h"
+#include "watchdog.h"
 
 #include <lucent/log.h>
 
@@ -191,6 +192,16 @@ void TitleSession::step() {
   }
   if (!panel_ && game.config.repl && !game.repl.beforeStep(&game.core, static_cast<std::uint32_t>(steps_))) {
     end_ = End::Quit;
+    return;
+  }
+  if (!panel_ && game.menuPause.holds(game)) {
+    psx::platform::Watchdog::suspend();
+    game.dbg_server.idleFrame(&game.core);
+    psx::platform::Watchdog::resume();
+    if (services_.updates != nullptr) {
+      services_.updates->follow();
+    }
+    endRequested(game);
     return;
   }
   // `psx::frame::FieldTurn` is the framework's owner, so this loop cannot silently omit one of

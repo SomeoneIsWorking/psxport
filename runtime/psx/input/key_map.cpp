@@ -4,6 +4,7 @@
 #include "config_vars.h"
 #include "game_speed.h"
 #include "host_input.h"
+#include "quick_save.h"
 
 #ifdef PSXPORT_SDL
 #include <SDL3/SDL_gamepad.h>
@@ -51,6 +52,8 @@ constexpr std::array kFrameworkLayout{
     KeyBinding{"select", nullptr, kButtonSelect, {SDL_SCANCODE_RSHIFT}, {kPadBack}},
     // The grave accent where the game has Tab. No controller button: a stick is pressed by accident in play.
     KeyBinding{psx::frame::kSpeedUpAction, "Speed Up", 0, {SDL_SCANCODE_TAB, SDL_SCANCODE_GRAVE}, {}},
+    KeyBinding{psx::state::kQuickSaveAction, "Quick Save", 0, {SDL_SCANCODE_F5}, {}},
+    KeyBinding{psx::state::kQuickLoadAction, "Quick Load", 0, {SDL_SCANCODE_F9}, {}},
 };
 #else
 constexpr std::array<KeyBinding, 0> kFrameworkLayout{};
@@ -102,12 +105,17 @@ KeyMap::KeyMap() : defaults_(kFrameworkLayout.begin(), kFrameworkLayout.end()) {
   bindings_ = defaults_;
 }
 
-void KeyMap::useLayout(KeyLayout title) {
+void KeyMap::useLayout(KeyLayout title, bool quickSaves) {
   if (generation_ != 0 && title.data() == title_) {
     return;
   }
   title_ = title.data();
   defaults_.assign(kFrameworkLayout.begin(), kFrameworkLayout.end());
+  if (!quickSaves) {
+    std::erase_if(defaults_, [](const KeyBinding &binding) {
+      return psx::state::QuickSave::requestFor(binding.id) != psx::state::QuickSave::Request::None;
+    });
+  }
   // The framework's actions give way: to the title's for the same button, and a key the title uses.
   std::vector<KeyBinding> own(title.begin(), title.end());
   for (KeyBinding &action : own) {

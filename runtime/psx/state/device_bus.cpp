@@ -511,7 +511,7 @@ void writeCardSection(Game &game, psx::platform::BlobWriter &out, std::string &e
   out.u32(game.memcard.scanBlock());
 }
 
-bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
+bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &error, bool contents) {
   const std::optional<std::uint8_t> layout = busLayout(in, "card", error);
   if (!layout) {
     return false;
@@ -538,14 +538,16 @@ bool readCardSection(Game &game, psx::platform::BlobReader &in, std::string &err
   // fails half way cannot leave the host file describing a machine that never existed. The card is
   // a host file the run OWNS, so this is the one place a load writes outside the state file itself.
   std::uint32_t written = 0;
-  for (; written < Memcard::kFrames; ++written) {
+  for (; contents && written < Memcard::kFrames; ++written) {
     if (!game.memcard.writeFrame(written, card.data() + static_cast<std::size_t>(written) * Memcard::kFrameSize)) {
       error = "memory card frame " + std::to_string(written) + " of " + std::to_string(Memcard::kFrames) +
               " could not be written to " + game.memcard.path();
       return false;
     }
   }
-  game.memcard.adoptFileLayout();
+  if (contents) {
+    game.memcard.adoptFileLayout();
+  }
   for (int fd = 0; fd < Memcard::kFdMax; ++fd) {
     const bool used = in.boolean();
     const std::int32_t block = in.i32();

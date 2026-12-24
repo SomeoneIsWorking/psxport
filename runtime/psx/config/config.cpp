@@ -33,6 +33,8 @@ Registration::Registration(std::initializer_list<std::reference_wrapper<lucent::
 
 namespace {
 
+std::uint32_t settingsGeneration = 0; // settings_generation
+
 Var<bool> cv_noaudio("PSXPORT_NOAUDIO", false, kRunOnly);
 Var<long> cv_debug_server("PSXPORT_DEBUG_SERVER", 0, kRunOnly);
 Var<std::string> cv_store_observe("PSXPORT_STORE_OBSERVE", "", kRunOnly);
@@ -598,6 +600,10 @@ void note_runtime_debug_channels(std::string_view channels) {
   cv_debug_channels.set(std::string(channels), Layer::Runtime);
 }
 
+std::uint32_t settings_generation() {
+  return settingsGeneration;
+}
+
 void load_settings() {
   const std::optional<std::filesystem::path> file = settingsFile();
   if (!file) {
@@ -609,6 +615,7 @@ void load_settings() {
 }
 
 bool save_settings() {
+  ++settingsGeneration;
   const std::optional<std::filesystem::path> file = settingsFile();
   if (!file) {
     lucent::info("cfg", "settings not saved: this run has no settings file");

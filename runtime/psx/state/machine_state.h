@@ -54,6 +54,9 @@ struct StateOutcome {
 
 class MachineState {
 public:
+  // Whether a restore writes the state's memory card over the host's: a replay needs it, a player's load must not.
+  enum class Card { Restore, Keep };
+
   // Takes the Game explicitly; there is no process-global active machine to reach for.
   explicit MachineState(Game &game) : mGame(game) {}
 
@@ -61,7 +64,8 @@ public:
   std::optional<std::vector<std::uint8_t>> capture(std::string &error);
   // Restore `image`. Refuses — by name, with nothing mutated — on a malformed file, an unknown
   // section, a device that refuses its own bytes, or a title/native-state mismatch.
-  std::optional<StateOutcome> restore(std::span<const std::uint8_t> image, std::string &error);
+  std::optional<StateOutcome>
+  restore(std::span<const std::uint8_t> image, std::string &error, Card card = Card::Restore);
 
   // The title's own port for this machine's Core, or null when this title has no native owners.
   static NativeStatePort *titlePort(Game &game);

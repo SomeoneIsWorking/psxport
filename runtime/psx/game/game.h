@@ -13,9 +13,9 @@
 #include "field_digest.h"
 #include "frame_loop_shell.h"
 #include "frame_pacer.h"
-#include "game_speed.h"
 #include "frame_presenter.h"
 #include "game_runtime.h"
+#include "game_speed.h"
 #include "gpu_perf.h"
 #include "gte_state.h"
 #include "guest_widescreen_projection.h"
@@ -23,6 +23,7 @@
 #include "host_input.h"
 #include "mdec_device.h"
 #include "memcard.h"
+#include "menu_pause.h"
 #include "mods.h"
 #include "native_fmv.h"
 #include "outline_text.h"
@@ -30,6 +31,7 @@
 #include "pad_frame_probes.h"
 #include "pad_input.h"
 #include "platform_hle.h"
+#include "quick_save.h"
 #include "repl.h"
 #include "rmlui_overlay.h"
 #include "session_control.h"
@@ -73,6 +75,7 @@ public:
   psx::frame::Timing timing;
   psx::frame::FramePacer framePacer;
   psx::frame::GameSpeed speed; // the player's speed-up
+  psx::frame::MenuPause menuPause;
   psx::diag::FieldDigest fieldDigest; // per-field determinism trace (`PSXPORT_DEBUG=fielddigest`)
   Cd cd;                              // native CD subsystem: the stock libcd state (stock_libcd.cpp)
   psx::cd::Disc disc;                 // the title's CHD: handle, hunk cache and TOC
@@ -116,6 +119,7 @@ public:
   psx::frame::SessionControl session; // host-level request to end this Game and show the selector (session_control.h)
   DbgServer dbg_server;               // live TCP debug endpoint (PSXPORT_DEBUG_SERVER=<port>)
   psx::debug::DebugCommands debugCommands; // the verbs the REPL and the debug server share
+  psx::state::QuickSave quickSave{*this};  // the player's quick save and quick load
   psx::debug::BugReportSession bugReport;  // B key: freeze, capture, write and save a bug report
   GpuPerf perf;                            // per-frame CPU phase / frame-time profiler (REPL `debug perf`)
   SpuDevice spu;   // per-instance SPU device (Beetle spu.c handle + SBS write log); bound via spu.bind()

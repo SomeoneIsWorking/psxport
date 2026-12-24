@@ -173,7 +173,9 @@ constexpr SectionCodec kSections[] = {
        writeCardSection(g, out, error);
        return error.empty();
      },
-     readCardSection},
+     [](Game &g, BlobReader &in, std::string &error) {
+       return readCardSection(g, in, error, true);
+     }},
     {section::kCd,
      [](Game &g, BlobWriter &out, std::string &) {
        writeCdSection(g, out);
@@ -243,7 +245,7 @@ std::optional<std::vector<std::uint8_t>> MachineState::capture(std::string &erro
   return image.bytes();
 }
 
-std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> image, std::string &error) {
+std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> image, std::string &error, Card card) {
   mGame.render().settle();
   error.clear();
   StateOutcome outcome;
@@ -312,7 +314,10 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
       continue;
     }
     BlobReader in(*payloads[i]);
-    if (!kSections[i].read(mGame, in, error)) {
+    const bool read = card == Card::Keep && kSections[i].name == section::kCard
+                          ? readCardSection(mGame, in, error, false)
+                          : kSections[i].read(mGame, in, error);
+    if (!read) {
       return std::nullopt;
     }
   }

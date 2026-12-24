@@ -247,6 +247,9 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
           if (id.starts_with(kRestoreAutosave)) {
             return mGame != nullptr && mGame->runtime.autosaves();
           }
+          if (psx::state::QuickSave::requestFor(id) != psx::state::QuickSave::Request::None) {
+            return mGame != nullptr && mGame->runtime.quickSaves();
+          }
           return id != "return_to_selector" || (mGame && mGame->session.returnAvailable());
         });
   }
@@ -389,6 +392,12 @@ void MenuDocument::run_action(const std::string &id) {
     if (mGame) {
       mGame->session.requestReturn();
     }
+    return;
+  }
+  if (const auto request = psx::state::QuickSave::requestFor(id);
+      request != psx::state::QuickSave::Request::None && mGame != nullptr) {
+    hide();
+    mGame->quickSave.request(request);
     return;
   }
   if (id.starts_with(kRestoreAutosave) && mGame != nullptr) {

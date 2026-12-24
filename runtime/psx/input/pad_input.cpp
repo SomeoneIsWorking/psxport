@@ -46,7 +46,7 @@ bool Pad::actionDown(std::string_view id) const {
 
 void Pad::pumpHostInput() {
   if (!mPlayerInputSuppressed) {
-    mHost.keys().useLayout(game->core.runtime.keyLayout());
+    mHost.keys().useLayout(game->core.runtime.keyLayout(), game->core.runtime.quickSaves());
 #ifdef PSXPORT_SDL
     mHost.touchPad().useLayout(game->core.runtime.touchLayout());
 #endif
