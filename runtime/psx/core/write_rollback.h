@@ -74,7 +74,7 @@ public:
     }
     for (std::size_t i = entries_.size(); i-- > run.entries;) {
       if (!kept(entries_[i])) {
-        std::memcpy(entries_[i].at, entries_[i].old(held_), entries_[i].width);
+        copyBytes(entries_[i].at, entries_[i].old(held_), entries_[i].width);
       }
     }
     if (inner == 0) {
@@ -110,11 +110,29 @@ public:
   }
 
 private:
+  // A guest store is a byte, a halfword or a word; those copy inline, without a call into the C library.
+  static void copyBytes(void *to, const void *from, std::uint32_t width) {
+    switch (width) {
+    case 1:
+      std::memcpy(to, from, 1);
+      break;
+    case 2:
+      std::memcpy(to, from, 2);
+      break;
+    case 4:
+      std::memcpy(to, from, 4);
+      break;
+    default:
+      std::memcpy(to, from, width);
+      break;
+    }
+  }
+
   // Logs a store no whole range holds; true when every open run keeps it.
   bool log(std::uint8_t *at, std::uint32_t width) {
     Entry entry{.at = at, .width = width};
     if (width <= sizeof entry.small) {
-      std::memcpy(&entry.small, at, width);
+      copyBytes(&entry.small, at, width);
     } else {
       entry.held = held_.size();
       held_.insert(held_.end(), at, at + width);

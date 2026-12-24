@@ -27,4 +27,7 @@ at all 485,187 checkpoints (497 million block entries, RAM hashed at every 64th 
 interpolation, a race went from 57 to 67 logic frames a second at the start and 76 to 85 later on; interpreted runs
 fell to 0.15 million, all of them a load in flight at a block's entry.
 
+The store path a translated block calls is one inlined function now, and the undo log copies a byte, a halfword or a
+word without a call: the same replay costs 857 billion instructions instead of 889 billion.
+
 **Not shown.** The ARM64 backend carries the same change and compiles, but has not been run through the comparison.

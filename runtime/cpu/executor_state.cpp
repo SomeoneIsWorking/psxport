@@ -279,10 +279,10 @@ void ExecutorState::store(std::uint32_t instruction, std::uint32_t address, std:
   }
 }
 
-void ExecutorState::storeInstruction(std::uint32_t instruction,
-                                     std::uint32_t pc,
-                                     std::uint32_t address,
-                                     std::uint32_t segmentInstructions) {
+[[gnu::flatten]] void ExecutorState::storeInstruction(std::uint32_t instruction,
+                                                      std::uint32_t pc,
+                                                      std::uint32_t address,
+                                                      std::uint32_t segmentInstructions) {
   StoreObserverTargetCounts *const observed = storeReport.armed ? observedStore(pc) : nullptr;
   if (observed != nullptr) {
     observeStore(*observed, pc, instruction, StoreObservationPhase::Before, segmentInstructions);
