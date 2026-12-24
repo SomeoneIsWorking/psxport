@@ -46,7 +46,8 @@ In psxport 2026-12-24 (`psx::state::QuickSave`), on per title through `GameRunti
 | Spider-Man 1/2 | on (psx-spider-man 0065) |
 | Spyro 1/2/3 | on, and load from the title; Spyro 1 refuses a save on its pause, inventory and dragon screens (0292) |
 | Vagrant Story | on, over the pause menu too, and loads from the title; not tried in a fight or a scene |
-| the others | in work |
+| Tomba! 1/2 | on, over the pause menu too, and load from the title (psx-tomba 0180); not tried in a boss fight |
+| CTR, Mega Man X4, Crash Bash, Tekken 3 | on; Tekken 3 ended once on a quick save at its title (psx-tekken-3 0041) |
 
 ## The game stands still behind the menu
 

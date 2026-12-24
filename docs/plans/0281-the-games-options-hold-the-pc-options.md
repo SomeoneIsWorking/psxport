@@ -51,4 +51,5 @@ before its next release.
 | C-12 | done (psx-c12 0010) |
 | Toy Story 2 | done (psx-toy-story-2 0089) |
 | Spider-Man 1/2 | done (psx-spider-man 0064) |
-| Tomba! 1 (psx-tomba 0173), Crash Bash, Tekken 3 | not started |
+| Tomba! 1 | done (psx-tomba 0173) |
+| Crash Bash, Tekken 3 | not started |
