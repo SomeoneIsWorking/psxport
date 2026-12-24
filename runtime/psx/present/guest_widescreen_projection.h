@@ -207,9 +207,12 @@ int widePresentationWidth(const Core &core);
 GuestProjectionPlan latchGuestProjection(Core &core, GuestProjectionGeometry geometry);
 // The windows of the frame sealed now: the title's picture beyond the buffer fitted to the latched widening.
 RecordWindows frameWindows(Core &core);
-// How far the title may move its gauges out to the picture's sides: the drawn margins, or none while the touch controls
-// show. They stand in those margins, and the gauges stay clear of them at their 4:3 place.
-HorizontalMargins hudMargins(Core &core);
+// Where a gauge stands: the touch controls take every corner but the top left one.
+enum class HudRow : std::uint8_t { Top, Other };
+// How far the title may move its gauges out to the picture's sides: the drawn margins. While the touch controls show,
+// they stand in those margins, and only a gauge at the top left still goes out; the others stay clear at their 4:3
+// place.
+HorizontalMargins hudMargins(Core &core, HudRow row = HudRow::Other);
 // Crop widescreen: whether the title shows a primitive carried by `packet` (0: by none) at its 4:3 size and place.
 bool cropShowsUi(Core &core, std::uint32_t packet);
 // Marks the primitives among `entries` that cropShowsUi, for the frame just drawn.

@@ -100,13 +100,17 @@ RecordWindows frameWindows(Core &core) {
   return fitWindows(beyond, plan.presentationHorizontalMargin);
 }
 
-HorizontalMargins hudMargins(Core &core) {
+HorizontalMargins hudMargins(Core &core, [[maybe_unused]] HudRow row) {
+  HorizontalMargins margins = frameWindows(core).drawn;
 #ifdef PSXPORT_SDL
   if (core.game->hostInput.touchPad().visible()) {
-    return {};
+    margins.right = 0;
+    if (row != HudRow::Top) {
+      margins.left = 0;
+    }
   }
 #endif
-  return frameWindows(core).drawn;
+  return margins;
 }
 
 bool cropShowsUi(Core &core, std::uint32_t packet) {
