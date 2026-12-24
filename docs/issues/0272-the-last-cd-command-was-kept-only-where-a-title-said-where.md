@@ -55,8 +55,8 @@ Only read, by a script with the finder's rule over the executables, with the ent
 
 A title that binds its own function over a command entry gives the finder nothing to read. Vagrant Story passes the
 addresses (0x80032214, status 0x80032208) since 2026-12-24; its music is as loud over time as before. Tomba! 1 binds
-`CdControl`, `CdControlF` and `CdControlB` itself and passes none, so it still keeps no record (its `CD_cw` keeps it at
-0x80096008).
+`CdControl`, `CdControlF` and `CdControlB` itself and passes them too (0x80096008, status 0x80095FFC): old and new build
+play and repeat the same tracks in the opening, area 0 and area 2. Nothing calls its `CdLastCom` (0x8006479C) by `jal`.
 
 Shown in Spyro 2, in play: v0.3.1 records silence and restarts the track every five seconds; the fixed build
 plays on (`scratch` run of 2026-12-23, state 7, loudness 2,100 to 3,300 in every 10 s), and starts the track again when
