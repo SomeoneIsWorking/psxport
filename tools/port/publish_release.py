@@ -126,7 +126,7 @@ def sign(root: Path, title: Title, repository: str, tag: str) -> list[Path]:
                 for argument in ("--built-here", f"{platform}={package_name(title, tag, platform)}")]
     commit = run(["git", "rev-parse", "HEAD"], root).strip()
     run(signing("sign", str(release), "--repository", repository, "--product", title.name,
-                "--version", product_updates.number(tag), "--commit", commit, *packages), root)
+                "--version", product_updates.number(tag), "--commit", commit, "--checkout", str(root), *packages), root)
     return [release / name for name in SIGNED_LIST]
 
 
