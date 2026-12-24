@@ -930,7 +930,8 @@ building after the wait makes a present late by its build (issue 0161). The line
 - **Show** (`DisplayPresenter::show` → `RenderState::show`): a command buffer that acquires the swapchain
   image without waiting (`acquireSink`), draws the screen into it (`recordScreen`: a display present in one pass
   from its source, as DuckStation does, else the present image letterboxed; the overlay over it), and submits,
-  which presents; its fence is the present's end (`dropsInBetween`). The present image is built from a pending
+  which presents; its fence is the present's end, and `dropsInBetween` reads the build's fence instead, because the show's also waits
+  for the display (issue 0278). The present image is built from a pending
   one-pass picture only when something reads it (`buildDirectImage`): `lastPresented` (a pane host, a held
   title), `releaseRebuildable` and a state load before they free its source, and a window resized since the
   build, which then letterboxes it as before. `pshot` draws the same screen into an

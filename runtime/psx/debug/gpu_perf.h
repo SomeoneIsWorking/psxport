@@ -96,6 +96,16 @@ public:
   // when it lands over half a period past the fields it was held for, one field when nothing paced it.
   // `vsyncPeriodMs` is the display's refresh period, 0 when unknown.
   void presented(clk_time_point at, double vsyncPeriodMs);
+  // A scheduled present went out `lateMs` past its time (the work before it took too long), and handing it to the
+  // display took `showMs` (the graphics driver held it). Always on, like the intervals.
+  void shown(double lateMs, double showMs) {
+    mLate.add(lateMs);
+    mShow.add(showMs);
+  }
+  // An in-between was not drawn because the GPU was still on the last present.
+  void inBetweenDropped() {
+    ++mDroppedInBetweens;
+  }
   // Forget the last present, so the next one opens no interval: the gap before a run's first step
   // is boot, not presentation.
   void restartPresentSeries();
@@ -104,7 +114,7 @@ public:
 
   struct PresentSeries {
     std::uint64_t intervals = 0;
-    std::uint64_t missed = 0; // intervals over 0.5 periods past their held fields
+    std::uint64_t missed = 0; // intervals over half a refresh past their held fields
     std::uint64_t longestMissRun = 0;
     double vsyncPeriodMs = 0.0;
   };
@@ -118,6 +128,7 @@ public:
 private:
   std::string presentSummary() const;
   std::string cadenceSummary() const;
+  std::string lateSummary() const;
   void reportCost() const;
   void showOnVblank(std::optional<double> moment);
 
@@ -172,11 +183,15 @@ private:
   // Present-to-present intervals for the whole run. Only the distribution of what reached the window says
   // whether any frame missed.
   psx::frame::FrameTimeHistogram mFrames;
+  psx::frame::FrameTimeHistogram mLate;
+  psx::frame::FrameTimeHistogram mShow;
+  std::uint64_t mDroppedInBetweens = 0;
   PresentSeries mPresents;
   std::uint64_t mMissRun = 0;
   clk_time_point mLastPresent{};
   bool mHavePresent = false;
-  double mHeldFields = 0.0; // paced since the last present
+  double mHeldFields = 0.0;        // paced since the last present
+  double mFieldMs = 1000.0 / 60.0; // a display field, by the last plan
 
   int perfOn();
 };

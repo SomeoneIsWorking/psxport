@@ -141,7 +141,9 @@ void DisplayPresenter::finishShow() {
 void DisplayPresenter::showScheduled() {
   const ScheduledShow scheduled = *scheduled_;
   scheduled_.reset();
+  const double startedMs = psx::platform::hostNowMs();
   showBuilt();
+  core_.game->perf.shown(std::max(0.0, startedMs - scheduled.dueMs), psx::platform::hostNowMs() - startedMs);
   const PresentNote &note = scheduled.note;
   core_.game->bugReport.presented(core_, note);
   lucent::debug(presentSequenceChannel,

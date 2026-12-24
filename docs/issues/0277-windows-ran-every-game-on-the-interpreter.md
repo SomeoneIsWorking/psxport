@@ -21,4 +21,10 @@ Windows path.
 **Shown.** CTR's `arcade-crash-cove-drive.pad` over 6,900 fields under Wine: the Windows program's trace agrees with
 the Linux interpreter's at all 485,187 checkpoints. The run took 155 s; the released v0.3.3 took 221 s.
 
+Toy Story 2's first level under Wine, unpaced: 33.3 logic frames a second with the released v0.3.5, 54.1 with this
+(the game needs 30). Paced, the busiest thread went from 67% to 46% of a core.
+
+A title whose game code is mostly native gains little: Tomba! 2 runs 15,600 guest instructions a frame. Its player
+report is 0278.
+
 **Not shown.** A real Windows machine; only Wine was available.

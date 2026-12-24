@@ -30,4 +30,4 @@ fell to 0.15 million, all of them a load in flight at a block's entry.
 The store path a translated block calls is one inlined function now, and the undo log copies a byte, a halfword or a
 word without a call: the same replay costs 857 billion instructions instead of 889 billion.
 
-**Not shown.** The ARM64 backend carries the same change and compiles, but has not been run through the comparison.
+On ARM64 (an M2 Mac) the same replay over 2,500 frames agrees at all 65,255 checkpoints.

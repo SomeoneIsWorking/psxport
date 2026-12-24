@@ -43,6 +43,10 @@ Measured on Windows (GitHub's hosted Windows Server 2025, build 26100), three tu
 "Before" gives the player's own numbers, so this wait is what their log shows. What remains is the half-millisecond step of
 Windows' high-resolution timer.
 
+## The same player at 60 Hz
+
+Their next log, Tomba! 2 with the screen at 60 Hz, has another cause: 0278.
+
 ## What stays
 
 60 fps on a 165 Hz screen without variable refresh keeps the three-three-three-two rhythm. A 120 Hz mode shows each

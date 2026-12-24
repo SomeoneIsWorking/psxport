@@ -250,27 +250,34 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
                       {plan.sink_w, plan.sink_h});
   }
   submitPresent(cmd, "present build");
+  newestBuildFence_ = newestPresentFence_;
   renderDoc_.end();
   finishBuild(plan.build);
 }
 
-// A shown window whose GPU has not finished the last present is falling behind. Drawing a present it cannot show only
-// pushes it further behind, so an in-between (drawn on copies, leaving the chain where it is) is dropped; a present
-// that brings the chain forward is always drawn. A tool's unmapped window drops nothing, so its captures stay exact.
+// A shown window whose GPU has not finished drawing the last present is falling behind. Drawing a present it cannot
+// show only pushes it further behind, so an in-between (drawn on copies, leaving the chain where it is) is dropped; a
+// present that brings the chain forward is always drawn. The build's fence says so, never the show's: a show submit
+// waits for the display to hand its image over, which a driver may do only at a refresh, with the GPU idle (issue
+// 0278). A tool's unmapped window drops nothing, so its captures stay exact.
 bool RenderState::dropsInBetween() {
-  if (!device_.window().shown() || device_.retired(presentFences_[newestPresentFence_]) || !recordPresents()) {
+  if (!device_.window().shown() || !newestBuildFence_ || device_.retired(presentFences_[*newestBuildFence_]) ||
+      !recordPresents()) {
     return false;
   }
   if (game_.presentation.composedRecord() == nullptr || game_.presentation.composedAdvances()) {
     return false;
   }
-  ++droppedInBetweens_;
-  lucent::debug("present", "in-between dropped: the GPU is still on the last present ({} so far)", droppedInBetweens_);
+  game_.perf.inBetweenDropped();
+  lucent::debug("present", "in-between dropped: the GPU is still drawing the last present");
   return true;
 }
 
 void RenderState::submitPresent(SDL_GPUCommandBuffer *cmd, const char *where) {
   const std::size_t slot = (newestPresentFence_ + 1) % presentFences_.size();
+  if (newestBuildFence_ == slot) {
+    newestBuildFence_.reset();
+  }
   device_.awaitRetired(presentFences_[slot], where);
   device_.release(presentFences_[slot]);
   presentFences_[slot] = device_.submitFenced(cmd, where);

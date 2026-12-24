@@ -223,6 +223,7 @@ void GpuPerf::presentGpuTime(std::span<const psx::render::SubmitTime> labels, bo
 
 void GpuPerf::planned(const psx::present::PresentNote &note, double fieldMs) {
   ++mPlannedPresents;
+  mFieldMs = fieldMs;
   std::optional<double> moment;
   if (note.shown) {
     const auto shown = static_cast<double>(*note.shown);
@@ -281,7 +282,7 @@ void GpuPerf::presented(clk_time_point at, double vsyncPeriodMs) {
   if (vsyncPeriodMs > 0.0) {
     mPresents.vsyncPeriodMs = vsyncPeriodMs;
   }
-  if (mPresents.vsyncPeriodMs > 0.0 && interval > (heldFields + 0.5) * mPresents.vsyncPeriodMs) {
+  if (mPresents.vsyncPeriodMs > 0.0 && interval > (heldFields * mFieldMs) + (0.5 * mPresents.vsyncPeriodMs)) {
     ++mPresents.missed;
     ++mMissRun;
     mPresents.longestMissRun = mMissRun > mPresents.longestMissRun ? mMissRun : mPresents.longestMissRun;
@@ -293,6 +294,7 @@ void GpuPerf::presented(clk_time_point at, double vsyncPeriodMs) {
 void GpuPerf::report() const {
   lucent::info("playcheck", "presents: {}", presentSummary());
   lucent::info("playcheck", "cadence: {}", cadenceSummary());
+  lucent::info("playcheck", "late: {}", lateSummary());
   reportCost();
 }
 
@@ -369,6 +371,18 @@ std::string GpuPerf::cadenceSummary() const {
                      mPlannedPresents,
                      mUnknownSteps,
                      steps);
+}
+
+std::string GpuPerf::lateSummary() const {
+  return std::format("ready past its time p50={:.2f}ms p99={:.2f}ms worst={:.2f}ms; handing it to the display "
+                     "p50={:.2f}ms p99={:.2f}ms worst={:.2f}ms; in-betweens dropped for a GPU behind: {}",
+                     mLate.percentileMs(0.50),
+                     mLate.percentileMs(0.99),
+                     mLate.worstMs(),
+                     mShow.percentileMs(0.50),
+                     mShow.percentileMs(0.99),
+                     mShow.worstMs(),
+                     mDroppedInBetweens);
 }
 
 std::string GpuPerf::presentSummary() const {
