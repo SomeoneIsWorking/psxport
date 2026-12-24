@@ -25,8 +25,8 @@ in flight, the segment clock and every memory, COP0 and GTE access. The executor
 - returns a named fault for an unknown instruction or an instruction fetch outside main RAM and the
   scratchpad.
 
-The recompiler translates a block from guest memory the first time it is entered and never saves a
-translation. Every executable write (CPU stores, DMA, module loads, the debugger, savestates) reaches it through
+The recompiler translates a block from guest memory the first time it is entered and does not yet keep a
+translation (plan 0285). Every executable write (CPU stores, DMA, module loads, the debugger, savestates) reaches it through
 the one invalidation owner (`runtime/cpu/invalidation.cpp`), which drops every block read from the changed bytes;
 a block that overwrites itself finishes on the interpreter. A block whose shape the translator does not take
 (for example a branch into a delay slot, or a load in flight to a register its first instruction uses) runs on

@@ -18,9 +18,10 @@ psxport's intended product is a game-agnostic native/interpreter hybrid:
   recompiler that translates guest blocks to host code at run time, like DuckStation's, with the
   R3000 interpreter (`runtime/cpu/guest_executor.*`) as its reference and the path on any host
   the recompiler has no backend for; and
-- the user's authenticated PSX image remains runtime data. No build, install, provisioning, or
-  release path emits guest functions as C/C++, object files, or a precompiled title substrate.
-  Translation happens only at run time, from guest memory, and is never saved.
+- the user's authenticated PSX image remains the player's own data. No build, package or release holds
+  guest functions in any form: as C/C++, as object files or as translated code. Translation happens only on the
+  player's device, by the port's own recompiler, from their own disc: as the code runs, and at setup for the code
+  on a list the port ships, whose result is kept between starts (plan 0285, planned, not built).
 
 The user decided on 2026-11-17 that psxport gets a recompiler like DuckStation's, to cut CPU use
 (heat, battery). Lightrec had been removed on 2026-11-16 for its cache, invalidation,
@@ -33,6 +34,11 @@ only: its licence (CC BY-NC-ND 4.0) forbids copying its code. Lightrec is not br
 removed guest-source pipeline and `PSXPORT_ENGINE` selector are not extension points; there is no
 player setting that picks an engine. Follow `docs/migration.md`; do not add another derived
 guest-source feature or static compatibility path.
+
+On 2026-12-24 the user decided on the preparation step for every port on a recompiler. The shipped list holds
+addresses, counts and facts, never code or bytes of the game. An entry is the loaded image's identity and the
+address. Prepared code obeys the executor contract and the one invalidation owner as any block does, and is void
+for another port version, disc image or processor.
 
 ## Executor contract
 
@@ -188,7 +194,7 @@ not a code change.
   function — the workspace's signature failure, which the tool refuses by name.
 
 Decompiled C is a reading and porting aid. What ships is a hand-written native override; nothing
-here may become a build input, an install-time translation, or a precompiled guest corpus.
+here may become a build input or a precompiled guest corpus.
 
 Native overrides are deliberately owned behavior or proven service boundaries, never repairs for a
 missing MIPS semantic. Fix instruction behavior in the interpreter. A readable port
@@ -218,7 +224,7 @@ under the gitignored `scratch/`, never `/tmp`. Never issue raw `rm`; use the sco
 
 Never commit game discs, executables, generated guest corpora, BIOS files, logs, or machine-specific
 absolute paths. The user supplies game assets at runtime, with explicit path first, environment/`.env`
-second, and repo drop-in last. A fresh product must not require Ghidra or any offline translator.
+second, and repo drop-in last. A fresh product must not require Ghidra or any translator but its own recompiler.
 
 The code is not migrated merely because these plans are coherent. Implementation is complete only
 after it builds on the integrated tree, works in the running product, and the operator commits and pushes

@@ -35,5 +35,5 @@ so and the step stays small for PS1.
 
 ## Rules it changes
 
-G001's non-goal no longer names a kept translation (2026-12-24). `AGENTS.md` still says that translation is never saved and that no
-install path makes one, and `docs/migration.md` follows it; they are reworded when the step is built.
+Changed on 2026-12-24: G001's non-goals and `AGENTS.md` no longer forbid a kept translation made on the player's device. No build,
+package or release may hold one.

@@ -88,7 +88,7 @@ requires proof.
 ### S016 — Product path excludes offline guest generation and engine choices
 
 Evidence: the product source/link boundary scan rejects offline guest source, CPU-engine selectors,
-and player-selectable engines. Translation happens only at run time, from guest memory, and is never saved.
+and player-selectable engines. Translation happens only at run time, from guest memory, and is not kept; plan 0285 adds a set prepared at setup.
 
 ### S017 — Reusable native PSX platform services
 
