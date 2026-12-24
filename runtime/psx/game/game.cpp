@@ -99,6 +99,7 @@ void Game::releaseHardwareBindings() {
 }
 
 Game::~Game() {
+  render_->settle(); // the present worker reads the frame `presentation` and others own, which go before `render_`
   hostInput.detachOverlay(&rml_overlay);
   releaseHardwareBindings();
   // Unconditional, because the interesting answer is often "nothing was ever read". A run that
