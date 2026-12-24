@@ -25,7 +25,8 @@ that stays on for the whole game, unlike the speed-up key (0288), which is held,
 
 ## Order
 
-1. psxport: the factor, the sound in real time and the in-betweens by time. 2. One action game whose sound step is known, played by the user.
+1. psxport: the factor, the sound in real time and the in-betweens by time. 2. One game, played by the user.
 3. The others that suit it, each with a Turbo row on its Gameplay page. Races and fighting games last, if at all.
 
-Open: which game first; Spider-Man, Mega Man X4 and C-12 are the nearest to Devil May Cry.
+First game: Tomba! 2, proposed 2026-12-24. What counts is that a game feels slow at its own speed and still plays well a fifth faster, not that
+it resembles Devil May Cry; none here does. Tightly timed platforming (Crash) is a poor first try.
