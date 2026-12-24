@@ -153,7 +153,7 @@ keeps the keyboard and the pads from the guest.
 A menu document with an element `#key_bindings` gets the title's actions there (`ui/key_rows.*`): for each one a row of its keys and a
 row of its controller buttons, then the touch screen's rows (arrange, put back) and the defaults. Picking a row makes it listen
 (`KeyMap::listen`); the next key, mouse button, wheel turn, controller button or trigger is taken from the action that had it
-and becomes this action's first. Esc leaves it as it was. A title's own `menu.rml` has to carry the element.
+and becomes this action's only one, on the keyboard and mouse or on the controller. Esc leaves it as it was. A title's own `menu.rml` has to carry the element.
 
 A prompt is `<glyph button="cross"/>`: it names a PSX button. `psx::ui::MenuPrompts` draws it from
 `psx::input::GlyphSet`, which `HostInput` keeps on the device the player last pressed: the bound key's
