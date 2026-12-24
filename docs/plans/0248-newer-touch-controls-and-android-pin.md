@@ -27,3 +27,6 @@ file reaches `FirstRunSetup` only through the session's status and its validator
 - 2026-12-23: touch-ui 879ce8f, setup-ui ec189df and target-platform 376b622 are taken. Tomba! 2 and Tekken 3 build and run
   from them on Linux, and Tekken 3's Windows program, built by cpp-build, plays under Wine. Not tried: the slide on a
   touch d-pad, and the setup screen's new refusals.
+- 2026-12-25: target-platform 4f5a65c (android-port a4ed10a with SDL fork f33563f25, one Android prefix for all projects). Dependency builds
+  now get `ANDROID_PORT_NDK`, which android-port's toolchain file needs. Tekken 3 builds and runs from it on Linux. Not tried: a Windows
+  package and an Android build. Keep the unstripped `libmain.so` of each Android release; crashes are resolved with it.
