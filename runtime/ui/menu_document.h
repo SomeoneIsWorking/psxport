@@ -104,7 +104,7 @@ private:
   void on_row_clicked(MenuRow &row) override;
 
   // The title's own settings, then the framework's mouse rows for a title that looks with the mouse.
-  std::array<std::span<const psx::game::TitleIntSetting>, 3> title_settings() const;
+  std::array<std::span<const psx::game::TitleIntSetting>, 4> title_settings() const;
   void add_title_setting_rows();
   std::optional<psx::game::TitleSettingRow> find_title_setting_row(std::string_view id) const;
   void report_uncovered() const; // the settings and actions no row shows

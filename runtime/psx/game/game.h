@@ -13,6 +13,7 @@
 #include "field_digest.h"
 #include "frame_loop_shell.h"
 #include "frame_pacer.h"
+#include "game_speed.h"
 #include "frame_presenter.h"
 #include "game_runtime.h"
 #include "gpu_perf.h"
@@ -71,6 +72,7 @@ public:
   // ---- migrated subsystem state (one member per migrated subsystem) ----
   psx::frame::Timing timing;
   psx::frame::FramePacer framePacer;
+  psx::frame::GameSpeed speed; // the player's speed-up
   psx::diag::FieldDigest fieldDigest; // per-field determinism trace (`PSXPORT_DEBUG=fielddigest`)
   Cd cd;                              // native CD subsystem: the stock libcd state (stock_libcd.cpp)
   psx::cd::Disc disc;                 // the title's CHD: handle, hunk cache and TOC

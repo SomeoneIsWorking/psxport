@@ -76,6 +76,7 @@ framework read these launch switches only there; they are not CVars and the runt
 | `keys` | `PSXPORT_KEYS` | the player's changed keys and controller buttons, by action (`input/key_map.*`); empty is the title's layout |
 | `touch_places` | `PSXPORT_TOUCH_PLACES` | touch buttons the player moved or hid |
 | `PSXPORT_TOUCH_SIZE`, `PSXPORT_TOUCH_CAMERA_SPEED` | same | size of the touch buttons and speed of the camera drag, percent |
+| `PSXPORT_SPEED_UP`, `PSXPORT_SPEED_UP_SWITCH` | same | how many times its speed the game runs at while sped up, 2 to 4; 1 makes the key an on and off switch |
 
 Updates (`docs/updates.md`): `PSXPORT_UPDATE_CHECK` turns the daily check on or off for a run (the player's choice is the
 settings file's `update_check=`), and `PSXPORT_UPDATE_API` names another release server for a trial.

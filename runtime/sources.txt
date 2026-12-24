@@ -151,6 +151,7 @@ runtime/psx/audio/xa_adpcm.cpp
 runtime/psx/frame/emulated_time.cpp
 runtime/psx/debug/field_digest.cpp
 runtime/psx/frame/frame_pacer.cpp
+runtime/psx/frame/game_speed.cpp
 runtime/psx/frame/timing.cpp
 runtime/psx/render/render_api.cpp # the resolution plan
 runtime/psx/render/render_readback.cpp # present shot, the pane hold probe and the VRAM captures

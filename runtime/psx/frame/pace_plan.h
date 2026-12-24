@@ -16,6 +16,8 @@ struct PaceInputs {
   int quota = 0;
   // Sub-frames per call: 1 paces a whole logic frame, 2 half of one (fps60). < 1 is clamped to 1.
   int parts = 1;
+  // How many times its own speed the game runs at (game_speed.h).
+  int speed = 1;
   // psx::frame::fieldRateMilliHz of the display standard; zero is reported as rateUnset and never paced against.
   unsigned fieldRateMilliHz = 0;
   // Monotonic now, and the deadline carried from the previous paced call (unseeded: start at now).
@@ -53,8 +55,10 @@ inline PacePlan pacePlan(const PaceInputs &in) {
   }
 
   p.paced = true;
-  p.intervalMs = fieldIntervalMs(
-      in.fieldRateMilliHz, static_cast<unsigned>(p.effectiveQuota), static_cast<unsigned>(p.effectiveParts));
+  p.intervalMs = fieldIntervalMs(in.fieldRateMilliHz,
+                                 static_cast<unsigned>(p.effectiveQuota),
+                                 static_cast<unsigned>(p.effectiveParts)) /
+                 (in.speed < 1 ? 1 : in.speed);
 
   double next = (in.seeded ? in.nextMs : in.nowMs) + p.intervalMs;
   if (next > in.nowMs) {

@@ -224,7 +224,7 @@ void SpuAudio::feedHost(const int16_t *buf, int frames) {
     return;
   }
   // Seconds of audio produced in a moment of fast-forward would be a shriek or a backlog.
-  if (game->fastForwarding()) {
+  if (game->fastForwarding() || game->speed.faster()) {
     return;
   }
   mStream.put(buf, frames);

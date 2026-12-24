@@ -55,6 +55,8 @@ public:
   // The PromptFont codepoint of one PSX button bit (kButton*, active high) for the active family; kNoGlyph
   // for a bit that is not one bound button.
   char32_t glyph(std::uint16_t button) const;
+  // The same for the port's own menus, whose confirm and back do not move with the game's keys.
+  char32_t menuGlyph(std::uint16_t button) const;
   // The letters on the keycap a keyboard glyph stands for, for a prompt that draws the cap itself; empty for any other.
   static std::u32string_view keyLabel(char32_t glyph);
   // The shape and letters of the pad button a glyph stands for, for a prompt that draws the button itself; no shape for

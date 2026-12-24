@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include "config_vars.h"
+#include "game_speed.h"
 #include "host_input.h"
 
 #ifdef PSXPORT_SDL
@@ -47,7 +48,9 @@ constexpr std::array kFrameworkLayout{
     KeyBinding{"l3", nullptr, kButtonL3, {}, {kPadLeftStick}},
     KeyBinding{"r3", nullptr, kButtonR3, {}, {kPadRightStick}},
     KeyBinding{"start", nullptr, kButtonStart, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, {kPadStart}},
-    KeyBinding{"select", nullptr, kButtonSelect, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_TAB}, {kPadBack}},
+    KeyBinding{"select", nullptr, kButtonSelect, {SDL_SCANCODE_RSHIFT}, {kPadBack}},
+    // The grave accent where the game has Tab. No controller button: a stick is pressed by accident in play.
+    KeyBinding{psx::frame::kSpeedUpAction, "Speed Up", 0, {SDL_SCANCODE_TAB, SDL_SCANCODE_GRAVE}, {}},
 };
 #else
 constexpr std::array<KeyBinding, 0> kFrameworkLayout{};
@@ -109,7 +112,7 @@ void KeyMap::useLayout(KeyLayout title) {
   std::vector<KeyBinding> own(title.begin(), title.end());
   for (KeyBinding &action : own) {
     std::erase_if(defaults_, [&action](const KeyBinding &binding) {
-      return binding.button == action.button;
+      return binding.button != 0 && binding.button == action.button;
     });
     for (const KeyCode key : action.keys) {
       if (key != kNoKey) {

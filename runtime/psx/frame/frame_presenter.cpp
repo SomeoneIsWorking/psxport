@@ -70,6 +70,7 @@ void FramePresenter::commit(Core *core, int guestFields) {
     lucent::error("presentation", "FramePresenter::commit requires a bound Core/Game");
     std::abort();
   }
+  core->game->speed.update(*core->game);
   // The last frame's present lands on its deadline before this frame's composition starts.
   core->game->display.finishShow();
   core->game->render().catchUp(*current_);
@@ -124,7 +125,7 @@ void FramePresenter::commitUnpresented(Core &core, int guestFields) {
 
 void FramePresenter::commitSealed(Core &core, const present::FrameRecord &sealed, int guestFields) {
   const bool recordPath = core.rsub.mode.path() == present::RenderPath::Record;
-  const bool interpolates = recordPath && core.game->mods.fps60 != 0;
+  const bool interpolates = recordPath && core.game->mods.fps60 != 0 && !core.game->speed.faster();
   const bool cut = interpolates && core.runtime.sealedFrameIsCut(core);
   // From here on, the replays and the next frame project with the setting as it stands.
   core.gte().setExactPlaces(core.game->mods.steadyVertices != 0);

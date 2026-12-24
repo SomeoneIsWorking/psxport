@@ -80,8 +80,8 @@ void ReplayFrame::beforeDraw(Core &core) {
   const auto restore_scene = [&core, drawnScene] {
     core.shadowScenes.setCurrent(drawnScene);
   };
-  // Without fps60 no in-between is presented.
-  if (core.game->mods.fps60 == 0) {
+  // Without fps60, or while the game runs faster, no in-between is presented.
+  if (core.game->mods.fps60 == 0 || core.game->speed.faster()) {
     forget();
     return;
   }

@@ -72,7 +72,7 @@ void MenuPrompts::update() {
   mEverDrawn = true;
   mDrawn = mGlyphs->generation();
   for (const Prompt &prompt : mPrompts) {
-    const char32_t glyph = mGlyphs->glyph(prompt.button);
+    const char32_t glyph = mGlyphs->menuGlyph(prompt.button);
     const std::u32string_view key = psx::input::GlyphSet::keyLabel(glyph);
     std::string text;
     for (const char32_t letter :

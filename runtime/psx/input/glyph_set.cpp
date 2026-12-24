@@ -207,6 +207,8 @@ std::u32string_view otherKeyLabel(KeyCode key) {
   switch (key) {
   case SDL_SCANCODE_SPACE:
     return U"Space";
+  case SDL_SCANCODE_ESCAPE:
+    return U"Esc";
   case SDL_SCANCODE_BACKSPACE:
     return U"Back";
   case SDL_SCANCODE_TAB:
@@ -295,6 +297,21 @@ char32_t GlyphSet::glyph(std::uint16_t button) const {
 #else
   (void)button;
   return kNoGlyph;
+#endif
+}
+
+char32_t GlyphSet::menuGlyph(std::uint16_t button) const {
+#ifdef PSXPORT_SDL
+  if (button != kButtonCross && button != kButtonCircle) {
+    return glyph(button);
+  }
+  const bool confirm = button == kButtonCross;
+  if (family_ == PadFamily::Keyboard) {
+    return keyGlyph(confirm ? SDL_SCANCODE_RETURN : SDL_SCANCODE_ESCAPE).value_or(kNoGlyph);
+  }
+  return gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), confirm ? kPadSouth : kPadEast).value_or(kNoGlyph);
+#else
+  return glyph(button);
 #endif
 }
 

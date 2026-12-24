@@ -1,7 +1,7 @@
 ---
 id: 0288
 title: Speeding the game up, and save states, for the player
-status: planned
+status: in-progress
 created: 2026-12-24
 ---
 
@@ -18,9 +18,12 @@ load a state, on the thumbstick presses for a controller. The user finds it reas
 
 ## Speed
 
-- An action of the key map (0282), "Speed up", in every game, held; a setting makes it a switch instead. Key and button can be changed.
-- Tab, as asked, where the game leaves it free; C-12's inventory is on it. On a controller a stick press only where the game does not use it.
-- Twice, three times or four times the speed, or as fast as the PC can. The sound plays faster at a fixed rate or is muted. No in-betweens while it runs.
+Done 2026-12-24 (`psx::frame::GameSpeed`), in every game:
+
+- An action of the key map (0282), "Speed Up": Tab, or the key left of 1 in the games that use Tab. No controller button by default, since a
+  stick is easily pressed in play; the player can set one. Held, or on and off by a setting.
+- Two, three (the default) or four times the speed. No in-betweens and no sound meanwhile. Movies keep their speed, and the menu too.
+- Measured in C-12 at real pace: 120 game frames in 4 s, 359 at three times, 479 at four.
 - Timed things (races, countdowns) speed up with the game, since it is the game's own clock that runs faster.
 
 ## Save states

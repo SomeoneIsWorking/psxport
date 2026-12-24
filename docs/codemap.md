@@ -66,6 +66,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/frame/field_turn.*`, `logic_frame.*`, `frame_loop_shell.*`, `session_control.*` — product loop: per-field services (pause, watchdog, RAM dump, command), logic frame start, frame step, return to selector
 - `runtime/psx/frame/frame_presenter.*` — frame fence: seal the logic frame record, cut, compose, present, pace
 - `runtime/psx/frame/frame_pacer.*`, `pace_plan.h`, `field_cadence.h`, `field_rate.h`, `timing.*`, `emulated_time.*` — frame pacing, NTSC / PAL field rate, field cadence, emulated CPU clock, root counters 1 and 2
+- `runtime/psx/frame/game_speed.*` — the player's speed-up: the factor the pacer divides by, its key and its settings (plan 0288)
 - `runtime/psx/frame/frame_time_histogram.*` — frame time percentiles
 - `runtime/psx/gpu/gpu_device.*`, `gpu_display_mode.h`, `gpu_ports.*` — GPU device: GP0 into the record tap, GP1, GPUSTAT, GPUREAD, display area and mode, DMA2 blocks and ordering-table walk
 - `runtime/psx/gpu/gpu_registers.*`, `display_registers.*`, `scanline_clock.*`, `gpu_read_port.*` — the GP1 register file and GPUSTAT (psx-spx), the display area, the scanline / vblank / field clock, GPUREAD (VRAM read words, GP1(10) answers)

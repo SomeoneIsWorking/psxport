@@ -73,6 +73,7 @@ PaceInputs guestInputs(const Game &game, FieldCadence cadence) {
   return {.unpaced = game.config.unpaced || game.fastForwarding(),
           .quota = cadence.fields,
           .parts = cadence.parts,
+          .speed = game.speed.factor(),
           .fieldRateMilliHz = fieldRateMilliHz(game.timing.displayFieldRate())};
 }
 
