@@ -21,11 +21,11 @@ struct Writer {
   RecordRect bounds;
 };
 
-// An opaque polygon that writes no depth, all of it at known depths: what it covers is hidden by draw order alone.
+// An opaque primitive: drawn after a flame, it hides it.
 struct Cover {
   std::uint32_t index = 0;
   RecordRect bounds;
-  float farthest = 0.0f; // view units
+  float farthest = 0.0f; // view units; 0 when its depths are not known
 };
 
 struct Move {
@@ -51,10 +51,13 @@ float farthestDepth(const present::DrawPrimitive &primitive) {
   return farthest;
 }
 
-float nearestDepth(const present::DrawPrimitive &primitive) {
-  float nearest = primitive.vertices[0].depth;
-  for (int v = 1; v < primitive.vertexCount; ++v) {
-    nearest = std::min(nearest, primitive.vertices.at(static_cast<std::size_t>(v)).depth);
+// Where the flame `polygon` bounds stands: its polygon is tested nearer than that (RecordVertex::nearer), so the
+// surface it burns against does not hide it.
+float flameDepth(const present::DrawPrimitive &polygon) {
+  float nearest = polygon.vertices[0].depth + polygon.vertices[0].nearer;
+  for (int v = 1; v < polygon.vertexCount; ++v) {
+    const present::RecordVertex &vertex = polygon.vertices.at(static_cast<std::size_t>(v));
+    nearest = std::min(nearest, vertex.depth + vertex.nearer);
   }
   return nearest;
 }
@@ -69,11 +72,13 @@ void orderEntries(std::span<const present::RecordEntry> entries,
                   const present::DepthTest *test,
                   std::vector<std::uint32_t> &order) {
   order.clear();
-  if (test == nullptr || std::ranges::none_of(entries, [](const present::RecordEntry &entry) {
-        return std::holds_alternative<present::FlameShade>(entry);
-      })) {
+  const auto firstFlame = std::ranges::find_if(entries, [](const present::RecordEntry &entry) {
+    return std::holds_alternative<present::FlameShade>(entry);
+  });
+  if (test == nullptr || firstFlame == entries.end()) {
     return;
   }
+  const auto first = static_cast<std::uint32_t>(firstFlame - entries.begin());
   std::vector<Writer> writers;
   std::vector<Cover> covers;
   std::vector<Barrier> barriers;
@@ -90,17 +95,18 @@ void orderEntries(std::span<const present::RecordEntry> entries,
       if (primitive->ui) {
         barriers.push_back({.index = i, .bounds = std::nullopt});
       }
-      if (primitive->kind != present::PrimitiveKind::Polygon) {
+      if (primitive->kind == present::PrimitiveKind::Polygon && (coverLeft > 0 || skyLeft > 0)) {
+        --(coverLeft > 0 ? coverLeft : skyLeft);
         continue;
       }
-      if (coverLeft > 0) {
-        --coverLeft;
-      } else if (skyLeft > 0) {
-        --skyLeft;
-      } else if (test->tests(*primitive)) {
-        writers.push_back({.index = i, .bounds = drawBounds(*primitive)});
-      } else if (!primitive->semiTransparent && placed(*primitive)) {
-        covers.push_back({.index = i, .bounds = drawBounds(*primitive), .farthest = farthestDepth(*primitive)});
+      if (primitive->semiTransparent || i < first) {
+        continue;
+      }
+      const RecordRect bounds = drawBounds(*primitive);
+      covers.push_back(
+          {.index = i, .bounds = bounds, .farthest = placed(*primitive) ? farthestDepth(*primitive) : 0.0f});
+      if (test->tests(*primitive)) {
+        writers.push_back({.index = i, .bounds = bounds});
       }
     } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
       barriers.push_back(
@@ -121,8 +127,9 @@ void orderEntries(std::span<const present::RecordEntry> entries,
     const auto barrier = std::ranges::find_if(barriers, [&](const Barrier &each) {
       return each.index > i + 1 && (!each.bounds || rectsOverlap(*each.bounds, bounds));
     });
-    // A cover wholly nearer than the fire hides it only if it is drawn after it.
-    const float depth = nearestDepth(*polygon);
+    // What stands wholly nearer than the fire, a depth writer or not, stays drawn after it: the depth the fire is
+    // tested at lies nearer than the fire, so the test alone would leave it over what stands just in front of it.
+    const float depth = flameDepth(*polygon);
     const auto cover = std::ranges::find_if(covers, [&](const Cover &each) {
       return each.index > i + 1 && each.farthest < depth && rectsOverlap(each.bounds, bounds);
     });
