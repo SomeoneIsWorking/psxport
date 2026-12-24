@@ -17,6 +17,9 @@ Decided by the user on 2026-12-24: the port's menu opened from Options, or rows 
 whichever suits the game. What counts either way: Options leads to the PC options and the game's settings, and a setting
 has one home. The steps below describe the first form.
 
+The port's plain grey menu with tabs does not ship any more (user, 2026-12-24, looking at Toy Story 2's): every game gets a menu in its own look
+before its next release.
+
 ## What a title does
 
 1. Its own Options entry, on the title menu and in the pause menu, opens the port's menu over the screen it was
@@ -40,9 +43,9 @@ has one home. The steps below describe the first form.
 | title | state |
 |---|---|
 | Tomba! 2 | done (psx-tomba 0078) |
-| Spyro 1/2/3 | in progress |
-| Crash 1/2/3 | in progress |
-| Crash Team Racing | in progress |
-| Mega Man X4 | has an options page in the pause menu (0074); the title menu's OPTION is retail's |
-| C-12 | two port rows in OPTIONS (0004) |
-| Toy Story 2, Tomba! 1 (psx-tomba 0173), Spider-Man 1/2, Crash Bash, Tekken 3, Vagrant Story | not started |
+| Spyro 1/2/3 | done (psx-spyro 55feab0) |
+| Crash 1/2/3 | landed (psx-crash 0066), being finished |
+| Crash Team Racing | done |
+| Mega Man X4 | done (psx-mega-man-x4 0086) |
+| Toy Story 2, C-12 | in progress, both before their next release |
+| Tomba! 1 (psx-tomba 0173), Spider-Man 1/2, Crash Bash, Tekken 3, Vagrant Story | not started |

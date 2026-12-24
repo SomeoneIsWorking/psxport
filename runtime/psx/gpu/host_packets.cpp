@@ -423,11 +423,12 @@ void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool a
       continue;
     }
     // Drawn as part of the node's packet, so the record classifies it as the node's.
-    device.gp0Packet({.words = std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
-                      .node = nodeGuestAddress,
-                      .hostPlaces = std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
-                      .site = packet.site,
-                      .marginsOnly = packet.marginsOnly});
+    device.gp0Packet(
+        {.words = std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
+         .node = nodeGuestAddress,
+         .hostPlaces = std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
+         .site = packet.site,
+         .marginsOnly = packet.marginsOnly});
     packet.walked = true;
     walkPending_--;
   }
@@ -436,17 +437,24 @@ void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool a
 void HostPackets::endWalk(Core &core) {
   walking_ = false;
   if (walkPending_ != 0) {
-    const auto lost = std::find_if(packets_.begin(), packets_.end(), [this](const Packet &packet) {
-      return packet.root == selectedRoot_ && !packet.walked;
-    });
-    lucent::error("host-packets",
-                  "the walk from 0x{:08X} at field {} never entered node 0x{:08X}: {} packet(s) inserted before "
-                  "nodes off its chain",
-                  guestAddressOf(selectedRoot_),
-                  core.game->timing.displayField(),
-                  guestAddressOf(lost->node),
-                  walkPending_);
-    std::abort();
+    // The frame goes on without them: a picture missing something for a frame is worth less than the player's session.
+    for (Packet &packet : packets_) {
+      if (packet.root != selectedRoot_ || packet.walked) {
+        continue;
+      }
+      if (!lostReported_) {
+        lostReported_ = true;
+        lucent::error("host-packets",
+                      "the walk from 0x{:08X} at field {} never entered node 0x{:08X}: {} packet(s) inserted before "
+                      "nodes off its chain are not drawn; later ones are not reported",
+                      guestAddressOf(selectedRoot_),
+                      core.game->timing.displayField(),
+                      guestAddressOf(packet.node),
+                      walkPending_);
+      }
+      packet.walked = true;
+    }
+    walkPending_ = 0;
   }
   for (Move &move : moves_) {
     if (move.root == selectedRoot_) {

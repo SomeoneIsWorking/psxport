@@ -25,7 +25,8 @@ class GpuDevice;
 
 // Each packet is drawn just before or just after a named node of the walk from a named root, as if the guest had
 // linked it there; a named node's own packet can be drawn as other words and moved. Storage is fixed: running out is a
-// named fault, never a dropped packet or move. What a walk drew stays readable until the next walk begins.
+// named fault, never a dropped packet or move; a packet before a node the walk never enters is left out, with one error
+// line a run. What a walk drew stays readable until the next walk begins.
 // A textured, Gouraud-shaded triangle a title placed in screen space (GP0 GT3's fields): corners with their places,
 // each one's colour (0xBBGGRR) and texel (v << 8 | u), the CLUT word and the texture page word.
 struct HostTriangle {
@@ -214,6 +215,7 @@ private:
   bool selected_ = false;
   std::size_t walkPending_ = 0;
   bool walking_ = false;
+  bool lostReported_ = false; // one line a run for packets no walk entered
 };
 
 } // namespace psx::gpu
