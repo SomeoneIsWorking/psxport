@@ -98,7 +98,7 @@ Every title draws its own overlay menu (plan 0237). The framework keeps what a r
 and look.
 
 1. Put `menu.rml`, its styles, fonts and pictures in the title's `assets/menu/`, each third-party font with its licence.
-2. CMake: `psxport_add_menu_skin(<target> NAME <name> DIR <folder>)`.
+2. CMake: `psxport_add_menu_skin(<target> NAME <name> DIR <folder>)`, after psxport is added.
 3. Return `&<name>_menu::skin` from `GameRuntime::menuSkin()`; include `<name>_menu_skin.h`.
 
 The document has no `<tab-bar>`: its first `<pane>` is the root page and `open="<pane id>"` rows lead to the others.

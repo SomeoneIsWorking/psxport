@@ -44,8 +44,9 @@ before its next release.
 |---|---|
 | Tomba! 2 | done (psx-tomba 0078) |
 | Spyro 1/2/3 | done (psx-spyro 55feab0) |
-| Crash 1/2/3 | landed (psx-crash 0066), being finished |
+| Crash 1/2/3 | done (psx-crash 0066) |
 | Crash Team Racing | done |
 | Mega Man X4 | done (psx-mega-man-x4 0086) |
-| Toy Story 2, C-12 | in progress, both before their next release |
+| C-12 | done (psx-c12 0010) |
+| Toy Story 2 | in progress, before its next release |
 | Tomba! 1 (psx-tomba 0173), Spider-Man 1/2, Crash Bash, Tekken 3, Vagrant Story | not started |
