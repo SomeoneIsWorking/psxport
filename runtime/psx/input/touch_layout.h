@@ -17,7 +17,7 @@ enum class TouchCorner : std::uint8_t { BottomLeft, BottomRight, TopLeft, TopRig
 struct TouchButton {
   const char *id = nullptr;   // names it in the settings file; never changes
   const char *icon = nullptr; // a glyph of port-assets' touch-controls set
-  std::uint16_t button = 0;   // kButton*
+  std::uint16_t button = 0;   // kButton* bits; 0 opens the port's menu, for a title whose pause does not lead to it
   TouchCorner corner = TouchCorner::BottomRight;
   float x = 0.0F;
   float y = 0.0F;

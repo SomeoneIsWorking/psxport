@@ -70,6 +70,7 @@ private:
   void followSetting();
   // The title's layout with the player's places.
   void rebuild();
+  [[nodiscard]] bool opensMenu(std::uint32_t action) const;
   void savePlace(const touch_ui::Control &control);
 
   std::uint32_t held_ = 0; // the actions of the held controls

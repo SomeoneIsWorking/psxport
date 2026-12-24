@@ -6,6 +6,7 @@
 #include "host_input.h"
 #include "title_settings.h"
 
+#include <bit>
 #include <lucent/log.h>
 
 #include <algorithm>
@@ -108,7 +109,7 @@ std::vector<Named> controlsOf(const TouchLayout &layout) {
     touch_ui::Control control;
     control.id = ++id;
     control.icon = button.icon;
-    control.actions = 1U << named.size(); // TouchPad::showButtons names it by its place
+    control.actions = 1U << named.size(); // TouchPad names it by its place
     control.spot = touch_ui::Spot{anchorOf(button.corner), button.x, button.y, button.size};
     control.look = button.look;
     control.latch = button.latch;
@@ -161,7 +162,7 @@ bool sameGeometry(const touch_ui::Geometry &a, const touch_ui::Geometry &b) {
 
 TouchPad::TouchPad()
     : touchSeen_(kTouchscreenPlatform), controls_(touch_ui::Config{}, [this](std::uint32_t action, bool down) {
-        if (action == kMenuAction) {
+        if (opensMenu(action)) {
           menuRequested_ = menuRequested_ || down;
           return;
         }
@@ -177,6 +178,14 @@ TouchPad::TouchPad()
     look_.y += drag.y * counts;
   });
   rebuild();
+}
+
+bool TouchPad::opensMenu(std::uint32_t action) const {
+  if (layout_.buttons.empty()) {
+    return action == kMenuAction;
+  }
+  const auto place = static_cast<std::size_t>(std::countr_zero(action));
+  return place < layout_.buttons.size() && layout_.buttons[place].button == 0;
 }
 
 void TouchPad::useLayout(const TouchLayout &layout) {
