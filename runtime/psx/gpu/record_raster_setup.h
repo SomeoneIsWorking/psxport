@@ -168,6 +168,15 @@ inline constexpr int kRecordSkyPuffs = 48;
 // The cloud kinds record.frag shapes (present::SkyScene::Kind).
 inline constexpr int kRecordSkyCumulus = 1;
 inline constexpr int kRecordSkyAltocumulus = 2;
+// How far past its base's half width and half height a puff's lobes reach, in hundredths of its height.
+inline constexpr int kRecordSkyPuffRim = 35;
+// The screen columns, and the rows, record.frag's Params name the puffs of (SkyPuffReach): this many native pixels
+// each, about the view's centre, the outermost reaching on without end.
+inline constexpr int kRecordSkyBins = 64;
+inline constexpr int kRecordSkyBinPixels = 8;
+// Each bin's puffs, a bit each: a column's two words, then a row's.
+using RecordSkyBins = std::array<std::array<std::uint32_t, 4>, kRecordSkyBins>;
+static_assert(kRecordSkyPuffs <= 64, "RecordSkyBins' two words");
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
 inline constexpr int kRecordSkyWaves = 8;
 
@@ -412,6 +421,8 @@ struct RecordRasterPlan {
   std::optional<present::SurfaceScene> surface;
   // The clouds its Sky ops shade over their sky.
   std::optional<present::SkyScene> sky;
+  // The puffs its Sky ops' pixels may meet.
+  RecordSkyBins skyBins{};
   // The cover views its kShapeCover shapes draw from, and their runs.
   std::vector<std::shared_ptr<const present::CoverView>> covers;
   std::vector<RecordCoverRun> coverRuns;

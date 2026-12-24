@@ -158,12 +158,14 @@ SurfaceUniform surfaceUniform(const present::SurfaceScene &scene) {
   return u;
 }
 
-// record.frag's Params sky fields (present::SkyScene): each puff and its slot, the sea and its waves.
+// record.frag's Params sky fields (present::SkyScene): each puff and its slot, the sea and its waves, and the puffs in
+// each bin of the screen.
 struct SkyUniform {
   std::array<std::array<float, 4>, present::SkyScene::kPuffs> puffs{};
   std::array<std::array<float, 4>, present::SkyScene::kPuffs> slots{};
   std::array<std::array<float, 4>, 3> sea{};
   std::array<std::array<float, 4>, present::SkyScene::kWaves> waves{};
+  gpu::RecordSkyBins bins{};
 };
 static_assert(present::SkyScene::kPuffs == gpu::kRecordSkyPuffs, "record.frag's Params puffs");
 static_assert(present::SkyScene::kWaves == gpu::kRecordSkyWaves, "record.frag's Params waves");
@@ -1290,7 +1292,8 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
         params.sky = {.puffs = plan.sky->puffs,
                       .slots = plan.sky->slots,
                       .sea = {plan.sky->seaNear, plan.sky->seaDeep, plan.sky->seaLight},
-                      .waves = plan.sky->waves};
+                      .waves = plan.sky->waves,
+                      .bins = plan.skyBins};
       }
       if (p > 0 && canvases_[static_cast<std::size_t>(p - 1)].shape.crop()) {
         const RecordCanvas &shape = canvases_[static_cast<std::size_t>(p - 1)].shape;

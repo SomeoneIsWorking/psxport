@@ -99,6 +99,7 @@ runtime/psx/gpu/display_registers.cpp # GP1 display registers and the display ar
 runtime/psx/gpu/scanline_clock.cpp # the scanline, vblank and interlaced-field clock
 runtime/psx/gpu/gpu_read_port.cpp # GPUREAD: VRAM read words and GP1(10) answers
 runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
+runtime/psx/gpu/sky_puff_reach.cpp # the screen columns and rows each cloud puff can show in
 runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
 runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
 runtime/psx/gpu/gp0_record_tap.cpp # executed GP0 commands into the FrameRecord

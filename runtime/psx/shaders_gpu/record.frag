@@ -64,8 +64,9 @@ layout(set = 3, binding = 0) uniform Params {
     // slot's base height, height, width over height and seed;
     // skySea the sea's near and deep colours with where the deep one starts and is whole,
     // then where it is all horizon (0: no sea), the glint's strength and sharpness; skyWaves each wave's numbers along
-    // x and z, slope and phase.
+    // x and z, slope and phase; skyBins[i] the puffs, a bit each, screen column i (xy) and row i (zw) can show.
     vec4 skyPuffs[kRecordSkyPuffs]; vec4 skySlots[kRecordSkyPuffs]; vec4 skySea[3]; vec4 skyWaves[kRecordSkyWaves];
+    uvec4 skyBins[kRecordSkyBins];
 } params;
 
 uint op;
@@ -610,7 +611,7 @@ PuffHit puffHit(int i, vec3 eye, vec3 d, vec3 sun) {
     vec3 v = toForm(i, d);
     bool cumulus = puffKind(i) == kRecordSkyCumulus;
     // The sphere bounding the puff's lobes, about the middle of its height.
-    float boundRadius = length(vec2(0.5 * shape.z, 0.5)) + 0.35;
+    float boundRadius = length(vec2(0.5 * shape.z, 0.5)) + float(kRecordSkyPuffRim) / 100.0;
     vec3 bound = vec3(0.0, 0.5, 0.0) - e;
     float tb = dot(bound, v);
     if (tb <= 0.0 || dot(bound, bound) - tb * tb > boundRadius * boundRadius) {
@@ -727,6 +728,13 @@ vec3 seaAlong(vec3 eye, vec3 d, vec3 dx, vec3 dy, float t, float radius, vec3 ho
     return colour + sunColour * light.y * (power / light.z) * pow(max(dot(r, sun), 0.0), power);
 }
 
+// The puffs the ray through target pixel centre `p` may meet, a bit each (gpu::SkyPuffReach).
+uvec2 puffsAt(vec2 p) {
+    vec2 screen = p / float(S) - vec2(skyWord(kSkyCentreX), skyWord(kSkyCentreY));
+    ivec2 bin = clamp(ivec2(floor(screen / float(kRecordSkyBinPixels))) + kRecordSkyBins / 2, 0, kRecordSkyBins - 1);
+    return params.skyBins[bin.x].xy & params.skyBins[bin.y].zw;
+}
+
 // The unit view ray in sky space through target pixel centre `p` (VRAM-space target pixels).
 vec3 skyRay(vec2 p) {
     vec2 screen = p / float(S) - vec2(skyWord(kSkyCentreX), skyWord(kSkyCentreY));
@@ -761,9 +769,13 @@ void main() {
     // The nearest two puffs a ray meets in front of the sea, the farther composited first.
     PuffHit nearest = PuffHit(-1.0, 0.0, 1.0, 1.0, vec3(0.0), 0.0);
     PuffHit behind = nearest;
-    for (int i = 0; i < kRecordSkyPuffs; i++) {
-        if (puffKind(i) == 0) {
-            continue;
+    uvec2 puffs = puffsAt(p);
+    while ((puffs.x | puffs.y) != 0u) {
+        int i = puffs.x != 0u ? findLSB(puffs.x) : 32 + findLSB(puffs.y);
+        if (i < 32) {
+            puffs.x &= puffs.x - 1u;
+        } else {
+            puffs.y &= puffs.y - 1u;
         }
         PuffHit hit = puffHit(i, eye, d, sun);
         if (hit.alpha <= 0.0 || (seaT > 0.0 && hit.t > seaT)) {

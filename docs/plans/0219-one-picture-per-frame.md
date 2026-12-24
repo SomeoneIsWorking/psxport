@@ -207,6 +207,10 @@ Coal-Mining Town and Donglin Forest states and the Spyro 3 boot. Town per logic 
 
 Each step lands when the picture is unchanged (plans or presents compared across two runs of each build) on Tomba!
 2 and Spyro, and the frame's instruction count falls by the layer's share.
+Done 2026-12-24, the sky op's clouds (psx-tomba issue 0105). Every pixel of a Sky op tested all 48 puffs; the plan now
+marks the screen columns and rows each puff can show in (`SkyPuffReach`) and a pixel visits only those. On the Ally with
+the player's settings the GPU was the limit: Tomba! 2 pump 30 to about 49 logic frames a second, busy 29 to 43, water 35 to 57,
+CPU cost unchanged. Presents and guest RAM byte-identical to main in every run.
 
 ## Check it
 

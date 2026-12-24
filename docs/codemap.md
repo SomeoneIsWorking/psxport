@@ -75,6 +75,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/gpu/draw_list_cycle.*` — a draw list that revisits a node, refused before the GPU (latches the presentation fault); the linked-walk cycle check
 - `runtime/psx/gpu/gp0_draw_state.*` — GP0 draw environment (E1-E6, polygon texpage) decoded from command words; captured chain packets decoded under it
 - `runtime/psx/gpu/host_entry_words.*` — host GP0 NOP entries a title's draw inserts (sky shade, sky scene, shadow scene, surface scene and polygon, cover scene and run, flame shade): their length, decode into record entries, and encode
+- `runtime/psx/gpu/sky_puff_reach.*` — the screen columns and rows each cloud puff of a sky scene can show in, which record.frag's Sky ops visit
 - `runtime/psx/gpu/sky_shade_words.*` — a present::SkyShade as Sky op words and as the host GP0 NOP words a title draws it with
 - `runtime/psx/gpu/gp0_record_tap.*`, `texture_feedback.*`, `vram_mirror.*` — GP0 work recorded per logic frame (an OT node as one packet, each whole command decoded once, places looked up only for its vertex words: `GpuDevice::gp0Packet`/`onPacket`), texture cache feedback / stale VRAM reads, VRAM as the CPU side writes it
 - `runtime/psx/gpu/record_geometry.*`, `record_raster_*`, `vram_bitmap.h` — record raster plan: entry write rects, the texel box a primitive samples, the console's coverage per primitive at internal resolution (from psx-spx, never `gpu.c`), canvas margins, read-back textures, in-place recolours, written-region bitmaps

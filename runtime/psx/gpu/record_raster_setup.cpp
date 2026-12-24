@@ -4,6 +4,7 @@
 #include "record_entry_order.h"
 
 #include "record_raster_regions.h"
+#include "sky_puff_reach.h"
 #include "sky_shade_words.h"
 
 #include <lucent/log.h>
@@ -516,6 +517,7 @@ public:
     plan_.shadow.reset();
     plan_.surface.reset();
     plan_.sky.reset();
+    plan_.skyBins = {};
     surface_.reset();
     flame_.reset();
     sky_.reset();
@@ -579,6 +581,9 @@ public:
   void addSky(const present::SkyShade &shade) {
     sky_ = shade;
     skyPolygons_ = shade.polygons;
+    if (plan_.sky) {
+      SkyPuffReach::mark(shade, *plan_.sky, plan_.skyBins);
+    }
   }
   // The depth-tested triangles after this shade against the scene `scene` names, when it is still kept.
   void addShadowScene(const present::ShadowSceneRef &scene) {
@@ -592,6 +597,9 @@ public:
   // The record's Sky ops shade `scene`'s clouds.
   void addSkyScene(const present::SkyScene &scene) {
     plan_.sky = scene;
+    if (sky_) {
+      SkyPuffReach::mark(*sky_, scene, plan_.skyBins);
+    }
   }
 
   // The surface polygons after this shade under `scene`.
