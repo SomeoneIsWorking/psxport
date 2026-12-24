@@ -38,6 +38,9 @@ open, since a build goes out most of a frame before the next in-between.
 The run-end line `[playcheck] late:` counts the in-betweens dropped for a GPU behind, how late presents were ready, and
 how long handing one to the display took. `[host] build` names the build, the platform, the processor and the memory.
 
+Three of the four player logs had no run-end lines at all: `Quit Game` in the overlay menu called `exit(0)`. It asks for
+the quit a window close asks for now.
+
 ## Shown
 
 Toy Story 2's first level on the Ally with a simulated display, a test-only change that kept each show's fence open until

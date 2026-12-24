@@ -357,7 +357,13 @@ void MenuDocument::on_row_clicked(MenuRow &row) {
 void MenuDocument::run_action(const std::string &id) {
   if (id == "quit") {
     lucent::info("rmlui", "quit from menu");
-    exit(0);
+    if (mGame == nullptr) {
+      exit(0);
+    }
+    // As a window close does, so the run ends in order and its log keeps the run-end lines.
+    hide();
+    mGame->hostInput.requestQuit();
+    return;
   }
   if (id == "close") {
     hide();
