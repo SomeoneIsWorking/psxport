@@ -27,3 +27,6 @@ another. A hidden run still ends with code 2.
 Seen on the Ally with C-12 in a shown window of a hidden compositor: a changed copy and a file that is no disc image each left the
 setup screen open with its reason and "C-12: Final Resistance, US version (SCUS_946.66)". Not tried: another game's disc (the test
 account cannot read one), and the same on Windows.
+
+Seen on Windows (Wine, 2026-12-24) with Crash v0.3.7's package and a changed copy of Warped: the program stays open on that screen, says it is a
+changed copy or another version, and names the disc it needs.
