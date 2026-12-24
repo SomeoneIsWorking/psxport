@@ -19,8 +19,8 @@ struct ToggleRow {
 const char *const kOnOff[] = {"Off", "On"};
 const char *const kAspect[] = {"Vanilla", "16:9", "21:9", "Auto"};
 const char *const kWidescreen[] = {"Extend", "Crop"};
-// 0 = Auto, 1..4 = Vanilla(1x)/X2/X3/X4.
-const char *const kIres[] = {"Auto", "Vanilla", "X2", "X3", "X4"};
+// 0 = Auto, 1 = Vanilla (1x), n = Xn.
+const char *const kIres[] = {"Auto", "Vanilla", "X2", "X3", "X4", "X5", "X6", "X7", "X8"};
 
 const ToggleRow kToggleRows[] = {
     {"aspect",
@@ -42,7 +42,7 @@ const ToggleRow kToggleRows[] = {
        return &m.ires;
      },
      kIres,
-     5,
+     9,
      1},
     {"fps60",
      [](Mods &m) {

@@ -45,7 +45,7 @@ const psx::config::Registration kRegistration{cv_aspect,
                                               cv_picker_slant,
                                               cv_picker_width_response};
 
-constexpr long kMaxIres = 4;
+constexpr long kMaxIres = 8;
 
 } // namespace
 
