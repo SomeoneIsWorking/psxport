@@ -53,7 +53,7 @@ the next refresh:
 
 Without the simulated display the old rule dropped none, which is why no run here had shown it.
 
-**Not shown.** The player's machine, or any real Windows driver.
+**Not shown** here: any real Windows driver. A player's PC showed it (below).
 
 ## A second player, on a 100 Hz screen
 
@@ -64,3 +64,5 @@ A window that gives no image logs `sinkidle`; the log has none, so every skip wa
 
 The fix does not change the other half: 60 pictures a second on a 100 Hz screen stand one or two refreshes each, in turn.
 That is plan 0257.
+
+**Confirmed on that PC:** the player installed Toy Story 2 v0.3.6, which has the fix, and reports that it runs great.
