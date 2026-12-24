@@ -2,43 +2,26 @@
 
 This file is the canonical project-local authority for psxport. `CLAUDE.md` is a discovery symlink;
 never edit it separately. The portfolio-wide native-port methodology lives in the shared
-`dynarec-*` skills (on PSX the guest runs on psxport's own recompiler, with the interpreter as reference). Local
+`dynarec-*` skills (Product architecture, below). Local
 migration requirements, intent, factual capability state, ownership, and atomic work live in
 `docs/migration.md`, `docs/project-goals.md`, `docs/project-state.md`, `docs/codemap.md`, and
 `docs/issues/` respectively.
 
 Before framework work, read `docs/workspace/PROTOCOL.md` (short), `docs/codemap.md` and `docs/features.md`.
 
-## Product architecture is settled
+## Product architecture
 
-psxport's intended product is a game-agnostic native/interpreter hybrid:
+The rules are the global `dynarec-port`, `dynarec-runtime` and `dynarec-overrides` skills: what is translated, when, where it is
+kept and what is never shipped. They are not repeated here, and they win where an older psxport document disagrees. This file
+holds only what is particular to PS1:
 
-- verified native functions and subsystems execute in host code;
-- every remaining guest instruction executes on demand on psxport's own guest executor: a
-  recompiler that translates guest blocks to host code at run time, like DuckStation's, with the
-  R3000 interpreter (`runtime/cpu/guest_executor.*`) as its reference and the path on any host
-  the recompiler has no backend for; and
-- the user's authenticated PSX image remains the player's own data. No build, package or release holds
-  guest functions in any form: as C/C++, as object files or as translated code. Translation happens only on the
-  player's device, by the port's own recompiler, from their own disc: as the code runs, and at setup for the code
-  on a list the port ships, whose result is kept between starts (plan 0285, planned, not built).
-
-The user decided on 2026-11-17 that psxport gets a recompiler like DuckStation's, to cut CPU use
-(heat, battery). Lightrec had been removed on 2026-11-16 for its cache, invalidation,
-executable-memory and per-host backend costs; the new recompiler is psxport's own, written to the
-executor contract below, and answers those costs rather than inheriting them: every translated
-block is invalidated through the one invalidation owner, executable memory is one bounded RAII
-owner, and each host backend (ARM64 first for the Mac and Android, x86-64 for Linux and the Ally)
-passes the same differential checks against the interpreter. DuckStation is a design reference
-only: its licence (CC BY-NC-ND 4.0) forbids copying its code. Lightrec is not brought back. The
-removed guest-source pipeline and `PSXPORT_ENGINE` selector are not extension points; there is no
-player setting that picks an engine. Follow `docs/migration.md`; do not add another derived
-guest-source feature or static compatibility path.
-
-On 2026-12-24 the user decided on the preparation step for every port on a recompiler. The shipped list holds
-addresses, counts and facts, never code or bytes of the game. An entry is the loaded image's identity and the
-address. Prepared code obeys the executor contract and the one invalidation owner as any block does, and is void
-for another port version, disc image or processor.
+- The recompiler is psxport's own, with ARM64 and x86-64 backends (`docs/migration.md`). The R3000 interpreter
+  (`runtime/cpu/guest_executor.*`) is its reference, the fallback for a block it does not take, and the path on a host without
+  a backend. No player setting picks an engine.
+- DuckStation is a design reference only: its licence (CC BY-NC-ND 4.0) forbids copying its code. Lightrec is not brought back
+  (removed 2026-11-16).
+- Overlays reuse addresses, so any kept or listed code is keyed by the loaded image's identity and the address (below, and
+  plan 0285).
 
 ## Executor contract
 
@@ -74,7 +57,7 @@ An address alone does not identify PSX code because overlays reuse ranges. The r
 active authenticated image/module identity, its load generation, and guest address.
 
 - A normal guest call resolves that complete key and invokes the native override when one is active;
-  otherwise it enters the original guest body on the interpreter.
+  otherwise it enters the original guest body on the executor.
 - An original call from inside an override suppresses only that exact override key for the dynamic
   extent of one call. Nested calls continue to honor all other overrides, including a different image
   at the same guest address. Suppression state is per-`Core`, bounded, and restored on every typed exit.

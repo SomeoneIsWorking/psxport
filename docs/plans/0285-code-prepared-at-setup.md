@@ -13,10 +13,8 @@ the controls (0282) and the options in the games' menus (0281) come first.
 
 ## What
 
-At setup, on the player's device and from their own disc, psxport's own recompiler translates the code on a list that the port
-ships, optimises the hot part more, and keeps the result between starts. The list comes from our own play and holds addresses,
-counts and facts, never code or bytes of the game. The run-time recompiler stays for everything not on the list, and the
-interpreter as its reference.
+The rules are the global `dynarec-port` skill's (Execution policy): the preparation step at setup, and a translation cache on the
+player's disk, so that no start translates again what an earlier one did. psxport has neither yet; this plan covers both.
 
 ## What is particular to PS1
 
@@ -33,7 +31,6 @@ How long the new recompiler takes for one level's code at a load, in a small tes
 70 ms, with Lightrec and mostly on still pictures; the new recompiler was never measured. If it takes a few milliseconds, this plan says
 so and the step stays small for PS1.
 
-## Rules it changes
+## Rules
 
-Changed on 2026-12-24: G001's non-goals and `AGENTS.md` no longer forbid a kept translation made on the player's device. No build,
-package or release may hold one.
+G001's non-goals no longer forbid a kept translation, and `AGENTS.md` points to the global rules (2026-12-24).
