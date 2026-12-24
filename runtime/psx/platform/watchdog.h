@@ -28,6 +28,8 @@ public:
   // Permanently disarm (the divergence debugger pauses indefinitely).
   static void disable();
   static bool armed();
+  // Armed and not suspended.
+  static bool running();
   // The guest position a timeout reports: the PC of the block last entered and the guest's 32 GPRs, both owned by
   // the executor until it forgets them.
   static void watchGuest(const volatile std::uint32_t *pc, const std::uint32_t *registers);
@@ -36,6 +38,27 @@ public:
   // launcher ending the run) calls `discard` instead. nullptrs stop both. Both may use only handler-safe calls
   // (watchdog_host's).
   static void recordCrashes(void (*writer)(const char *report, std::size_t length), void (*discard)());
+};
+
+// Holds the timeout off while the calling thread waits for the host's disk, which may take as long as it likes. Inside
+// another suspension it changes nothing.
+class DiskWait {
+public:
+  DiskWait() : holds_(Watchdog::running()) {
+    if (holds_) {
+      Watchdog::suspend();
+    }
+  }
+  ~DiskWait() {
+    if (holds_) {
+      Watchdog::resume();
+    }
+  }
+  DiskWait(const DiskWait &) = delete;
+  DiskWait &operator=(const DiskWait &) = delete;
+
+private:
+  bool holds_;
 };
 
 // The guest burned instruction time without yielding: report the region and exit 137.

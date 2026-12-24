@@ -5,6 +5,7 @@
 #include "game.h"
 #include "game_runtime.h"
 #include "machine_state.h"
+#include "watchdog.h"
 
 #include <lucent/log.h>
 
@@ -99,6 +100,7 @@ void QuickSave::save(Core &core) {
   std::string error;
   std::error_code moved;
   if (saveToFile(core, fresh.string(), error)) {
+    const psx::platform::DiskWait wait;
     std::filesystem::rename(newest, pathOf(Request::LoadOlder), moved); // there is none before the first
     std::filesystem::rename(fresh, newest, moved);
     error = moved ? moved.message() : std::string();

@@ -1,5 +1,7 @@
 #include "fs_util.h"
 
+#include "watchdog.h"
+
 #include <lucent/log.h>
 
 #include <algorithm>
@@ -25,6 +27,7 @@ bool Fs::ensureParentDirs(const std::string &path) {
 }
 
 bool Fs::writeFile(const std::string &path, const void *data, size_t size, std::string &error) {
+  const psx::platform::DiskWait wait;
   if (!ensureParentDirs(path)) {
     error = "cannot create the directory for '" + path + "'";
     return false;
@@ -50,6 +53,7 @@ bool Fs::writeFile(const std::string &path, const void *data, size_t size, std::
 }
 
 std::optional<std::vector<uint8_t>> Fs::readFile(const std::string &path, std::string &error) {
+  const psx::platform::DiskWait wait;
   std::ifstream f(path, std::ios::binary | std::ios::ate);
   if (!f) {
     error = "cannot open '" + path + "' for reading";

@@ -252,6 +252,10 @@ bool Watchdog::armed() {
   return s_wd.armed != 0;
 }
 
+bool Watchdog::running() {
+  return s_wd.armed != 0 && s_wd.suspended == 0;
+}
+
 void Watchdog::watchGuest(const volatile std::uint32_t *pc, const std::uint32_t *registers) {
   s_guest.registers = registers;
   s_guest.pc = pc;
