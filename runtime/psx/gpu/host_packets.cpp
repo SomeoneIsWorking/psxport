@@ -208,7 +208,7 @@ bool HostPackets::makeRoom(Core &core, const GuestPool &pool, std::uint32_t room
   const std::uint32_t cursor = core.mem_r32(pool.cursor);
   const std::uint32_t begin = ramOffset(pool.begin);
   const std::uint32_t next = ramOffset(cursor);
-  const std::uint32_t end = begin + (pool.end - pool.begin);
+  const std::uint32_t end = begin + ramOffset(pool.end - pool.begin); // either may lack its segment
   if (next <= begin || next > end || end - next >= room) {
     return false;
   }
