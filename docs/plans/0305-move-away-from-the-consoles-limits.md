@@ -37,7 +37,7 @@ Worst risk first. "Drops" means the game's own check leaves polygons out; "none 
 | Crash Team Racing | 0x17C00 to 0x25800 by mode and track, `PrimMem` at back buffer +0x74 | drops | 16:9, more players | Open. Before `DrawLevelOvr1P` (0x800A0CBC, called at 0x80036F3C) |
 | Vagrant Story | 0x20000, `vs_main_prims` | none seen | 16:9 | Open. In BATTLE's frame, between two drawers, root `vs_main_ot` |
 | Spider-Man 1/2 | 0x17000, cursor 0x800B54B0 / 0x800C248C | drops faces | 16:9, longer view | Not needed so far: 0x6600 used on the first roof. A trial of `makeRoom` before each face list lost most of the world: the packets hang on table slots that the final walk no longer enters. Find what takes empty slots out of the table first |
-| Spyro 1/2/3 | by title | a pass stops | 16:9, longer view | Some passes use the idle buffer's pool already (`RoomiestPool`); the others can call `makeRoom` |
+| Spyro 1/2/3 | by title | the far terrain pass stops, the near ones have no check | 16:9, longer view | Terrain and sky go to the idle buffer's pool (`RoomiestPool`, psx-spyro 0284): at least 0x6A14 bytes left in every level at 16:9. `makeRoom` does not fit: the depth bins become one chain only when the draw ends |
 | Crash Bash | 0x1800 by default, levels pass their own | none seen | hardly anything: meshes have their own buffers, the pool holds sprites | None needed so far |
 | Mega Man X4 | 999 sprites of 0x28 bytes, own arenas for modes and bars | drops | hardly anything | None needed |
 | Tekken 3 | 0x2A80 or 0x3038, cursor 0x800ADF64 | none seen | nothing: it holds the on-screen display | None needed |
