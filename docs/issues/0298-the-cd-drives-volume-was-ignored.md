@@ -35,3 +35,7 @@ Loudness per second of the captured sound, the new build beside the installed on
 | Tomba! 2, Vagrant Story, Crash Team Racing | full | the same |
 | Tekken 3 | 0x70, 0x64 and 0x5F, down to 0x14 while paused | the music, quieter, now dipping in the pause menu |
 | Crash Bash | not seen to set any | the same |
+| Spyro 1/2/3 | 0x80 and 0x7F | the same |
+| C-12 | 0x22 to 0xB0, 0 between | the same parts, some louder than before, now with their fades |
+
+Crash 1/2/3 were not measured.
