@@ -8,6 +8,7 @@
 #include "guest_widescreen_projection.h"
 #include "outline_text.h"
 #include "packet_chains.h"
+#include "side_effect_journal.h"
 
 #include <lucent/log.h>
 
@@ -137,8 +138,14 @@ void ReplayFrame::relink(std::uint32_t head) {
 
 bool ReplayFrame::replay(Core &core, float t, Capture &capture) {
   GuestRedraw redraw(core);
-  motion_.write(redraw, t);
-  castShadows(core, t);
+  try {
+    motion_.write(redraw, t);
+    castShadows(core, t);
+  } catch (const cpu::DiscardedRunTouchedDevice &) {
+    // A title's motion followed a stray pointer to a device, in data its game was replacing.
+    lucent::warn("replay", "the moved inputs reached a device; no in-between");
+    return false;
+  }
   if (!drawSection(core, redraw, t, capture)) {
     return false;
   }
