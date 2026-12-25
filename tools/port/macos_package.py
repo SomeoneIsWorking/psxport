@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from automation.process import ToolError
 from port import app_icon, release_platform
 from target_platform import provision as target_platform
-from port.release_package import LAUNCHER_MANIFEST, Mismatch, Refused, Title, audit_content, release_version, resolve_title, run_checked, sha256
+from port.release_package import LAUNCHER_MANIFEST, Mismatch, Refused, Title, audit_content, package_name, release_version, resolve_title, run_checked, sha256
 
 FRAMEWORK = Path(__file__).resolve().parents[2]
 ASSETS = FRAMEWORK / "assets"
@@ -124,7 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_checked(["codesign", "--verify", "--deep", "--strict", str(app)])
         output = args.output or work / "out"
         output.mkdir(parents=True, exist_ok=True)
-        destination = output / f"{title.name}-{version}-macos-{target_platform.architecture('macos')}.zip"
+        destination = output / package_name(title, version, f"macos-{target_platform.architecture('macos')}")
         destination.unlink(missing_ok=True)
         run_checked(["ditto", "-c", "-k", str(app.parent), str(destination)])
         print(f"[macos] artifact: {destination} ({destination.stat().st_size} bytes, sha256 {sha256(destination)})")

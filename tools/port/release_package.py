@@ -20,6 +20,7 @@ PSX_EXE_MAGIC = b"PS-X EXE"
 LAUNCHER_MANIFEST = "recomplauncher.json"
 UPDATES_FIELD = "X-Psxport-Updates"
 PACKAGE_ENDINGS = {"linux-x86_64": "-x86_64.AppImage", "windows-x86_64": "-windows-x86_64.zip"}
+MACOS_ENDINGS = {"macos-arm64": "-macos-arm64.zip", "macos-x86_64": "-macos-x86_64.zip"}  # built by hosted CI, not with the others
 ARTIFACT_NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")
 
 
@@ -114,7 +115,7 @@ def resolve_title(root: Path) -> Title:
 def package_name(title: Title, version: str, platform: str) -> str:
     """The file name of a release package. With updates it is the same in every release: the version before looks for
     exactly that name."""
-    return (title.name if title.updates else f"{title.name}-{version}") + PACKAGE_ENDINGS[platform]
+    return (title.name if title.updates else f"{title.name}-{version}") + (PACKAGE_ENDINGS | MACOS_ENDINGS)[platform]
 
 
 def git_value(root: Path, arguments: Sequence[str]) -> str:
