@@ -38,6 +38,7 @@ from dbgclient import LiveClient  # noqa: E402
 from launch_environment import agent_environment  # noqa: E402
 
 FPS = 60
+STILL = 180  # seconds without a counted picture that end a take; the pictures of a movie are not counted
 
 
 class Film:
@@ -94,13 +95,13 @@ class Film:
     def wait(self, pictures: int) -> None:
         shown = self.client.frames()["total"]
         end = shown + pictures
-        limit = time.monotonic() + 60
+        limit = time.monotonic() + STILL
         while shown < end:
             now = self.client.frames()["total"]
             if now != shown:
-                shown, limit = now, time.monotonic() + 60
+                shown, limit = now, time.monotonic() + STILL
             elif time.monotonic() > limit:
-                raise RuntimeError("no new pictures for a minute: a menu that holds the game is open")
+                raise RuntimeError(f"no new pictures for {STILL} seconds: a menu that holds the game is open")
             time.sleep(0.02)
 
     def shot(self, name: str) -> Path:
