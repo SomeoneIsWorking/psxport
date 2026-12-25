@@ -267,13 +267,13 @@ void ExecutorState::store(std::uint32_t instruction, std::uint32_t address, std:
   beforeAccess(address);
   switch (width) {
   case 1:
-    core.mem_w8(address, static_cast<std::uint8_t>(value), ExecutableWriteSource::Cpu);
+    core.storeFromGuest(address, static_cast<std::uint8_t>(value));
     break;
   case 2:
-    core.mem_w16(address, static_cast<std::uint16_t>(value), ExecutableWriteSource::Cpu);
+    core.storeFromGuest(address, static_cast<std::uint16_t>(value));
     break;
   default:
-    core.mem_w32(address, value, ExecutableWriteSource::Cpu);
+    core.storeFromGuest(address, value);
     storedPlace(instruction, address, value);
     break;
   }

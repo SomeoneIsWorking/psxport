@@ -56,7 +56,7 @@ public:
   // The same answer, from `remembered` when it still holds: its epoch is current and no suppression is armed (a
   // suppression moves one address's verdict without moving the epoch). Otherwise classified as above and, when the
   // answer reads no live guest memory and no suppression is armed, remembered.
-  GuestHostDispatchKind classify(std::uint32_t guestAddress, RememberedVerdict &remembered) {
+  [[gnu::always_inline]] GuestHostDispatchKind classify(std::uint32_t guestAddress, RememberedVerdict &remembered) {
     if (!suppressions_.empty()) {
       return classify(guestAddress);
     }

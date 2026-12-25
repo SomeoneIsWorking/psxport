@@ -136,7 +136,9 @@ is refused by name.
   the op blends unseen or joins a depth group (`addPolygon`, `secondFollowsFirst`). An op that reads
   its destination (a blend or mask test) starts one, or in-pass where reads are unordered takes a sync, only where
   its placed triangles' interiors meet one drawn since the plane was last seen (`unseen_`, the same `PlacedTriangles`
-  test as depth groups), so a mesh's cells that share edges never split. There is no CPU edge walk. A shape is built
+  test as depth groups), so a mesh's cells that share edges never split. Where reads are unordered, a blend that would need
+  a sync waits (`deferred_`) while nothing after it covers, samples or writes what it draws, so many share one sync; a
+  paletted op whose CLUT has no bit-15 entry cannot blend and reads nothing (`paletteBlends`). There is no CPU edge walk. A shape is built
   in place in its plane's `plan.shapes` and placed on the sub-pixel grid once, into the plan's one `PlacedStore`, which
   both sets index (an uncut triangle and a rect place from whole pixels, no rounding); a set links a member into its fixed grid
   only when a shape is asked about, and the written and read maps keep rects, marking their bits only when a read
@@ -146,6 +148,9 @@ is refused by name.
   shapes can reach. What a batch writes is kept as a few rects (`RecordPlaneBatch::dirty`), so a texture page written
   beside the drawn buffer never makes the before, in-between and snapshot copies span the VRAM between them. A line
   plans as one rect per pixel.
+- **CPU-side VRAM.** `VramMirror` answers CLUT reads. A CLUT a draw may have written is read back from the image, which
+  waits for the GPU and draws the frame so far again; a small opaque 15-bit sprite (a title fogging its CLUTs by drawing
+  them darker) is drawn in the mirror too, so it is never read back. `PSXPORT_DEBUG=vram` names every read-back.
 - **Scale.** S is the internal-resolution setting (`setires`, `mods.ires`). Vertices and the draw
   area scale; texels and CLUTs stay on the native grid; sprites, lines and fills cover
   S×S blocks; uploads replicate, copies run at full resolution. A texel reads the pixel of its S×S block

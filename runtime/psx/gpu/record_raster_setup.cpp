@@ -396,6 +396,11 @@ std::array<std::array<std::uint32_t, 2>, 3> colourPlanes(const ChannelSetup *cha
   return planes;
 }
 
+// Whether a drawn op blends with or tests the pixels under it.
+bool opReadsDestination(const RecordOp &op) {
+  return (op[kOpFlags] & (kOpSemi | kOpMaskCheck)) != 0u;
+}
+
 bool containsRect(const RecordRect &outer, const RecordRect &inner) {
   return outer.x0 <= inner.x0 && inner.x1 <= outer.x1 && outer.y0 <= inner.y0 && inner.y1 <= outer.y1;
 }
@@ -545,12 +550,14 @@ public:
     for (std::size_t plane = 0; plane < kRecordPlanes; plane++) {
       grouped_.at(plane).setScale(scale, placed_);
       unseen_.at(plane).setScale(scale, placed_);
+      deferredShapes_.at(plane).setScale(scale, placed_);
     }
     committed_ = {};
     for (WrittenMap &plane : read_) {
       plane.clear();
     }
     plan_.clutPool = clutPool;
+    blendClut_ = present::kNoClut;
     plan_.uploadPool = uploadPool;
     canvases_ = canvases;
     crops_ = std::ranges::any_of(canvases, [](const RecordCanvas &canvas) {
@@ -622,6 +629,7 @@ public:
 
   // `sequence` is the planned record's, 0 for a VRAM upload.
   const RecordRasterPlan &finish(std::uint64_t sequence) {
+    commitDeferred();
     closeBatch();
     plan_.readBack = declared_ ? declared_ : readBack_;
     std::size_t shapes = 0;
@@ -676,6 +684,30 @@ private:
     std::size_t writes = 0;
     std::size_t reads = 0;
   };
+  // Ops with their parts out of plan_.shapes and opShapes_, in order; each op's parts end where it says.
+  struct HeldOps {
+    struct Entry {
+      RecordOp op;
+      bool readsDestination = false;
+      std::uint32_t modelRun = 0;
+      std::size_t shapesEnd = 0;
+      std::size_t writesEnd = 0;
+      std::size_t readsEnd = 0;
+    };
+    std::vector<Entry> ops;
+    std::vector<OpShape> shapes;
+    std::vector<RecordShape> drawn; // what each of `shapes` draws
+    std::vector<PlaneRect> writes;
+    std::vector<RecordRect> reads;
+
+    void clear() {
+      ops.clear();
+      shapes.clear();
+      drawn.clear();
+      writes.clear();
+      reads.clear();
+    }
+  };
   // What a polygon's triangles share: their op before depth, its depth mark and the planes' clips.
   struct PolygonSetup {
     RecordOp op;
@@ -726,7 +758,10 @@ private:
   // A primitive's: a margins-only one (DrawPrimitive::marginsOnly) keeps only the margin canvases' margins.
   PlaneClips planeClips(const DrawPrimitive &primitive) const;
   void target(int plane);
-  RecordOp primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const;
+  RecordOp primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind);
+  // Whether a texel of a semi-transparent primitive can blend: bit 15 of the texel says so (psx-spx GPU
+  // "Semi-Transparency"), and a paletted texture's texels are its CLUT's entries.
+  bool paletteBlends(const DrawPrimitive &primitive);
   // A Sky op of sky_ for `primitive`: every row, opaque, its centre moved by the draw offset.
   RecordOp skyOp(const DrawPrimitive &primitive) const;
   // A Flame op of flame_ for `primitive`, added onto its target.
@@ -769,7 +804,23 @@ private:
   void emitPlacedTransfer(const RecordRect &written, const RecordShape &quad);
   // Keeps the op when its native footprint reached a plane, whatever its shapes at this scale. A depth-tested op draws
   // in `modelRun`, a Model part's stencil id, unless it is a Polygon, which draws in its depth group.
+  // A blend that would need a sync or a batch of its own is deferred instead, until a later op covers, samples or
+  // writes what it draws or samples: ops that share no pixel draw the same in either order, so the many shiny faces of
+  // a model, each drawn over its own opaque one, wait for one sync together.
   void commit(const RecordOp &op, bool readsDestination, std::uint32_t modelRun = 0);
+  // `commit` for a planned op that reaches a plane, at its turn.
+  void commitNow(const RecordOp &op, bool readsDestination, std::uint32_t modelRun);
+  // Whether the planned op may wait in deferred_.
+  [[nodiscard]] bool defers(const RecordOp &op) const;
+  // Whether the planned op has to come after every op of deferred_.
+  bool followsDeferred(const RecordOp &op, bool readsDestination);
+  // Whether the planned op samples what the open batch wrote.
+  bool samplesBatch();
+  // The ops of deferred_ committed, before the planned one if any.
+  void commitDeferred();
+  // The planned op's parts moved to the end of `held`, and entry `index` of `held` made the planned op.
+  void hold(HeldOps &held, const RecordOp &op, bool readsDestination, std::uint32_t modelRun);
+  void resume(const HeldOps &held, std::size_t index);
   // Marks what the op reads in read_ and, for an opaque fill, adds what it writes unread to plan_.overwritten.
   void noteReads(const RecordOp &op, bool readsDestination);
   // The depth group number of a tested polygon placed as opShapes_: a new group when one of its triangles may share a
@@ -813,6 +864,12 @@ private:
   std::array<PlacedTriangles, kRecordPlanes> grouped_; // the open depth group's triangles
   // Triangles drawn since a blending read last saw the plane: since the batch began, or since a sync in-pass.
   std::array<PlacedTriangles, kRecordPlanes> unseen_;
+  HeldOps deferred_;                                          // blends waiting for their turn (commit)
+  HeldOps turn_;                                              // those commitDeferred is committing
+  HeldOps planned_;                                           // the planned op meanwhile
+  std::array<PlacedTriangles, kRecordPlanes> deferredShapes_; // what deferred_ draws
+  WrittenMap deferredWrites_;                                 // what it writes of the image
+  WrittenMap deferredReads_;                                  // what it samples of it
   std::array<WrittenMap, kRecordPlanes> read_;        // pixels the record read so far (RecordRasterPlan::overwritten)
   std::array<RectRegion, kRecordPlanes> batchReads_;  // RecordPlaneBatch::reads of the open batch
   std::array<RectRegion, kRecordPlanes> batchWrites_; // RecordPlaneBatch::dirty of the open batch
@@ -825,13 +882,16 @@ private:
   std::uint32_t modelRun_ = 0; // the polygon being planned's Model stencil id, once a triangle of it is framed
   // A quad's second triangle's parts, held while its first commits alone.
   std::vector<OpShape> heldShapes_;
+  std::vector<RecordShape> heldDrawn_;
   std::vector<PlaneRect> heldWrites_;
   std::vector<RecordRect> heldReads_;
   std::vector<PlaneRect> opWrites_;
   std::vector<RecordRect> opReads_;
   std::vector<PlaneRect> opPlaneReads_; // the planned primitive's canvas reads, for each op it commits
   bool reaches_ = false;
-  int lines_ = 0; // line primitives planned
+  int lines_ = 0;                              // line primitives planned
+  std::uint32_t blendClut_ = present::kNoClut; // paletteBlends' last CLUT, and its answer
+  bool blendClutBlends_ = true;
 
 public:
   bool destinationInPass = false; // RecordPlanner::setDestinationReadsInPass
@@ -1007,7 +1067,26 @@ RecordOp RecordPlanner::Builder::flameOp(const DrawPrimitive &primitive) const {
   return op;
 }
 
-RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) const {
+bool RecordPlanner::Builder::paletteBlends(const DrawPrimitive &primitive) {
+  if (!primitive.textured || primitive.clutOffset == present::kNoClut || primitive.state.texMode > 1) {
+    return true;
+  }
+  if (primitive.clutOffset != blendClut_) {
+    const std::size_t count = primitive.state.texMode == 0 ? 16u : 256u;
+    if (primitive.clutOffset + count > plan_.clutPool.size()) {
+      return true;
+    }
+    blendClut_ = primitive.clutOffset;
+    std::uint16_t bits = 0;
+    for (const std::uint16_t entry : plan_.clutPool.subspan(primitive.clutOffset, count)) {
+      bits |= entry;
+    }
+    blendClutBlends_ = (bits & 0x8000u) != 0u;
+  }
+  return blendClutBlends_;
+}
+
+RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, RecordOpKind kind) {
   const RecordDrawState &state = primitive.state;
   RecordOp op{};
   std::uint32_t flags = static_cast<std::uint32_t>(kind);
@@ -1043,6 +1122,12 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
                             (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u) |
                             (stamp->semiTransparent ? static_cast<std::uint32_t>(kOpReplaceSemiTransparent) : 0u);
     }
+  }
+  // A palette with no blending entry draws opaque, so it need not read what it covers. Replacement art, a glyph's
+  // edge, a read-back texel and a surface decide their own.
+  if ((op[kOpFlags] & (kOpSemi | kOpReplace | kOpOutline)) == kOpSemi && !sampling_ && !surface_ &&
+      !paletteBlends(primitive)) {
+    op[kOpFlags] &= ~static_cast<std::uint32_t>(kOpSemi);
   }
   // psx-spx GP0(E2h): texcoord = (texcoord AND NOT(mask * 8)) OR ((offset AND mask) * 8). The two parts share no bit,
   // so the OR is an add, which also carries the texture page's first texel.
@@ -1464,13 +1549,133 @@ void RecordPlanner::Builder::commit(const RecordOp &op, bool readsDestination, s
     return;
   }
   reaches_ = false;
-  bool conflict = false;
+  if (!(destinationInPass && destinationOrdered)) {
+    placeOps();
+    if (!deferred_.ops.empty() && followsDeferred(op, readsDestination)) {
+      hold(planned_, op, readsDestination, modelRun);
+      commitDeferred();
+      resume(planned_, 0);
+      planned_.clear();
+    }
+    if (readsDestination && defers(op) && !samplesBatch() &&
+        std::ranges::any_of(opShapes_, [this](const OpShape &shape) {
+          return unseen_.at(static_cast<std::size_t>(shape.plane)).meets(shape.triangles);
+        })) {
+      for (const OpShape &shape : opShapes_) {
+        deferredShapes_.at(static_cast<std::size_t>(shape.plane)).add(shape.triangles);
+      }
+      for (const PlaneRect &write : opWrites_) {
+        if (write.plane == 0) {
+          deferredWrites_.mark(write.rect);
+        }
+      }
+      for (const RecordRect &read : opReads_) {
+        deferredReads_.mark(read);
+      }
+      hold(deferred_, op, readsDestination, modelRun);
+      return;
+    }
+  }
+  commitNow(op, readsDestination, modelRun);
+}
+
+bool RecordPlanner::Builder::samplesBatch() {
+  return std::ranges::any_of(opReads_,
+                             [this](const RecordRect &read) {
+                               return written_[0].any(read);
+                             }) ||
+         std::ranges::any_of(opPlaneReads_, [this](const PlaneRect &read) {
+           return written_[static_cast<std::size_t>(read.plane)].any(read.rect);
+         });
+}
+
+bool RecordPlanner::Builder::defers(const RecordOp &op) const {
+  const std::uint32_t flags = op[kOpFlags];
+  const auto kind = static_cast<RecordOpKind>(flags & kOpKindMask);
+  constexpr std::uint32_t kInPlace = kOpMaskCheck | kOpDepthModel | kOpDepthObject | kOpReadBack | kOpCanvasTexels;
+  return (kind == RecordOpKind::Triangle || kind == RecordOpKind::Sprite) && (flags & kOpSemi) != 0u &&
+         (flags & kInPlace) == 0u && opPlaneReads_.empty() && !readBack_ &&
+         std::ranges::none_of(opShapes_, [this](const OpShape &shape) {
+           return plan_.shapes[static_cast<std::size_t>(shape.plane)][shape.index].kind == kShapeCover;
+         });
+}
+
+bool RecordPlanner::Builder::followsDeferred(const RecordOp &op, bool readsDestination) {
+  // A model's parts draw as one run, and a canvas read or a new batch takes everything before it.
+  if ((op[kOpFlags] & kOpDepthModel) != 0u || !opPlaneReads_.empty() ||
+      (readsDestination && !destinationInPass && !defers(op)) || samplesBatch()) {
+    return true;
+  }
   for (const RecordRect &read : opReads_) {
-    conflict = conflict || written_[0].any(read);
+    if (deferredWrites_.any(read)) {
+      return true;
+    }
   }
-  for (const PlaneRect &read : opPlaneReads_) {
-    conflict = conflict || written_[static_cast<std::size_t>(read.plane)].any(read.rect);
+  for (const PlaneRect &write : opWrites_) {
+    if (write.plane == 0 && deferredReads_.any(write.rect)) {
+      return true;
+    }
   }
+  return std::ranges::any_of(opShapes_, [this](const OpShape &shape) {
+    const auto plane = static_cast<std::size_t>(shape.plane);
+    // A patch is placed as its flat triangle, which it may bulge out of.
+    return plan_.shapes[plane][shape.index].kind == kShapeSmooth || deferredShapes_.at(plane).meets(shape.triangles);
+  });
+}
+
+void RecordPlanner::Builder::commitDeferred() {
+  if (deferred_.ops.empty()) {
+    return;
+  }
+  std::swap(deferred_, turn_);
+  for (PlacedTriangles &plane : deferredShapes_) {
+    plane.clear();
+  }
+  deferredWrites_.clear();
+  deferredReads_.clear();
+  for (std::size_t i = 0; i < turn_.ops.size(); i++) {
+    resume(turn_, i);
+    commitNow(turn_.ops[i].op, turn_.ops[i].readsDestination, turn_.ops[i].modelRun);
+  }
+  turn_.clear();
+}
+
+void RecordPlanner::Builder::hold(HeldOps &held, const RecordOp &op, bool readsDestination, std::uint32_t modelRun) {
+  for (const OpShape &shape : opShapes_) {
+    held.drawn.push_back(plan_.shapes[static_cast<std::size_t>(shape.plane)][shape.index]);
+  }
+  held.shapes.insert(held.shapes.end(), opShapes_.begin(), opShapes_.end());
+  held.writes.insert(held.writes.end(), opWrites_.begin(), opWrites_.end());
+  held.reads.insert(held.reads.end(), opReads_.begin(), opReads_.end());
+  held.ops.push_back({.op = op,
+                      .readsDestination = readsDestination,
+                      .modelRun = modelRun,
+                      .shapesEnd = held.shapes.size(),
+                      .writesEnd = held.writes.size(),
+                      .readsEnd = held.reads.size()});
+  dropOpShapes();
+  opWrites_.clear();
+  opReads_.clear();
+}
+
+void RecordPlanner::Builder::resume(const HeldOps &held, std::size_t index) {
+  const HeldOps::Entry &entry = held.ops[index];
+  const HeldOps::Entry before = index == 0 ? HeldOps::Entry{} : held.ops[index - 1];
+  for (std::size_t i = before.shapesEnd; i < entry.shapesEnd; i++) {
+    OpShape shape = held.shapes[i];
+    std::vector<RecordShape> &shapes = plan_.shapes[static_cast<std::size_t>(shape.plane)];
+    shape.index = static_cast<std::uint32_t>(shapes.size());
+    shapes.push_back(held.drawn[i]);
+    opShapes_.push_back(shape);
+  }
+  opWrites_.assign(held.writes.begin() + static_cast<std::ptrdiff_t>(before.writesEnd),
+                   held.writes.begin() + static_cast<std::ptrdiff_t>(entry.writesEnd));
+  opReads_.assign(held.reads.begin() + static_cast<std::ptrdiff_t>(before.readsEnd),
+                  held.reads.begin() + static_cast<std::ptrdiff_t>(entry.readsEnd));
+}
+
+void RecordPlanner::Builder::commitNow(const RecordOp &op, bool readsDestination, std::uint32_t modelRun) {
+  bool conflict = samplesBatch();
   const bool ordered = destinationInPass && destinationOrdered;
   const bool blendsUnseen = readsDestination && !ordered;
   const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
@@ -1711,7 +1916,7 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
       .op = surface ? surfaceOp(surface_->planes[0]) : polygonOp, .mark = mark, .clips = planeClips(primitive)};
   const PolygonSetup secondSetup{
       .op = surface ? surfaceOp(surface_->planes[1]) : polygonOp, .mark = mark, .clips = setup.clips};
-  const bool readsDestination = !sky && (flame || primitive.semiTransparent || primitive.state.maskCheck);
+  const bool readsDestination = !sky && (flame || opReadsDestination(polygonOp));
   modelRun_ = 0;
   const auto opOf = [](const PolygonSetup &triangle, std::uint32_t flags) {
     RecordOp op = triangle.op;
@@ -1765,6 +1970,8 @@ void RecordPlanner::Builder::addCoverScene(const present::CoverScene &scene) {
 
 void RecordPlanner::Builder::addCoverGroup(const DrawPrimitive &primitive) {
   RecordOp op = primitiveOp(primitive, RecordOpKind::Triangle);
+  // A run's groups draw through one pipeline, picked by the first's flags.
+  op[kOpFlags] |= primitive.semiTransparent ? static_cast<std::uint32_t>(kOpSemi) : 0u;
   // Cover paints over what its slot drew before it and leaves its depth, as an Object (present::DepthOrder).
   const std::optional<present::DepthMark> mark = depthTest_ != nullptr ? depthTest_->tests(primitive) : std::nullopt;
   if (mark && mark->order == present::DepthOrder::Object) {
@@ -1862,9 +2069,8 @@ void RecordPlanner::Builder::addCoverRun(const present::CoverRun &run) {
     return op;
   };
   const RecordOp front = opOf(coverOps_.front());
-  const std::uint32_t flags = front[kOpFlags];
   const std::size_t first = plan_.ops.size();
-  commit(front, (flags & (kOpSemi | kOpMaskCheck)) != 0u, 0);
+  commit(front, opReadsDestination(front), 0);
   // The other groups' ops follow the first's, where cover.vert finds them.
   if (plan_.ops.size() > first) {
     for (std::size_t group = 1; group < coverOps_.size(); group++) {
@@ -1923,17 +2129,30 @@ void RecordPlanner::Builder::commitApart(const RecordOp &firstOp,
                                          bool readsDestination,
                                          std::uint32_t modelRun,
                                          const OpParts &second) {
-  const auto hold = [](auto &from, auto &held, std::size_t at) {
+  const auto split = [](auto &from, auto &held, std::size_t at) {
     held.assign(std::make_move_iterator(from.begin() + static_cast<std::ptrdiff_t>(at)),
                 std::make_move_iterator(from.end()));
     from.erase(from.begin() + static_cast<std::ptrdiff_t>(at), from.end());
   };
-  hold(opShapes_, heldShapes_, second.shapes);
-  hold(opWrites_, heldWrites_, second.writes);
-  hold(opReads_, heldReads_, second.reads);
+  split(opShapes_, heldShapes_, second.shapes);
+  // Its shapes leave the plan too: the first may be deferred, or others committed before it.
+  heldDrawn_.clear();
+  for (const OpShape &shape : heldShapes_) {
+    heldDrawn_.push_back(plan_.shapes[static_cast<std::size_t>(shape.plane)][shape.index]);
+  }
+  for (const OpShape &shape : heldShapes_) {
+    plan_.shapes[static_cast<std::size_t>(shape.plane)].pop_back();
+  }
+  split(opWrites_, heldWrites_, second.writes);
+  split(opReads_, heldReads_, second.reads);
   reaches_ = true;
   commit(firstOp, readsDestination, modelRun);
   std::swap(opShapes_, heldShapes_);
+  for (std::size_t i = 0; i < opShapes_.size(); i++) {
+    std::vector<RecordShape> &shapes = plan_.shapes[static_cast<std::size_t>(opShapes_[i].plane)];
+    opShapes_[i].index = static_cast<std::uint32_t>(shapes.size());
+    shapes.push_back(heldDrawn_[i]);
+  }
   std::swap(opWrites_, heldWrites_);
   std::swap(opReads_, heldReads_);
   reaches_ = true;
@@ -2186,7 +2405,7 @@ void RecordPlanner::Builder::addSprite(const DrawPrimitive &primitive) {
   if (primitive.textured && (!sampling_ || sampling_->plane != 0)) {
     textureReads(primitive.state, uRange, vRange);
   }
-  commit(op, primitive.semiTransparent || primitive.state.maskCheck);
+  commit(op, opReadsDestination(op));
 }
 
 // A line's pixels, each drawn as a single-pixel rect. psx-spx GPU "Render Line Commands": a line whose ends lie 1024 or
@@ -2262,7 +2481,8 @@ void RecordPlanner::Builder::addLine(const DrawPrimitive &primitive) {
     }
   }
   target(0);
-  commit(primitiveOp(primitive, RecordOpKind::LinePixel), primitive.semiTransparent || primitive.state.maskCheck);
+  const RecordOp op = primitiveOp(primitive, RecordOpKind::LinePixel);
+  commit(op, opReadsDestination(op));
 }
 
 void RecordPlanner::Builder::addCanvasMargins(const DrawPrimitive &primitive) {
@@ -2315,11 +2535,13 @@ void RecordPlanner::Builder::addCanvasMargins(const DrawPrimitive &primitive) {
   }
   target(0);
   if (reaches_) {
-    commit(primitiveOp(primitive, RecordOpKind::Sprite), primitive.semiTransparent || primitive.state.maskCheck);
+    const RecordOp op = primitiveOp(primitive, RecordOpKind::Sprite);
+    commit(op, opReadsDestination(op));
   }
 }
 
 void RecordPlanner::Builder::addFill(const present::VramFill &fill) {
+  commitDeferred();
   const WrappedRects rects = wrappedRects({fill.x, fill.y, fill.width, fill.height});
   emitTransferRects(rects);
   emitCropTransferRects(rects, false);
@@ -2332,6 +2554,7 @@ void RecordPlanner::Builder::addFill(const present::VramFill &fill) {
 }
 
 void RecordPlanner::Builder::addRecolour(const present::Recolour &recolour) {
+  commitDeferred();
   const WrappedRects rects = wrappedRects({recolour.x, recolour.y, recolour.width, recolour.height});
   emitTransferRects(rects);
   emitCropTransferRects(rects, false);
@@ -2363,6 +2586,7 @@ void RecordPlanner::Builder::emitSpanningMargins(const WrappedRects &rects) {
 }
 
 void RecordPlanner::Builder::addCopy(const present::VramCopy &copy) {
+  commitDeferred();
   RecordOp op{};
   op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Copy) | (copy.maskCheck ? kOpMaskCheck : 0u) |
                  (copy.maskSet ? kOpMaskSet : 0u);
@@ -2427,6 +2651,7 @@ void RecordPlanner::Builder::addCopy(const present::VramCopy &copy) {
 }
 
 void RecordPlanner::Builder::addUpload(const present::VramUpload &upload) {
+  commitDeferred();
   emitTransferRects(wrappedRects({upload.x, upload.y, upload.width, upload.height}));
   // An uploaded picture (a movie frame) was authored for 4:3; a resync's whole-VRAM upload is the world's.
   emitCropTransferRects(wrappedRects({upload.x, upload.y, upload.width, upload.height}),
@@ -2475,6 +2700,7 @@ void RecordPlanner::Builder::addReadBack(const present::ReadBackTexture &texture
     RecordRect captured = read;
     captured.x0 -= read.x0 == canvas.buffer.x0 ? canvas.left : 0;
     captured.x1 += read.x1 == canvas.buffer.x1 ? canvas.right : 0;
+    commitDeferred();
     // The capture sees every op before it and replaces the one the rest of the record would sample, which samples the
     // new one: a page written after this ends that, for this record only.
     closeBatch();

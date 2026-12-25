@@ -219,6 +219,10 @@ public:
                psx::cpu::ExecutableWriteSource source = psx::cpu::ExecutableWriteSource::MappedStore) {
     writeGuestMemory(a, v, source);
   }
+  // A store the guest executor runs, compiled into it: a frame has some hundred thousand.
+  template <class Value> [[gnu::always_inline]] void storeFromGuest(uint32_t a, Value v) {
+    putGuestMemory<Value, true>(a, v, psx::cpu::ExecutableWriteSource::Cpu);
+  }
   // Without the executable-write notification: the caller notifies the whole burst afterwards.
   void mem_w32_unnotified(uint32_t a, uint32_t v) {
     writeGuestMemory<uint32_t, false>(a, v, psx::cpu::ExecutableWriteSource::MappedStore);
@@ -298,6 +302,10 @@ private:
   }
   template <class Value, bool NotifyExecutable = true>
   void writeGuestMemory(uint32_t a, Value v, psx::cpu::ExecutableWriteSource source) {
+    putGuestMemory<Value, NotifyExecutable>(a, v, source);
+  }
+  template <class Value, bool NotifyExecutable>
+  [[gnu::always_inline]] void putGuestMemory(uint32_t a, Value v, psx::cpu::ExecutableWriteSource source) {
     constexpr auto width = static_cast<uint32_t>(sizeof(Value));
     uint8_t *p = host_ptr({a, width});
     if (storeWatch.armed()) {

@@ -4,6 +4,7 @@
 
 #include "block_scan.h"
 #include "guest_address_range.h"
+#include "guest_memory_map.h"
 #include "host_dispatch_cache.h"
 #include "jit_context.h"
 
@@ -71,7 +72,14 @@ public:
   BlockCache();
 
   // The valid block entered at virtual `pc`, or null.
-  [[nodiscard]] CompiledBlock *find(std::uint32_t pc) const;
+  [[nodiscard]] CompiledBlock *find(std::uint32_t pc) const {
+    const std::uint32_t phys = physical(pc);
+    if (phys >= kRamMirrorSpan) {
+      return nullptr;
+    }
+    CompiledBlock *const block = entries_[(phys & (kMainRamBytes - 1u)) >> 2];
+    return block != nullptr && block->pc == pc ? block : nullptr;
+  }
   // Takes a translated block; one already indexed at its entry word is dropped.
   CompiledBlock *insert(const CompiledBlock &block);
   // Drops every block read from any byte of main RAM [begin, end); true when one was dropped.

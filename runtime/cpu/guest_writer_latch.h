@@ -18,7 +18,7 @@ public:
   // ra - 8; it is called only when that word decides the entry: `ra` changed since it was last decoded and the entry
   // is neither a return nor at `ra` itself.
   template <typename ReadCallWord>
-  void enterBlock(std::uint32_t pc, std::uint32_t ra, const std::uint32_t *gpr, ReadCallWord &&readCallWord) {
+  [[gnu::always_inline]] void enterBlock(std::uint32_t pc, std::uint32_t ra, const std::uint32_t *gpr, ReadCallWord &&readCallWord) {
     blockPc_ = pc;
     if (depth_ != 0 && pc == frames_[top()].returnPc) {
       --depth_;

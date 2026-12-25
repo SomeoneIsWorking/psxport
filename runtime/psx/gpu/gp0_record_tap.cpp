@@ -301,7 +301,7 @@ void Gp0RecordTap::resume(TapResume &&resume, bool texDisableAllowed) {
 void Gp0RecordTap::replayWrites() {
   for (const present::RecordEntry &entry : record_.entries()) {
     if (const auto *primitive = std::get_if<present::DrawPrimitive>(&entry)) {
-      mirror_.drew(drawBounds(*primitive));
+      mirror_.drew(*primitive);
     } else if (const auto *fill = std::get_if<present::VramFill>(&entry)) {
       mirror_.fill(*fill);
     } else if (const auto *copy = std::get_if<present::VramCopy>(&entry)) {
@@ -391,7 +391,7 @@ void Gp0RecordTap::placeVertex(present::DrawPrimitive &primitive,
 
 void Gp0RecordTap::stampPacket(present::DrawPrimitive &primitive) {
   if (!packetMarginsOnly_) {
-    mirror_.drew(drawBounds(primitive));
+    mirror_.drew(primitive);
   }
   primitive.marginsOnly = packetMarginsOnly_;
   primitive.slot = slot_;

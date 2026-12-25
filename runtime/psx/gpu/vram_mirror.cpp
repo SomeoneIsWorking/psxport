@@ -12,6 +12,17 @@ inline constexpr std::uint16_t kMaskBit = 0x8000u;
 // A VRAM copy reads a run of this many pixels, then writes it, so an overlapping copy sees its own earlier runs (as
 // the oracle does).
 inline constexpr int kCopyChunk = 128;
+// Pixels of the largest sprite drawn here: a few rows of CLUTs, never a picture.
+inline constexpr int kLargestSprite = 4096;
+
+// psx-spx GPU "Texture Blending": each 5-bit texel channel times the colour / 128, at most 31; bit 15 stays.
+std::uint16_t modulated(std::uint16_t texel, const present::RecordVertex &colour) {
+  const auto channel = [texel](int shift, unsigned by) {
+    return std::min(((static_cast<unsigned>(texel) >> shift) & 0x1Fu) * by >> 7u, 0x1Fu) << shift;
+  };
+  return static_cast<std::uint16_t>((texel & kMaskBit) | channel(0, colour.r) | channel(5, colour.g) |
+                                    channel(10, colour.b));
+}
 
 } // namespace
 
@@ -101,6 +112,45 @@ void VramMirror::drew(RecordRect rect) {
     return;
   }
   VramBitmap::mark(drawn_, pending_, y0, y1, {x0, x1});
+}
+
+void VramMirror::drew(const present::DrawPrimitive &primitive) {
+  const RecordRect rect = drawBounds(primitive);
+  if (!drawSprite(primitive, rect)) {
+    drew(rect);
+  }
+}
+
+bool VramMirror::drawSprite(const present::DrawPrimitive &primitive, const RecordRect &rect) {
+  const present::RecordDrawState &state = primitive.state;
+  if (primitive.kind != present::PrimitiveKind::Sprite || !primitive.textured || primitive.semiTransparent ||
+      primitive.marginsOnly || primitive.flipX || primitive.flipY || primitive.outlineFont || state.texMode < 2 ||
+      state.maskCheck || state.areaEdge != 0 || state.windowMaskX != 0 || state.windowMaskY != 0 ||
+      primitive.width * primitive.height > kLargestSprite || rect.x0 >= rect.x1) {
+    return false;
+  }
+  const present::RecordVertex &origin = primitive.vertices[0];
+  const RecordRect texels{state.texPageX + origin.u,
+                          state.texPageY + origin.v,
+                          state.texPageX + origin.u + primitive.width,
+                          state.texPageY + origin.v + primitive.height};
+  if (origin.u + primitive.width > 256 || origin.v + primitive.height > 256 || texels.x1 > kVramWidth ||
+      texels.y1 > kVramHeight || rectsOverlap(texels, rect) ||
+      anyDrawn({texels.x0, texels.y0, primitive.width, primitive.height})) {
+    return false;
+  }
+  const std::uint16_t set = state.maskSet ? kMaskBit : 0u;
+  for (int y = rect.y0; y < rect.y1; ++y) {
+    for (int x = rect.x0; x < rect.x1; ++x) {
+      const std::uint16_t texel = at(texels.x0 + x - origin.x, texels.y0 + y - origin.y);
+      if (texel == 0u) {
+        continue;
+      }
+      at(x, y) = static_cast<std::uint16_t>((primitive.modulate ? modulated(texel, origin) : texel) | set);
+      setDrawn(x, y, false, false);
+    }
+  }
+  return true;
 }
 
 void VramMirror::sealed() {

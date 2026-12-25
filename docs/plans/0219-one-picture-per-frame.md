@@ -3,7 +3,7 @@ id: 0219
 title: One picture per frame
 status: in-progress
 created: 2026-12-04
-updated: 2026-12-09
+updated: 2026-12-26
 ---
 
 # 0219 — One picture per frame
@@ -375,3 +375,9 @@ truncation. Two runs against main, Minsn a logic frame, spread under 0.1%: rende
 falls by the same 0.32. Presents (Tomba 300/301, Spyro 3 1200-1203) and guest RAM byte-identical to main in every run
 (psx-tomba `scratch/places/`). Left in `addTriangle` by samples: the slope divisions, the cut path's doubles and the
 per-corner depth (`inverseDepth`, two divisions by the scale a corner).
+Done 2026-12-26, Toy Story 2 levels 12-14 (psx-toy-story-2 0099): blends wait for a shared sync and opaque palettes do not
+blend, target syncs per present 111 to 26 on level 14; palettes the game fogs by drawing them are kept in the mirror, 26
+GPU read-backs a frame to none and 337 to 100 Minsn a logic frame on level 13.
+Done 2026-12-26, stores and block entry (psx-crash-team-racing 0055): a guest store (`Core::storeFromGuest`), the block lookup,
+the writer latch and the remembered dispatch verdict compile into their callers. Crash Team Racing 4 to 5% fewer
+instructions a logic frame in two runs each.

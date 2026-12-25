@@ -8,15 +8,6 @@ namespace psx::cpu::recompiler {
 
 BlockCache::BlockCache() : entries_(kMainRamBytes / 4u, nullptr), codeWords_(kMainRamBytes / 4u / 64u, 0) {}
 
-CompiledBlock *BlockCache::find(std::uint32_t pc) const {
-  const std::uint32_t phys = physical(pc);
-  if (phys >= kRamMirrorSpan) {
-    return nullptr;
-  }
-  CompiledBlock *const block = entries_[(phys & (kMainRamBytes - 1u)) >> 2];
-  return block != nullptr && block->pc == pc ? block : nullptr;
-}
-
 CompiledBlock *BlockCache::insert(const CompiledBlock &block) {
   CompiledBlock *&slot = entries_[block.ramBegin >> 2];
   if (slot != nullptr) {
