@@ -20,13 +20,14 @@ void Core::readCString(uint32_t address, char *out, size_t cap) {
   }
   out[i < cap ? i : cap - 1] = 0;
 }
-std::span<uint8_t> Core::mapTitleData(uint32_t bytes) {
+std::span<uint8_t> Core::mapTitleData(uint32_t bytes, TitleData kind) {
   if (titleData_ || bytes == 0u || bytes > psx::kExpansion1Bytes) {
     lucent::error("mem", "title data window: {} bytes asked, {} mapped", bytes, titleDataBytes_);
     std::abort();
   }
   titleData_ = std::make_unique<uint8_t[]>(bytes);
   titleDataBytes_ = bytes;
+  titleDataKind_ = kind;
   lucent::info("mem", "title data window: {} bytes at 0x{:08X}", bytes, psx::kExpansion1PhysicalBase);
   return titleData();
 }

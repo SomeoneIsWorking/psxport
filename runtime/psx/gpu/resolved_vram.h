@@ -13,7 +13,7 @@
 namespace psx::gpu {
 
 // A read of pixels a draw may have written resolves them once through DrawnPixels; the mirror keeps them until a
-// draw writes them again.
+// draw writes them again. One the image cannot answer gives what the mirror last knew, and the next read asks again.
 class ResolvedVram final : public VramReader {
 public:
   ResolvedVram(VramMirror &mirror, const Gp0RecordTap &tap) : mirror_(mirror), tap_(tap) {}
@@ -34,6 +34,7 @@ private:
   const Gp0RecordTap &tap_;
   DrawnPixels *drawn_ = nullptr;
   std::vector<std::uint16_t> resolving_;
+  bool told_ = false; // an unanswered read, once a run
 };
 
 } // namespace psx::gpu

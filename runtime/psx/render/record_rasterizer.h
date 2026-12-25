@@ -109,7 +109,8 @@ public:
   // `rect` (inside VRAM) of the image at native scale into `out`, submitting `cmd` first: each pixel the sample at
   // its block's (0, 0), the one point the scaled raster shares with gpu.c's. With `prefix`, the record in progress
   // so far is drawn over the image on the in-between plane and read from there; the chain is untouched.
-  void readNative(SDL_GPUCommandBuffer *&cmd,
+  // False, with `out` untouched, when the GPU refuses the copy.
+  bool readNative(SDL_GPUCommandBuffer *&cmd,
                   gpu::VramRect rect,
                   const present::FrameRecord *prefix,
                   std::span<std::uint16_t> out);

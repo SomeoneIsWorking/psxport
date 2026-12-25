@@ -800,10 +800,11 @@ bool RecordRasterizer::follow(const present::FrameRecord &record) {
     return true;
   case ChainStep::Gap:
     lucent::error("record",
-                  "record {} reached the image after record {}: the records between never drew",
+                  "record {} reached the image after record {}: the records between never drew; the image starts over",
                   record.sequence(),
                   applied_);
-    std::abort();
+    chained_ = false;
+    return false;
   case ChainStep::Interrupted:
     // Only the record a state load interrupted: the device's VRAM seeds the image again.
     chained_ = false;
@@ -834,8 +835,9 @@ void RecordRasterizer::advance(const present::FrameRecord &record, std::span<con
     return;
   }
   if (vram.empty()) {
+    // The image stays as it was; the next build is handed the VRAM (reaches).
     lucent::error("record", "record {} seeds the image, and its build was handed no device VRAM", record.sequence());
-    std::abort();
+    return;
   }
   // Every canvas is a crop canvas or none is: a crop canvas takes the upload, a margin canvas the image's columns.
   const bool crops = !canvases_.empty() && canvases_.front().shape.crop();
@@ -1602,7 +1604,7 @@ MappedTransfer RecordRasterizer::download(const RecordPicture &picture) {
   return device_.download(picture.texture, region, readback_, "record download");
 }
 
-void RecordRasterizer::readNative(SDL_GPUCommandBuffer *&cmd,
+bool RecordRasterizer::readNative(SDL_GPUCommandBuffer *&cmd,
                                   gpu::VramRect rect,
                                   const present::FrameRecord *prefix,
                                   std::span<std::uint16_t> out) {
@@ -1620,8 +1622,8 @@ void RecordRasterizer::readNative(SDL_GPUCommandBuffer *&cmd,
   const MappedTransfer scaled =
       download({.texture = from, .rect = {rect.x, rect.y, rect.x + rect.width, rect.y + rect.height}, .scale = scale_});
   if (!scaled) {
-    lucent::error("vram", "the GPU refused the read-back of {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y);
-    std::abort();
+    lucent::debug("vram", "the GPU refused the read-back of {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y);
+    return false;
   }
   const auto *words = reinterpret_cast<const std::uint16_t *>(scaled.bytes());
   const auto s = static_cast<std::size_t>(scale_);
@@ -1632,6 +1634,7 @@ void RecordRasterizer::readNative(SDL_GPUCommandBuffer *&cmd,
       out[next] = words[(row * s * stride) + (column * s)];
     }
   }
+  return true;
 }
 
 std::vector<CanvasWindows> RecordRasterizer::canvasWindows() const {

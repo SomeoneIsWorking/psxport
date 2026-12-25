@@ -10,7 +10,8 @@ namespace psx::state {
 namespace {
 
 bool isFrameworkSectionName(std::string_view name) {
-  return name == section::kTitle || std::ranges::find(section::kRequired, name) != section::kRequired.end();
+  return name == section::kTitle || name == section::kTitleData ||
+         std::ranges::find(section::kRequired, name) != section::kRequired.end();
 }
 
 } // namespace
@@ -106,7 +107,8 @@ std::optional<StateFile> StateFile::open(std::vector<std::uint8_t> bytes, OpenEr
       error.reason = "unknown section '" + name + "'";
       return std::nullopt;
     }
-    psx::platform::BlobReader lengthBytes(std::span<const std::uint8_t>(file.mBytes.data() + offset + kSectionNameBytes, 4));
+    psx::platform::BlobReader lengthBytes(
+        std::span<const std::uint8_t>(file.mBytes.data() + offset + kSectionNameBytes, 4));
     const std::uint32_t length = lengthBytes.u32();
     offset += kSectionNameBytes + 4;
     if (length > file.mBytes.size() - offset) {

@@ -24,9 +24,9 @@ namespace psx::gpu {
 class GpuDevice;
 
 // Each packet is drawn just before or just after a named node of the walk from a named root, as if the guest had
-// linked it there; a named node's own packet can be drawn as other words and moved. Storage is fixed: running out is a
-// named fault, never a dropped packet or move; a packet before a node the walk never enters is left out, with one error
-// line a run. What a walk drew stays readable until the next walk begins.
+// linked it there; a named node's own packet can be drawn as other words and moved. Storage is fixed: what does not fit
+// it, and a packet before a node the walk never enters, is left out, with one error line a run. What a walk drew stays
+// readable until the next walk begins.
 // A textured, Gouraud-shaded triangle a title placed in screen space (GP0 GT3's fields): corners with their places,
 // each one's colour (0xBBGGRR) and texel (v << 8 | u), the CLUT word and the texture page word.
 struct HostTriangle {
@@ -35,6 +35,15 @@ struct HostTriangle {
   std::array<std::uint16_t, 3> texel{};
   std::uint16_t clut = 0;
   std::uint16_t texPage = 0;
+};
+
+// A title's packet pool while it builds a table: packets from `begin` up to `end`, the next free byte in the guest word
+// at `cursor`, and the root the table is walked from.
+struct GuestPool {
+  std::uint32_t root = 0;
+  std::uint32_t begin = 0;
+  std::uint32_t end = 0;
+  std::uint32_t cursor = 0;
 };
 
 class HostPackets {
@@ -106,6 +115,10 @@ public:
   // at the same point of the draw order, each as it would have been drawn, and the chain skips their nodes: the title
   // may build new packets over that memory within the same table. For a packet pool about to run out.
   void takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end);
+  // Called between two objects: once fewer than `room` bytes of `pool` are free its packets are taken over and the next
+  // object builds from the pool's start, so no view fills it. No owner may still hold the address of a packet built in
+  // this table. Whether it did.
+  bool makeRoom(Core &core, const GuestPool &pool, std::uint32_t room);
   // True while `packets` more inserts of `words` words in all fit the fixed storage, which refuses an insert past it.
   [[nodiscard]] bool fits(std::size_t packets, std::size_t words) const {
     return packets_.size() + packets <= kPacketCapacity && words_.size() + words <= kWordCapacity;

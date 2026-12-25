@@ -203,6 +203,20 @@ void HostPackets::discard(std::uint32_t rootGuestAddress) {
   ++revision_;
 }
 
+bool HostPackets::makeRoom(Core &core, const GuestPool &pool, std::uint32_t room) {
+  constexpr std::uint32_t kSegment = 0xFF000000u; // a title may keep its cursor as a link's 24 bits
+  const std::uint32_t cursor = core.mem_r32(pool.cursor);
+  const std::uint32_t begin = ramOffset(pool.begin);
+  const std::uint32_t next = ramOffset(cursor);
+  const std::uint32_t end = begin + (pool.end - pool.begin);
+  if (next <= begin || next > end || end - next >= room) {
+    return false;
+  }
+  takeOver(core, pool.root, pool.begin, pool.begin + (next - begin));
+  core.mem_w32(pool.cursor, (cursor & kSegment) | (pool.begin & ~kSegment));
+  return true;
+}
+
 void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end) {
   const std::uint32_t root = ramOffset(rootGuestAddress);
   const std::uint32_t low = ramOffset(begin);

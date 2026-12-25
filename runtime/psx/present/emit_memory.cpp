@@ -6,8 +6,8 @@
 #include <lucent/log.h>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
-#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <tuple>
@@ -161,9 +161,11 @@ bool HostMemory::read(std::uint32_t address, void *out, std::uint32_t size) cons
     return false;
   }
   const std::uint32_t offset = kseg0Address(address) - held->base;
-  if (offset + size > held->bytes.size()) {
-    lucent::error("emit-memory", "a {}-byte read at 0x{:08X} runs past its host range", size, address);
-    std::abort();
+  const auto within = static_cast<std::uint32_t>(held->bytes.size()) - offset;
+  if (size > within) {
+    tellStray("read", address, size);
+    std::memset(out, 0, size);
+    size = within;
   }
   std::memcpy(out, held->bytes.data() + offset, size);
   return true;
@@ -194,40 +196,50 @@ void HostMemory::fallThrough(Core &guest, std::uint32_t address, void *out, std:
   }
 }
 
-HostMemory::Held &HostMemory::writableRange(std::uint32_t address, std::uint32_t size) {
+void HostMemory::tellStray(std::string_view what, std::uint32_t address, std::uint32_t size) const {
+  static std::atomic<bool> told{false};
+  if (!told.exchange(true)) {
+    lucent::error("emit-memory", "a {}-byte {} at 0x{:08X} leaves the host ranges of its render", size, what, address);
+  }
+}
+
+HostMemory::Held *HostMemory::writableRange(std::uint32_t address, std::uint32_t size) {
   Held *held = find(address);
-  if (held == nullptr) {
-    lucent::error("emit-memory", "a render wrote {} bytes to 0x{:08X}, outside its host ranges", size, address);
-    std::abort();
+  if (held == nullptr || kseg0Address(address) - held->base + size > held->bytes.size()) {
+    tellStray("write", address, size);
+    return nullptr;
   }
-  if (kseg0Address(address) - held->base + size > held->bytes.size()) {
-    lucent::error("emit-memory", "a {}-byte write at 0x{:08X} runs past its host range", size, address);
-    std::abort();
-  }
-  return *held;
+  return held;
 }
 
 void HostMemory::write(std::uint32_t address, const void *in, std::uint32_t size) {
-  Held &range = writableRange(address, size);
+  Held *range = writableRange(address, size);
+  if (range == nullptr) {
+    return;
+  }
   const std::uint32_t at = kseg0Address(address);
-  std::memcpy(range.bytes.data() + (at - range.base), in, size);
-  forgetPlaces(range, at, size);
+  std::memcpy(range->bytes.data() + (at - range->base), in, size);
+  forgetPlaces(*range, at, size);
 }
 
 void HostMemory::writeVertex(std::uint32_t address, const gte::ProjectedVertex &vertex) {
   const std::uint32_t word = vertex.word();
-  Held &range = writableRange(address, sizeof(word));
+  Held *range = writableRange(address, sizeof(word));
+  if (range == nullptr) {
+    return;
+  }
   const std::uint32_t at = kseg0Address(address);
-  std::memcpy(range.bytes.data() + (at - range.base), &word, sizeof(word));
-  placesOf(range)[wordIndex(range.base, at)] = vertex.place();
+  std::memcpy(range->bytes.data() + (at - range->base), &word, sizeof(word));
+  placesOf(*range)[wordIndex(range->base, at)] = vertex.place();
 }
 
 std::span<const std::byte> HostMemory::view(std::uint32_t address, std::uint32_t size) const {
   const Held *held = find(address);
   const std::uint32_t offset = held != nullptr ? kseg0Address(address) - held->base : 0u;
   if (held == nullptr || offset + size > held->bytes.size()) {
-    lucent::error("emit-memory", "no host range holds {} bytes at 0x{:08X}", size, address);
-    std::abort();
+    tellStray("view", address, size);
+    zeroes_.assign(size, std::byte{0});
+    return zeroes_;
   }
   return std::span<const std::byte>(held->bytes).subspan(offset, size);
 }

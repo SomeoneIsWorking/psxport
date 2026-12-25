@@ -29,8 +29,8 @@ PresentationAspect presentationAspectFor(const Mods &mods) {
   case ASPECT_AUTO:
     return static_cast<PresentationAspect>(mods.aspect);
   default:
-    lucent::error("wide", "invalid aspect selector {}", mods.aspect);
-    std::abort();
+    // A settings file may hold anything.
+    return PresentationAspect::MatchSink;
   }
 }
 

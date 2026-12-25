@@ -173,11 +173,17 @@ public:
   }
 
   // Maps `bytes` of zeroed data storage at Expansion Region 1 (guest 0x1F000000/0x9F000000) for a title-owned
-  // asset that does not fit main RAM, and returns it for the title to fill. Mapped once; never code, never saved:
-  // its owner fills it the same way every run. Unmapped, the region stays open bus.
-  std::span<uint8_t> mapTitleData(uint32_t bytes);
+  // asset that does not fit main RAM, and returns it for the title to fill. Mapped once; never code. Rebuilt: its
+  // owner fills it the same way every run. Saved: what guest code wrote there is part of the machine state. Unmapped,
+  // the region stays open bus.
+  enum class TitleData : uint8_t { Rebuilt, Saved };
+  std::span<uint8_t> mapTitleData(uint32_t bytes, TitleData kind = TitleData::Rebuilt);
   std::span<uint8_t> titleData() {
     return {titleData_.get(), titleDataBytes_};
+  }
+  // The window when the machine state carries it, empty otherwise.
+  std::span<uint8_t> savedTitleData() {
+    return titleDataKind_ == TitleData::Saved ? titleData() : std::span<uint8_t>{};
   }
 
   // Memory access (delegates to host_ptr / the I/O map). PSX is little-endian == host.
@@ -247,6 +253,7 @@ private:
   std::unique_ptr<psx::cpu::NativeDispatcher> nativeDispatcher_;
   std::unique_ptr<uint8_t[]> titleData_;
   uint32_t titleDataBytes_ = 0;
+  TitleData titleDataKind_ = TitleData::Rebuilt;
   // RAM is mirrored four times through the low 8 MiB; Spider-Man's stack lives in the top mirror.
   uint8_t *host_ptr(GuestSpan span) {
     const uint32_t p = psx::physical(span.address);

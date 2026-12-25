@@ -3,7 +3,7 @@
 #include <lucent/log.h>
 
 #include <algorithm>
-#include <cstdlib>
+#include <utility>
 
 namespace psx::gpu {
 
@@ -34,18 +34,20 @@ void ResolvedVram::resolvePiece(VramRect rect) {
   if (rect.width <= 0 || rect.height <= 0 || !mirror_.anyDrawn(rect)) {
     return;
   }
-  if (drawn_ == nullptr) {
-    lucent::error("vram",
-                  "{}x{} at {},{} read drawn pixels with no image to answer them",
-                  rect.width,
-                  rect.height,
-                  rect.x,
-                  rect.y);
-    std::abort();
-  }
   lucent::debug("vram", "{}x{} at {},{} resolved from the image", rect.width, rect.height, rect.x, rect.y);
   resolving_.resize(static_cast<std::size_t>(rect.width) * static_cast<std::size_t>(rect.height));
-  drawn_->resolve(rect, mirror_.anyPending(rect) ? &tap_.inProgress() : nullptr, resolving_);
+  if (drawn_ == nullptr ||
+      !drawn_->resolve(rect, mirror_.anyPending(rect) ? &tap_.inProgress() : nullptr, resolving_)) {
+    if (!std::exchange(told_, true)) {
+      lucent::error("vram",
+                    "{}x{} at {},{}: the image did not answer for drawn pixels; older ones are read",
+                    rect.width,
+                    rect.height,
+                    rect.x,
+                    rect.y);
+    }
+    return;
+  }
   mirror_.resolved(rect, resolving_);
 }
 

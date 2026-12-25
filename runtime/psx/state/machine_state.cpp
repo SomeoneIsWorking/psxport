@@ -229,6 +229,12 @@ std::optional<std::vector<std::uint8_t>> MachineState::capture(std::string &erro
       return std::nullopt;
     }
   }
+  if (const std::span<const std::uint8_t> window = mGame.core.savedTitleData(); !window.empty()) {
+    if (!image.add(section::kTitleData, window)) {
+      error = "the title data section could not be appended";
+      return std::nullopt;
+    }
+  }
   if (const NativeStatePort *port = titlePort(mGame)) {
     BlobWriter blob;
     blob.u8(kTitleEnvelopeVersion);
@@ -320,6 +326,11 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
     if (!read) {
       return std::nullopt;
     }
+  }
+  // A file from before the section leaves the window as it stands, and its title makes do with that.
+  if (const auto window = file->section(section::kTitleData)) {
+    const std::span<std::uint8_t> mapped = mGame.core.savedTitleData();
+    std::copy_n(window->begin(), std::min(window->size(), mapped.size()), mapped.begin());
   }
   outcome.fields = mGame.timing.displayField();
   outcome.invalidationRanges = 2;

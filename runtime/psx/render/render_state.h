@@ -59,8 +59,9 @@ public:
   void settle() const;
   // The record image takes `record` when no present drew it: called with the last sealed record before the next seal.
   void catchUp(const present::FrameRecord &record);
-  // Drawn VRAM pixels from the record image at native scale, after the last sealed record reached it.
-  void resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) override;
+  // Drawn VRAM pixels from the record image at native scale, after the last sealed record reached it; false when the
+  // image does not hold that record or the GPU refuses the copy.
+  bool resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) override;
   // A host RGBA8 picture (movie frame, splash) letterboxed 4:3 and faded by `fade`.
   void buildImage(const std::uint8_t *rgba, PixelSize size, float fade);
   // A host screen assembled from panes, drawn in order (render_panes.cpp).

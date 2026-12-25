@@ -13,11 +13,31 @@ wider and the view longer; it then loses objects or ends the program (psx-tomba 
 ## Phases
 
 1. **Packets.** `HostPackets::takeOver` moves a pass's packets out of guest memory between two objects, at their place in the draw
-   order, so no view can fill a title's packet pool. Tomba! 2 uses it. Next: a survey of each title's packet pool at its fullest
-   view, and the same call where a pool can fill.
+   order, so no view can fill a title's packet pool. `HostPackets::makeRoom` is the one line a title calls between two drawers: once
+   fewer bytes than it asks for are free, the packets move and the pool's cursor starts again. The survey is below.
 2. **Native emitters write to the host.** A drawer the port already owns builds its packets in host memory and never in the guest's pool.
    This also saves the copy through guest memory that every in-between makes (0219).
 3. **Object, record and queue pools.** Where a title drops an object because a guest table is full (cull queues, render records),
    the port owns the table without the limit, as Tomba! 2's ground lists already are (psx-tomba 0175).
 
 A state the game's own logic reads stays in guest memory, so saves and quick saves keep working.
+
+## Survey of the packet pools (2026-12-25, by reading the code; sizes per draw buffer)
+
+Worst risk first. "Drops" means the game's own check leaves polygons out; "none seen" means no check was found in the drawers read.
+
+| Title | Pool | When full | What fills it more | State, and where the call belongs |
+|---|---|---|---|---|
+| Tomba! 2 | 0x14000 | ended the program | 16:9, longer view | On the host: `PacketPool::makeRoom` (psx-tomba 0188) |
+| Toy Story 2 | 0x214F4 at buffer+0x1924, cursor 0x800A1608 | none seen: the first buffer runs into the second, the second towards the stack | 16:9, longer view | Open. Between two actors in 0x80025E44 and before the world pass 0x8002622C. The pool also holds the per-face slot arrays, so only between drawers |
+| Crash 1 | 0x16000 (0x1E000 and 0x1CC00 in two levels) | no check | objects in the 16:9 margins | `makeRoom` before each object, `titles/crash1/frame/object_walk.cpp` |
+| Crash 2, Crash 3 | 0x16400 (more in some levels) | none seen; the object queue drops objects at 0x1770 / 0x1A40 bytes | wider object culls | `HudQueue::makeRoom` before the objects; the queue is phase 3 |
+| Spider-Man 1/2 | 0x17000, cursor 0x800B54B0 / 0x800C248C | drops faces | 16:9, longer view | `makeRoom` in `FaceWriter::write` |
+| C-12 | cursor 0x1F80006C, end 0x1F800070 | drops the farthest terrain | the Far and Farthest settings | Open. Between two cells in `world_mesh_pass`. `takeOver` first has to accept a table in the title window and several tables that share a pool |
+| Tomba! 1 | 0xC000 at 0x800B3188, cursor 0x1F800164 | not read | 16:9 | Open. The pool is small: read the end check first |
+| Crash Team Racing | 0x17C00 to 0x25800 by mode and track, `PrimMem` at back buffer +0x74 | drops | 16:9, more players | Open. Before `DrawLevelOvr1P` (0x800A0CBC, called at 0x80036F3C) |
+| Vagrant Story | 0x20000, `vs_main_prims` | none seen | 16:9 | Open. In BATTLE's frame, between two drawers, root `vs_main_ot` |
+| Spyro 1/2/3 | by title | a pass stops | 16:9, longer view | Some passes use the idle buffer's pool already (`RoomiestPool`); the others can call `makeRoom` |
+| Crash Bash | 0x1800 by default, levels pass their own | none seen | hardly anything: meshes have their own buffers, the pool holds sprites | None needed so far |
+| Mega Man X4 | 999 sprites of 0x28 bytes, own arenas for modes and bars | drops | hardly anything | None needed |
+| Tekken 3 | 0x2A80 or 0x3038, cursor 0x800ADF64 | none seen | nothing: it holds the on-screen display | None needed |

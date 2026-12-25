@@ -8,13 +8,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace psx::present {
 
 // Host bytes standing in for ranges of guest memory, one store under every name of an address. Ranges that
-// overlap or touch merge. A read outside every range falls through to the guest; a write outside them aborts. A word a
-// vertex was stored into keeps the vertex's place until another write covers it.
+// overlap or touch merge. A read outside every range falls through to the guest. An access that runs past its range is
+// a drawer's mistake over unexpected data and costs what it draws: the bytes past the end read 0, and a write that does
+// not lie whole in one range is dropped, the first one a run told. A word a vertex was stored into keeps the vertex's
+// place until another write covers it.
 class HostMemory {
 public:
   HostMemory() = default;
@@ -32,16 +35,16 @@ public:
   // A range of `size` zero bytes.
   void zero(std::uint32_t address, std::uint32_t size);
 
-  // False when `address` lies in no range; aborts when the access runs past the range's end.
+  // False when `address` lies in no range.
   bool read(std::uint32_t address, void *out, std::uint32_t size) const;
   // A read in no range, from the guest.
   void fallThrough(Core &guest, std::uint32_t address, void *out, std::uint32_t size) const;
   void write(std::uint32_t address, const void *in, std::uint32_t size);
-  // The vertex's word at `address`, which keeps the vertex's place; aborts outside every range.
+  // The vertex's word at `address`, which keeps the vertex's place.
   void writeVertex(std::uint32_t address, const gte::ProjectedVertex &vertex);
   // The place of each word from `address`, none where no vertex was stored or no range holds the word.
   void readPlaces(std::uint32_t address, std::span<gte::WordPlace> out) const;
-  // The bytes of the range holding [address, address + size); aborts when none does.
+  // The bytes of the range holding [address, address + size), zeroes when none does.
   std::span<const std::byte> view(std::uint32_t address, std::uint32_t size) const;
 
 private:
@@ -65,14 +68,16 @@ private:
   Places &placesOf(Held &held);
   // Drops the places of the words [kseg0, kseg0 + size) touches.
   static void forgetPlaces(Held &held, std::uint32_t kseg0, std::uint32_t size);
-  // The range a write of `size` bytes at `address` lands in; aborts outside every range or past its end.
-  Held &writableRange(std::uint32_t address, std::uint32_t size);
+  // The range a write of `size` bytes at `address` lies whole in, or null.
+  Held *writableRange(std::uint32_t address, std::uint32_t size);
+  void tellStray(std::string_view what, std::uint32_t address, std::uint32_t size) const;
 
   std::vector<Held> ranges_; // by base
   std::vector<Range> spares_;
   std::vector<Places> placeSpares_;
   // The range the last lookup found; a body reads one range for long runs. Cleared when ranges change.
   mutable const Held *lastRange_ = nullptr;
+  mutable Range zeroes_; // what view() gives for bytes no range holds
 };
 
 // The accessors of Core a body uses, over the guest or over a HostMemory.

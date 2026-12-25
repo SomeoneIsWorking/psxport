@@ -1,7 +1,7 @@
 ---
 id: 0289
 title: Stops inside the framework that play could reach
-status: open
+status: resolved
 symptom: a game closes with an error line although it could have gone on
 state_items: []
 tags: [crash, robustness]
@@ -23,7 +23,8 @@ Later that day: a full `FrameRecord` leaves the rest of the frame out, a replace
 a GP0 word behind an unfinished VRAM read ends the read, a sprite that does not decode is not recorded, and a packet chain that leaves
 its memory ends there. A title whose packet pool runs out can hand its packets to the host (`HostPackets::takeOver`, psx-tomba 0188).
 
-**Left**, each to be decided on what going on would show:
+Last, also on 2026-12-25: a VRAM read-back that is refused leaves the older pixels and is asked again; a read-back image that lost its
+place in the record chain is made anew; the replay's reads and writes outside its memory read 0 or are dropped; an aspect the settings
+file holds wrong matches the display. `FramePresenter` cannot run out of record slots: it has two more than can be held at once.
 
-- A VRAM read-back the GPU refuses.
-- `FramePresenter` with every record slot held.
+**Kept as stops:** a graphics device that is lost or out of memory, guest faults, and mistakes in a title's own set-up code.

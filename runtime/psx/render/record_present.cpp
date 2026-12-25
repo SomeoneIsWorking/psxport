@@ -116,34 +116,34 @@ RecordView RenderState::recordView(const gpu::RecordRect &display) const {
   return {display, plan.widescreen() ? 2 * plan.presentationHorizontalMargin : 0, plan.crop};
 }
 
-void RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) {
+bool RenderState::resolve(gpu::VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) {
   settle();
   const present::FrameRecord &sealed = game_.presentation.currentRecord();
   // A read between a state load and the next present: the loaded records reach the image first.
   redrawRestored();
   catchUp(sealed);
   if (!record_ || !record_->holds(sealed)) {
-    lucent::error("vram",
+    lucent::debug("vram",
                   "{}x{} at {},{} read drawn pixels before the record image holds record {}",
                   rect.width,
                   rect.height,
                   rect.x,
                   rect.y,
                   sealed.sequence());
-    std::abort();
+    return false;
   }
   if (inProgress != nullptr && !inProgress->complete()) {
-    lucent::error("vram",
+    lucent::debug("vram",
                   "{}x{} at {},{} read pixels the record a state load interrupted drew",
                   rect.width,
                   rect.height,
                   rect.x,
                   rect.y);
-    std::abort();
+    return false;
   }
   snapshotDepth();
   SDL_GPUCommandBuffer *cmd = device_.acquire();
-  record_->readNative(cmd, rect, inProgress, out);
+  return record_->readNative(cmd, rect, inProgress, out);
 }
 
 std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::PresentInputs &inputs) {

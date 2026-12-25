@@ -1,5 +1,6 @@
 // The versioned whole-machine container: "PSXSTATE", u32 version, u32 count, then per section a
-// NUL-padded name[32], u32 length and payload. A name outside section::kRequired and `title` is refused.
+// NUL-padded name[32], u32 length and payload. A name outside section::kRequired,
+// `title` and `title.data` is refused.
 #pragma once
 
 #include <array>
@@ -36,7 +37,9 @@ inline constexpr std::string_view kCd = "cd";
 // The live uploads replacement textures key on (present::TextureReplacements).
 inline constexpr std::string_view kTextures = "textures";
 inline constexpr std::string_view kTitle = "title";
-// Every device section a machine image carries, in capture order; `title` is the one optional name.
+// The title data window (Core::mapTitleData) of a title whose guest code writes there.
+inline constexpr std::string_view kTitleData = "title.data";
+// Every device section a machine image carries, in capture order; `title` and `title.data` are the optional names.
 inline constexpr std::array<std::string_view, 16> kRequired{kCpu,
                                                             kRam,
                                                             kImages,

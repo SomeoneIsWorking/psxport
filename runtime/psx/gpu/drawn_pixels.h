@@ -14,8 +14,9 @@ namespace psx::gpu {
 class DrawnPixels {
 public:
   // `rect` (inside VRAM, not wrapping) as the image holds it after the last sealed record, with `inProgress` (the
-  // record being built, when it drew into `rect`) drawn over it, row-major into `out`.
-  virtual void resolve(VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) = 0;
+  // record being built, when it drew into `rect`) drawn over it, row-major into `out`. False, with `out` untouched,
+  // when the image cannot answer now.
+  virtual bool resolve(VramRect rect, const present::FrameRecord *inProgress, std::span<std::uint16_t> out) = 0;
 
 protected:
   DrawnPixels() = default;
