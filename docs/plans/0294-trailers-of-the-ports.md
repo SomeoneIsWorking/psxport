@@ -46,7 +46,7 @@ What the first two taught:
 
 | title | trailer |
 |---|---|
-| Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
+| Spyro 1/2/3 | public since 2026-12-25, with Spyro 2's Glimmer music: <https://youtu.be/ghgdL45asRQ>, Short <https://youtube.com/shorts/JevXuu9wmIE>; opens the README. The first version (yGBKGBcznjI, HpQoVFXLNpM) is to be taken down |
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
 | Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
 | Spider-Man | public since 2026-12-25, with the first game's title music: <https://youtu.be/w2QuTQ0jjNc>, Short <https://youtube.com/shorts/rc1XVq_mp2o>; opens the README |
@@ -60,7 +60,7 @@ in-between that lands on its later neighbour passes every contact sheet (psx-spi
 ## Where it stands, 2026-12-25 (the PC restarts)
 
 - No upload was under way. Nothing is a half-made draft: the drafts of the public videos are gone.
-- The four public trailers (Spyro, Tomba!, Mega Man X4, Crash) still carry a made-up tune: film them again with their `tools/trailer.py`, cut them to the game's music,
+- Paused 2026-12-25 for defects (user). Tomba!, Mega Man X4 and Crash still carry a made-up tune: film them again with their `tools/trailer.py`, cut them to the game's music,
   and swap the links. The working scripts (cut specs, upload, check and publish) are in `scratch/trailer-scripts/` of the workspace's psxport checkout.
 - Order: the others with their releases.
 - Tekken 3 with a second controller (0255): the fight of two starts; that controller 2 moves the second fighter is not shown yet.
