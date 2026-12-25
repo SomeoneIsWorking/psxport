@@ -26,10 +26,14 @@ file or pipe, and `wav <path>` its sound. A pipe holds the game back until the e
 load, and input sent at a film frame lands on it. `tools/port/film.py` drives a build that way and makes takes for re-harness
 `tools/trailer_cut.py`.
 
+`tools/port/trailer_card.py` makes the end card and `tools/port/trailer_music.py` the tune. A title's own part is `tools/trailer.py` (the takes),
+`tools/trailer_shots.json` (the cut) and `tools/trailer_card.json`, run from the title's root; the first is Spyro's.
+In a wipe, the shot is the original and `wipe` the port: the line uncovers `wipe` from the left.
+
 ## Progress
 
 | title | trailer |
 |---|---|
-| Spyro 1/2/3 | not started |
+| Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
 | Tomba! 1/2 | not started |
 | the other nine | not started |
