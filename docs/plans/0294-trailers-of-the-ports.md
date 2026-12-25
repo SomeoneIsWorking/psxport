@@ -49,7 +49,7 @@ What the first two taught:
 | Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
 | Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
-| Spider-Man | the first one was deleted (user, 2026-12-25); both games are interpolated since v0.4.1, its takes are filmed again, and the cut waits for the games' music |
+| Spider-Man | public since 2026-12-25, with the first game's title music: <https://youtu.be/w2QuTQ0jjNc>, Short <https://youtube.com/shorts/rc1XVq_mp2o>; opens the README |
 | Crash | public since 2026-12-25: <https://youtu.be/LqkRXKrxLqY>, Short <https://youtube.com/shorts/DKMPpuLJAVc>; opens the README |
 | CTR, Crash Bash, Toy Story 2, C-12, Vagrant Story | takes filmed and looked at (plans 0061, 0060, 0092, 0011, 0073 of their repos); not cut |
 | Tekken 3 | after those |
@@ -62,7 +62,7 @@ in-between that lands on its later neighbour passes every contact sheet (psx-spi
 - No upload was under way. Nothing is a half-made draft: the drafts of the public videos are gone.
 - The four public trailers (Spyro, Tomba!, Mega Man X4, Crash) still carry a made-up tune: film them again with their `tools/trailer.py`, cut them to the game's music,
   and swap the links. The working scripts (cut specs, upload, check and publish) are in `scratch/trailer-scripts/` of the workspace's psxport checkout.
-- Order: Spider-Man next, from v0.4.1 with both games at 60 fps; the others with their releases.
+- Order: the others with their releases.
 - Tekken 3 with a second controller (0255): the fight of two starts; that controller 2 moves the second fighter is not shown yet.
 - The takes are in `scratch/film/takes/` of each repo; the plans there list the useful pictures.
 
