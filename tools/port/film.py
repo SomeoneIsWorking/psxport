@@ -80,7 +80,10 @@ class Film:
 
     def wait(self, pictures: int) -> None:
         end = self.client.frames()["total"] + pictures
+        limit = time.monotonic() + 60
         while self.client.frames()["total"] < end:
+            if time.monotonic() > limit:
+                raise RuntimeError("no new pictures for a minute: a menu that holds the game is open")
             time.sleep(0.02)
 
     def shot(self, name: str) -> Path:
