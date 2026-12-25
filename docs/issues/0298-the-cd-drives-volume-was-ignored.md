@@ -32,6 +32,5 @@ Loudness per second of the captured sound, the new build beside the installed on
 | Spider-Man 2 | 0xC0, 0 between, 0x80 | the same |
 | Mega Man X4 | 0x7F down to 0 in steps | the music, now with its fades |
 | Tomba! 1 | 0x7F and 0 | the same |
-| Tomba! 2, Vagrant Story | full | the same |
-| Crash Team Racing | not seen to set any | the same |
+| Tomba! 2, Vagrant Story, Crash Team Racing | full | the same |
 
