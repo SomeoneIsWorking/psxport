@@ -54,9 +54,7 @@ Next:
 4. Films (plan 0294): CTR and Crash Bash with people playing together as the main take, then Tekken 3. Mega Man X4's takes
    are done (`psx-mega-man-x4/scratch/film/takes`).
 
-## Uncommitted, 2026-12-25 (the PC restarts)
+## Tekken 3, 2026-12-25
 
-- psxport: `GameRuntime::keyboardPlaysAlone` and `PortSharing` are on main; the tree builds and links with them (Spider-Man, 2026-12-25).
-- psx-tekken-3: "Keyboard plays with" is in its working tree, with a copy in `scratch/dual-shock/psx-tekken-3.patch`. It needs the edits above.
-- Tekken 3: a fight of two starts with controller 2 pressing its keys, but no picture shows yet that controller 2 moves the second
-  fighter. The next run is `scratch/dual-shock/tkrun.sh` with `tk2p.txt`. Then correct the README's second-controller line.
+`warp 1/0/1` with two injected controllers: the second one walks, punches, crouches and kicks with Law, the first makes Paul crouch.
+On psx-tekken-3 main (its S017). The README's known problem goes with the next release.
