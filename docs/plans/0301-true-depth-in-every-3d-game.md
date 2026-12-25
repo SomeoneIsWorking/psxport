@@ -16,7 +16,8 @@ game keeps the original's faults and its menu shows no such setting.
 |---|---|
 | Spyro 1/2/3, Tomba! 1/2, C-12, Spider-Man 1/2 | yes |
 | Toy Story 2 | since 2026-12-25 (psx-toy-story-2 0096), scenery and characters in all 15 levels |
-| Crash 1/2/3, CTR, Crash Bash, Tekken 3, Vagrant Story | no |
+| CTR | not needed: marking the whole track changed at most 137 of 518,400 pixels in 12 places on four tracks (2026-12-25); karts and objects share their drawer with the HUD models and show no such fault |
+| Crash 1/2/3, Crash Bash, Tekken 3, Vagrant Story | no |
 | Mega Man X4 | not needed: its levels are 2D |
 
 Each title: draw the same saved frames in the original order and with depth, over many camera places, and mark only what gets better.
