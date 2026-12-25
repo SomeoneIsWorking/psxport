@@ -18,7 +18,7 @@ The user wants the ports to choose the disc in the system's own file and folder 
 - Android keeps SDL's picker (`setup_ui::SystemDialog`) and the copy of the document into the title's directory: an app may not list the
   player's folders. A picker that does not open and a copy that fails are said on the page (`Session::refuse`).
 - A wrong or changed disc stays the validator's refusal (`FirstRunSetup::judge`).
-- `vendor/setup-ui`, `build.toml` and `build.lock` are at 5469b42.
+- `vendor/setup-ui`, `build.toml` and `build.lock` are at a79e61a: closing the window is no choice, and the next one opens in the last folder.
 - `agent_environment` (`tools/port/launch_environment.py`) sets `SDL_FILE_DIALOG_DRIVER=none`. SDL reads it on Linux only; on every
   system a run with a hidden window never opens the page's question (`FirstRunSetup::show`).
 - The log channel `setup` (`PSXPORT_DEBUG=setup`) tells what the question does.
