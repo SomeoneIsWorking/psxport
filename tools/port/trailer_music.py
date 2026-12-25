@@ -1,4 +1,4 @@
-"""The trailers' own music, made of nothing but arithmetic: light tunes with marimba, flute, plucked bass and hand drums.
+"""The trailers' own music, made of nothing but arithmetic: light tunes with marimba, flute and hand drums, or a synth band.
 
     uv run --no-project --with numpy --with scipy python tools/port/trailer_music.py spyro OUT.wav
 
@@ -28,6 +28,7 @@ class Tune:
     second: tuple[tuple[float, int, float], ...]
     bass: tuple[float, ...]  # beats of a bar the bass plays on
     swing: float  # how late the off-beat sixteenths come, in beats
+    band: str = "wood"  # marimba, flute and hand drums; "synth" is two saws over a straight kit
 
 
 TUNES = {
@@ -46,6 +47,28 @@ TUNES = {
                   ((0, 19, 1.5), (1.5, 16, .5), (2, 12, 1), (3, 16, 1), (4, 21, 1.5), (5.5, 19, .5), (6, 16, 1.5), (8, 17, .5), (8.5, 21, .5),
                    (9, 24, 1), (10, 21, 1), (12, 19, .5), (12.5, 17, .5), (13, 14, 1), (14, 11, .5), (14.5, 14, 1)),
                   (0, 1, 1.5, 2, 3, 3.5), 0.0),
+    # D minor with a major fourth: a jungle run.
+    "crash": Tune(138, 38, ((0, MINOR), (-2, MAJOR), (5, MAJOR), (0, MINOR)),
+                  ((0, 12, .5), (.75, 12, .25), (1, 15, .5), (1.5, 12, .5), (2.5, 10, .5), (3, 7, 1), (4, 10, .5), (4.75, 10, .25), (5, 14, .5),
+                   (5.5, 10, .5), (6.5, 5, 1), (8, 9, .5), (8.75, 9, .25), (9, 12, .5), (9.5, 17, 1), (10.5, 14, .5), (11, 12, 1),
+                   (12, 15, .5), (12.5, 14, .5), (13, 12, 2)),
+                  ((0, 19, 1), (1, 15, .5), (1.5, 17, .5), (2, 19, 1.5), (4, 17, 1), (5, 14, .5), (5.5, 15, .5), (6, 17, 1.5),
+                   (8, 21, 1), (9, 17, .5), (9.5, 19, .5), (10, 21, .5), (10.5, 17, 1), (12, 19, .5), (12.5, 15, .5), (13, 12, 2)),
+                  (0, .5, 1.5, 2, 2.75, 3.5), .03),
+    # E minor over a falling and climbing bass: a charge.
+    "mega-man-x4": Tune(140, 40, ((0, MINOR), (-4, MAJOR), (-2, MAJOR), (0, MINOR)),
+                        ((0, 12, 1.5), (1.5, 14, .5), (2, 15, 1), (3, 19, 1), (4, 15, 1.5), (5.5, 12, .5), (6, 8, 1.5), (7.5, 10, .5),
+                         (8, 14, 1.5), (9.5, 10, .5), (10, 14, 1), (11, 17, 1), (12, 15, .5), (12.5, 14, .5), (13, 12, 2.5)),
+                        ((0, 24, 1), (1, 19, .5), (1.5, 15, .5), (2, 19, 1.5), (4, 20, 1), (5, 15, .5), (5.5, 12, .5), (6, 15, 1.5),
+                         (8, 22, 1), (9, 17, .5), (9.5, 14, .5), (10, 17, 1), (11, 22, 1), (12, 24, 1), (13, 19, .5), (13.5, 24, 2)),
+                        (0, .5, 1, 1.5, 2, 2.5, 3, 3.5), 0.0, "synth"),
+    # G minor, lazily swung: over the roofs.
+    "spider-man": Tune(116, 43, ((0, MINOR), (3, MAJOR), (5, MAJOR), (0, MINOR)),
+                       ((.5, 7, .5), (1, 10, .5), (1.75, 12, 1), (3, 10, .5), (3.5, 7, .5), (4.5, 10, .5), (5, 15, .5), (5.75, 14, .25),
+                        (6, 10, 1.5), (8.5, 9, .5), (9, 12, .5), (9.75, 17, 1), (11, 14, .5), (11.5, 12, .5), (12, 10, .5), (12.75, 7, 2)),
+                       ((0, 19, 1), (1.5, 15, .5), (2, 12, 1.5), (4, 22, 1), (5.5, 19, .5), (6, 15, 1.5), (8, 21, 1), (9.5, 17, .5), (10, 12, 1),
+                        (11, 14, 1), (12, 15, .75), (12.75, 14, .25), (13, 12, 2)),
+                       (0, .75, 1.75, 2.5, 3.25), .08, "synth"),
 }
 
 
@@ -81,6 +104,19 @@ def flute(note: float, seconds: float, rng) -> np.ndarray:
     f = hz(note)
     x += 0.35 * cut(rng.normal(size=len(t)), "band", (f * 0.9, min(f * 2.4, 20000))) * (0.4 + np.exp(-t / 0.04))
     return x * np.minimum(t / 0.03, 1) * (0.8 + 0.2 * np.exp(-t / 0.2)) * np.clip((seconds + 0.18 - t) / 0.16, 0, 1)
+
+
+def pulse(note: float, rng) -> np.ndarray:
+    t = span(0.4)
+    x = sum(2 * ((hz(note) * (1 + d) * t + rng.random()) % 1) - 1 for d in (-.003, .003))
+    return 0.55 * (cut(x, "low", 1400) + cut(x, "low", 5000) * np.exp(-t / 0.03)) * np.minimum(t / 0.002, 1) * np.exp(-t / 0.13)
+
+
+def saw(note: float, seconds: float, rng) -> np.ndarray:
+    t = span(seconds + 0.12)
+    phase = np.cumsum(hz(note) * (1 + 0.004 * np.clip(t * 3 - 0.6, 0, 1) * np.sin(2 * np.pi * 5.6 * t))) / SR
+    x = sum(2 * ((phase * (1 + d) + rng.random()) % 1) - 1 for d in (-.004, 0, .005)) / 2.2
+    return cut(x, "low", 3600) * np.minimum(t / 0.008, 1) * (0.7 + 0.3 * np.exp(-t / 0.25)) * np.clip((seconds + 0.12 - t) / 0.1, 0, 1)
 
 
 def strings(note: float, seconds: float, rng, bright: float) -> np.ndarray:
@@ -134,6 +170,9 @@ def room(x: np.ndarray, wet: float, rng) -> np.ndarray:
 def compose(tune: Tune) -> np.ndarray:
     rng = np.random.default_rng(tune.bpm)
     kit = drums(rng)
+    synth = tune.band == "synth"
+    ring = (lambda note: pulse(note, rng)) if synth else (lambda note: marimba(note, rng))
+    sing = saw if synth else flute
     end = OPENING + ROUNDS * 4
     desk = Desk(tune, end + CARD)
     for bar in range(end):
@@ -145,7 +184,7 @@ def compose(tune: Tune) -> np.ndarray:
         steps = 16 if full else 8
         for s in range(steps):
             note = chord[(0, 2, 1, 3, 2, 3, 1, 2)[s % 8]] + 12
-            desk.play("bars", at + s * 4 / steps, marimba(note, rng), 0.3 if s % 4 else 0.42, 0.45 * (-1) ** s)
+            desk.play("bars", at + s * 4 / steps, ring(note), 0.3 if s % 4 else 0.42, 0.45 * (-1) ** s)
         if not opening:
             for note in chord[:3]:
                 for side in (-1, 1):
@@ -154,15 +193,15 @@ def compose(tune: Tune) -> np.ndarray:
             octave = 12 if q in tune.bass[-2:] else 0
             desk.play("bass", at + q, plucked(tune.key - 12 + root + octave, 0.34 if not (opening or quiet) else 1.6), 0.62)
         if not quiet:
-            for q in (0, 2) if opening else (0, 2, 2.75 if bar % 2 else 1.75):
+            for q in (0, 2) if opening else (0, 1, 2, 3) if synth else (0, 2, 2.75 if bar % 2 else 1.75):
                 desk.play("drums", at + q, kit["kick"], 0.75)
             for s in range(16):
                 desk.play("drums", at + s / 4, kit["shaker"], (0.2, 0.09, 0.14, 0.09)[s % 4], 0.3)
-            for q, which in ((.5, 1), (1.25, 0), (1.5, 1), (2.5, 0), (3.25, 1), (3.75, 0)):
+            for q, which in () if synth else ((.5, 1), (1.25, 0), (1.5, 1), (2.5, 0), (3.25, 1), (3.75, 0)):
                 desk.play("drums", at + q, kit[f"hand{which}"], 0.34, -0.4 if which else -0.15)
         if not (opening or quiet):
             for q in (1, 3):
-                desk.play("drums", at + q, kit["clap"], 0.24)
+                desk.play("drums", at + q, kit["clap"], 0.4 if synth else 0.24)
         if (bar - OPENING) % 4 == 3 or bar == OPENING - 1:
             for s in range(4):
                 desk.play("drums", at + 3 + s / 4, kit[f"hand{s % 2}"], 0.3 + 0.08 * s, 0.2)
@@ -170,13 +209,13 @@ def compose(tune: Tune) -> np.ndarray:
             desk.play("drums", at, kit["cymbal"], 0.16)
     for lap in range(ROUNDS):
         for q, note, beats in tune.second if lap % 2 else tune.first:
-            x = flute(tune.key + 24 + note, beats * desk.beat, rng)
-            desk.play("lead", (OPENING + lap * 4) * 4 + q, x, 0.3, 0.1)
+            x = sing(tune.key + 24 + note, beats * desk.beat, rng)
+            desk.play("lead", (OPENING + lap * 4) * 4 + q, x, 0.26 if synth else 0.3, 0.1)
             if lap == ROUNDS - 1:  # an octave lower beside it
-                desk.play("lead", (OPENING + lap * 4) * 4 + q, marimba(tune.key + 12 + note, rng), 0.4, -0.25)
+                desk.play("lead", (OPENING + lap * 4) * 4 + q, ring(tune.key + 12 + note), 0.4, -0.25)
     root, shape = tune.chords[0]
     for i, note in enumerate((-12, 0, *shape, *(n + 12 for n in shape), 24)):  # the last chord, rolled upwards
-        desk.play("bars", end * 4 + i * 0.06, marimba(tune.key + 12 + root + note, rng), 0.5, 0.6 * (-1) ** i)
+        desk.play("bars", end * 4 + i * 0.06, ring(tune.key + 12 + root + note), 0.5, 0.6 * (-1) ** i)
         desk.play("chords", end * 4, strings(tune.key + 12 + root + note, 5 * desk.beat, rng, 1800), 0.05, 0.7 * (-1) ** i)
     for name, gain in (("kick", 0.9), ("cymbal", 0.3), ("clap", 0.25)):
         desk.play("drums", end * 4, kit[name], gain)

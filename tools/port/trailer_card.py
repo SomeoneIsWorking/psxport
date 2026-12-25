@@ -5,7 +5,8 @@
 CARD.json: {"scenes": [film, ...], "from": frame, "seconds": s, "font": file, "title": [line, ...], "colour", "edge",
             "lines": [line, ...]}
 The scenes stand side by side, one above the other in the portrait card, under a darkened middle with the title and the
-lines. OUT gets card-landscape.mov and card-portrait.mov. ``from`` skips frames of the scenes. Plan 0294.
+lines. OUT gets card-landscape.mov and card-portrait.mov. ``from`` skips frames of the scenes, and ``"slow": 2`` plays them at half
+speed when they are shorter than the card. Plan 0294.
 """
 
 import json
@@ -49,7 +50,7 @@ def card(spec: dict, shape: str, out: Path) -> Path:
     words = out / f"card-{shape}.png"
     lettering(spec, (width, height), words)
     chain = "".join(
-        f"[{i}:v]crop=iw/{BAR}:ih/{BAR},scale={part[0]}:{part[1]}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"[{i}:v]setpts={spec.get('slow', 1)}*PTS,fps={FPS},crop=iw/{BAR}:ih/{BAR},scale={part[0]}:{part[1]}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={part[0]}:{part[1]},setsar=1[s{i}];" for i in range(len(scenes)))
     joined = "".join(f"[s{i}]" for i in range(len(scenes)))
     chain += f"{joined}{'vstack' if tall else 'hstack'}=inputs={len(scenes)}[all];" if len(scenes) > 1 else "[s0]null[all];"

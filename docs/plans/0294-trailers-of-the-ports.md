@@ -30,10 +30,22 @@ load, and input sent at a film frame lands on it. `tools/port/film.py` drives a 
 `tools/trailer_shots.json` (the cut) and `tools/trailer_card.json`, run from the title's root; the first is Spyro's.
 In a wipe, the shot is the original and `wipe` the port: the line uncovers `wipe` from the left.
 
+What the first two taught:
+
+- Film the released version's features only. A take pair (4:3 and 16:9, 30 and 60 fps, original and high resolution, a setting off and on)
+  starts from one saved moment and gets the same input, so the wipe or the two panels line up picture for picture.
+- 1920x1080, the game's music off and its effects on. A take is 4 to 6 seconds of something happening, not a character that stands still;
+  one with a wipe shows the difference in every second. Two or three quiet scenes of at least 400 pictures are for the end card.
+- Takes: widescreen (two places), 60 fps where the game ran at 30, sharp 3D (something near, with edges), the title's own additions, the
+  Options menu and the Controls page with a key being changed, touch, quick save with something going wrong before the load, speed-up.
+- No menu or touch take may show a defect. One found is an issue of the title, and the take is made after its fix or without the spot.
+- Look at contact sheets of every take. Film on the Ally through `ally.py`, pull the takes to `scratch/film/takes/`, put `.scratch-keep`
+  in `scratch/film/`, and delete every trial and the Ally's tree.
+
 ## Progress
 
 | title | trailer |
 |---|---|
 | Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
-| Tomba! 1/2 | not started |
+| Tomba! 1/2 | filmed; being cut |
 | the other nine | not started |
