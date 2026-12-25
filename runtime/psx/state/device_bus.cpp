@@ -22,7 +22,9 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 13;
+constexpr std::uint8_t kBusLayoutVersion = 14;
+// 13: the drive carries no CD audio volume; it loads at full.
+constexpr std::uint8_t kBusCdVolumeLayout = 14;
 // 12: sio carries player 1's controller only; the others load as digital pads and the multitap at rest.
 constexpr std::uint8_t kBusFourPadsLayout = 13;
 // 11: the drive carries no Mute; it loads demuted.
@@ -35,6 +37,22 @@ constexpr std::uint8_t kBusOldestLayout = 8;
 
 std::optional<std::uint8_t> busLayout(psx::platform::BlobReader &in, std::string_view section, std::string &error) {
   return in.layout(section, kBusOldestLayout, kBusLayoutVersion, error);
+}
+
+void writeCdVolume(const psx::cd::CdVolume &volume, psx::platform::BlobWriter &out) {
+  out.u8(volume.left_to_left);
+  out.u8(volume.left_to_right);
+  out.u8(volume.right_to_right);
+  out.u8(volume.right_to_left);
+}
+
+psx::cd::CdVolume readCdVolume(psx::platform::BlobReader &in) {
+  psx::cd::CdVolume volume;
+  volume.left_to_left = in.u8();
+  volume.left_to_right = in.u8();
+  volume.right_to_right = in.u8();
+  volume.right_to_left = in.u8();
+  return volume;
 }
 
 // psx::cd::CdController's queue, verbatim. `psx::cd::CdcIrqEnt` is a plain-C struct so it is written field by field
@@ -102,6 +120,8 @@ void writeCdcSection(Game &game, psx::platform::BlobWriter &out) {
   out.array(cdc.read_completion_deadline_ticks, std::size(cdc.read_completion_deadline_ticks));
   writeIrqQueue(cdc, out);
   out.u8(cdc.muted);
+  writeCdVolume(cdc.volume, out);
+  writeCdVolume(cdc.volume_set, out);
 }
 
 bool readCdcSection(Game &game, psx::platform::BlobReader &in, std::string &error) {
@@ -142,6 +162,9 @@ bool readCdcSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   in.array(cdc.read_completion_deadline_ticks, std::size(cdc.read_completion_deadline_ticks));
   readIrqQueue(cdc, in);
   cdc.muted = *layout >= kBusMuteLayout ? in.u8() : 0;
+  const bool hasVolume = *layout >= kBusCdVolumeLayout;
+  cdc.volume = hasVolume ? readCdVolume(in) : psx::cd::CdVolume{};
+  cdc.volume_set = hasVolume ? readCdVolume(in) : cdc.volume;
   if (!in.decoded("cdc", error)) {
     return false;
   }

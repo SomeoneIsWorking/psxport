@@ -5,6 +5,7 @@
 //   0x1F801802  W bank0: parameter FIFO (push)   R: data FIFO (pop)
 //   0x1F801803  W bank0: request (BFRD want-data) W bank1: ack/reset IRQ flags
 //               R bank0/2: interrupt enable      R bank1/3: interrupt flag (pending IRQ type)
+//   W bank2 ports 2, 3 and bank3 ports 1, 2: CD audio volume L to L, L to R, R to R, R to L; bank3 port 3 applies it
 #include "cd_drive_timing.h"
 #include "cd_position.h"
 #include "cdc_command_phase.h"
@@ -14,6 +15,7 @@
 #include "emulated_time.h"
 #include "xa_adpcm.h"
 #include "xa_state.h"
+#include <algorithm>
 #include <lucent/log.h>
 #include <optional>
 #include <string.h>
@@ -25,6 +27,7 @@ constexpr uint8_t kCdlStatStandby = 0x02;
 constexpr uint8_t kCdlStatRead = 0x20;
 // Interrupt-enable bits 0-4: the five response types (INT1..INT5 are encoded in bits 0-2).
 constexpr uint8_t kCdcIrqEnableAll = 0x1F;
+constexpr uint8_t kApplyVolume = 0x20;
 // INT5 error code for an argument the command cannot satisfy (GetTD of a track the disc lacks).
 constexpr uint8_t kCdcErrorBadArgument = 0x10;
 
@@ -540,6 +543,13 @@ void CdController::setMuted(bool on) {
   lucent::debug("cdc", "CD audio {}", on ? "muted" : "demuted");
 }
 
+void CdVolume::apply(int32_t *samples) const {
+  const int32_t left = samples[0];
+  const int32_t right = samples[1];
+  samples[0] = std::clamp((left * left_to_left + right * right_to_left) >> 7, -32768, 32767);
+  samples[1] = std::clamp((left * left_to_right + right * right_to_right) >> 7, -32768, 32767);
+}
+
 void CdController::issueCommand(uint8_t command) {
   index = 0;
   // libcd waits out BUSYSTS before it writes a command, so one still being received executes first.
@@ -901,6 +911,8 @@ void CdController::write(CdcRegister reg, uint8_t v) {
   case CdcRegister::Response:
     if (index == 0) {
       scheduleCommand(v); // command register
+    } else if (index == 3) {
+      volume_set.right_to_right = v;
     }
     return;
   case CdcRegister::Parameter:
@@ -916,6 +928,10 @@ void CdController::write(CdcRegister reg, uint8_t v) {
       if (!line_was_asserted && irqLine()) {
         irq_edge = 1;
       }
+    } else if (index == 2) {
+      volume_set.left_to_left = v;
+    } else {
+      volume_set.right_to_left = v;
     }
     return;
   default:            // 3
@@ -935,6 +951,16 @@ void CdController::write(CdcRegister reg, uint8_t v) {
       }
     } else if (index == 0) { // request register
       writeRequestRegister(v);
+    } else if (index == 2) {
+      volume_set.left_to_right = v;
+    } else if ((v & kApplyVolume) != 0) {
+      volume = volume_set;
+      lucent::debug("cdc",
+                    "CD audio volume L {:02X} {:02X} R {:02X} {:02X}",
+                    volume.left_to_left,
+                    volume.left_to_right,
+                    volume.right_to_right,
+                    volume.right_to_left);
     }
     return;
   }

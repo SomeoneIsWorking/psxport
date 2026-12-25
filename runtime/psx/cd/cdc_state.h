@@ -47,6 +47,17 @@ enum class CdcSectorRoute : uint8_t { Data, XaAudio, XaDropped };
 enum class DriveSector : uint8_t { ReadFailed, Data, Audio };
 enum class CdcCommandEvent : uint8_t { None, Execute, Complete };
 
+// How much of each decoded channel reaches each of the SPU's CD inputs, 0x80 = all of it (libcd's CdMix).
+struct CdVolume {
+  uint8_t left_to_left = 0x80;
+  uint8_t left_to_right = 0;
+  uint8_t right_to_right = 0x80;
+  uint8_t right_to_left = 0;
+
+  // One stereo pair, mixed and clamped to 16 bits.
+  void apply(int32_t *samples) const;
+};
+
 class CdController {
 public:
   // Power-on defaults (stat=0x02); keeps the disc and XA wiring.
@@ -114,6 +125,8 @@ public:
   uint8_t filter_file = 0;
   uint8_t filter_chan = 0;
   uint8_t muted = 0;
+  CdVolume volume;                    // what CD audio plays at
+  CdVolume volume_set;                // as last written; the apply bit (bank 3, port 3, bit 5) makes it `volume`
   int reading = 0;                    // ReadN/ReadS active
   uint8_t first_sector_pending = 0;   // ReadN accepted; first data sector waits for its drive deadline
   uint8_t bfrd = 0;                   // request-register BFRD latch (bit 7)

@@ -242,8 +242,13 @@ extern "C" void CDC_GetCDAudioSample(int32_t *samples) {
     return;
   }
   bound->pullSample(samples);
-  // The drive's Mute covers all CD audio at its output; what feeds it runs on.
-  if (bound->drive != nullptr && bound->drive->muted != 0) {
-    samples[0] = samples[1] = 0;
+  if (bound->drive == nullptr) {
+    return;
   }
+  // The drive's Mute and volume cover all CD audio at its output; what feeds it runs on.
+  if (bound->drive->muted != 0) {
+    samples[0] = samples[1] = 0;
+    return;
+  }
+  bound->drive->volume.apply(samples);
 }
