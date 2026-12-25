@@ -1173,9 +1173,9 @@ public:
         }
         const char32_t shown = pads.glyph(glyph.button);
         icons[i] = pads.touchIcon(shown);
-        const bool playStation = pads.family() == psx::input::PadFamily::PlayStation ||
-                                 (pads.family() == psx::input::PadFamily::Touch && icons[i].empty());
-        codepoints[i] = glyph.padArt && playStation ? psx::input::kNoGlyph : shown;
+        const bool own =
+            pads.ownPicture(glyph.button) || (pads.family() == psx::input::PadFamily::Touch && icons[i].empty());
+        codepoints[i] = glyph.padArt && own ? psx::input::kNoGlyph : shown;
       }
       const gpu::VramRect pageBox = gpu::pageRect(font.page);
       const std::span<const std::uint16_t> page = vram.settled(pageBox);
@@ -1550,8 +1550,9 @@ private:
     // Pad art's rings are no gradient: another family's glyph drawn over them takes one colour, the font's button ink
     // where it names one (each ring's own colour would tint one keycap beside its neighbours).
     const int padInk = font.buttonInk != 0 ? font.buttonInk : mostInked(bitmap, 0, bitmap.height, inked);
-    const std::vector<int> glyphRows =
-        glyph.padArt ? std::vector<int>(static_cast<std::size_t>(bitmap.height), padInk) : rowIndices(bitmap, inked);
+    const std::vector<int> glyphRows = glyph.padArt || (glyph.button != 0 && font.buttonInk != 0)
+                                           ? std::vector<int>(static_cast<std::size_t>(bitmap.height), padInk)
+                                           : rowIndices(bitmap, inked);
     const std::vector<int> shadowRows = rowIndices(bitmap, [&](int index) {
       return bitmap.shadowed && shadowTexel(font, index);
     });

@@ -213,17 +213,30 @@ void KeyMap::take(KeyCode key) {
   if (binding == nullptr || key == kNoKey || key >= kInputCodes) {
     return;
   }
+  const KeyBinding *const held = holder(key);
+  const std::ptrdiff_t from = held != nullptr && held != binding ? held - bindings_.data() : -1;
+  const bool pad = key >= kFirstPadButton;
+  const KeyBinding before = *binding;
   unbind(bindings_, key);
-  if (key >= kFirstPadButton) {
+  if (pad) {
     binding->pad = {};
   } else {
     binding->keys = {};
   }
   addKey(*binding, key);
+  // An action that lost its only key takes the ones this action had: nothing the player can do is left without one.
+  if (from >= 0) {
+    KeyBinding &other = bindings_[static_cast<std::size_t>(from)];
+    if (pad && other.pad.front() == kNoKey) {
+      other.pad = before.pad;
+    } else if (!pad && other.keys.front() == kNoKey) {
+      other.keys = before.keys;
+    }
+  }
   // The actions this title lacks are another title's of the same product; its choice stays.
   std::string saved;
-  const std::string before = cv_keys.get();
-  for (std::string_view text = before; !text.empty();) {
+  const std::string saidBefore = cv_keys.get();
+  for (std::string_view text = saidBefore; !text.empty();) {
     const std::string_view entry = text.substr(0, text.find(' '));
     text.remove_prefix(std::min(entry.size() + 1, text.size()));
     if (find(bindings_, entry.substr(0, entry.find(':'))) == nullptr) {

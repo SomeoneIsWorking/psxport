@@ -2,8 +2,8 @@
 //
 // The player's own choice (the `keys` setting) or, where there is none, the layout of the title being played. HostInput
 // owns the one instance and reads the keyboard through it, GlyphSet names a prompt from it, and the menu's key rows
-// change it: a row listens, and the next key, mouse button or turn of the wheel is the action's only one, taken from
-// any action that had it.
+// change it: a row listens, and the next key, mouse button or turn of the wheel is the action's only one. An action
+// that had it as its only one gets the row's old ones in return.
 #pragma once
 
 #include "key_layout.h"

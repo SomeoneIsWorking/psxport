@@ -60,6 +60,9 @@ public:
   char32_t glyph(std::uint16_t button) const;
   // The same for the port's own menus, whose confirm and back do not move with the game's keys.
   char32_t menuGlyph(std::uint16_t button) const;
+  // Whether the game's own picture of a button is the control that presses it: a PlayStation pad with that button where
+  // the PlayStation has it, not moved to another by the title or the player.
+  bool ownPicture(std::uint16_t button) const;
   // The letters on the keycap a keyboard glyph stands for, for a prompt that draws the cap itself; empty for any other.
   static std::u32string_view keyLabel(char32_t glyph);
   // The shape and letters of the pad button a glyph stands for, for a prompt that draws the button itself; no shape for

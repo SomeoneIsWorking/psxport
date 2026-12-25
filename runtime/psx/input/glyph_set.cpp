@@ -382,6 +382,15 @@ char32_t GlyphSet::glyph(std::uint16_t button) const {
 #endif
 }
 
+bool GlyphSet::ownPicture(std::uint16_t button) const {
+#ifdef PSXPORT_SDL
+  return family_ == PadFamily::PlayStation && keys_.padFor(button) == standardPad(button);
+#else
+  (void)button;
+  return false;
+#endif
+}
+
 char32_t GlyphSet::menuGlyph(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
   if (button != kButtonCross && button != kButtonCircle) {
