@@ -126,7 +126,7 @@ private:
     int fields = 0;
   };
   // The latency for `interval`, S's draw entry at display field `entry`: unchanged when the interval allows, never
-  // showing a moment again or one before S'.
+  // showing a moment again, S' or one before it.
   int intervalLatency(std::int64_t entry, IntervalShape interval) const;
   // Fields from `record`'s draw entry to now; 0 when it has none.
   static int fieldsSinceDrawEntry(const Core &core, const present::FrameRecord &record);

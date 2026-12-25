@@ -388,9 +388,10 @@ void FramePresenter::presentRecords(Core &core, int guestFields) {
 }
 
 int FramePresenter::intervalLatency(std::int64_t entry, IntervalShape interval) const {
-  // The last present lands on S or before it; the first shows neither a moment already shown nor one before S'.
+  // The last present lands on S or before it; the first shows neither a moment already shown nor S' itself, which has
+  // no in-between of its own: it would show S, and the next present would go back from it (issue 0207).
   const int lowest = interval.lead + interval.presents - 1;
-  std::int64_t highest = interval.lead + interval.fields;
+  std::int64_t highest = interval.lead + std::max(interval.fields - 1, 1);
   if (shownMoment_) {
     highest = std::min(highest, entry + interval.lead - *shownMoment_ - 1);
   }

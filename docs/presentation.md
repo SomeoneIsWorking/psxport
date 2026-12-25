@@ -347,8 +347,8 @@ does not draw (a menu, a load) shows S as the guest drew it at every present.
   S''s and S's draw entries and d those from S's draw entry to this commit, both on the display-field clock
   (`Timing::displayField`, emulated hsyncs over lines per field). L stays as it was while the interval allows
   (`FramePresenter::intervalLatency`): it rises to `d + g - 1` so the last present lands on S, but never so far
-  that the first present shows a moment already shown, and falls only when the first present would show a
-  moment before S' (`t < 0`). So every composed present shows the guest one field further on, a 2/3 alternation
+  that the first present shows a moment already shown, and falls when the first present would show S' or a
+  moment before it (`t <= 0`; S' has no in-between of its own, issue 0207). So every composed present shows the guest one field further on, a 2/3 alternation
   lands on thirds and halves, a steady cadence ends on S, and a long gap costs one repeat where L rises and one
   skip where it is forced down, never a run of repeats. A cut or a held interval resets L to `d + g - 1`. A
   composed present whose moment did not advance (the interval had fewer fields than presents) is counted as
