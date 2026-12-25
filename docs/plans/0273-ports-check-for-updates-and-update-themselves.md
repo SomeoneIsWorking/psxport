@@ -31,3 +31,7 @@ The user asked on 2026-12-23 for the ports to check for updates and to update th
 2026-12-25: Tekken 3 v0.4.0 was built on the second machine. Its files count for signing only when they come over through `release_signing.py fetch`,
 which brings the build record, and `sign` then needs `--checkout` for the tag; `publish_release.py` now passes it. v0.3.2 updated itself to
 v0.4.0 from the public page, on Linux and on Windows (Wine).
+
+2026-12-25: the macOS packages come from GitHub's machines, hold no updater and are not in Tekken 3's signed list, so a Mac player downloads each version
+by hand, once more when it starts. Before macOS or the next title is turned on, raise `vendor/self-update` to 36bcef8 or later and Lucent to 5981606 or
+later: they fix two faults that stopped Mac apps from updating, and `sign` then refuses a package built with its updater off.
