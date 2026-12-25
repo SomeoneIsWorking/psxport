@@ -3,8 +3,8 @@
     uv run --no-project --with numpy python tools/port/game_music.py EXE DISC OUT.wav [--warp "warp 1"] [--seconds 80]
         [--skip cross] [--set PSXPORT_SPIDER2_EFFECTS_VOLUME=0 ...] [--port 6191]
 
-The effects are turned off through the title's own settings (--set). The recording starts at the warp; --skip is the button tapped
-until the level stands. A picture every 5 seconds says what is on the screen at that second of the recording. It prints the loudness of every second, so a loading gap or a voice shows, and the tempo with the time of its
+The effects are turned off through the title's own settings (--set: an environment variable, or in lower case a line of the settings
+file). The recording starts at the warp; --skip is the button tapped until the level stands. A picture every 5 seconds says what is on the screen at that second of the recording. It prints the loudness of every second, so a loading gap or a voice shows, and the tempo with the time of its
 first beat for `bpm` and `music_from` of trailer_shots.json. The track is raised to a peak of -1 dBFS.
 """
 
@@ -63,8 +63,10 @@ def main() -> None:
     args = parser.parse_args()
     work = args.out.resolve().with_suffix("")
     heard = work / "heard.wav"
-    environment = {"PSXPORT_NOPACE": "1", **dict(line.split("=", 1) for line in args.set)}
-    with Film(args.executable, work, disc=args.disc, settings={"fps60": "0", "ires": "1"}, size=(640, 360), port=args.port,
+    chosen = dict(line.split("=", 1) for line in args.set)
+    saved = {name: value for name, value in chosen.items() if name.islower()}
+    environment = {"PSXPORT_NOPACE": "1", **{name: value for name, value in chosen.items() if name not in saved}}
+    with Film(args.executable, work, disc=args.disc, settings={"fps60": "0", "ires": "1", **saved}, size=(640, 360), port=args.port,
               environment=environment) as game:
         for _ in range(60 if args.warp else 0):
             if "ok" in (reply := game.send(args.warp)):
