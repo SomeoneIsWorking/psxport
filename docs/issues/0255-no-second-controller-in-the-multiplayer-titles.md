@@ -1,7 +1,7 @@
 ---
 id: 0255
 title: Tekken 3, Crash Bash and CTR read one controller only
-status: investigating
+status: resolved
 symptom: A second controller drives player 1, so versus and split-screen play cannot be started by two people
 state_items: []
 tags: [input]
@@ -33,21 +33,21 @@ Done, on main:
 - `HostPads` and `Pad` hold four players; `GameRuntime::playerButtons` lets a title answer for players 2 to 4 what `padAnswer`
   does for player 1.
 
-Seen in one hidden Crash Bash run: with four injected controllers the game's buffer has the multitap ID and four pads, and
-each player's direction reaches its own slot. Slots B to D stayed digital (ID 0x41). Read from the driver: it sends 0x43 to
-the adapter once and configures the slots only after that is refused, and the adapter then answered as a controller. It
-now refuses anything but 0x42; that version builds but has not run.
+Slot B keeps answering digital (0x41) in Crash Bash while A, C and D turn analog; its left stick goes to the game as the d-pad, so player 2 plays the
+same.
 
-Untested: a match with two or four players in either game, one player unchanged, two players on port 2, a savestate from before.
+## Seen, 2026-12-25
 
-Next:
+Injected controllers, from each game's own menus:
 
-1. The two titles' own part: `padPorts` 4 and "Keyboard plays with" (their plans 0059 and 0060).
-2. Run `crashbash_scout.py 4 "10 0"` and `ctr_players.py 4 <keys>` (from the titles' `scratch/film/`): do slots B to D become analog
-   (0x73), and does every player move their own character or kart, with two and with four players? Then one player as before.
-3. Title records: a state row each, `docs/controls.md` ("Two players"), and the README's known problem on a second controller.
-4. Films (plan 0294): CTR and Crash Bash with people playing together as the main take, then Tekken 3. Mega Man X4's takes
-   are done (`psx-mega-man-x4/scratch/film/takes`).
+- CTR: races for two (VS. and Arcade) and for four, and a battle for four. Each person's gas and steering move their own kart only. One person
+  races as before.
+- Crash Bash: battles for two (Crate Crush) and four (Crate Crush, Polar Push, Pogo Pandemonium, Crashball). A press moves only its own
+  person's character, read from the game's player records. With one controller the game offers one player.
+- "Keyboard plays with" on both Controls pages changes and shows.
+- A state saved by v0.4.0 loads in both games.
+
+Not tried: real controllers in anyone's hands. The README's known problem goes with each title's next release.
 
 ## Tekken 3, 2026-12-25
 
