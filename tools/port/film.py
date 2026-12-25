@@ -18,8 +18,10 @@ The run needs a display: headless gamescope on a machine without a session. Plan
 
 from __future__ import annotations
 
+import io
 import os
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -99,6 +101,18 @@ class Film:
         self.send(f"pshot {path}")
         return path
 
+    @staticmethod
+    def _picture(frames: io.RawIOBase, name: str, size: int) -> bytes:
+        """The next picture, shorter at the end of the film; a minute without any of it is a game that hangs."""
+        picture = bytearray()
+        while len(picture) < size:
+            if not select.select([frames], [], [], 60)[0]:
+                raise RuntimeError(f"{name}: no picture for a minute")
+            if not (part := frames.read(size - len(picture))):
+                break
+            picture += part
+        return bytes(picture)
+
     def take(self, name: str, pictures: int, events: Iterable[tuple[int, str]] = ()) -> Path:
         pipe, sound, picture = (self.out / f"{name}.{kind}" for kind in ("pipe", "wav", "video.mkv"))
         pipe.unlink(missing_ok=True)
@@ -118,23 +132,21 @@ class Film:
             replies.append(self.send("film"))
 
         self.send(f"wav {sound}")
-        opened: list[str] = []
-        opening = threading.Thread(target=lambda: opened.append(self.send(f"film {pipe}")))
-        opening.start()
-        with pipe.open("rb") as frames:
-            opening.join()
-            found = re.search(r"(\d+)x(\d+) (bgra|rgba)", opened[0])
+        # The reading end is open before the game opens the other, so a game that refuses the command is heard and not waited for.
+        with open(os.open(pipe, os.O_RDONLY | os.O_NONBLOCK), "rb", buffering=0) as frames:
+            opened = self.send(f"film {pipe}")
+            found = re.search(r"(\d+)x(\d+) (bgra|rgba)", opened)
             if not found:
-                raise RuntimeError(opened[0])
+                raise RuntimeError(f"{name}: the game does not film (a build from before the command?): {opened}")
             width, height, order = int(found[1]), int(found[2]), found[3]
             encoder = subprocess.Popen(
                 ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", order, "-s", f"{width}x{height}", "-r", str(FPS),
                  "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "8", "-threads", str(self.threads),
                  "-pix_fmt", "yuv444p", str(picture)], stdin=subprocess.PIPE)
             assert encoder.stdin
-            player = threading.Thread(target=play)
+            player = threading.Thread(target=play, daemon=True)
             player.start()
-            while len(frame := frames.read(width * height * 4)) == width * height * 4:
+            while len(frame := self._picture(frames, name, width * height * 4)) == width * height * 4:
                 if shown < pictures:
                     encoder.stdin.write(frame)
                 with moved:
