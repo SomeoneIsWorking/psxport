@@ -35,3 +35,11 @@ v0.4.0 from the public page, on Linux and on Windows (Wine).
 2026-12-25: the macOS packages come from GitHub's machines, hold no updater and are not in Tekken 3's signed list, so a Mac player downloads each version
 by hand, once more when it starts. Before macOS or the next title is turned on, raise `vendor/self-update` to 36bcef8 or later and Lucent to 5981606 or
 later: they fix two faults that stopped Mac apps from updating, and `sign` then refuses a package built with its updater off.
+
+The user wants every port to update itself (2026-12-25), so each other title gets its updater with its next release, Mac included:
+
+- first the two pins above, checked on Tekken 3;
+- on a Mac, one update from an older version to a new one is tried before any Mac package is signed, and the signing step gets a way to take the
+  packages GitHub built (it signs only files recorded on the release PC today);
+- the releases still go out one after another, so one bad update cannot reach every game;
+- each title's notes say that this version is downloaded by hand and the ones after it install themselves.
