@@ -5,6 +5,7 @@
 #include "active_low_edges.h"
 #include "camera_stick.h"
 #include "diagnostic_config.h"
+#include "dual_shock.h"
 #include "host_input.h"
 #include "pad_record_replay.h"
 #include <cstdint>
@@ -54,6 +55,11 @@ public:
   uint16_t port2Buttons() const {
     return mPort2Buttons;
   }
+
+  // What the player on `port` (0 is player 1) holds, as their controller answers it.
+  psx::input::PadHeld held(std::uint32_t port) const;
+  // Whether a controller sits there. Player 1's always does.
+  bool present(std::uint32_t port) const;
 
   // Port 1's right stick as a title camera's look, -1..1 an axis past the dead zone, after the player's inversion; +x
   // looks right, +y up. Centred while a pad replay feeds the guest or another Game holds the player's input; the .pad

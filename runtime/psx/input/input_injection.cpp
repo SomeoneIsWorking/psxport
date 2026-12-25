@@ -216,7 +216,7 @@ InputInjection::gamepadButton(int button, InjectedPress press, int hold, TapCloc
     schedule(Device::GamepadButton, button, WindowId{}, hold, clock, port);
   }
   return lucent::format("gamepad {}{} {}",
-                        port == 0 ? "" : "port 2 ",
+                        port == 0 ? std::string() : lucent::format("port {} ", port + 1),
                         SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(button)),
                         pressText(press, hold, clock));
 }
@@ -230,7 +230,7 @@ InputInjection::gamepadTrigger(int axis, InjectedPress press, int hold, TapClock
     schedule(Device::GamepadTrigger, axis, WindowId{}, hold, clock, port);
   }
   return lucent::format("gamepad {}{} {}",
-                        port == 0 ? "" : "port 2 ",
+                        port == 0 ? std::string() : lucent::format("port {} ", port + 1),
                         SDL_GetGamepadStringForAxis(static_cast<SDL_GamepadAxis>(axis)),
                         pressText(press, hold, clock));
 }

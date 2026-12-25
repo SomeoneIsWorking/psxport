@@ -2,6 +2,8 @@
 // into the one event queue, so a hidden run drives the player's own input path.
 #pragma once
 
+#include "pad_delivery.h"
+
 #include <SDL3/SDL_gamepad.h>
 
 #include <cstdint>
@@ -122,7 +124,7 @@ private:
   static constexpr int kMaxFingers = 10;
   bool fingerDown_[kMaxFingers] = {};
   WindowXY fingerAt_[kMaxFingers] = {};
-  static constexpr std::uint32_t kVirtualPads = 2;
+  static constexpr std::uint32_t kVirtualPads = kMaxPadPorts;
   VirtualPad virtualPads_[kVirtualPads];
 };
 

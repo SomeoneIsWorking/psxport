@@ -197,7 +197,7 @@ void watchHits(const Call &call) {
 // Pad frames a guest-pad `tap` holds when none are given.
 inline constexpr int kDefaultTapFrames = 4;
 
-// A guest-pad verb's port: a last word `p2` names port 2, anything else is port 1.
+// A guest-pad verb's port: a last word `p2`, `p3` or `p4` names that player's, anything else is port 1.
 struct PadPortArgs {
   std::uint32_t port = 0;
   std::size_t words = 0; // the words before the port word
@@ -205,8 +205,10 @@ struct PadPortArgs {
 
 PadPortArgs padPortArgs(const Call &call) {
   const std::size_t size = call.args.size();
-  if (size >= 2 && call.args.word(size - 1) == "p2") {
-    return {.port = 1, .words = size - 1};
+  for (std::uint32_t port = 1; size >= 2 && port < input::kMaxPadPorts; ++port) {
+    if (call.args.word(size - 1) == lucent::format("p{}", port + 1)) {
+      return {.port = port, .words = size - 1};
+    }
   }
   return {.port = 0, .words = size};
 }
@@ -214,7 +216,7 @@ PadPortArgs padPortArgs(const Call &call) {
 void press(const Call &call) {
   const PadPortArgs port = padPortArgs(call);
   if (port.words < 2) {
-    call.reply("usage: press <button> [p2]");
+    call.reply("usage: press <button> [p2|p3|p4]");
     return;
   }
   call.reply(
@@ -224,7 +226,7 @@ void press(const Call &call) {
 void release(const Call &call) {
   const PadPortArgs port = padPortArgs(call);
   if (port.words < 2) {
-    call.reply("usage: release <button> [p2]");
+    call.reply("usage: release <button> [p2|p3|p4]");
     return;
   }
   call.reply(
@@ -236,7 +238,7 @@ void hold(const Call &call) {
   const PadPortArgs port = padPortArgs(call);
   const std::optional<std::uint32_t> mask = call.args.hex(1);
   if (!mask) {
-    call.reply("usage: hold <active-low-hex> [p2]");
+    call.reply("usage: hold <active-low-hex> [p2|p3|p4]");
     return;
   }
   const auto held = static_cast<std::uint16_t>(~*mask);
@@ -250,7 +252,7 @@ void hold(const Call &call) {
 void tap(const Call &call) {
   const PadPortArgs port = padPortArgs(call);
   if (port.words < 2) {
-    call.reply("usage: tap <button> [frames] [p2]");
+    call.reply("usage: tap <button> [frames] [p2|p3|p4]");
     return;
   }
   const std::uint32_t frames = port.words > 2 ? call.args.number(2).value_or(0) : 0;
@@ -759,14 +761,21 @@ inline constexpr std::array kVerbs{
     Verb{"unwatch", "unwatch", "stop the store watch", &unwatch},
     Verb{"hits", "hits", "store-watch hits so far", &watchHits},
     Verb{"press",
-         "press <button> [p2]",
-         "hold a pad button (up/down/left/right/x/o/t/sq/start/select/l1..r3) on the virtual gamepad (p2: port 2)",
+         "press <button> [p2|p3|p4]",
+         "hold a pad button (up/down/left/right/x/o/t/sq/start/select/l1..r3) on the virtual gamepad (p2 to p4: that "
+         "player's)",
          &press},
-    Verb{"release", "release <button> [p2]", "let go of a pad button on the virtual gamepad (p2: port 2)", &release},
-    Verb{"hold", "hold <hex> [p2]", "the virtual gamepad's buttons as an active-low pad mask (p2: port 2)", &hold},
+    Verb{"release",
+         "release <button> [p2|p3|p4]",
+         "let go of a pad button on the virtual gamepad (p2 to p4: that player's)",
+         &release},
+    Verb{"hold",
+         "hold <hex> [p2|p3|p4]",
+         "the virtual gamepad's buttons as an active-low pad mask (p2 to p4: that player's)",
+         &hold},
     Verb{"tap",
-         "tap <button> [frames] [p2]",
-         "a pad button on the virtual gamepad for n pad frames (default 4; p2: port 2)",
+         "tap <button> [frames] [p2|p3|p4]",
+         "a pad button on the virtual gamepad for n pad frames (default 4; p2 to p4: that player's)",
          &tap},
     Verb{"padrec",
          "padrec [save <path> [frames]]",

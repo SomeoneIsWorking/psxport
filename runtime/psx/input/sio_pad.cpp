@@ -21,6 +21,8 @@
 static constexpr uint64_t kAckDelayTicks = 64;
 static constexpr uint64_t kAckPulseTicks = 32;
 
+static constexpr uint16_t kSecondPort = 0x2000; // CTRL bit 13
+
 uint64_t Sio0::now() const {
   return game->timing.emulatedCpuTicks();
 }
@@ -44,116 +46,47 @@ uint64_t Sio0::byteTicks() const {
   return 8u * bitTicks;
 }
 
-bool Sio0::sendsAnalog() const {
-  return (padAnalog || game->core.runtime.analogPad()) && !game->pad.answersDigital();
+bool Sio0::multitapPlugged() const {
+  return game->pad.present(2) || game->pad.present(3);
 }
 
-uint32_t Sio0::replyLength() const {
-  if (padConfig) {
-    return 8u;
+bool Sio0::occupied() const {
+  if ((ctrl & kSecondPort) != 0) {
+    return !multitapPlugged() && game->pad.present(1);
   }
-  return sendsAnalog() ? 8u : 4u;
+  return true;
 }
 
-uint8_t Sio0::replyByte(uint32_t step) const {
-  if (step == 0) {
-    return padConfig ? 0xF3u : sendsAnalog() ? 0x73u : 0x41u;
+psx::input::DualShock::Reply Sio0::exchange(uint32_t step, uint8_t sent) {
+  if (!multitapPlugged()) {
+    const uint32_t player = (ctrl & kSecondPort) != 0 ? 1u : 0u;
+    return pads[player].exchange(step, sent, game->pad.held(player));
   }
-  if (step == 1) {
-    return 0x5Au;
+  std::array<psx::input::Multitap::Slot, psx::input::kMultitapSlots> slots;
+  for (uint32_t player = 0; player < slots.size(); ++player) {
+    slots[player] = {.pad = &pads[player], .held = game->pad.held(player), .connected = game->pad.present(player)};
   }
-  const uint32_t data = step - 2u;
-  if (!padConfig || padCommand == 0x42u) {
-    const psx::input::PadPacket packet = psx::input::PadPacket::analog(game->pad.buttons, game->pad.sticks);
-    return packet.bytes[step];
-  }
-  // Replies in configuration mode; a parameter sent with the first data byte is known from the second on.
-  static constexpr std::array<uint8_t, 6> kStatus{0x01, 0x02, 0x00, 0x02, 0x01, 0x00};
-  static constexpr std::array<uint8_t, 6> kActuators0{0x00, 0x00, 0x01, 0x02, 0x00, 0x0A};
-  static constexpr std::array<uint8_t, 6> kActuators1{0x00, 0x00, 0x01, 0x01, 0x01, 0x14};
-  static constexpr std::array<uint8_t, 6> kCombinations{0x00, 0x00, 0x02, 0x00, 0x01, 0x00};
-  static constexpr std::array<uint8_t, 6> kModes0{0x00, 0x00, 0x00, 0x04, 0x00, 0x00};
-  static constexpr std::array<uint8_t, 6> kModes1{0x00, 0x00, 0x00, 0x07, 0x00, 0x00};
-  const uint8_t param = padParams[0];
-  switch (padCommand) {
-  case 0x45u:
-    return data == 2u ? (padAnalog ? 0x01u : 0x00u) : kStatus[data];
-  case 0x46u:
-    return param == 0u ? kActuators0[data] : param == 1u ? kActuators1[data] : 0x00u;
-  case 0x47u:
-    return param == 0u ? kCombinations[data] : 0x00u;
-  case 0x4Cu:
-    return param == 0u ? kModes0[data] : param == 1u ? kModes1[data] : 0x00u;
-  case 0x4Du:
-    return rumbleMap[data];
-  default:
-    return 0x00u;
-  }
-}
-
-void Sio0::finishCommand() {
-  switch (padCommand) {
-  case 0x43u:
-    if (padParams[0] <= 1u) {
-      padConfig = padParams[0] == 1u;
-    }
-    break;
-  case 0x44u:
-    if (padConfig && padParams[0] <= 1u) {
-      padAnalog = padParams[0] == 1u;
-    }
-    break;
-  case 0x4Du:
-    if (padConfig) {
-      rumbleMap = padParams;
-    }
-    break;
-  default:
-    break;
-  }
-  lucent::debug("sio",
-                "pad command {:02X} {:02X} {:02X}: {} mode{}",
-                padCommand,
-                padParams[0],
-                padParams[1],
-                padAnalog ? "analog" : "digital",
-                padConfig ? ", configuring" : "");
+  return multitap.exchange(step, sent, slots);
 }
 
 // One DATA write clocks one byte both ways. What a driver really keys on is which bytes are
-// ACKNOWLEDGED, which is every byte of the reply except its last.
+// ACKNOWLEDGED, which is every byte of a reply except its last.
 void Sio0::dataWrite(uint32_t byte) {
   const uint64_t now = this->now();
   const uint32_t tx = byte & 0xFFu;
   int resp = 0xFF; // an unaddressed / absent device leaves the bus floating high
   bool ack = false;
-  // CTRL bit 0 enables transmit, bit 1 selects the device, and bit 13 selects the second physical
-  // port. This model owns one controller on port 1; a disabled transmitter or port 2 is silent.
-  if ((ctrl & 0x2003u) == 0x0003u) {
+  // CTRL bit 0 enables transmit, bit 1 selects the device, and bit 13 the second port.
+  if ((ctrl & 0x0003u) == 0x0003u && occupied()) {
     if (pos < 0) {
       if (tx == 0x01u) { // address 0x01: the controller. 0x81 is a memory card — not modelled here
         pos = 0;
         ack = true;
       }
     } else {
-      // The ID is shifted out WHILE the command byte is shifted in, so it cannot depend on the command;
-      // whether the command is accepted controls the ACK that follows.
-      const auto step = static_cast<uint32_t>(pos++);
-      if (step == 0) {
-        padCommand = static_cast<uint8_t>(tx);
-        padParams.fill(0);
-      } else if (step >= 2 && step - 2u < padParams.size()) {
-        padParams[step - 2u] = static_cast<uint8_t>(tx);
-      }
-      const bool accepted = padConfig ? (padCommand & 0xF0u) == 0x40u : padCommand == 0x42u || padCommand == 0x43u;
-      const uint32_t length = replyLength();
-      if (step < length) {
-        resp = replyByte(step);
-        ack = accepted && step + 1 < length;
-        if (accepted && step + 1 == length) {
-          finishCommand();
-        }
-      }
+      const psx::input::DualShock::Reply reply = exchange(static_cast<uint32_t>(pos++), static_cast<uint8_t>(tx));
+      resp = reply.byte;
+      ack = reply.acknowledged;
       if (!ack) {
         pos = -1; // last byte of the reply, or a refused command: deliberately NOT acknowledged
       }

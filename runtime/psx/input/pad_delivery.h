@@ -51,7 +51,9 @@ struct PadDelivery {
   bool slot1Connected = false;
 };
 
-// The controller ports a title can read; the host maps devices onto the ports the title declares.
+// The console's controller ports, and the most a title can read, through a multitap; the host maps devices onto the
+// ports the title declares.
 inline constexpr std::uint32_t kPadPorts = 2;
+inline constexpr std::uint32_t kMaxPadPorts = 4;
 
 } // namespace psx::input

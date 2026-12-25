@@ -22,7 +22,9 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kBusLayoutVersion = 12;
+constexpr std::uint8_t kBusLayoutVersion = 13;
+// 12: sio carries player 1's controller only; the others load as digital pads and the multitap at rest.
+constexpr std::uint8_t kBusFourPadsLayout = 13;
 // 11: the drive carries no Mute; it loads demuted.
 constexpr std::uint8_t kBusMuteLayout = 12;
 // 10: the clock's two readings carry their low 64 bits only, so they wrap every 127 seconds.
@@ -390,6 +392,32 @@ bool readHleSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   return true;
 }
 
+void writePad(psx::platform::BlobWriter &out, const psx::input::DualShock &pad) {
+  out.boolean(pad.analog);
+  out.boolean(pad.configuring);
+  out.u8(pad.command);
+  for (const std::uint8_t byte : pad.params) {
+    out.u8(byte);
+  }
+  for (const std::uint8_t byte : pad.rumbleMap) {
+    out.u8(byte);
+  }
+}
+
+psx::input::DualShock readPad(psx::platform::BlobReader &in) {
+  psx::input::DualShock pad;
+  pad.analog = in.boolean();
+  pad.configuring = in.boolean();
+  pad.command = in.u8();
+  for (std::uint8_t &byte : pad.params) {
+    byte = in.u8();
+  }
+  for (std::uint8_t &byte : pad.rumbleMap) {
+    byte = in.u8();
+  }
+  return pad;
+}
+
 void writeSioSection(Game &game, psx::platform::BlobWriter &out) {
   const Sio0 &sio = game.sio;
   const Pad &pad = game.pad;
@@ -403,13 +431,16 @@ void writeSioSection(Game &game, psx::platform::BlobWriter &out) {
   out.u64(sio.rxReadyTicks);
   out.u64(sio.ackTicks);
   out.u64(sio.ackPulseEndTicks);
-  out.boolean(sio.padAnalog);
-  out.boolean(sio.padConfig);
-  out.u8(sio.padCommand);
-  for (const std::uint8_t byte : sio.padParams) {
+  for (const psx::input::DualShock &shock : sio.pads) {
+    writePad(out, shock);
+  }
+  const psx::input::Multitap &multitap = sio.multitap;
+  out.boolean(multitap.allNext);
+  out.boolean(multitap.all);
+  for (const std::uint8_t byte : multitap.sent) {
     out.u8(byte);
   }
-  for (const std::uint8_t byte : sio.rumbleMap) {
+  for (const std::uint8_t byte : multitap.replies) {
     out.u8(byte);
   }
   out.u16(pad.buttons);
@@ -430,19 +461,21 @@ bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   const std::uint64_t rxReady = in.u64();
   const std::uint64_t ack = in.u64();
   const std::uint64_t ackPulseEnd = in.u64();
-  bool padAnalog = false;
-  bool padConfig = false;
-  std::uint8_t padCommand = 0;
-  std::array<std::uint8_t, 6> padParams{};
-  std::array<std::uint8_t, 6> rumbleMap = Sio0::kRumbleMapOff;
+  std::array<psx::input::DualShock, psx::input::kMaxPadPorts> pads;
   if (*layout >= 10) {
-    padAnalog = in.boolean();
-    padConfig = in.boolean();
-    padCommand = in.u8();
-    for (std::uint8_t &byte : padParams) {
+    pads[0] = readPad(in);
+  }
+  psx::input::Multitap multitap;
+  if (*layout >= kBusFourPadsLayout) {
+    for (std::size_t player = 1; player < pads.size(); ++player) {
+      pads[player] = readPad(in);
+    }
+    multitap.allNext = in.boolean();
+    multitap.all = in.boolean();
+    for (std::uint8_t &byte : multitap.sent) {
       byte = in.u8();
     }
-    for (std::uint8_t &byte : rumbleMap) {
+    for (std::uint8_t &byte : multitap.replies) {
       byte = in.u8();
     }
   }
@@ -460,11 +493,8 @@ bool readSioSection(Game &game, psx::platform::BlobReader &in, std::string &erro
   sio.rxReadyTicks = rxReady;
   sio.ackTicks = ack;
   sio.ackPulseEndTicks = ackPulseEnd;
-  sio.padAnalog = padAnalog;
-  sio.padConfig = padConfig;
-  sio.padCommand = padCommand;
-  sio.padParams = padParams;
-  sio.rumbleMap = rumbleMap;
+  sio.pads = pads;
+  sio.multitap = multitap;
   pad.buttons = buttons;
   // The button EDGE sampler is re-seeded from the restored mask rather than carrying its own state
   // across: an edge is a CHANGE, and restoring a stale "pressed" bit would make the first frame of
