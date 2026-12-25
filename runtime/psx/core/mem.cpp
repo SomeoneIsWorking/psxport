@@ -8,13 +8,14 @@
 #include "gpu_ports.h"
 #include "guest_code_module.h"
 #include "guest_memory_map.h"
-#include "mdec_device.h"
-#include "ordering_table.h"
 #include "host_backtrace.h"
 #include "invalidation.h"
 #include "io_peripherals.h"
+#include "mdec_device.h"
+#include "ordering_table.h"
 #include "spu_beetle.h"
 
+#include <atomic>
 #include <lucent/log.h>
 
 #include <algorithm>
@@ -281,10 +282,15 @@ void Core::dumpStringishRegs() {
 }
 namespace {
 
-// An unmapped RAM access cannot be honoured, so it aborts at the first one.
+// An access past the end of RAM: a read gives 0 and a write is dropped, so a stray pointer costs the player a wrong
+// picture and not the session. The first one of a run is told in full.
 void warn_unmapped_ram(Core *gc, uint32_t a, uint32_t bytes, const char *how) {
   const uint32_t p = psx::physical(a);
   if (!ram_range_addr(p)) {
+    return;
+  }
+  static std::atomic<bool> told{false};
+  if (told.exchange(true)) {
     return;
   }
   // The guest registers say where a bad pointer came from.
@@ -317,14 +323,13 @@ void warn_unmapped_ram(Core *gc, uint32_t a, uint32_t bytes, const char *how) {
     gc->dumpStringishRegs();
   }
   lucent::error("mem",
-                "FATAL: UNMAPPED RAM {}{} @ 0x{:08X} (phys 0x{:08X}): the memory model does not map it, "
-                "so the access cannot be honoured. Backtrace:",
+                "UNMAPPED RAM {}{} @ 0x{:08X} (phys 0x{:08X}): a stray guest pointer; a read gives 0, a write is "
+                "dropped, and later ones are not told. Backtrace:",
                 how,
                 bytes * 8,
                 a,
                 p);
   psxport::host::logBacktrace(32);
-  abort();
 }
 
 } // namespace
@@ -577,7 +582,7 @@ void Core::io_write(uint32_t a, uint32_t v, uint32_t bytes) {
         lucent::debug("cdc", "DMA3 chain {} words, MADR advanced to 0x{:08X}", n, 0x80000000u | endMadr);
       }
       dma.of(DmaChannel::Cdrom).chcr &= ~0x01000000u; // clear busy: the completion poll must pass
-      irqStatLatch();               // draining a sector queues the next INT1
+      irqStatLatch();                                 // draining a sector queues the next INT1
       // Completion is announced only for a channel the guest armed in DICR (libstr arms the last sector only).
       if (dma_completed(dma, DmaChannel::Cdrom)) {
         pending_work |= PW_IRQ;
@@ -696,7 +701,8 @@ void Core::io_write(uint32_t a, uint32_t v, uint32_t bytes) {
                     dma_block_words(dma.of(DmaChannel::MdecOut).bcr),
                     (int)game->mdec.canRead());
       const int n = dma_block_words(dma.of(DmaChannel::MdecOut).bcr);
-      dma.mdec1Addr = dma.of(DmaChannel::MdecOut).madr & 0xFFFFFFu; // dma.c CurAddr form: advances 4/word, 0x1FFFFC at store
+      dma.mdec1Addr =
+          dma.of(DmaChannel::MdecOut).madr & 0xFFFFFFu; // dma.c CurAddr form: advances 4/word, 0x1FFFFC at store
       dma.mdec1Left = n;
       mdecStallReported_ = false;
       mdecDeferNote_ = 0;

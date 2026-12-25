@@ -191,7 +191,9 @@ private:
   // The first of the selected table's packets at `node` (a main-RAM offset) on its `after` side.
   std::vector<std::uint32_t>::const_iterator first(std::uint32_t node, bool after) const;
   void insert(Core &core, std::uint32_t root, std::uint32_t node, PacketView packet, std::uint32_t site, bool after);
-  [[noreturn]] void refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node) const;
+  // The entry is left out of the frame; the first one of a run is logged.
+  void refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node);
+  bool refused_ = false;
   // Drops the packets and moves `drop` names, keeping the stored words of the rest in order.
   template <typename Drop> void erase(Drop drop);
 

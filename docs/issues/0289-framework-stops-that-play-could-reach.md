@@ -16,12 +16,13 @@ reading the code. A stop helps whoever works on the port and costs a player the 
 
 **Changed.** `HostPackets::endWalk`: a packet placed before a node the walk never enters is left out of that frame.
 
+Since 2026-12-25 also: a full `HostPackets` store leaves the entry out of the frame, and a guest access past the end of RAM reads 0 or
+is dropped (a stray pointer in Tomba! 2's attract demo ended the program there).
+
 **Left**, each to be decided on what going on would show:
 
-- `HostPackets::refuse`: a full store of packets, words or moves.
 - `FrameRecord`: full entries, CLUT or upload pool.
 - `GpuDevice::gp0` behind an unfinished VRAM read, and `Gp0RecordTap::desync`.
 - `ordering_table.cpp`: `refuseReplacement`, `refuseUnmovable`.
 - A VRAM read-back the GPU refuses.
 - `FramePresenter` with every record slot held.
-- An unmapped guest read. The console answers one with whatever is on the bus.

@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <lucent/log.h>
+#include <utility>
 
 namespace psx::gpu {
 
@@ -29,7 +30,10 @@ std::uint32_t HostPackets::ramOffset(std::uint32_t guestAddress) {
   return mainRamOffsetOf(guestAddress);
 }
 
-void HostPackets::refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node) const {
+void HostPackets::refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node) {
+  if (std::exchange(refused_, true)) {
+    return;
+  }
   lucent::error(
       "host-packets",
       "{} node 0x{:08X} of table 0x{:08X} refused at field {}: {} of {} packets, {} of {} replacements, {} of "
@@ -47,7 +51,6 @@ void HostPackets::refuse(Core &core, std::string_view what, std::uint32_t root, 
       moves_.size(),
       kMoveCapacity,
       walking_ ? ", inside a walk" : "");
-  std::abort();
 }
 
 void HostPackets::insert(
@@ -55,6 +58,7 @@ void HostPackets::insert(
   if (walking_ || packets_.size() == kPacketCapacity || words_.size() + packet.words.size() > kWordCapacity) {
     refuse(
         core, lucent::format("insert of {} word(s) {}", packet.words.size(), after ? "after" : "before"), root, node);
+    return;
   }
   packets_.push_back({.root = ramOffset(root),
                       .node = ramOffset(node),
@@ -135,6 +139,7 @@ void HostPackets::close(const Scope &scope) {
 void HostPackets::moveX(Core &core, std::uint32_t rootGuestAddress, std::uint32_t nodeGuestAddress, int dx) {
   if (walking_ || moves_.size() == kMoveCapacity) {
     refuse(core, lucent::format("move by {} of", dx), rootGuestAddress, nodeGuestAddress);
+    return;
   }
   moves_.push_back({.root = ramOffset(rootGuestAddress), .node = ramOffset(nodeGuestAddress), .dx = dx});
   selected_ = false;
@@ -146,6 +151,7 @@ void HostPackets::replace(Core &core,
                           std::span<const std::uint32_t> words) {
   if (walking_ || replacements_.size() == kPacketCapacity || words_.size() + words.size() > kWordCapacity) {
     refuse(core, lucent::format("replacement by {} word(s) of", words.size()), rootGuestAddress, nodeGuestAddress);
+    return;
   }
   replacements_.push_back({.root = ramOffset(rootGuestAddress),
                            .node = ramOffset(nodeGuestAddress),
