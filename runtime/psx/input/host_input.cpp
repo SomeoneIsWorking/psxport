@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -246,7 +247,7 @@ namespace {
 // The left stick's directions also go to `stickMask` alone, so a title reading the analog packet can drop them.
 //
 // Only a deliberate push registers; a resting or stale stick must not hold a direction.
-constexpr Sint16 kDirectionalDeflection = kDeliberateAxis;
+constexpr Sint16 kDirectionalDeflection = 16000;
 // A trigger is a button here, down from under half its travel.
 constexpr Sint16 kTriggerPressed = 12000;
 
@@ -260,18 +261,25 @@ bool padDown(SDL_Gamepad *gamepad, psx::input::KeyCode code) {
          SDL_GetGamepadButton(gamepad, static_cast<SDL_GamepadButton>(code - psx::input::kFirstPadButton));
 }
 
-// A stick's deliberate push as directions, active low.
+// A stick's push as directions, active low: eight equal sectors, so a diagonal is as wide as a straight push. A
+// threshold on each axis alone leaves a round stick's diagonal a few degrees (psxport 0302).
 void steer(psx::input::StickAxes stick, std::uint16_t &stickMask) {
-  if (stick.y < -kDirectionalDeflection) {
+  const double length = std::hypot(static_cast<double>(stick.x), static_cast<double>(stick.y));
+  if (length <= kDirectionalDeflection) {
+    return;
+  }
+  constexpr double kSinHalfSector = 0.38268343; // sin 22.5
+  const double held = length * kSinHalfSector;
+  if (stick.y < -held) {
     stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonUp);
   }
-  if (stick.x > kDirectionalDeflection) {
+  if (stick.x > held) {
     stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonRight);
   }
-  if (stick.y > kDirectionalDeflection) {
+  if (stick.y > held) {
     stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonDown);
   }
-  if (stick.x < -kDirectionalDeflection) {
+  if (stick.x < -held) {
     stickMask &= static_cast<std::uint16_t>(~psx::input::kButtonLeft);
   }
 }
