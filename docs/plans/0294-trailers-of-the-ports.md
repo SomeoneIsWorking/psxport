@@ -50,7 +50,7 @@ What the first two taught:
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
 | Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
 | Spider-Man | on hold (user, 2026-12-25): the published one was deleted, and none is made until Enter Electro is interpolated (psx-spider-man 0070) |
-| Crash | both versions cut and looked at, thumbnail made; uploaded once Warped's race shows 60 pictures a second (psx-crash issue 0072), with that release |
+| Crash | public since 2026-12-25: <https://youtu.be/LqkRXKrxLqY>, Short <https://youtube.com/shorts/DKMPpuLJAVc>; opens the README |
 | CTR, Crash Bash | takes filmed and looked at (psx-crash-team-racing plan 0061, psx-crash-bash plan 0060); not cut |
 | Tekken 3, Toy Story 2, C-12 | after those |
 | Vagrant Story | not started |
@@ -62,13 +62,11 @@ in-between that lands on its later neighbour passes every contact sheet (psx-spi
 
 - No upload was under way. Nothing is a half-made draft: the drafts of the public videos are gone.
 - Every title has its tune (`trailer_music.py`). The working scripts (cut specs, upload, check and publish) are in `scratch/trailer-scripts/` of the workspace's psxport checkout.
-- Order: Crash cut and uploaded; the others as their takes come. Spider-Man after its plan 0070.
-- Crash 3's motorbike race shows 30 pictures a second (issue in psx-crash), so it is not in the trailer.
+- Order: Spider-Man next, from v0.4.1 with both games at 60 fps; the others with their releases.
 - Tekken 3 with a second controller (0255): the fight of two starts; that controller 2 moves the second fighter is not shown yet.
 - Toy Story 2 and C-12: `tools/trailer.py` is in each repo, no take filmed; the next step is in their plans (psx-toy-story-2 0092, psx-c12 0011).
 - Vagrant Story: no script and no take; the takes to film are listed in psx-vagrant-story plan 0073.
 - CTR and Crash Bash: every take is in `scratch/film/takes/` of its repo; the plans there list the useful pictures.
-- Crash 3's race: an unbuilt fix is in psx-crash `scratch/race60/` (its issue 0072).
 
 A collection's trailer claims 60 fps only when every 30 fps game in it is interpolated.
 - `film` writes one picture a present. A take of a 30 fps setting is filmed at `rate` 30; a 60 fps take whose title held an in-between back
