@@ -50,7 +50,7 @@ nothing said without a network, a release with another key refused, 1.0.0 replac
 2026-12-25: a title's updater changes its file names (no version in them), which RecompLauncher's page for the title has to follow. The next title waits
 until X4 v0.4.1 has been seen to arrive there. `publish_release.py` adds the disc and macOS lines to the notes itself; a notes file does not repeat them.
 
-2026-12-25: RecompLauncher does not follow new names by itself. X4's Windows and Linux names wait for its review (request 1648); until it is accepted players there
+2026-12-25: whether RecompLauncher follows new names by itself is not known: Tekken 3's page already looks for its unversioned names, and nobody is known to have sent them. X4's Windows and Linux names wait for its review (request 1648); until it is accepted players there
 stay on the version they have, and no other title is renamed. A release without the updater keeps the old names and may go out. The macOS files of a
 title with updates lose their version too, in the same release, so that each title needs one review (`package_name`). Each renamed title is
 told to the coordinator, who sends it for review.
