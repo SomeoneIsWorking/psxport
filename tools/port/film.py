@@ -83,10 +83,14 @@ class Film:
         return self.client.send(line).strip()
 
     def wait(self, pictures: int) -> None:
-        end = self.client.frames()["total"] + pictures
+        shown = self.client.frames()["total"]
+        end = shown + pictures
         limit = time.monotonic() + 60
-        while self.client.frames()["total"] < end:
-            if time.monotonic() > limit:
+        while shown < end:
+            now = self.client.frames()["total"]
+            if now != shown:
+                shown, limit = now, time.monotonic() + 60
+            elif time.monotonic() > limit:
                 raise RuntimeError("no new pictures for a minute: a menu that holds the game is open")
             time.sleep(0.02)
 
