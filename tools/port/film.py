@@ -18,6 +18,7 @@ The run needs a display: headless gamescope on a machine without a session. Plan
 
 from __future__ import annotations
 
+import atexit
 import io
 import os
 import re
@@ -55,6 +56,7 @@ class Film:
         env = agent_environment(os.environ, seed, card=self.out / "card.mcr")
         env |= {"PSXPORT_PRESENT_SINK": "%dx%d" % size, "PSXPORT_DEBUG_SERVER": str(port), **(environment or {})}
         self.game = subprocess.Popen([str(executable), disc], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        atexit.register(self._end)  # a title's script may fail before it entered the `with`
         self.client = LiveClient(port)
         self._until_answers()
 
@@ -64,10 +66,15 @@ class Film:
     def __exit__(self, *_: object) -> None:
         if self.game.poll() is None:
             self.client.quit()
+        self._end(20)
+
+    def _end(self, patience: float = 0) -> None:
+        if self.game.poll() is None:
             try:
-                self.game.wait(20)
+                self.game.wait(patience)
             except subprocess.TimeoutExpired:
                 self.game.kill()
+                self.game.wait()
         self.log.close()
 
     def _until_answers(self) -> None:
