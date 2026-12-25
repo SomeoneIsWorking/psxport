@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -40,6 +41,9 @@ class Film:
     def __init__(self, executable: Path, out: Path, *, disc: str, settings: Mapping[str, str] | None = None,
                  size: tuple[int, int] = (1920, 1080), port: int = 5988, environment: Mapping[str, str] | None = None,
                  threads: int = 3) -> None:
+        with socket.socket() as probe:
+            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                raise RuntimeError(f"another game answers on control port {port}; choose another")
         self.out = out.resolve()
         self.out.mkdir(parents=True, exist_ok=True)
         self.threads = threads
