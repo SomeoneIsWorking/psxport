@@ -214,7 +214,7 @@ const FramePresenter::SealedRecord *FramePresenter::shownRecord(const gpu::Recor
   }
   const auto writesBuffer = [&buffer](const present::FrameRecord &record) {
     return std::any_of(record.entries().begin(), record.entries().end(), [&buffer](const present::RecordEntry &entry) {
-      return gpu::entryWritesRect(entry, buffer);
+      return gpu::entryWritesBuffer(entry, buffer);
     });
   };
   for (const SealedRecord &entry : history_) {

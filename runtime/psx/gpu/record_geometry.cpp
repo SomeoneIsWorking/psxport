@@ -149,9 +149,17 @@ std::optional<RecordRect> entryWrittenRect(const present::RecordEntry &entry) {
   return clampedVramRect({upload->x, upload->y, upload->width, upload->height});
 }
 
-bool entryWritesRect(const present::RecordEntry &entry, const RecordRect &rect) {
+bool entryWritesBuffer(const present::RecordEntry &entry, const RecordRect &buffer) {
   const std::optional<RecordRect> written = entryWrittenRect(entry);
-  return written && rectsOverlap(*written, rect);
+  if (!written || !rectsOverlap(*written, buffer)) {
+    return false;
+  }
+  const auto *primitive = std::get_if<present::DrawPrimitive>(&entry);
+  if (primitive == nullptr || primitive->state.areaEdge == 0) {
+    return true;
+  }
+  const present::RecordDrawState &state = primitive->state;
+  return rectsOverlap({state.clipX0, state.clipY0, state.clipX1 + 1, state.clipY1 + 1}, buffer);
 }
 
 namespace {

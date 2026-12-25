@@ -70,3 +70,5 @@ in-between that lands on its later neighbour passes every contact sheet (psx-spi
 - Crash 3's race: an unbuilt fix is in psx-crash `scratch/race60/` (its issue 0072).
 
 A collection's trailer claims 60 fps only when every 30 fps game in it is interpolated.
+- `film` writes one picture a present. A take of a 30 fps setting is filmed at `rate` 30; a 60 fps take whose title held an in-between back
+  runs too fast there, so count the pictures of a take against the game's fields before using it.

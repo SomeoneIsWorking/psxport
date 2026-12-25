@@ -50,7 +50,10 @@ std::optional<AxisRectangle> axisRectangle(const present::DrawPrimitive &primiti
 // A primitive's draw bounds, a fill, or a copy or upload target; none for a copy onto its own source or a
 // read-back declaration.
 std::optional<RecordRect> entryWrittenRect(const present::RecordEntry &entry);
-bool entryWritesRect(const present::RecordEntry &entry, const RecordRect &rect);
+// Whether an entry can write a pixel of `buffer`, a whole display buffer. A draw area moved past its buffer's edge
+// (RecordDrawState::areaEdge) still writes only the buffer its corners stand in: past the edge is that buffer's margin,
+// not the VRAM beside it, which may be the other buffer.
+bool entryWritesBuffer(const present::RecordEntry &entry, const RecordRect &buffer);
 
 // Native rects of a plane, kept to a few: a growing one swallows those it touches, and past kMaxRects the two whose
 // union adds least merge. Never smaller than what was added.
