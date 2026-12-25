@@ -1,13 +1,29 @@
 #include "menu_pane.h"
 
 namespace psx::ui {
+namespace {
+
+// Every row below `element` from the top of the page to its bottom. GetElementsByTagName goes level by level, which
+// puts the rows inside a block (the key rows) after the ones beside it.
+void collect_rows(Rml::Element *element, Rml::ElementList &rows) {
+  for (int i = 0; i < element->GetNumChildren(); ++i) {
+    Rml::Element *child = element->GetChild(i);
+    if (child->GetTagName() == "select-button") {
+      rows.push_back(child);
+    } else {
+      collect_rows(child, rows);
+    }
+  }
+}
+
+} // namespace
 
 MenuPane::MenuPane(Rml::Element *root, RowBuilder &builder) : Component(root) {
   if (!mRoot) {
     return;
   }
   Rml::ElementList rows;
-  mRoot->GetElementsByTagName(rows, "select-button");
+  collect_rows(mRoot, rows);
   for (Rml::Element *r : rows) {
     std::unique_ptr<RowBinding> binding = builder.bind_row(r);
     if (binding && !binding->available()) {
