@@ -16,7 +16,6 @@ from pathlib import Path
 
 FPS = 60
 SHAPES = {"landscape": (1920, 1080), "portrait": (1080, 1920)}
-BAR = 1.14  # the film's picture without the bars above and below
 
 
 def lettering(spec: dict, size: tuple[int, int], out: Path) -> None:
@@ -52,7 +51,7 @@ def card(spec: dict, shape: str, out: Path) -> Path:
     words = out / f"card-{shape}.png"
     lettering(spec, (width, height), words)
     chain = "".join(
-        f"[{i}:v]setpts={spec.get('slow', 1)}*PTS,fps={FPS},crop=iw/{BAR}:ih/{BAR},scale={part[0]}:{part[1]}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"[{i}:v]setpts={spec.get('slow', 1)}*PTS,fps={FPS},scale={part[0]}:{part[1]}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={part[0]}:{part[1]},setsar=1[s{i}];" for i in range(len(scenes)))
     joined = "".join(f"[s{i}]" for i in range(len(scenes)))
     chain += f"{joined}{'vstack' if tall else 'hstack'}=inputs={len(scenes)}[all];" if len(scenes) > 1 else "[s0]null[all];"
