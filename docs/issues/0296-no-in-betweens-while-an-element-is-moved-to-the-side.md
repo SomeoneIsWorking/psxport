@@ -1,7 +1,7 @@
 ---
 id: 296
 title: No in-betweens while a HUD element with its own drawing area is moved to the side
-status: investigating
+status: resolved
 symptom: Vagrant Story shows 30 pictures a second in 16:9 while its minimap is on screen
 tags: interpolation,hud,widescreen
 created: 2026-12-25
@@ -23,4 +23,6 @@ x 320, the one on screen. `FramePresenter::shownRecord` took it for a later writ
 
 `entryWritesBuffer`: an area at the edge writes only the buffer its corners stand in.
 
-Not shown yet: a run of Vagrant Story with the minimap, and C-12 with the visor.
+Shown 2026-12-25 in Vagrant Story, 16:9, minimap on, at the same save point: before 4 of 811 intervals had an in-between, after it 22934 of
+23708 logic frames, with 2 stale records from the arrival. The map looks the same. C-12 with the visor was not run. Players get it with the next release
+of Vagrant Story (after v0.4.0).
