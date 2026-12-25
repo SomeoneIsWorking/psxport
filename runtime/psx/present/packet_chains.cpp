@@ -40,13 +40,13 @@ template <class Visit> void PacketChainWalker::follow(std::uint32_t link, OtSlot
                          (arenaOffset >= bound_.arena.bytes || arenaOffset + 4u * (count + 1u) > bound_.arena.bytes);
     if (++walked_ > bound_.packetLimit || outside) {
       lucent::error("packet-chain",
-                    "a {}-word packet at 0x{:08X} past {} packets or outside [0x{:08X},+0x{:X})",
+                    "a {}-word packet at 0x{:08X} past {} packets or outside [0x{:08X},+0x{:X}): the chain ends there",
                     count,
                     packet,
                     bound_.packetLimit,
                     bound_.arena.address,
                     bound_.arena.bytes);
-      std::abort();
+      return;
     }
     if (tag.carriesPrimitive()) {
       const std::span<std::uint32_t> command(words_.data(), count);
@@ -55,7 +55,8 @@ template <class Visit> void PacketChainWalker::follow(std::uint32_t link, OtSlot
       std::array<std::uint32_t, kMaxPacketWords> stored; // as its draw site left them, before the walk draws them
       std::copy(command.begin(), command.end(), stored.begin());
       gpu::drawnPacket(memory_.core(), hostPackets, tag, command);
-      const std::uint32_t site = memory_.placeWords(packet + 4u, std::span(stored).first(count), command, commandPlaces);
+      const std::uint32_t site =
+          memory_.placeWords(packet + 4u, std::span(stored).first(count), command, commandPlaces);
       visit(packet, gpu::PacketView{command, commandPlaces}, site);
     }
     hostPackets.forEach(packet, true, [&](gpu::PacketView view, std::uint32_t site) {

@@ -2,11 +2,13 @@
 
 #include "blob_codec.h"
 #include "core.h"
+#include "emit_memory.h"
 #include "game.h"
 #include "gpu_device.h"
 #include "ordering_table.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdlib>
 #include <iterator>
@@ -168,7 +170,7 @@ template <typename Drop> void HostPackets::erase(Drop drop) {
     entries.erase(std::remove_if(entries.begin() + static_cast<std::ptrdiff_t>(floor),
                                  entries.end(),
                                  [&drop](const auto &entry) {
-                                   return drop(entry.root, entry.walked);
+                                   return drop(entry);
                                  }),
                   entries.end());
   };
@@ -195,10 +197,102 @@ template <typename Drop> void HostPackets::erase(Drop drop) {
 
 void HostPackets::discard(std::uint32_t rootGuestAddress) {
   const std::uint32_t root = ramOffset(rootGuestAddress);
-  erase([root](std::uint32_t entryRoot, bool /*walked*/) {
-    return entryRoot == root;
+  erase([root](const auto &entry) {
+    return entry.root == root;
   });
   ++revision_;
+}
+
+void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end) {
+  const std::uint32_t root = ramOffset(rootGuestAddress);
+  const std::uint32_t low = ramOffset(begin);
+  const std::uint32_t high = ramOffset(end - kOtHeaderBytes);
+  const auto spent = [low, high](std::uint32_t node) {
+    return node >= low && node <= high;
+  };
+  struct Taken {
+    std::uint32_t node;
+    std::uint32_t site;
+    std::size_t first;
+    std::size_t count;
+    bool after;
+    bool marginsOnly;
+  };
+  std::vector<Taken> taken;
+  std::vector<std::uint32_t> words;
+  std::vector<gte::WordPlace> places;
+  const auto take = [&](PacketView packet, std::uint32_t site) {
+    taken.push_back({.node = 0,
+                     .site = site,
+                     .first = words.size(),
+                     .count = packet.words.size(),
+                     .after = false,
+                     .marginsOnly = packet.marginsOnly});
+    words.insert(words.end(), packet.words.begin(), packet.words.end());
+    places.insert(places.end(), packet.places.begin(), packet.places.end());
+    places.resize(words.size());
+  };
+  const present::EmitMemory memory{core};
+  std::size_t open = 0;      // the first taken packet with no node to draw it at yet
+  std::uint32_t kept = root; // the last node the chain keeps, its link still to be written when `open` is not
+  std::array<std::uint32_t, 255> own{};
+  std::array<gte::WordPlace, 255> ownPlaces{};
+  OrderingTableWalk walk(core, rootGuestAddress);
+  const auto relink = [&](std::uint32_t next) {
+    core.mem_w32(guestAddressOf(kept), (core.mem_r32(guestAddressOf(kept)) & ~kOtNextAddressMask) | next);
+  };
+  do {
+    const OtNode node = walk.node();
+    const std::uint32_t at = node.ramOffset();
+    if (spent(at)) {
+      forEach(at, false, take);
+      if (node.carriesPrimitive()) {
+        const std::span<std::uint32_t> stored = std::span(own).first(node.gp0WordCount());
+        const std::span<gte::WordPlace> noted = std::span(ownPlaces).first(node.gp0WordCount());
+        for (unsigned i = 0; i < node.gp0WordCount(); ++i) {
+          stored[i] = core.mem_r32(node.gp0WordRamOffset(i));
+        }
+        const std::uint32_t site = memory.placeWords(node.guestAddress() + kOtHeaderBytes, stored, walk.words(), noted);
+        take({.words = walk.words(), .places = noted}, site);
+      }
+      forEach(at, true, take);
+      if (node.endsChain() && open != taken.size()) {
+        relink(node.nextAddressField());
+        for (; open != taken.size(); ++open) {
+          taken[open].node = kept;
+          taken[open].after = true;
+        }
+      }
+      continue;
+    }
+    if (open != taken.size()) {
+      // What was already drawn right before this node was linked earlier, so it stays the last before it.
+      forEach(at, false, take);
+      for (auto held = first(at, false); held != order_.end() && packets_[*held].node == at && !packets_[*held].after;
+           ++held) {
+        packets_[*held].walked = true;
+      }
+      relink(at);
+      for (; open != taken.size(); ++open) {
+        taken[open].node = at;
+      }
+    }
+    kept = at;
+  } while (walk.advance());
+  erase([&](const auto &entry) {
+    return entry.root == root && (entry.walked || spent(entry.node));
+  });
+  for (const Taken &packet : taken) {
+    insert(core,
+           root,
+           packet.node,
+           {.words = std::span<const std::uint32_t>(words).subspan(packet.first, packet.count),
+            .places = std::span<const gte::WordPlace>(places).subspan(packet.first, packet.count),
+            .marginsOnly = packet.marginsOnly},
+           packet.site,
+           packet.after);
+  }
+  lucent::debug("host-packets", "took over {} packet(s), {} words", taken.size(), words.size());
 }
 
 void HostPackets::writePackets(platform::BlobWriter &out, std::span<const Packet> packets) {
@@ -409,8 +503,8 @@ std::span<const std::uint32_t> HostPackets::replaced(std::uint32_t nodeGuestAddr
 }
 
 void HostPackets::beginWalk(std::uint32_t rootGuestAddress) {
-  erase([](std::uint32_t /*root*/, bool walked) {
-    return walked;
+  erase([](const auto &entry) {
+    return entry.walked;
   });
   select(rootGuestAddress);
   walkPending_ = order_.size();

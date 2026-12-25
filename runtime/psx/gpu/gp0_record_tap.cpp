@@ -49,16 +49,6 @@ void Gp0RecordTap::resetFraming() {
   uploadPixels_.clear();
 }
 
-void Gp0RecordTap::desync(const char *why) const {
-  lucent::error("record-tap",
-                "{} after command {:#010x} (mode {}, {} words held): the record cannot follow the device",
-                why,
-                lastCommand_,
-                static_cast<int>(mode_),
-                words_.size());
-  std::abort();
-}
-
 void Gp0RecordTap::flushUpload() {
   const auto width = static_cast<std::size_t>(upload_.width);
   std::size_t next = 0;
@@ -162,8 +152,8 @@ std::size_t Gp0RecordTap::onPacket(const Gp0Packet &packet) {
     const Gp0Command command(words[at]);
     // Uploads, reads, interrupts and poly-lines keep the word path, which the device answers between words.
     const bool framed = (command.isDrawable() && !command.isPolyLine()) || command.isVramCopy() ||
-                       command.opcode() == Gp0Opcode::FillRect || command.isDrawEnvironmentCommand() ||
-                       command.isDiscardedNoOp();
+                        command.opcode() == Gp0Opcode::FillRect || command.isDrawEnvironmentCommand() ||
+                        command.isDiscardedNoOp();
     const std::size_t count = Gp0Command::packetWordCount(words[at]);
     if (!framed || at + count > words.size() || count > places_.size()) {
       break;
@@ -615,7 +605,9 @@ void Gp0RecordTap::consumePolyLineWord(std::uint32_t word) {
 void Gp0RecordTap::recordSprite() {
   std::optional<present::DrawPrimitive> decoded = decodePacketPrimitive(placedWords());
   if (!decoded) {
-    desync("a sprite packet that does not decode");
+    // The device draws nothing for it, so neither does the record.
+    lucent::error("record-tap", "a sprite packet after command {:#010x} does not decode; left out", lastCommand_);
+    return;
   }
   present::DrawPrimitive &primitive = *decoded;
   primitive.sourceAddress = packetSource_;

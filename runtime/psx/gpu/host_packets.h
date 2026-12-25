@@ -102,6 +102,10 @@ public:
                std::uint32_t rootGuestAddress,
                std::uint32_t nodeGuestAddress,
                std::span<const std::uint32_t> words);
+  // The packets the walk from `rootGuestAddress` would draw from the guest's packet memory [begin, end) become inserts
+  // at the same point of the draw order, each as it would have been drawn, and the chain skips their nodes: the title
+  // may build new packets over that memory within the same table. For a packet pool about to run out.
+  void takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end);
   // True while `packets` more inserts of `words` words in all fit the fixed storage, which refuses an insert past it.
   [[nodiscard]] bool fits(std::size_t packets, std::size_t words) const {
     return packets_.size() + packets <= kPacketCapacity && words_.size() + words <= kWordCapacity;
@@ -194,7 +198,7 @@ private:
   // The entry is left out of the frame; the first one of a run is logged.
   void refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node);
   bool refused_ = false;
-  // Drops the packets and moves `drop` names, keeping the stored words of the rest in order.
+  // Drops the packets, replacements and moves `drop` names, keeping the stored words of the rest in order.
   template <typename Drop> void erase(Drop drop);
 
   std::vector<Packet> packets_;

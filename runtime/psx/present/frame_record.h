@@ -676,7 +676,8 @@ public:
       return;
     }
     if (entries_.size() >= kMaxEntries) {
-      refuseFull();
+      refuseFull("entries", kMaxEntries);
+      return;
     }
     entries_.emplace_back(std::forward<Entry>(entry));
   }
@@ -720,7 +721,9 @@ private:
   RecordWindows windows_;
   float moment_ = 1.0f;
 
-  [[noreturn]] void refuseFull() const;
+  // What a full record is offered is left out of its frame; the first time in a record is logged.
+  void refuseFull(const char *what, std::size_t limit);
+  bool refused_ = false;
   // A loaded record's pool offsets and entry indices are inside it; false resets it with `error` set.
   bool validate(std::string &error);
 };

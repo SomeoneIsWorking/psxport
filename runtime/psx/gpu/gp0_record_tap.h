@@ -167,7 +167,6 @@ private:
   std::uint32_t captureClut(std::uint16_t clutWord);
   // The cache holds `tag`'s entries, read from VRAM when it held another.
   void loadClutCache(std::uint32_t tag);
-  [[noreturn]] void desync(const char *why) const;
   void resetFraming();
   // The record in progress's uploads, fills, copies and draws into the mirror, as recording them did.
   void replayWrites();

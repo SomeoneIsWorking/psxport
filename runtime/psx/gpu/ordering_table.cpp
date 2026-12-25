@@ -19,23 +19,22 @@ OtNode readNode(Core &core, std::uint32_t mainRamOffset) {
   return OtNode(mainRamOffset, OtHeaderWord{core.mem_r32(mainRamOffset)});
 }
 
-[[noreturn]] void refuseReplacement(Core &core, const OtNode &node, std::size_t words) {
+void refuseReplacement(Core &core, const OtNode &node, std::size_t words) {
   lucent::error("host-packets",
-                "node 0x{:08X} at field {} holds {} word(s) and was replaced by {}",
+                "node 0x{:08X} at field {} holds {} word(s) and was replaced by {}: the replacement is left out",
                 node.guestAddress(),
                 core.game->timing.displayField(),
                 node.gp0WordCount(),
                 words);
-  std::abort();
 }
 
-[[noreturn]] void refuseUnmovable(Core &core, const OtNode &node) {
-  lucent::error("host-packets",
-                "node 0x{:08X} at field {} was given a move, but its {} word(s) end inside a command",
-                node.guestAddress(),
-                core.game->timing.displayField(),
-                node.gp0WordCount());
-  std::abort();
+void refuseUnmovable(Core &core, const OtNode &node) {
+  lucent::error(
+      "host-packets",
+      "node 0x{:08X} at field {} was given a move, but its {} word(s) end inside a command: the move is left out",
+      node.guestAddress(),
+      core.game->timing.displayField(),
+      node.gp0WordCount());
 }
 
 } // namespace
@@ -74,12 +73,14 @@ int drawnPacket(Core &core, const HostPackets &hostPackets, const OtNode &node, 
   if (!replaced.empty()) {
     if (replaced.size() != words.size()) {
       refuseReplacement(core, node, replaced.size());
+    } else {
+      std::ranges::copy(replaced, words.begin());
     }
-    std::ranges::copy(replaced, words.begin());
   }
   const int dx = hostPackets.movedX(node.guestAddress());
   if (dx != 0 && !moveVerticesX(words, dx)) {
     refuseUnmovable(core, node);
+    return 0;
   }
   return dx;
 }

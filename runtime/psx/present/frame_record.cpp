@@ -43,11 +43,13 @@ void FrameRecord::reset(std::uint64_t sequence, bool complete) {
   drawEntryField_.reset();
   windows_ = {};
   moment_ = 1.0f;
+  refused_ = false;
 }
 
-void FrameRecord::refuseFull() const {
-  lucent::error("record", "record {} reached {} entries: past what a frame can hold", sequence_, kMaxEntries);
-  std::abort();
+void FrameRecord::refuseFull(const char *what, std::size_t limit) {
+  if (!std::exchange(refused_, true)) {
+    lucent::error("record", "record {} holds its {} {}: the rest of the frame's are left out", sequence_, limit, what);
+  }
 }
 
 RecordEntry *FrameRecord::last() {
@@ -65,9 +67,8 @@ std::uint32_t FrameRecord::appendClut(std::span<const std::uint16_t> entries) {
     return kNoClut;
   }
   if (clutPool_.size() + entries.size() > kMaxPoolHalfwords) {
-    lucent::error(
-        "record", "record {} CLUT pool reached {} halfwords: past what a frame can hold", sequence_, kMaxPoolHalfwords);
-    std::abort();
+    refuseFull("CLUT halfwords", kMaxPoolHalfwords);
+    return kNoClut;
   }
   const auto offset = static_cast<std::uint32_t>(clutPool_.size());
   clutPool_.insert(clutPool_.end(), entries.begin(), entries.end());
@@ -79,11 +80,8 @@ void FrameRecord::appendUpload(VramUpload upload, std::span<const std::uint16_t>
     return;
   }
   if (uploadPixels_.size() + pixels.size() > kMaxPoolHalfwords) {
-    lucent::error("record",
-                  "record {} upload pool reached {} halfwords: past what a frame can hold",
-                  sequence_,
-                  kMaxPoolHalfwords);
-    std::abort();
+    refuseFull("upload halfwords", kMaxPoolHalfwords);
+    return;
   }
   upload.pixelOffset = static_cast<std::uint32_t>(uploadPixels_.size());
   uploadPixels_.insert(uploadPixels_.end(), pixels.begin(), pixels.end());
