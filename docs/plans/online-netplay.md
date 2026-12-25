@@ -3,7 +3,7 @@ id: 0239
 title: Online netplay
 status: planned
 created: 2026-11-11
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Online netplay
@@ -113,3 +113,6 @@ joining player loaded the host's guest memory unchecked, and guest file calls re
 
 The first title is Crash Bash, 4 players, one pad per machine. Mega Man X4's LAN co-op (its `docs/plans/`) uses
 this owner rather than its own transport.
+
+A player asked for Tekken 3 on 2026-12-25 (psx-tekken-3 plan 0045). With two pads, one stage and short matches it may be the easier first title: decide
+at phase 1, when the determinism proof shows which of the two holds.
