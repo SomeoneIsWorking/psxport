@@ -50,7 +50,7 @@ What the first two taught:
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
 | Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
 | Spider-Man | on hold (user, 2026-12-25): the published one was deleted, and none is made until Enter Electro is interpolated (psx-spider-man 0070) |
-| Crash | takes done and in psx-crash `scratch/film/takes`; both versions have to be cut again (stopped by a restart), then looked at and uploaded |
+| Crash | both versions cut and looked at, thumbnail made; uploaded once Warped's race shows 60 pictures a second (psx-crash issue 0072), with that release |
 | CTR, Crash Bash, Tekken 3, Toy Story 2, C-12 | after those |
 | Vagrant Story | not started |
 
