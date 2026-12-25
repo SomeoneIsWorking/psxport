@@ -5,7 +5,7 @@ lucent = { git = "https://github.com/SomeoneIsWorking/lucent.git", ref = "a7b725
 rmlui = { git = "https://github.com/mikke89/RmlUi.git", ref = "ba95ffe8bfb6370efb2cdcca927eaad4710c5413", checkout = ["vendor/rmlui"] }
 msdfgen = { git = "https://github.com/Chlumsky/msdfgen.git", ref = "ec84cd53590bb114c5a7fa4fe7be5adafec6276a", checkout = ["vendor/msdfgen"] }
 touch-ui = { git = "https://github.com/SomeoneIsWorking/touch-ui.git", ref = "879ce8fa52d1fd065ab72c2829c91c546ce269dc", checkout = ["../../shared/touch-ui", "vendor/touch-ui"] }
-setup-ui = { git = "https://github.com/SomeoneIsWorking/setup-ui.git", ref = "ec189df25a079e5887d2da45d7d7edf4889d8252", checkout = ["../../shared/setup-ui", "vendor/setup-ui"] }
+setup-ui = { git = "https://github.com/SomeoneIsWorking/setup-ui.git", ref = "5469b4250c9027a1201f1d43ab701b1b5d9161f2", checkout = ["../../shared/setup-ui", "vendor/setup-ui"] }
 bug-report = { git = "https://github.com/SomeoneIsWorking/bug-report.git", ref = "56e29245b619f6fd789d7c3a81d35e2f0fee1906", checkout = ["../../shared/bug-report", "vendor/bug-report"] }
 port-assets = { git = "https://github.com/SomeoneIsWorking/port-assets.git", ref = "11bcdf0eb5488ed824b8e436c49daa927f4695ac", checkout = ["vendor/port-assets"] }
 target-platform = { git = "https://github.com/SomeoneIsWorking/target-platform.git", ref = "1d77f23c11866e5f50351be7603f64577687a118", checkout = ["vendor/target-platform"] }

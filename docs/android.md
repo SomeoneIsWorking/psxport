@@ -25,7 +25,8 @@ application id, the SVG icon as launcher icons at each density). Out:
   `psx::config::Config` treats the files directory as the package (assets there, fullscreen, a shown window)
   and as Lucent's app-private root, under which each title keeps its own directory.
 - First run: SDL's picker answers with a `content://` document, and libchdr reads a path, so
-  `FirstRunSetup` copies the image into the title's directory (`disc.chd`) before judging it.
+  `FirstRunSetup` copies the image into the title's directory (`disc.chd`) before judging it. A picker that does
+  not open and a copy that fails are said on the setup screen.
 - Landscape only: SDL turns a resizable window's unset orientation into `FULL_USER`, overriding the manifest,
   so `RenderWindow::create` sets `SDL_HINT_ORIENTATIONS` to both landscapes.
 - A default build is signed with the SDK's local debug key; `--release` needs the maintainer key in

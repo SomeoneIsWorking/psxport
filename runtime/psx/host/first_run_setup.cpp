@@ -8,65 +8,18 @@
 #include "watchdog.h"
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_dialog.h>
 #include <lucent/log.h>
 #include <lucent/platform.h>
 #include <setup_ui/setup_ui.h>
 
-#include <array>
-#include <atomic>
-#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace psx::host {
 namespace {
-
-// The host's own file chooser; SDL answers on the thread that pumps events, so this pumps.
-class DiscPicker {
-public:
-  std::optional<std::filesystem::path> choose() {
-    SDL_ShowOpenFileDialog(&DiscPicker::selected,
-                           this,
-                           nullptr,
-                           kFilters.data(),
-                           static_cast<int>(kFilters.size()),
-                           SDL_GetUserFolder(SDL_FOLDER_HOME),
-                           false);
-    while (!done_.load(std::memory_order_acquire)) {
-      SDL_PumpEvents();
-      SDL_Delay(10);
-    }
-    const std::lock_guard lock(mutex_);
-    if (!error_.empty()) {
-      lucent::warn("setup", "the file picker failed: {}", error_);
-    }
-    return selection_;
-  }
-
-private:
-  static constexpr std::array<SDL_DialogFileFilter, 2> kFilters{
-      {{"Disc image (CHD, CUE, BIN)", "chd;cue;bin"}, {"All files", "*"}}};
-
-  static void SDLCALL selected(void *userdata, const char *const *files, int /*filter*/) {
-    auto &picker = *static_cast<DiscPicker *>(userdata);
-    {
-      const std::lock_guard lock(picker.mutex_);
-      if (files == nullptr) {
-        picker.error_ = SDL_GetError();
-      } else if (files[0] != nullptr) {
-        picker.selection_ = std::filesystem::path(files[0]);
-      }
-    }
-    picker.done_.store(true, std::memory_order_release);
-  }
-
-  std::atomic<bool> done_ = false;
-  std::mutex mutex_;
-  std::optional<std::filesystem::path> selection_;
-  std::string error_;
-};
 
 #if defined(__ANDROID__)
 // Android's picker answers with a content:// document, and the disc readers need a path, so the image is
@@ -112,6 +65,61 @@ std::optional<std::filesystem::path> localCopy(const std::filesystem::path &docu
   return target;
 }
 #endif
+
+// One question for the disc image, asked over the setup page.
+class DiscQuestion {
+public:
+  void ask(setup_ui::View &view) {
+    setup_ui::DialogRequest request;
+    request.filters = {{.name = "Disc image (CHD, CUE, BIN)", .endings = "chd;cue;bin"},
+                       {.name = "All files", .endings = "*"}};
+#if defined(__ANDROID__)
+    // The page's own list is no use here: an app may not read the player's folders.
+    (void)view;
+    if (!picker_) {
+      picker_.emplace(request);
+    }
+#else
+    view.choose(std::move(request), "Choose disc image");
+#endif
+  }
+
+  // Once per answer: the image the player chose. An answer without one tells the session why, if there is a reason.
+  std::optional<std::filesystem::path>
+  take(setup_ui::View &view, setup_ui::Session &session, const TitleIdentity &title) {
+#if defined(__ANDROID__)
+    using State = setup_ui::SystemDialog::State;
+    (void)view;
+    const setup_ui::SystemDialog::Answer answer = picker_ ? picker_->answer() : setup_ui::SystemDialog::Answer{};
+    if (answer.state == State::Open) {
+      return std::nullopt;
+    }
+    picker_.reset();
+    if (answer.state == State::Failed) {
+      lucent::warn("setup", "the file picker failed: {}", answer.error);
+      session.refuse("The file picker did not open.");
+    }
+    if (answer.state != State::Chosen) {
+      return std::nullopt;
+    }
+    std::optional<std::filesystem::path> copy = localCopy(answer.paths.front(), title);
+    if (!copy) {
+      session.refuse("The disc image could not be copied. Is there enough free space?");
+    }
+    return copy;
+#else
+    (void)session;
+    (void)title;
+    const std::optional<std::vector<std::filesystem::path>> chosen = view.take_choice();
+    return chosen && !chosen->empty() ? std::optional(chosen->front()) : std::nullopt;
+#endif
+  }
+
+private:
+#if defined(__ANDROID__)
+  std::optional<setup_ui::SystemDialog> picker_;
+#endif
+};
 
 // The version of the game this port plays, as a player looks for it: "Name, US version (SCUS_942.44)".
 std::string versionOf(const TitleIdentity &title) {
@@ -206,6 +214,9 @@ FirstRunSetup::Outcome FirstRunSetup::show(const setup_ui::Config &asked, bool s
   setup_ui::ViewOptions options;
   options.window_title = config.title;
   options.offscreen = !shown;
+  options.log = [](const std::string &line) {
+    lucent::debug("setup", "choosing: {}", line);
+  };
   // The shipped face, so every platform draws the same one; setup-ui falls back to a system font.
   psx::ui::AssetSet assets;
   assets.open();
@@ -235,24 +246,19 @@ FirstRunSetup::Outcome FirstRunSetup::show(const setup_ui::Config &asked, bool s
 }
 
 FirstRunSetup::Outcome FirstRunSetup::choose(setup_ui::Session &session, setup_ui::View &view) {
-  DiscPicker picker;
+  DiscQuestion question;
   while (view.running()) {
     for (const setup_ui::Request &request : view.poll()) {
       if (request.kind == setup_ui::RequestKind::Browse) {
-        std::optional<std::filesystem::path> chosen = picker.choose();
-#if defined(__ANDROID__)
-        if (chosen) {
-          chosen = localCopy(*chosen, titles_.front());
-        }
-#endif
-        if (chosen) {
-          // A refusal is shown on the screen by the session.
-          std::string refusal;
-          session.add_selected({*chosen}, refusal);
-        }
+        question.ask(view);
       } else if (request.kind == setup_ui::RequestKind::Cancel) {
         view.finish();
       }
+    }
+    if (const std::optional<std::filesystem::path> chosen = question.take(view, session, titles_.front())) {
+      // A refusal is shown on the screen by the session.
+      std::string refusal;
+      session.add_selected({*chosen}, refusal);
     }
     // Judged on arrival, so a refusal is a line on the screen.
     session.validate_if_ready();

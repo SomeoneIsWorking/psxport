@@ -31,8 +31,8 @@
   },
   "setup-ui": {
     "git": "https://github.com/SomeoneIsWorking/setup-ui.git",
-    "ref": "ec189df25a079e5887d2da45d7d7edf4889d8252",
-    "revision": "ec189df25a079e5887d2da45d7d7edf4889d8252"
+    "ref": "5469b4250c9027a1201f1d43ab701b1b5d9161f2",
+    "revision": "5469b4250c9027a1201f1d43ab701b1b5d9161f2"
   },
   "target-platform": {
     "git": "https://github.com/SomeoneIsWorking/target-platform.git",

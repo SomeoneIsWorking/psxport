@@ -72,7 +72,7 @@ sets the first and third on a `DiscState`; `TitleSession::boot` and `TitleDisc` 
 
 With no argument a one-title product provisions its executable. If it is neither there nor extractable, `FirstRunSetup` shows the shared setup-ui screen (one judged image, adopted, not
 copied): the chosen image must open as a CHD, cue sheet or raw .bin and its `discExecutablePath` must authenticate as the
-title; an accepted path is saved and provisioning runs again. Closing the screen exits 0. With the
+title; an accepted path is saved and provisioning runs again. The image is chosen in the system's own file window, or, where there is none, in a list on that screen (plan 0297). Closing the screen exits 0. With the
 window not shown (`psx::config::show_window()` false) it renders one offscreen frame, logs the key to set and
 exits 2, so a test run never waits on a player. A selector with no available title shows each title's
 first-run screen in turn and opens when one was provided; with none it exits 0.

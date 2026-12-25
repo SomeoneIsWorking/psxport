@@ -20,6 +20,9 @@ AGENT_RUNTIME_KEYS = (
 # The player's window is shown; every other run keeps the same window unmapped.
 SHOW_WINDOW = "PSXPORT_SHOW_WINDOW"
 
+# SDL's file window (Linux): "none" keeps a run from opening one on the user's desktop.
+FILE_WINDOW = "SDL_FILE_DIALOG_DRIVER"
+
 # Memory-card path key (runtime/psx/platform/memcard.cpp).
 CARD_ENV = "PSXPORT_CARD"
 
@@ -95,6 +98,7 @@ def agent_environment(environment: Mapping[str, str],
     result = dict(environment)
     result.update(session_display(result))
     result[SHOW_WINDOW] = "0"
+    result[FILE_WINDOW] = "none"
     for key in AGENT_RUNTIME_KEYS:
         result[key] = "1"
     result.setdefault("PSXPORT_ASSET_DIR", str(FRAMEWORK_ROOT))
