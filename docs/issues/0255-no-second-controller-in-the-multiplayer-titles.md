@@ -1,7 +1,7 @@
 ---
 id: 0255
 title: Tekken 3, Crash Bash and CTR read one controller only
-status: in-progress
+status: investigating
 symptom: A second controller drives player 1, so versus and split-screen play cannot be started by two people
 state_items: []
 tags: [input]
@@ -56,8 +56,7 @@ Next:
 
 ## Uncommitted, 2026-12-25 (the PC restarts)
 
-- psxport: `GameRuntime::keyboardPlaysAlone` and `PortSharing` are edits in the working tree, with a copy in
-  `scratch/dual-shock/psxport-keyboard-sharing.patch`. Commit them after a full build of the tree; not built since 739b6674.
+- psxport: `GameRuntime::keyboardPlaysAlone` and `PortSharing` are on main; the tree builds and links with them (Spider-Man, 2026-12-25).
 - psx-tekken-3: "Keyboard plays with" is in its working tree, with a copy in `scratch/dual-shock/psx-tekken-3.patch`. It needs the edits above.
 - Tekken 3: a fight of two starts with controller 2 pressing its keys, but no picture shows yet that controller 2 moves the second
   fighter. The next run is `scratch/dual-shock/tkrun.sh` with `tk2p.txt`. Then correct the README's second-controller line.

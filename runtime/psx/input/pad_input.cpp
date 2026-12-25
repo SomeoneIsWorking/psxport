@@ -52,7 +52,9 @@ void Pad::pumpHostInput() {
     mHost.touchPad().showButtons(game->core.runtime.touchButtonsShown(game->core));
 #endif
   }
-  const psx::input::HostPads pads = mHost.poll(game->renderDevice.shown(), game->core.runtime.padPorts());
+  const psx::input::HostPads pads =
+      mHost.poll(game->renderDevice.shown(),
+                 {.count = game->core.runtime.padPorts(), .keyboardAlone = game->core.runtime.keyboardPlaysAlone()});
   mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
   // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
   const std::uint16_t stickDirections[psx::input::kPadPorts] = {mAnalog ? pads.stickDirections[0] : std::uint16_t{0},

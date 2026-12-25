@@ -94,6 +94,12 @@ inline AnalogSticks analogSticks(StickAxes left, StickAxes right) {
   return {.rightX = byte(right.x), .rightY = byte(right.y), .leftX = byte(left.x), .leftY = byte(left.y)};
 }
 
+// The guest ports of a poll and who shares port 1.
+struct PortSharing {
+  std::uint32_t count = 1;
+  bool keyboardAlone = false; // GameRuntime::keyboardPlaysAlone
+};
+
 // One poll per controller port: the active-low mask, the sticks, and the direction bits (active high) that only
 // the left stick pressed, which a title reading the analog packet gets as stick bytes instead. Also whether any
 // device sits on port 2.
@@ -144,11 +150,12 @@ public:
   // controller. Drains first, so a caller only ever has to pump here.
   //
   // With one port everything adds into port 1. With two, the keyboard and the first physical controller drive
-  // port 1, the second physical controller port 2, and each virtual gamepad its own port.
+  // port 1, the second physical controller port 2, and each virtual gamepad its own port. With the keyboard alone on
+  // port 1 every physical controller goes one port further.
   //
   // `shown` says the window is mapped for a player. An unmapped tool window reads the same queue, which only
   // injected events reach, and opens only virtual gamepads, so a connected controller never steers a tool run.
-  HostPads poll(bool shown, std::uint32_t ports);
+  HostPads poll(bool shown, PortSharing ports);
 
   // Whether a key, mouse button or controller button of the action is down, as the last poll found the game's input.
   bool actionDown(std::string_view id) const;

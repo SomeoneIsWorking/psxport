@@ -189,6 +189,11 @@ public:
   virtual std::uint32_t padPorts() const {
     return 1;
   }
+  // With two ports, the keyboard and the touch buttons have port 1 to themselves and the first controller drives port
+  // 2, so that two people play with one controller.
+  virtual bool keyboardPlaysAlone() const {
+    return false;
+  }
   // A synchronous stock CdRead landed its payload; the bytes are written and already invalidated.
   virtual void stockCdReadLanded(Core &core, const psx::cd::StockReadLanding &landing) {
     (void)core;

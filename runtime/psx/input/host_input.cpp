@@ -407,7 +407,7 @@ void psx::input::HostInput::withholdMenuPresses(HostPads &pads, bool gameOwnsInp
   mOverlayHeldInput = !gameOwnsInput;
 }
 
-psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports) {
+psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) {
   drainEvents();
 
   // Debug pause / frame-step / bug-report keys, edge-detected so one keypress is one action, and read
@@ -465,12 +465,13 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
       continue;
     }
     std::uint32_t port = 0;
-    if (ports > 1) {
+    if (ports.count > 1) {
       const std::optional<std::uint32_t> virtualPort =
           mInjection.virtualPadPort(static_cast<std::uint32_t>(mGamepadInstance[slot]));
       if (virtualPort) {
         port = *virtualPort;
       } else {
+        const std::size_t first = ports.keyboardAlone ? 1 : 0;
         auto claim = std::ranges::find(mPortClaims, mGamepadInstance[slot]);
         if (claim == mPortClaims.end()) {
           std::uint16_t pressed = kNoButtons;
@@ -483,9 +484,9 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports
           lucent::info("pad",
                        "controller {} takes port {}",
                        mGamepadInstance[slot],
-                       std::min<std::size_t>(mPortClaims.size(), ports));
+                       std::min<std::size_t>(first + mPortClaims.size(), ports.count));
         }
-        port = std::min(static_cast<std::uint32_t>(claim - mPortClaims.begin()), ports - 1);
+        port = std::min(static_cast<std::uint32_t>(first + (claim - mPortClaims.begin())), ports.count - 1);
       }
     }
     if (gameOwnsInput) {
@@ -527,7 +528,7 @@ bool psx::input::HostInput::actionDown(std::string_view) const {
   return false;
 }
 
-psx::input::HostPads psx::input::HostInput::poll(bool shown, std::uint32_t ports) {
+psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) {
   (void)shown;
   (void)ports;
   drainEvents();
