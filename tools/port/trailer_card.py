@@ -23,7 +23,9 @@ def lettering(spec: dict, size: tuple[int, int], out: Path) -> None:
     """The words as one transparent picture: the title with a dark edge, the lines below it."""
     width, height = size
     tall = height > width
-    points = min(150 if tall else 170, int(1.62 * width * 0.9 / max(len(line) for line in spec["title"])))
+    widest = max(int(subprocess.run(["magick", "-font", spec["font"], "-pointsize", "100", f"label:{line}", "-format", "%w", "info:"],
+                                    check=True, capture_output=True, text=True).stdout) for line in spec["title"])
+    points = min(150 if tall else 170, int(100 * width * 0.88 / widest))
     small = min(48, int(width * 0.88 / (0.61 * max(len(line) for line in spec["lines"]))))
     font = ["-font", spec["font"]]
     gap = int(points * 1.05)

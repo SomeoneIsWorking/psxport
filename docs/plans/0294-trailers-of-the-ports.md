@@ -48,6 +48,11 @@ What the first two taught:
 |---|---|
 | Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
-| Crash, Mega Man X4, Spider-Man | being filmed |
+| Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
+| Spider-Man | <https://youtu.be/0HR01yblS1Q> public since 2026-12-25, to be replaced: Spider-Man jerks in it (psx-spider-man 0069) |
+| Crash | cut |
 | CTR, Crash Bash, Tekken 3, Toy Story 2, C-12 | after those |
 | Vagrant Story | not started |
+
+A title that is interpolated is measured before it is filmed: the main figure's place in every picture of a take with a moving camera. An
+in-between that lands on its later neighbour passes every contact sheet (psx-spider-man 0069, seen by the user in the public trailer).
