@@ -5,6 +5,7 @@
 #include "frame_record.h"
 #include "horizontal_margins.h"
 #include "pixel_size.h"
+#include "present_plan.h"
 #include "render_mode.h"
 #include "video_plan.h"
 
@@ -75,11 +76,13 @@ struct GuestProjectionPlan {
   }
 };
 
-// The canvas a 4:3 extent is widened onto: the sink's shape for MatchSink, capped at the VRAM width.
+// The canvas a 4:3 extent is widened onto: the sink's shape for MatchSink, capped at the VRAM width. The window's lines
+// fill its height, so the fewer of the screen's they are, the fewer columns reach its sides.
 struct WideningTarget {
   PixelSize sink;
   PresentationAspect aspect = PresentationAspect::Standard4x3;
   int vramWidth = 0;
+  ScanoutWindow window{.lines = 1, .screenLines = 1};
 };
 
 // A title-authored 4:3 width widened to the smallest even width that reaches the aspect: 320->428 at 16:9.
@@ -114,6 +117,8 @@ inline int guestWideExtentWidth(int nativeWidth, const WideningTarget &target) {
     return nativeWidth;
   }
 
+  numerator *= target.window.lines;
+  denominator *= target.window.screenLines;
   if (numerator <= static_cast<std::int64_t>(nativeWidth) * denominator) {
     return nativeWidth;
   }
@@ -139,6 +144,7 @@ struct GuestProjectionInputs {
   GuestProjectionGeometry nativeProjection;
   PixelSize sink;
   int vramWidth = 0;
+  ScanoutWindow window;
   // The player chose to crop the 4:3 picture to the aspect rather than widen the guest's view.
   bool crop = false;
 };
@@ -170,7 +176,8 @@ inline GuestProjectionPlan guestProjectionPlan(const GuestProjectionInputs &inpu
   // A crop leaves the guest's projection, cull and layout at 4:3.
   const WideningTarget target{.sink = inputs.sink,
                               .aspect = plan.crop.active() ? PresentationAspect::Standard4x3 : plan.aspect,
-                              .vramWidth = inputs.vramWidth};
+                              .vramWidth = inputs.vramWidth,
+                              .window = inputs.window};
   plan.presentationExtent = guestPresentationExtent(inputs.nativePresentation, target);
   plan.projectionExtent = guestPresentationExtent(inputs.nativeProjection.extent, target);
   // The record canvas adds the margins around the buffer, so the guest keeps its retail centre and width.

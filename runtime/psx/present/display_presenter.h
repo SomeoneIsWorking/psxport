@@ -72,9 +72,9 @@ public:
     return interpolated_;
   }
 
-  // The guest display rect in VRAM, its height GameRuntime::displayHeight when the title declares one.
+  // The guest display rect in VRAM, down to the last of GameRuntime::visibleLines.
   static gpu::VramRect presentedRect(Core &core);
-  // The scanout window that rect sits in; a declared height is the whole window.
+  // The scanout window that rect sits in, cut to GameRuntime::visibleLines.
   static ScanoutWindow scanoutWindow(Core &core);
 
 private:

@@ -55,25 +55,38 @@ DisplayPresenter::DisplayPresenter(Core &core)
 
 namespace {
 
-// The title's declared scanlines as rows: two a line at 480-line interlace (Tomba! 1's 640x480 SCEA card).
-int declaredRows(const gpu::DisplayArea &area, int declared) {
-  const int fieldLines = area.pal ? gpu::kPalWindowLines : gpu::kNtscWindowLines;
-  return declared * (area.windowLines / fieldLines);
+// Rows a scanline takes: two at 480-line interlace (Tomba! 1's 640x480 SCEA card).
+int rowsPerLine(const gpu::DisplayArea &area) {
+  return area.windowLines / (area.pal ? gpu::kPalWindowLines : gpu::kNtscWindowLines);
+}
+
+// The title's lines in this display mode. A display range that holds exactly the lines the title declares is the
+// picture itself, wherever the game starts it (Tomba! 2: line 0 until its first area, line 8 from there on).
+VisibleLines visibleLines(const Core &core, const gpu::DisplayArea &area) {
+  VisibleLines seen = core.runtime.visibleLines();
+  if (area.height > 0 && area.height == seen.count * rowsPerLine(area)) {
+    seen.top = area.windowTop / rowsPerLine(area);
+  }
+  return seen;
 }
 
 } // namespace
 
 gpu::VramRect DisplayPresenter::presentedRect(Core &core) {
   const gpu::DisplayArea area = core.gpuDevice().displayArea();
-  const int declared = core.runtime.displayHeight();
-  return {area.x, area.y, area.width, declared > 0 ? declaredRows(area, declared) : area.height};
+  const VisibleLines seen = visibleLines(core, area);
+  const int shown = (seen.top + seen.count) * rowsPerLine(area) - area.windowTop;
+  return {area.x, area.y, area.width, seen.count > 0 ? std::clamp(shown, 0, area.height) : area.height};
 }
 
 ScanoutWindow DisplayPresenter::scanoutWindow(Core &core) {
   const gpu::DisplayArea area = core.gpuDevice().displayArea();
-  const int declared = core.runtime.displayHeight();
-  return declared > 0 ? ScanoutWindow{declaredRows(area, declared), 0}
-                      : ScanoutWindow{area.windowLines, area.windowTop};
+  const VisibleLines seen = visibleLines(core, area);
+  if (seen.count <= 0) {
+    return {.lines = area.windowLines, .top = area.windowTop, .screenLines = area.windowLines};
+  }
+  const int rows = rowsPerLine(area);
+  return {.lines = seen.count * rows, .top = area.windowTop - seen.top * rows, .screenLines = area.windowLines};
 }
 
 void DisplayPresenter::buildDisplay() {

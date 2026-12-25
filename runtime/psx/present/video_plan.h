@@ -13,16 +13,17 @@ inline constexpr int WIDE_REFERENCE_NATIVE_W = 320;
 struct VideoInputs {
   int sinkW = 0;
   int sinkH = 0;
-  int modsIres = 1; // Mods::ires: 0 = AUTO, 1..cap = fixed
-  int iresCap = 1;  // the memory-budget cap computed by the caller
+  int modsIres = 1;                 // Mods::ires: 0 = AUTO, 1..cap = fixed
+  int iresCap = 1;                  // the memory-budget cap computed by the caller
+  int lines = PRESENT_NATIVE_LINES; // the field's lines that fill the sink's height
 };
 
-// AUTO takes the number of PSX fields the sink's height holds.
+// AUTO takes the number of times the picture's lines fit the sink's height.
 inline int iresScale(const VideoInputs &in) {
   const int cap = in.iresCap < 1 ? 1 : in.iresCap;
   int i = in.modsIres;
   if (i == 0) {
-    i = static_cast<int>(std::lround(static_cast<double>(in.sinkH) / static_cast<double>(PRESENT_NATIVE_LINES)));
+    i = static_cast<int>(std::lround(static_cast<double>(in.sinkH) / static_cast<double>(in.lines)));
   }
   if (i < 1) {
     i = 1;

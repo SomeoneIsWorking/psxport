@@ -993,14 +993,17 @@ their offset inside it; `present.frag` draws the window's unscanned rows black. 
 (`PresentInputs::blanked`) no row is scanned out and the present is black, as the console's screen is (psx-c12
 issue 0012). Checked 2026-12-15 on Tomba! 2 and Spyro 1-3 (`gp1` channel logs each change): none turns the display off after
 its boot, through logos, movies, the title, demos, warps and fades, so none of their screens goes black on it. A title that alternates 240- and
-239-line ranges between its two buffers (Mega Man X4's title) keeps one scale. A presenter that declares
-`displayHeight()` fits that many lines from row 0 instead, two rows a line at 480i (Tomba! 1's and 2's 224; Tomba! 1's
-640x480 SCEA card fits 448 rows). Check: consecutive presents of a static
+239-line ranges between its two buffers (Mega Man X4's title) keeps one scale. A title
+that leaves lines of the window black, where a television's edge hid them, declares the others with `GameRuntime::visibleLines()`: they span
+the height of the screen, a column keeps its shape (`ScanoutWindow::screenLines`), and `guestWideExtentWidth` widens by as many columns as the
+sides then need. Two rows a line at 480i (Tomba! 1's 640x480 SCEA card). Declared: Tomba! 1 and 2, Vagrant Story, Tekken 3 and Spyro 1 224 lines,
+Crash 1/2/3, CTR and Spyro 2/3 216, Crash Bash 232. A GP1(07) range of exactly the declared count is the picture itself, wherever it
+starts (Tomba! 2 moves its 224 lines from line 0 to line 8 at its first area; the `gp1` channel logs it). Check: consecutive presents of a static
 double-buffered screen differ only in the unscanned row.
 
 ### Auto, a pane, and the internal-resolution budget
 
-Auto is `round(sinkHeight / 240)` — one render sample per PSX scanline — bounded by `videoStatus`'s
+Auto is `round(sinkHeight / 240)`, or over the title's `visibleLines` — one render sample per PSX scanline — bounded by `videoStatus`'s
 budget, which is derived from the whole 1024x512 VRAM at scale and costs real memory because
 `RecordRasterizer::ensureImage` holds that image in four textures. The budget is 640 MiB at 14 bytes
 per scaled VRAM pixel, which admits 9; `kIresCeiling` caps it at 8.

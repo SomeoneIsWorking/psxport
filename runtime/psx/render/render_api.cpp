@@ -29,8 +29,12 @@ VideoStatus videoStatus(Core &core) {
   const PixelSize sink = core.game->render().presentImageSize();
   const int nativeWidth =
       present::widePresentation(core) ? present::widePresentationWidth(core) : present::nativeDisplaySize(core).width;
-  const int ires =
-      present::iresScale({.sinkW = sink.width, .sinkH = sink.height, .modsIres = core.game->mods.ires, .iresCap = cap});
+  const present::VisibleLines seen = core.runtime.visibleLines();
+  const int ires = present::iresScale({.sinkW = sink.width,
+                                       .sinkH = sink.height,
+                                       .modsIres = core.game->mods.ires,
+                                       .iresCap = cap,
+                                       .lines = seen.count > 0 ? seen.count : present::PRESENT_NATIVE_LINES});
   return {.nativeWidth = nativeWidth,
           .ires = ires,
           .framebufferWidth = nativeWidth * ires,

@@ -239,6 +239,7 @@ void RenderState::presentRecord(const RecordBuild &build, present::PresentInputs
     inputs.picture_h = 3 * inputs.disp_h;
     inputs.window_h = 0;
     inputs.window_top = 0;
+    inputs.screen_h = 0;
   }
   lucent::debug("recordcheck",
                 "composed seq={} over current seq={} final={} drawn={}",

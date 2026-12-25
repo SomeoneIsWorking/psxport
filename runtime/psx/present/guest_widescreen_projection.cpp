@@ -2,6 +2,7 @@
 
 #include "core.h"
 #include "crop_ui_layers.h"
+#include "display_presenter.h"
 #include "game.h"
 #include "gpu_device.h"
 #include "mods.h"
@@ -55,6 +56,7 @@ GuestProjectionPlan latch(Core &core, PixelSize nativePresentation, GuestProject
       .nativeProjection = nativeProjection,
       .sink = core.game->renderDevice.sinkSize(),
       .vramWidth = gpu::kVramWidth,
+      .window = DisplayPresenter::scanoutWindow(core),
       .crop = core.game->mods.crops(),
   });
   core.game->guestDisplay.latch(plan);

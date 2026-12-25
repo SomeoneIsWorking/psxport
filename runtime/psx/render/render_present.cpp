@@ -173,6 +173,7 @@ RenderState::presentInputs(gpu::VramRect display, int nativeWidth, present::Scan
   in.blanked = area.enabled ? 0 : 1;
   in.window_h = window.lines;
   in.window_top = window.top;
+  in.screen_h = window.screenLines;
   return in;
 }
 

@@ -7,10 +7,12 @@
 
 namespace psx::present {
 
-// The rows the 4:3 picture spans and where the display's rows start among them.
+// The rows the picture spans and where the display's rows start among them, above its first when negative.
 struct ScanoutWindow {
   int lines = 0;
   int top = 0;
+  // The rows a whole 4:3 screen holds: more than `lines` when the title shows only some of them.
+  int screenLines = 0;
 };
 
 // Everything outside the renderer's own state that the presented picture depends on.
@@ -25,10 +27,12 @@ struct PresentInputs {
   int disp_rgb24; // 1 when the display register says 24bpp
   // Appended: callers initialise this struct positionally. Width of guest-authored content inside disp_w; 0 = all.
   int content_w = 0;
-  // Rows of the scanout window the 4:3 picture spans, and where the display's disp_h rows start in it; the window's
+  // Rows of the scanout window the picture spans, and where the display's disp_h rows start in it; the window's
   // other rows are black. 0 = the display is the window.
   int window_h = 0;
   int window_top = 0;
+  // Rows of the whole 4:3 screen the window is a part of. 0 = the window is the screen.
+  int screen_h = 0;
   // Columns of disp_w that hold picture, from sx + drawn_x; the others are black (a pillarbox in place). 0 = all.
   int drawn_x = 0;
   int drawn_w = 0;
@@ -106,15 +110,17 @@ inline PresentPlan planPresent(const PresentInputs &in) {
   p.fade[3] = in.fade_b;
   // 24bpp is a native VRAM read only: the ires composite is 1555.
   p.fmt[0] = p.src_ires > 1 ? 0 : in.disp_rgb24;
-  // Every PSX display width scans into the same 4:3 screen, so the aspect is 4:3 widened by disp_w / native_w.
+  // Every PSX display width scans into the same 4:3 screen, so the aspect is 4:3 widened by disp_w / native_w,
+  // and by the share of the screen's lines the window leaves out.
   const int aspect_w = content_w > 0 ? content_w : 1;
   // An unknown native width degrades to 4:3.
   const int aspect_h = in.native_w > 0 ? in.native_w : aspect_w;
   const int window_h = in.window_h > 0 ? in.window_h : in.disp_h;
   const int window_top = in.window_h > 0 ? in.window_top : 0;
+  const int screen_h = in.window_h > 0 && in.screen_h > 0 ? in.screen_h : window_h;
   const bool shaped = in.picture_w > 0 && in.picture_h > 0;
-  const PictureFit fit = fitPicture(shaped ? in.picture_w : 4LL * aspect_w,
-                                    shaped ? in.picture_h : 3LL * aspect_h,
+  const PictureFit fit = fitPicture(shaped ? in.picture_w : 4LL * aspect_w * screen_h,
+                                    shaped ? in.picture_h : 3LL * aspect_h * window_h,
                                     content_w,
                                     window_h,
                                     in.sink_w,

@@ -38,7 +38,6 @@ Agent runs and trailers set the resolution themselves, so no check ever showed t
 Every title (2026-12-25, an empty settings file on a 1280x800 screen, Tekken 3 and Crash Bash): the game opens borderless full screen
 and fills a Steam Deck's 16:10 screen, menus included; the films stay 4:3 with black sides, as they were drawn.
 
-- Tekken 3 and Crash Bash keep a thin black strip above and below the picture: the lines the original left unused behind a television's edge.
-  The picture should fill the screen's height.
-- Crash Bash's rules pages show the PlayStation's circle, square, cross and triangle although no controller is connected; Toy Story 2 shows the
-  player's own buttons. Every title's button pictures are to follow the device in hand.
+- Black strips above and below the picture, 7 to 10% of its height, in eleven games: the lines the originals leave unused behind a television's
+  edge. Each title now declares the lines it draws (`GameRuntime::visibleLines`), and they fill the screen. Not needed in Toy Story 2,
+  Spider-Man 1/2, Mega Man X4 and C-12, which draw all 240.

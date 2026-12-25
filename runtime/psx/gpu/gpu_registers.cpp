@@ -66,10 +66,16 @@ std::uint32_t GpuRegisters::gp1(std::uint32_t word) {
     display_.horizStart = operand & 0xFFFu;
     display_.horizEnd = (operand >> 12) & 0xFFFu;
     break;
-  case kGp1VerticalRange:
-    display_.vertStart = operand & 0x3FFu;
-    display_.vertEnd = (operand >> 10) & 0x3FFu;
+  case kGp1VerticalRange: {
+    const std::uint32_t start = operand & 0x3FFu;
+    const std::uint32_t end = (operand >> 10) & 0x3FFu;
+    if (start != display_.vertStart || end != display_.vertEnd) {
+      lucent::debug("gp1", "GP1(07) scanlines {}..{}", start, end);
+    }
+    display_.vertStart = start;
+    display_.vertEnd = end;
     break;
+  }
   case kGp1DisplayMode:
     display_.mode = operand & 0xFFu;
     break;

@@ -20,6 +20,7 @@
 #include "psx_exe_image.h"
 #include "title_settings.h"
 #include "touch_layout.h"
+#include "visible_lines.h"
 
 class Core;
 class Game;
@@ -236,10 +237,9 @@ public:
   // The host deadline a present representing `cadence` is shown at, delivering its simulated fields; a title
   // whose field scheduler already advances the devices only plans it. nullopt when unpaced.
   virtual std::optional<double> presentDeadline(Core &core, frame::FieldCadence cadence);
-  // Lines the guest scans out per field, or 0 when the decoded display height is right; a 480-line interlaced
-  // screen presents twice as many rows.
-  virtual int displayHeight() const {
-    return 0;
+  // The lines of the field the title's picture fills; they span the screen's height. All of them by default.
+  virtual psx::present::VisibleLines visibleLines() const {
+    return {};
   }
   // Optional title-owned guest projection.
   virtual const psx::present::GuestWidescreenProjection *guestWidescreenProjection() const {

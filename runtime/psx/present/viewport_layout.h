@@ -10,15 +10,15 @@ struct PaneRect {
   int h;
 };
 
-inline PaneRect letterbox(int aspectWidth, int aspectHeight, int outputWidth, int outputHeight) {
+inline PaneRect letterbox(long long aspectWidth, long long aspectHeight, int outputWidth, int outputHeight) {
   int width;
   int height;
-  if (static_cast<long>(outputWidth) * aspectHeight >= static_cast<long>(outputHeight) * aspectWidth) {
+  if (outputWidth * aspectHeight >= outputHeight * aspectWidth) {
     height = outputHeight;
-    width = outputHeight * aspectWidth / aspectHeight;
+    width = static_cast<int>(outputHeight * aspectWidth / aspectHeight);
   } else {
     width = outputWidth;
-    height = outputWidth * aspectHeight / aspectWidth;
+    height = static_cast<int>(outputWidth * aspectHeight / aspectWidth);
   }
   return {(outputWidth - width) / 2, (outputHeight - height) / 2, width, height};
 }
@@ -36,8 +36,7 @@ inline PictureFit fitPicture(long long aspectWidth,
                              int sourceHeight,
                              int outputWidth,
                              int outputHeight) {
-  return {letterbox(static_cast<int>(aspectWidth), static_cast<int>(aspectHeight), outputWidth, outputHeight),
-          PaneRect{0, 0, sourceWidth, sourceHeight}};
+  return {letterbox(aspectWidth, aspectHeight, outputWidth, outputHeight), PaneRect{0, 0, sourceWidth, sourceHeight}};
 }
 
 } // namespace psx::present
