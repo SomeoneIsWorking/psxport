@@ -46,3 +46,6 @@ The user wants every port to update itself (2026-12-25), so each other title get
 
 2026-12-25: both pins are raised (self-update 0b1aa09, Lucent 5981606). Mega Man X4 is turned on: `update_check.py` passed on Linux and, under Wine, on Windows:
 nothing said without a network, a release with another key refused, 1.0.0 replaced itself with 1.1.0. It ships with X4 v0.4.1.
+
+2026-12-25: a title's updater changes its file names (no version in them), which RecompLauncher's page for the title has to follow. The next title waits
+until X4 v0.4.1 has been seen to arrive there. `publish_release.py` adds the disc and macOS lines to the notes itself; a notes file does not repeat them.
