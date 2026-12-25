@@ -1,6 +1,7 @@
 // psx::ui::MenuPrompts — the document's `<glyph button="cross"/>` prompts drawn in the glyphs of the device the
-// player last pressed (psx::input::GlyphSet::menuGlyph): the key on a keycap (port-assets' keyboard set), the button in its
-// pad family's art.
+// player last pressed (psx::input::GlyphSet::menuGlyph): the key on a keycap (port-assets' keyboard set), the button in
+// its pad family's art. Under touch the document is `:touch`, whose style hides the lines of prompts: a finger taps the
+// rows.
 #ifndef PSXPORT_UI_MENU_PROMPTS_H
 #define PSXPORT_UI_MENU_PROMPTS_H
 

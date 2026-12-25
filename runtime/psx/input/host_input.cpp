@@ -53,6 +53,9 @@ std::uint16_t psx::input::buttonNamed(std::string_view name) {
 psx::input::HostInput::HostInput() : mTouchPad(std::make_unique<TouchPad>()) {
   // A finger is the touch pad's; SDL would otherwise also click the overlay with it.
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  if (mTouchPad->seen()) { // a phone: the first prompts are the touch buttons'
+    mGlyphs.noteTouch();
+  }
   mGamepadSubsystem = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
   if (!mGamepadSubsystem) {
     lucent::error("pad", "SDL_InitSubSystem(GAMEPAD) failed: {}; controllers disabled", SDL_GetError());
@@ -125,7 +128,11 @@ void psx::input::HostInput::drainEvents() {
   while (SDL_PollEvent(&event)) {
     RmlOverlay *const overlay = liveOverlay();
     mTouchPad->setMenuOpen(overlay != nullptr && overlay->holdsInput());
-    if (mTouchPad->event(event)) {
+    const bool touched = mTouchPad->event(event);
+    if (event.type == SDL_EVENT_FINGER_DOWN && mTouchPad->visible()) {
+      mGlyphs.noteTouch();
+    }
+    if (touched) {
       if (mTouchPad->takeMenuRequest() && overlay != nullptr) {
         overlay->toggleMenu();
       }
@@ -180,6 +187,14 @@ void psx::input::HostInput::drainEvents() {
   mInjection.afterDrain();
 #endif
 }
+
+#ifdef PSXPORT_SDL
+void psx::input::HostInput::useTouch(const TouchLayout &layout, std::uint32_t shown) {
+  mTouchPad->useLayout(layout);
+  mTouchPad->showButtons(shown);
+  mGlyphs.useTouch(layout, shown);
+}
+#endif
 
 void psx::input::HostInput::requestQuit() {
   if (mQuitScope == nullptr) {

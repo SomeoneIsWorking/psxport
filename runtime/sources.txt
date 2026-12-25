@@ -120,6 +120,7 @@ runtime/psx/present/palette_cycle.cpp # the CLUT rows a title cycles, cross-fade
 runtime/psx/present/record_cluts.cpp # the CLUTs a record sampled, for primitives drawn into a copy of it
 runtime/psx/present/motion_set.cpp # the guest words an in-between moves, sampled and blended into a replay
 runtime/psx/present/outline_text.cpp # a title's font cells as outline glyphs (plan 0207)
+runtime/psx/present/touch_icon.cpp # a touch button's picture as a distance, for its prompt glyph
 runtime/psx/present/texture_replacements.cpp # art standing in for uploaded texels (plan 0204)
 runtime/psx/present/replay_frame.cpp # in-betweens drawn by replaying a title's draw section
 runtime/psx/present/guest_redraw.cpp # a guest draw routine re-run for an in-between, then undone

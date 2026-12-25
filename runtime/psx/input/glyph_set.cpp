@@ -5,8 +5,11 @@
 #include <lucent/log.h>
 
 #include <array>
+#include <cctype>
 
 #ifdef PSXPORT_SDL
+#include "input_binding.h"
+
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_scancode.h>
 #endif
@@ -159,6 +162,23 @@ std::optional<FaceColour> xboxFaceColour(SDL_GamepadType type, KeyCode code) {
   }
 }
 
+// Where a PSX button stands on a controller nobody changed.
+KeyCode standardPad(std::uint16_t button) {
+  const std::optional<GamepadBinding> binding = gamepadBinding(button);
+  if (!binding) {
+    return kNoKey;
+  }
+  if (binding->button != SDL_GAMEPAD_BUTTON_INVALID) {
+    return static_cast<KeyCode>(kFirstPadButton + binding->button);
+  }
+  return binding->trigger == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? kPadLeftTrigger : kPadRightTrigger;
+}
+// The buttons no touch control presses keep the PlayStation's pictures and names.
+constexpr SDL_GamepadType kTouchFallback = SDL_GAMEPAD_TYPE_PS4;
+
+// The glyph of a touch button: private use, one a place in the layout.
+constexpr char32_t kTouchGlyphs = 0xF1000;
+
 // The glyph of a key PromptFont has no picture for: private use, one a KeyCode. A prompt letters its cap from keyLabel.
 constexpr char32_t kKeyGlyphs = 0xF0000;
 
@@ -269,6 +289,60 @@ std::u32string_view otherKeyLabel(KeyCode key) {
   }
 }
 
+// A controller button by the name printed on a pad of `type`.
+std::string padNameOn(SDL_GamepadType type, KeyCode code) {
+  if (const std::optional<char32_t> glyph = gamepadGlyph(type, code)) {
+    switch (*glyph) {
+    case 0x21E3:
+      return "Cross";
+    case 0x21E2:
+      return "Circle";
+    case 0x21E0:
+      return "Square";
+    case 0x21E1:
+      return "Triangle";
+    default:
+      break;
+    }
+    if (const PadLabel label = GlyphSet::padLabel(*glyph); label.shape != PadShape::None) {
+      return {label.text.begin(), label.text.end()}; // plain letters
+    }
+  }
+  const bool playStation = familyGlyphs(type).family == PadFamily::PlayStation;
+  const bool nintendo = familyGlyphs(type).family == PadFamily::Nintendo;
+  switch (padButton(code)) {
+  case SDL_GAMEPAD_BUTTON_BACK:
+    return nintendo ? "Minus" : playStation ? "Select" : "View";
+  case SDL_GAMEPAD_BUTTON_START:
+    return nintendo ? "Plus" : playStation ? "Start" : "Menu";
+  case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+    return "Left Stick Press";
+  case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+    return "Right Stick Press";
+  case SDL_GAMEPAD_BUTTON_DPAD_UP:
+    return "D-Pad Up";
+  case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+    return "D-Pad Down";
+  case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+    return "D-Pad Left";
+  case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+    return "D-Pad Right";
+  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
+    return "Back Right 1";
+  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
+    return "Back Left 1";
+  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
+    return "Back Right 2";
+  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
+    return "Back Left 2";
+  case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+    return "Touchpad";
+  default:
+    break;
+  }
+  return "Button " + std::to_string(code - kFirstPadButton + 1);
+}
+
 #endif
 
 } // namespace
@@ -283,6 +357,8 @@ std::string_view padFamilyName(PadFamily family) {
     return "playstation";
   case PadFamily::Nintendo:
     return "nintendo";
+  case PadFamily::Touch:
+    return "touch";
   }
   return "keyboard";
 }
@@ -292,6 +368,12 @@ char32_t GlyphSet::glyph(std::uint16_t button) const {
   if (family_ == PadFamily::Keyboard) {
     const KeyCode key = keys_.keyFor(button);
     return key == kNoKey ? kNoGlyph : keyGlyph(static_cast<SDL_Scancode>(key)).value_or(kNoGlyph);
+  }
+  if (family_ == PadFamily::Touch) {
+    if (const std::optional<std::size_t> place = touchPlace(button)) {
+      return kTouchGlyphs + static_cast<char32_t>(*place);
+    }
+    return gamepadGlyph(kTouchFallback, standardPad(button)).value_or(kNoGlyph);
   }
   return gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), keys_.padFor(button)).value_or(kNoGlyph);
 #else
@@ -306,6 +388,9 @@ char32_t GlyphSet::menuGlyph(std::uint16_t button) const {
     return glyph(button);
   }
   const bool confirm = button == kButtonCross;
+  if (family_ == PadFamily::Touch) {
+    return gamepadGlyph(kTouchFallback, confirm ? kPadSouth : kPadEast).value_or(kNoGlyph);
+  }
   if (family_ == PadFamily::Keyboard) {
     return keyGlyph(confirm ? SDL_SCANCODE_RETURN : SDL_SCANCODE_ESCAPE).value_or(kNoGlyph);
   }
@@ -399,58 +484,84 @@ std::optional<FaceColour> GlyphSet::faceColour(std::uint16_t button) const {
 
 std::string GlyphSet::padName(KeyCode code) const {
 #ifdef PSXPORT_SDL
-  const auto type = static_cast<SDL_GamepadType>(sdlType_);
-  if (const std::optional<char32_t> glyph = gamepadGlyph(type, code)) {
-    switch (*glyph) {
-    case 0x21E3:
-      return "Cross";
-    case 0x21E2:
-      return "Circle";
-    case 0x21E0:
-      return "Square";
-    case 0x21E1:
-      return "Triangle";
-    default:
-      break;
+  return padNameOn(static_cast<SDL_GamepadType>(sdlType_), code);
+#else
+  return "Button " + std::to_string(code - kFirstPadButton + 1);
+#endif
+}
+
+std::optional<std::size_t> GlyphSet::touchPlace(std::uint16_t button) const {
+  std::optional<std::size_t> best;
+  int bestRank = -1;
+  for (std::size_t place = 0; button != 0 && place < touch_.buttons.size(); ++place) {
+    const TouchButton &touch = touch_.buttons[place];
+    if ((touch.button & button) != button) {
+      continue;
     }
-    if (const PadLabel label = padLabel(*glyph); label.shape != PadShape::None) {
-      return {label.text.begin(), label.text.end()}; // plain letters
+    const bool shown = (touchShown_ >> place & 1U) != 0U;
+    const int rank = (shown ? 4 : 0) + (touch.spare ? 0 : 2) + (touch.button == button ? 1 : 0);
+    if (rank > bestRank) {
+      best = place;
+      bestRank = rank;
     }
   }
-  const bool playStation = familyGlyphs(type).family == PadFamily::PlayStation;
-  const bool nintendo = familyGlyphs(type).family == PadFamily::Nintendo;
-  switch (padButton(code)) {
-  case SDL_GAMEPAD_BUTTON_BACK:
-    return nintendo ? "Minus" : playStation ? "Select" : "View";
-  case SDL_GAMEPAD_BUTTON_START:
-    return nintendo ? "Plus" : playStation ? "Start" : "Menu";
-  case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-    return "Left Stick Press";
-  case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-    return "Right Stick Press";
-  case SDL_GAMEPAD_BUTTON_DPAD_UP:
-    return "D-Pad Up";
-  case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-    return "D-Pad Down";
-  case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-    return "D-Pad Left";
-  case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-    return "D-Pad Right";
-  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:
-    return "Back Right 1";
-  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:
-    return "Back Left 1";
-  case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:
-    return "Back Right 2";
-  case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:
-    return "Back Left 2";
-  case SDL_GAMEPAD_BUTTON_TOUCHPAD:
-    return "Touchpad";
-  default:
-    break;
+  return best;
+}
+
+std::string_view GlyphSet::touchIcon(char32_t glyph) const {
+#ifdef PSXPORT_SDL
+  if (glyph >= kTouchGlyphs && glyph < kTouchGlyphs + touch_.buttons.size()) {
+    return touch_.buttons[glyph - kTouchGlyphs].icon;
+  }
+#else
+  (void)glyph;
+#endif
+  return {};
+}
+
+std::string GlyphSet::controlName(std::uint16_t button) const {
+  if (family_ == PadFamily::Keyboard) {
+    return KeyMap::describe({.keys = {keys_.keyFor(button)}});
+  }
+#ifdef PSXPORT_SDL
+  if (family_ == PadFamily::Touch) {
+    const std::optional<std::size_t> place = touchPlace(button);
+    if (!place) {
+      const KeyCode code = standardPad(button);
+      return code == kNoKey ? std::string() : padNameOn(kTouchFallback, code);
+    }
+    // Its settings name without the title's mark: "c3_slide_boost" is "Slide Boost".
+    std::string_view id = touch_.buttons[*place].id;
+    if (id.size() > 3 && id[2] == '_' && std::isdigit(static_cast<unsigned char>(id[1])) != 0) {
+      id.remove_prefix(3);
+    }
+    std::string name;
+    for (const char letter : id) {
+      const bool first = name.empty() || name.back() == ' ';
+      name += letter == '_' ? ' '
+              : first       ? static_cast<char>(std::toupper(static_cast<unsigned char>(letter)))
+                            : letter;
+    }
+    return name;
   }
 #endif
-  return "Button " + std::to_string(code - kFirstPadButton + 1);
+  const KeyCode code = keys_.padFor(button);
+  return code == kNoKey ? std::string() : padName(code);
+}
+
+void GlyphSet::noteTouch() {
+  setFamily(PadFamily::Touch, sdlType_);
+}
+
+void GlyphSet::useTouch(const TouchLayout &layout, std::uint32_t shown) {
+  if (layout.buttons.data() == touch_.buttons.data() && shown == touchShown_) {
+    return;
+  }
+  touch_ = layout;
+  touchShown_ = shown;
+  if (family_ == PadFamily::Touch) {
+    ++generation_;
+  }
 }
 
 void GlyphSet::noteKeyboard() {

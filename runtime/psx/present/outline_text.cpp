@@ -3,6 +3,7 @@
 #include "glyph_set.h"
 #include "host_input.h"
 #include "record_geometry.h"
+#include "touch_icon.h"
 #include "ui_assets.h"
 
 #include <lucent/log.h>
@@ -83,6 +84,7 @@ struct FieldKey {
   std::u32string text; // a word glyph's
   std::u32string cap;  // the letters on a keyboard key (GlyphSet::keyLabel) or on a pad button (GlyphSet::padLabel)
   psx::input::PadShape shape = psx::input::PadShape::None; // that pad button's
+  std::string icon;                                        // the picture of a touch button (GlyphSet::touchIcon)
   int padHeight = 0;                                       // a button glyph's: how tall its font's buttons are
   double texelWidth = 1;                                   // and how wide a texel is on screen, in its heights
   // A typeset glyph's font line (OutlineFont::typeset): the rows of its capitals' top and of its baseline.
@@ -90,7 +92,7 @@ struct FieldKey {
   int baseline = 0;
 
   bool keyCap() const {
-    return !cap.empty() && shape == psx::input::PadShape::None;
+    return !icon.empty() || (!cap.empty() && shape == psx::input::PadShape::None);
   }
 
   bool operator==(const FieldKey &) const = default;
@@ -327,6 +329,7 @@ constexpr double kCapRadius = 12.5; // the outer edge's corners
 constexpr double kCapLetters = 27;  // a capital's height
 constexpr double kCapPadding = 12;  // from the box to the letters of a long name
 constexpr double kCapPerLetter = 26;
+constexpr double kCapPicture = 52;                         // the box of a touch button's picture
 constexpr double kCapEnds = 34;                            // a long name's cap is this wide plus kCapPerLetter a letter
 constexpr const char *kCapFace = "NotoSans-Bold-keys.ttf"; // also of a pad button's letters
 
@@ -446,8 +449,11 @@ public:
     if (!key.text.empty()) {
       return letter(job);
     }
+    if (key.keyCap()) {
+      return keyCap(job);
+    }
     if (!key.cap.empty()) {
-      return key.keyCap() ? keyCap(job) : badge(job);
+      return badge(job);
     }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
@@ -660,16 +666,9 @@ private:
     return rgba;
   }
 
-  // A keyboard key's tile (OutlineAtlas): cap.svg in the cell, its letters centred on it.
+  // A keyboard key's tile (OutlineAtlas): cap.svg in the cell, its letters centred on it. A touch button's is a round
+  // cap with its picture.
   std::vector<std::uint8_t> keyCap(const FieldJob &job) {
-    msdfgen::FontHandle *handle = face(job.face, 0, 0);
-    if (handle == nullptr) {
-      return {};
-    }
-    msdfgen::Shape name = capLetters(handle, job);
-    if (name.contours.empty()) {
-      return {};
-    }
     const int w = job.width * kFieldScale;
     const int h = job.height * kFieldScale;
     const CapBox box = capBoxOf(job.key, job.width, job.height);
@@ -678,6 +677,69 @@ private:
     const double height = box.height * kFieldScale;
     const double midX = (box.left * kFieldScale) + (width / 2);
     const double midY = h - (box.top * kFieldScale) - (height / 2); // up from the tile's bottom
+    const double aspect = job.key.texelWidth;
+    const bool picture = !job.key.icon.empty();
+    const std::optional<msdfgen::Bitmap<float, 1>> field =
+        picture ? pictureField(job, midX, midY, kCapPicture * unit) : capLetterField(job, box);
+    if (!field) {
+      return {};
+    }
+    const double radius = picture ? (height / 2) - (kCapMargin * unit) : kCapRadius * unit;
+    const auto channel = [](double inside) {
+      return fieldByte(static_cast<float>((inside / kFieldRange) + 0.5));
+    };
+    std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        const double cap = insideRound((x + 0.5 - midX) * aspect,
+                                       y + 0.5 - midY,
+                                       (width * aspect / 2) - (kCapMargin * unit),
+                                       (height / 2) - (kCapMargin * unit),
+                                       radius,
+                                       radius);
+        std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
+        pixel[0] = fieldByte(*(*field)(x, y));
+        pixel[1] = channel(cap - (kCapStroke * unit));
+        pixel[2] = channel(cap);
+        pixel[3] = 255;
+      }
+    }
+    return rgba;
+  }
+
+  // The field of a touch button's picture, `side` field pixels high around (midX, midY); none without the picture.
+  static std::optional<msdfgen::Bitmap<float, 1>>
+  pictureField(const FieldJob &job, double midX, double midY, double side) {
+    const std::optional<TouchIcon> icon = TouchIcon::load(job.key.icon, side);
+    if (!icon) {
+      return std::nullopt;
+    }
+    msdfgen::Bitmap<float, 1> field(job.width * kFieldScale, job.height * kFieldScale);
+    for (int y = 0; y < field.height(); y++) {
+      for (int x = 0; x < field.width(); x++) {
+        const double inside = icon->inside((x + 0.5 - midX) * job.key.texelWidth, midY - (y + 0.5), kFieldRange / 2);
+        *field(x, y) = static_cast<float>((inside / kFieldRange) + 0.5);
+      }
+    }
+    return field;
+  }
+
+  // The field of a key's letters centred on its cap `box`; none without its face or a letter's outline.
+  std::optional<msdfgen::Bitmap<float, 1>> capLetterField(const FieldJob &job, const CapBox &box) {
+    msdfgen::FontHandle *handle = face(job.face, 0, 0);
+    if (handle == nullptr) {
+      return std::nullopt;
+    }
+    msdfgen::Shape name = capLetters(handle, job);
+    if (name.contours.empty()) {
+      return std::nullopt;
+    }
+    const int w = job.width * kFieldScale;
+    const int h = job.height * kFieldScale;
+    const double unit = box.height * kFieldScale / kCapUnits;
+    const double width = box.width * kFieldScale;
+    const double midX = (box.left * kFieldScale) + (width / 2);
+    const double midY = h - ((box.top + (box.height / 2)) * kFieldScale);
     const msdfgen::Shape::Bounds bounds = name.getBounds();
     const double scaleY = wholeRowsScale(capHeight(handle), kCapLetters * box.height / kCapUnits);
     const double aspect = job.key.texelWidth;
@@ -691,27 +753,7 @@ private:
       return msdfgen::Point2(midX + ((point.x - ((bounds.l + bounds.r) / 2)) * scaleX),
                              lettersY + ((point.y - middle) * scaleY));
     });
-    const msdfgen::Bitmap<float, 1> field = letterField(name, w, h, kFieldRange);
-    const auto channel = [](double inside) {
-      return fieldByte(static_cast<float>((inside / kFieldRange) + 0.5));
-    };
-    std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        const double cap = insideRound((x + 0.5 - midX) * aspect,
-                                       y + 0.5 - midY,
-                                       (width * aspect / 2) - (kCapMargin * unit),
-                                       (height / 2) - (kCapMargin * unit),
-                                       kCapRadius * unit,
-                                       kCapRadius * unit);
-        std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
-        pixel[0] = fieldByte(*field(x, y));
-        pixel[1] = channel(cap - (kCapStroke * unit));
-        pixel[2] = channel(cap);
-        pixel[3] = 255;
-      }
-    }
-    return rgba;
+    return letterField(name, w, h, kFieldRange);
   }
 
   // A word glyph's tile (OutlineAtlas): its letters fill the rectangle inside the rim and the shadow.
@@ -1119,20 +1161,28 @@ public:
         state.wanted[i] = state.wanted[i] || drawn.at(f)[i];
       }
       std::vector<char32_t> codepoints(font.glyphs.size(), psx::input::kNoGlyph);
+      std::vector<std::string> icons(font.glyphs.size());
       for (std::size_t i = 0; i < font.glyphs.size(); i++) {
         const OutlineGlyph &glyph = font.glyphs[i];
-        if (state.wanted[i]) {
-          codepoints[i] =
-              (glyph.button == 0                                                     ? glyph.codepoint
-               : glyph.padArt && pads.family() == psx::input::PadFamily::PlayStation ? psx::input::kNoGlyph
-                                                                                     : pads.glyph(glyph.button));
+        if (!state.wanted[i]) {
+          continue;
         }
+        if (glyph.button == 0) {
+          codepoints[i] = glyph.codepoint;
+          continue;
+        }
+        const char32_t shown = pads.glyph(glyph.button);
+        icons[i] = pads.touchIcon(shown);
+        const bool playStation = pads.family() == psx::input::PadFamily::PlayStation ||
+                                 (pads.family() == psx::input::PadFamily::Touch && icons[i].empty());
+        codepoints[i] = glyph.padArt && playStation ? psx::input::kNoGlyph : shown;
       }
       const gpu::VramRect pageBox = gpu::pageRect(font.page);
       const std::span<const std::uint16_t> page = vram.settled(pageBox);
       pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
       vram.read(pageBox, pageWords_);
-      if (state.built && !wantedMore && codepoints == state.codepoints && fontTexelWidth == state.texelWidth &&
+      const bool sameGlyphs = codepoints == state.codepoints && icons == state.icons;
+      if (state.built && !wantedMore && sameGlyphs && fontTexelWidth == state.texelWidth &&
           pageWords_ == state.pageWords) {
         continue;
       }
@@ -1148,12 +1198,13 @@ public:
       };
       const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
       const int padHeight = padHeightOf(font, page);
-      if (state.built && codepoints == state.codepoints && line == state.line && padHeight == state.padHeight &&
+      if (state.built && sameGlyphs && line == state.line && padHeight == state.padHeight &&
           fontTexelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
         continue;
       }
       state.bitmaps = std::move(bitmaps);
       state.codepoints = std::move(codepoints);
+      state.icons = std::move(icons);
       state.line = line;
       state.padHeight = padHeight;
       state.texelWidth = fontTexelWidth;
@@ -1194,6 +1245,7 @@ private:
     bool built = false;
     std::vector<BitmapGlyph> bitmaps;
     std::vector<char32_t> codepoints;
+    std::vector<std::string> icons;       // of the touch buttons among them (GlyphSet::touchIcon)
     std::vector<std::uint16_t> pageWords; // the font's page as its bitmaps were last read
     FontLine line;
     int padHeight = 0;                        // padHeightOf
@@ -1364,6 +1416,7 @@ private:
                     .shadowed = bitmap.shadowed,
                     .cap = std::u32string(key.empty() ? pad.text : key),
                     .shape = pad.shape,
+                    .icon = glyph.button != 0 ? state.icons[i] : std::string(),
                     .padHeight = glyph.button != 0 ? state.padHeight : 0,
                     .texelWidth = glyph.button != 0 ? state.texelWidth : 1,
                     .capTop = typeset ? state.line.capTop : 0,

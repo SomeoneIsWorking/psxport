@@ -71,6 +71,7 @@ void MenuPrompts::update() {
   }
   mEverDrawn = true;
   mDrawn = mGlyphs->generation();
+  root()->SetPseudoClass("touch", mGlyphs->family() == psx::input::PadFamily::Touch);
   for (const Prompt &prompt : mPrompts) {
     const char32_t glyph = mGlyphs->menuGlyph(prompt.button);
     const std::u32string_view key = psx::input::GlyphSet::keyLabel(glyph);

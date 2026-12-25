@@ -251,6 +251,11 @@ scrollbarvertical sliderarrowinc {
 	color: rgba(224, 219, 200, 45%);
 }
 
+/* Played by touch there is no button to name: the rows are tapped. */
+body:touch .hint {
+	visibility: hidden;
+}
+
 /* A button prompt: the key's or the pad button's glyph from PromptFont. */
 glyph {
 	font-family: PromptFont;

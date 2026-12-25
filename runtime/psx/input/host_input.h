@@ -176,8 +176,10 @@ public:
   TouchPad &touchPad() {
     return *mTouchPad;
   }
+  // The touch controls of the title being played, and its buttons that mean something now (TouchPad::showButtons).
+  void useTouch(const TouchLayout &layout, std::uint32_t shown);
 #endif
-  // The prompts' glyphs, of the keyboard or gamepad the player last pressed.
+  // The prompts' glyphs, of the keyboard, gamepad or touch buttons the player last pressed.
   const GlyphSet &glyphs() const {
     return mGlyphs;
   }

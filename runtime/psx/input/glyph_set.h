@@ -4,12 +4,15 @@
 // Xbox, PlayStation or Nintendo art (an unrecognised pad reads as Xbox, SDL's own positional naming). Each PSX
 // button maps to that family's glyph through the binding HostInput reads the device with, so a prompt shows the
 // control that presses the button, and in the family's face colour where it prints one. Glyphs are PromptFont
-// codepoints (assets/rml/promptfont.ttf, SIL OFL 1.1).
+// codepoints (assets/rml/promptfont.ttf, SIL OFL 1.1). Played by touch, a button's glyph is the picture of the touch
+// button that presses it (touchIcon).
 // HostInput owns the one instance; nothing else reads the pad type.
 #pragma once
 
 #include "key_map.h"
+#include "touch_layout.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -17,7 +20,7 @@
 
 namespace psx::input {
 
-enum class PadFamily : std::uint8_t { Keyboard, Xbox, PlayStation, Nintendo };
+enum class PadFamily : std::uint8_t { Keyboard, Xbox, PlayStation, Nintendo, Touch };
 
 inline constexpr char32_t kNoGlyph = 0;
 
@@ -66,6 +69,11 @@ public:
   static constexpr bool arrowLabel(std::u32string_view label) {
     return !label.empty() && label.front() >= 0x2190 && label.front() <= 0x2193;
   }
+  // The picture (TouchButton::icon) a glyph of the touch family stands for; empty for any other.
+  std::string_view touchIcon(char32_t glyph) const;
+  // The control that presses a PSX button by the name the device in use gives it: "Space", "LB", "Jump"; empty for
+  // none.
+  std::string controlName(std::uint16_t button) const;
   // A controller button by the name printed on the last controller used: "LB", "R1".
   std::string padName(KeyCode code) const;
   // The colour the active family prints one PSX button's face in, none where the game's own colour stands.
@@ -75,14 +83,22 @@ public:
   void noteKeyboard();
   // A gamepad of SDL_GamepadType `sdlType` was pressed or opened.
   void noteGamepad(int sdlType);
+  // A finger landed while the touch buttons show.
+  void noteTouch();
+  // The touch buttons of the title being played, and those that mean something now (TouchPad::showButtons).
+  void useTouch(const TouchLayout &layout, std::uint32_t shown);
 
 private:
   void setFamily(PadFamily family, int sdlType);
+  // The place in the layout of the touch button that presses `button`: one the player sees before one put away.
+  std::optional<std::size_t> touchPlace(std::uint16_t button) const;
 
   const KeyMap &keys_;
   PadFamily family_ = PadFamily::Keyboard;
   int sdlType_ = 0; // SDL_GamepadType of the last gamepad, which labels its face buttons
   std::uint32_t generation_ = 0;
+  TouchLayout touch_;
+  std::uint32_t touchShown_ = 0;
 };
 
 } // namespace psx::input

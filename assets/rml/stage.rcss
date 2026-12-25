@@ -58,6 +58,10 @@ body {
 	color: rgba(224, 219, 200, 55%);
 }
 
+body:touch .hint {
+	visibility: hidden;
+}
+
 glyph {
 	font-family: PromptFont;
 	font-size: 1.3em;

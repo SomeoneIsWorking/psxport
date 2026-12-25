@@ -48,8 +48,7 @@ void Pad::pumpHostInput() {
   if (!mPlayerInputSuppressed) {
     mHost.keys().useLayout(game->core.runtime.keyLayout(), game->core.runtime.quickSaves());
 #ifdef PSXPORT_SDL
-    mHost.touchPad().useLayout(game->core.runtime.touchLayout());
-    mHost.touchPad().showButtons(game->core.runtime.touchButtonsShown(game->core));
+    mHost.useTouch(game->core.runtime.touchLayout(), game->core.runtime.touchButtonsShown(game->core));
 #endif
   }
   const psx::input::HostPads pads =
