@@ -45,6 +45,7 @@ const psx::config::Registration kRegistration{cv_aspect,
                                               cv_picker_slant,
                                               cv_picker_width_response};
 
+constexpr long kIresAuto = 0;
 constexpr long kMaxIres = 8;
 
 } // namespace
@@ -57,8 +58,10 @@ void Mods::init(bool interpolates) {
   temporalInterpolationSupported_ = interpolates;
   psx::config::load_settings();
   if (psx::config::show_window()) {
-    // The player's window opens on the widened, interpolated picture; the settings file still outranks it.
+    // The player's window opens on the widened, interpolated picture at the window's own resolution; the settings
+    // file still outranks it.
     cv_aspect.set(ASPECT_AUTO, Layer::Default);
+    cv_ires.set(kIresAuto, Layer::Default);
     cv_fps60.set(true, Layer::Default);
   }
   for (const psx::game::TitleIntSetting &setting : titleSettings_) {
