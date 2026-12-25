@@ -118,6 +118,9 @@ void PickerPanels::keep(int panel) {
 }
 
 void PickerPanels::close() {
+  if (services_ == nullptr) { // closed when the player picked; the selector's end closes again
+    return;
+  }
   for (int panel = 0; panel < content_.panelCount(); ++panel) {
     end(panel);
     scenes_[static_cast<std::size_t>(panel)] = {};

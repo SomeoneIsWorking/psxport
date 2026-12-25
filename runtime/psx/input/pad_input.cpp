@@ -55,11 +55,16 @@ void Pad::pumpHostInput() {
   const psx::input::HostPads pads =
       mHost.poll(game->renderDevice.shown(),
                  {.count = game->core.runtime.padPorts(), .keyboardAlone = game->core.runtime.keyboardPlaysAlone()});
-  // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
+  // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad, and while it steers, its
+  // bytes are in `sticks` for a title whose movement takes any angle (plan 0303).
   const auto resolve = [&](std::uint32_t port, bool analog, std::uint16_t &mask, psx::input::AnalogSticks &held) {
     mask = pads.masks[port] | (analog ? pads.stickDirections[port] : std::uint16_t{0});
-    held =
-        analog ? psx::input::analogSticks(pads.leftSticks[port], pads.rightSticks[port]) : psx::input::AnalogSticks{};
+    if (analog) {
+      held = psx::input::analogSticks(pads.leftSticks[port], pads.rightSticks[port]);
+    } else {
+      held = pads.stickDirections[port] != 0 ? psx::input::analogSticks(pads.leftSticks[port], {})
+                                             : psx::input::AnalogSticks{};
+    }
   };
   const bool alwaysAnalog = game->core.runtime.analogPad();
   mAnalog = alwaysAnalog || game->sio.pads[0].analog;

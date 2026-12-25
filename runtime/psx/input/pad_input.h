@@ -22,7 +22,7 @@ public:
 
   Game *game = nullptr;
   uint16_t buttons = psx::input::kNoButtons; // current effective mask, active-low (0 bit = pressed)
-  psx::input::AnalogSticks sticks;           // current effective sticks; centred unless the title reads analog
+  psx::input::AnalogSticks sticks; // current effective sticks; for a digital title the left one alone, while it steers
 
   // The pad answers in analog mode: the title declares it reads the analog packet (GameRuntime::analogPad) or its
   // driver switched the controller-port DualShock to analog. The guest gets ID 0x73 and the sticks.
