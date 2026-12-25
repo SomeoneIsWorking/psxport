@@ -60,7 +60,13 @@ in-between that lands on its later neighbour passes every contact sheet (psx-spi
 ## Where it stands, 2026-12-25 (the PC restarts)
 
 - No upload was under way. Nothing is a half-made draft: the drafts of the public videos are gone.
-- Every title has its tune (`trailer_music.py`). The working scripts (cut specs, upload, check and publish) are in the job folder of the psxport session.
+- Every title has its tune (`trailer_music.py`). The working scripts (cut specs, upload, check and publish) are in `scratch/trailer-scripts/` of the workspace's psxport checkout.
 - Order: Spider-Man's swing measured (0069), filmed and uploaded again; Crash cut and uploaded; the others as their takes come.
 - Crash 3's motorbike race shows 30 pictures a second (issue in psx-crash), so it is not in the trailer.
 - Tekken 3 with a second controller (0255): the fight of two starts; that controller 2 moves the second fighter is not shown yet.
+- Toy Story 2 and C-12: `tools/trailer.py` is in each repo, no take filmed; the next step is in their plans (psx-toy-story-2 0092, psx-c12 0011).
+- Vagrant Story: no script and no take; the takes to film are listed in psx-vagrant-story plan 0073.
+- CTR and Crash Bash: no take; they wait for players 2 to 4 (0255).
+- Spider-Man: the fix for the judder is committed but not measured; the landscape video 0HR01yblS1Q is public until its replacement is up,
+  and the Short was never uploaded.
+- Crash 3's race: an unbuilt fix is in psx-crash `scratch/race60/` (its issue 0072).
