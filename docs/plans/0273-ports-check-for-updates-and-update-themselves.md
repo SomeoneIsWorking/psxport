@@ -54,3 +54,6 @@ until X4 v0.4.1 has been seen to arrive there. `publish_release.py` adds the dis
 stay on the version they have, and no other title is renamed. A release without the updater keeps the old names and may go out. The macOS files of a
 title with updates lose their version too, in the same release, so that each title needs one review (`package_name`). Each renamed title is
 told to the coordinator, who sends it for review.
+
+2026-12-26: `X-Psxport-Versioned-Macos=true` in a title's desktop file keeps the version in its macOS file names (Mega Man X4, whose
+launchers list them that way). The updater does not run on a Mac, so nothing looks for a fixed name there.

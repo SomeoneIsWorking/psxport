@@ -19,6 +19,7 @@ DISC_SUFFIXES = frozenset({".chd", ".cue", ".bin", ".iso", ".img", ".pbp", ".ccd
 PSX_EXE_MAGIC = b"PS-X EXE"
 LAUNCHER_MANIFEST = "recomplauncher.json"
 UPDATES_FIELD = "X-Psxport-Updates"
+VERSIONED_MACOS_FIELD = "X-Psxport-Versioned-Macos"
 PACKAGE_ENDINGS = {"linux-x86_64": "-x86_64.AppImage", "windows-x86_64": "-windows-x86_64.zip"}
 MACOS_ENDINGS = {"macos-arm64": "-macos-arm64.zip", "macos-x86_64": "-macos-x86_64.zip"}  # built by hosted CI, not with the others
 ARTIFACT_NAME_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-")
@@ -45,6 +46,7 @@ class Title:
     licence: Path
     game_hashes: frozenset[str]
     updates: bool  # its packages hold the updater (product_updates.py)
+    versioned_macos: bool  # its macOS archives keep the version in their name, as launchers already list them
     launcher_manifest: Path | None  # recomplauncher.json, placed beside the program in every package
 
 
@@ -109,13 +111,15 @@ def resolve_title(root: Path) -> Title:
                  licence=licences[0],
                  game_hashes=game_hashes(root),
                  updates=desktop_shortcut.field(text, UPDATES_FIELD) == "true",
+                 versioned_macos=desktop_shortcut.field(text, VERSIONED_MACOS_FIELD) == "true",
                  launcher_manifest=launcher_manifest(root))
 
 
 def package_name(title: Title, version: str, platform: str) -> str:
     """The file name of a release package. With updates it is the same in every release: the version before looks for
     exactly that name."""
-    return (title.name if title.updates else f"{title.name}-{version}") + (PACKAGE_ENDINGS | MACOS_ENDINGS)[platform]
+    fixed = title.updates and not (title.versioned_macos and platform in MACOS_ENDINGS)
+    return (title.name if fixed else f"{title.name}-{version}") + (PACKAGE_ENDINGS | MACOS_ENDINGS)[platform]
 
 
 def git_value(root: Path, arguments: Sequence[str]) -> str:
