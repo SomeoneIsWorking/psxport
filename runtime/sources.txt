@@ -41,7 +41,6 @@ runtime/psx/debug/memcensus.cpp # --wrap=memcpy call-site attribution (PSXPORT_M
 runtime/psx/platform/io_peripherals.cpp
 runtime/psx/input/dual_shock.cpp
 runtime/psx/input/multitap.cpp
-runtime/psx/input/pad_players.cpp
 runtime/psx/input/sio_pad.cpp
 runtime/psx/platform/dma_linked_list.cpp
 runtime/psx/core/mem.cpp

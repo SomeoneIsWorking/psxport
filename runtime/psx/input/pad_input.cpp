@@ -55,21 +55,25 @@ void Pad::pumpHostInput() {
   const psx::input::HostPads pads =
       mHost.poll(game->renderDevice.shown(),
                  {.count = game->core.runtime.padPorts(), .keyboardAlone = game->core.runtime.keyboardPlaysAlone()});
-  mAnalog = game->core.runtime.analogPad() || game->sio.padAnalog;
   // An analog title reads the left stick from its bytes; a digital one gets it as the d-pad.
-  const std::uint16_t stickDirections[psx::input::kPadPorts] = {mAnalog ? pads.stickDirections[0] : std::uint16_t{0},
-                                                                mAnalog ? pads.stickDirections[1] : std::uint16_t{0}};
-  buttons = pads.masks[0] | stickDirections[0];
-  mPort2Buttons = pads.masks[1] | stickDirections[1];
-  sticks = mAnalog ? psx::input::analogSticks(pads.leftSticks[0], pads.rightSticks[0]) : psx::input::AnalogSticks{};
+  const auto resolve = [&](std::uint32_t port, bool analog, std::uint16_t &mask, psx::input::AnalogSticks &held) {
+    mask = pads.masks[port] | (analog ? pads.stickDirections[port] : std::uint16_t{0});
+    held =
+        analog ? psx::input::analogSticks(pads.leftSticks[port], pads.rightSticks[port]) : psx::input::AnalogSticks{};
+  };
+  const bool alwaysAnalog = game->core.runtime.analogPad();
+  mAnalog = alwaysAnalog || game->sio.pads[0].analog;
+  resolve(0, mAnalog, buttons, sticks);
   if (game->core.runtime.hostOwnsRightStick()) {
     const psx::input::AnalogSticks centred;
     sticks.rightX = centred.rightX;
     sticks.rightY = centred.rightY;
   }
-  mPort2Sticks =
-      mAnalog ? psx::input::analogSticks(pads.leftSticks[1], pads.rightSticks[1]) : psx::input::AnalogSticks{};
-  mPort2Present = pads.port2Present;
+  for (std::uint32_t port = 1; port < psx::input::kMaxPadPorts; ++port) {
+    FurtherPlayer &player = mFurtherPlayers[port - 1];
+    resolve(port, alwaysAnalog || game->sio.pads[port].analog, player.buttons, player.sticks);
+    player.present = pads.present[port];
+  }
   const psx::input::StickAxes camera =
       mPlayerInputSuppressed || replaying() ? psx::input::StickAxes{} : pads.rightSticks[0];
   mCameraStick = psx::input::cameraLookFrom(
@@ -89,6 +93,19 @@ void Pad::pumpHostInput() {
   if (mHost.takeBugReportRequest()) {
     game->bugReport.request();
   }
+}
+
+psx::input::PadHeld Pad::held(std::uint32_t port) const {
+  const bool alwaysAnalog = game->core.runtime.analogPad();
+  if (port == 0) {
+    return {.buttons = buttons, .sticks = sticks, .alwaysAnalog = alwaysAnalog, .answersDigital = mAnswersDigital};
+  }
+  const FurtherPlayer &player = mFurtherPlayers.at(port - 1);
+  return {.buttons = player.buttons, .sticks = player.sticks, .alwaysAnalog = alwaysAnalog};
+}
+
+bool Pad::present(std::uint32_t port) const {
+  return port == 0 || mFurtherPlayers.at(port - 1).present;
 }
 
 void Pad::setPlayerInputSuppressed(bool suppressed) {
@@ -141,9 +158,15 @@ void Pad::serviceFrame() {
   // Before record/replay, so the guest, the recording and a replay agree.
   if (mPlayerInputSuppressed) {
     buttons = psx::input::kNoButtons;
-    mPort2Buttons = psx::input::kNoButtons;
     sticks = {};
-    mPort2Sticks = {};
+  }
+  for (std::uint32_t port = 1; port < psx::input::kMaxPadPorts; ++port) {
+    FurtherPlayer &player = mFurtherPlayers[port - 1];
+    if (mPlayerInputSuppressed) {
+      player.buttons = psx::input::kNoButtons;
+      player.sticks = {};
+    }
+    player.buttons = c->runtime.playerButtons(*c, port, player.buttons);
   }
   if (game->reachingScene) {
     buttons = static_cast<std::uint16_t>(~c->runtime.panelSceneButtons(*c, mFc));
@@ -186,7 +209,8 @@ void Pad::serviceFrame() {
   if (!game->hle.biosPadShouldService()) {
     return;
   }
-  delivery.slot1Connected = mPort2Present;
-  delivery.slot1Packet = packet(mPort2Buttons, mPort2Sticks);
+  const FurtherPlayer &second = mFurtherPlayers.front();
+  delivery.slot1Connected = second.present;
+  delivery.slot1Packet = packet(second.buttons, second.sticks);
   c->runtime.deliverPad(*c, delivery);
 }

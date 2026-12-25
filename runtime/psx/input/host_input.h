@@ -102,13 +102,13 @@ struct PortSharing {
 
 // One poll per controller port: the active-low mask, the sticks, and the direction bits (active high) that only
 // the left stick pressed, which a title reading the analog packet gets as stick bytes instead. Also whether any
-// device sits on port 2.
+// device sits there; port 1 always has the keyboard.
 struct HostPads {
-  std::uint16_t masks[kPadPorts] = {kNoButtons, kNoButtons};
-  std::uint16_t stickDirections[kPadPorts] = {};
-  StickAxes leftSticks[kPadPorts] = {};
-  StickAxes rightSticks[kPadPorts] = {};
-  bool port2Present = false;
+  std::uint16_t masks[kMaxPadPorts] = {kNoButtons, kNoButtons, kNoButtons, kNoButtons};
+  std::uint16_t stickDirections[kMaxPadPorts] = {};
+  StickAxes leftSticks[kMaxPadPorts] = {};
+  StickAxes rightSticks[kMaxPadPorts] = {};
+  bool present[kMaxPadPorts] = {true};
 };
 
 class HostInput {
@@ -149,9 +149,9 @@ public:
   // The active-low PSX button masks for this frame, from the host keyboard and every connected
   // controller. Drains first, so a caller only ever has to pump here.
   //
-  // With one port everything adds into port 1. With two, the keyboard and the first physical controller drive
-  // port 1, the second physical controller port 2, and each virtual gamepad its own port. With the keyboard alone on
-  // port 1 every physical controller goes one port further.
+  // With one port everything adds into port 1. With more, the keyboard and the first physical controller drive
+  // port 1, each further physical controller the next port, and each virtual gamepad its own port. With the keyboard
+  // alone on port 1 every physical controller goes one port further.
   //
   // `shown` says the window is mapped for a player. An unmapped tool window reads the same queue, which only
   // injected events reach, and opens only virtual gamepads, so a connected controller never steers a tool run.
@@ -271,9 +271,9 @@ private:
   bool mPrevPauseKey = false;        // P / '.' debug-key edge detectors
   bool mPrevStepKey = false;
   bool mPrevBugReportKey = false;
-  bool mPadDirsWarned = false;                // "controller is driving directions" once-notice
-  bool mOverlayHeldInput = false;             // the last poll's input was the overlay's
-  std::uint16_t mMenuPresses[kPadPorts] = {}; // active high: down since the overlay let go
+  bool mPadDirsWarned = false;                   // "controller is driving directions" once-notice
+  bool mOverlayHeldInput = false;                // the last poll's input was the overlay's
+  std::uint16_t mMenuPresses[kMaxPadPorts] = {}; // active high: down since the overlay let go
 #endif
 
   bool mMouseLooking = false;

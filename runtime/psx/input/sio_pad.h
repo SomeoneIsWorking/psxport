@@ -42,7 +42,6 @@ public:
   uint64_t ackPulseEndTicks = 0; // when JOY_STAT bit 7 returns low after the /ACK pulse
 
   std::array<psx::input::DualShock, psx::input::kMaxPadPorts> pads; // by player
-  bool &padAnalog = pads[0].analog;
   psx::input::Multitap multitap;
 
   // The device answers with the Game's pad buttons, at the Game's emulated CPU clock.

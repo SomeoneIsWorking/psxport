@@ -120,7 +120,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/input/touch_pad.*` — the touch screen's buttons, the title's own or a PSX pad (shared touch-ui), with the player's places and sizes, owned by `HostInput`, held into port 1 (`docs/ui-architecture.md` Touch controls)
 - `runtime/psx/input/input_injection.*` — control-channel input pushed as SDL events: keys, text, mouse, touch, virtual gamepad and its make (`gamepad make xbox|playstation|nintendo|generic`, the USB ids SDL types it by)
 - `runtime/psx/input/dual_shock.*`, `multitap.*` — one controller on SIO0 with its configuration commands, and the adapter that puts players 1 to 4 on port 1
-- `runtime/psx/input/pad_input.*`, `pad_players.cpp`, `sio_pad.*`, `pad_delivery.h`, `stock_pad_buffers.*` — controller / pad as the guest sees it: SIO0, digital packet, fixed pad buffers; `Pad::cameraStick()` for a title's camera, centred in a replay
+- `runtime/psx/input/pad_input.*`, `sio_pad.*`, `pad_delivery.h`, `stock_pad_buffers.*` — controller / pad as the guest sees it: SIO0, digital packet, fixed pad buffers; `Pad::cameraStick()` for a title's camera, centred in a replay
 - `runtime/psx/input/pad_recording.*`, `pad_record_replay.*`, `pad_phase_replay.*`, `input_phase.h` — `.pad` record and replay keyed on input phase
 - `runtime/psx/audio/spu_*` — SPU (Beetle spu.c) device, register file, mixer, field cadence, per-field host feed
 - `runtime/psx/audio/xa_adpcm.*` — XA coding-byte format and ADPCM sector decode (the one decoder for SPU, FMV and tools)

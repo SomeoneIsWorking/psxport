@@ -8,6 +8,7 @@
 #include "dual_shock.h"
 #include "host_input.h"
 #include "pad_record_replay.h"
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -51,12 +52,9 @@ public:
   uint16_t hostButtons() const {
     return mHostButtons;
   }
-  // Port 2's mask, live host input only: forced input, recording and replay serve port 1.
-  uint16_t port2Buttons() const {
-    return mPort2Buttons;
-  }
 
-  // What the player on `port` (0 is player 1) holds, as their controller answers it.
+  // What the player on `port` (0 is player 1) holds, as their controller answers it. Past player 1 live host input
+  // only: forced input, recording and replay serve port 1.
   psx::input::PadHeld held(std::uint32_t port) const;
   // Whether a controller sits there. Player 1's always does.
   bool present(std::uint32_t port) const;
@@ -139,13 +137,16 @@ private:
   psx::config::ForcedInput mForced;
   uint32_t mFc = 0; // pad frames serviced, the forced pulse's clock
   uint16_t mHostButtons = psx::input::kNoButtons;
-  uint16_t mPort2Buttons = psx::input::kNoButtons;
-  psx::input::AnalogSticks mPort2Sticks;
+  struct FurtherPlayer {
+    std::uint16_t buttons = psx::input::kNoButtons;
+    psx::input::AnalogSticks sticks;
+    bool present = false;
+  };
+  std::array<FurtherPlayer, psx::input::kMaxPadPorts - 1> mFurtherPlayers; // player 2 first
   psx::input::CameraLook mCameraStick;
   psx::input::MouseMotion mMouseLook;
   bool mAnalog = false;
   bool mAnswersDigital = false;
-  bool mPort2Present = false;
   psx::input::PadRecordReplay mSession;
   bool mLiveInputOnly = false;
   bool mPlayerInputSuppressed = false;

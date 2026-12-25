@@ -150,6 +150,13 @@ public:
     (void)core;
     return packet;
   }
+  // The active-low buttons of a further player's controller (port 1 is player 2) as the title should see them, asked
+  // once a frame; player 1's go through padAnswer.
+  virtual std::uint16_t playerButtons(Core &core, std::uint32_t port, std::uint16_t mask) {
+    (void)core;
+    (void)port;
+    return mask;
+  }
   // The title's pad decoder reads a DualShock's analog packet (ID 0x73 and its stick bytes), found in its own pad
   // code. The pad then answers in analog mode, and the left stick moves the stick bytes, not the d-pad.
   virtual bool analogPad() const {
@@ -184,12 +191,12 @@ public:
   virtual std::uint32_t touchButtonsShown(Core &) const {
     return ~0u;
   }
-  // Controller ports the title reads, 1 or psx::input::kPadPorts. With two, a second controller drives port 2
-  // instead of adding into port 1.
+  // Controller ports the title reads: 1, the console's two (psx::input::kPadPorts), or four through a multitap
+  // (kMaxPadPorts). Past one, each further controller drives the next port instead of adding into port 1.
   virtual std::uint32_t padPorts() const {
     return 1;
   }
-  // With two ports, the keyboard and the touch buttons have port 1 to themselves and the first controller drives port
+  // Past one port, the keyboard and the touch buttons have port 1 to themselves and the first controller drives port
   // 2, so that two people play with one controller.
   virtual bool keyboardPlaysAlone() const {
     return false;

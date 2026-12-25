@@ -397,7 +397,7 @@ void psx::input::HostInput::rescanControllers(bool shown) {
 }
 
 void psx::input::HostInput::withholdMenuPresses(HostPads &pads, bool gameOwnsInput) {
-  for (std::uint32_t port = 0; port < kPadPorts; port++) {
+  for (std::uint32_t port = 0; port < kMaxPadPorts; port++) {
     const auto down = static_cast<std::uint16_t>(~pads.masks[port]);
     if (gameOwnsInput) {
       mMenuPresses[port] = mOverlayHeldInput ? down : static_cast<std::uint16_t>(mMenuPresses[port] & down);
@@ -452,7 +452,7 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
   const std::uint16_t keyboardMask = mask;
   HostPads pads;
   pads.masks[0] = mask;
-  std::uint16_t stickMasks[kPadPorts] = {kNoButtons, kNoButtons};
+  std::uint16_t stickMasks[kMaxPadPorts] = {kNoButtons, kNoButtons, kNoButtons, kNoButtons};
   if (gameOwnsInput) {
     constexpr float kFull = 32767.0F;
     const touch_ui::Point thumb = mTouchPad->stick();
@@ -494,9 +494,9 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
       applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, pads.leftSticks[port]);
       applyStick(mGamepads[slot], SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY, pads.rightSticks[port]);
     }
-    pads.port2Present = pads.port2Present || port == 1;
+    pads.present[port] = true;
   }
-  for (std::uint32_t port = 0; port < kPadPorts; port++) {
+  for (std::uint32_t port = 0; port < kMaxPadPorts; port++) {
     pads.stickDirections[port] = static_cast<std::uint16_t>(~stickMasks[port] & pads.masks[port]);
     pads.masks[port] &= stickMasks[port];
   }

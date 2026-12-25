@@ -30,13 +30,8 @@ Done, on main:
   port 2. A slot gets its command one exchange late, as libpad expects.
 - `press`, `release`, `hold` and `tap` take `p2`, `p3` and `p4`. Savestates (sio layout 13) carry the four pads.
 
-Not on main, in `scratch/dual-shock/` of the workspace's psxport checkout:
-
-- `ports-3-and-4.py <psxport root>` makes the host side's edits: `HostPads` and `Pad` for four players and
-  `GameRuntime::playerButtons`. Apply it once `GameRuntime::keyboardPlaysAlone` and `PortSharing` are committed: it edits the
-  same lines. It also moves `pad_players.cpp` into `pad_input.cpp`.
-- `psx-crash-bash.patch` and `psx-crash-team-racing.patch` (`git apply`): `padPorts` 4, "Keyboard plays with", and plans 0059 and
-  0060. They need the edits above.
+- `HostPads` and `Pad` hold four players; `GameRuntime::playerButtons` lets a title answer for players 2 to 4 what `padAnswer`
+  does for player 1.
 
 Seen in one hidden Crash Bash run: with four injected controllers the game's buffer has the multitap ID and four pads, and
 each player's direction reaches its own slot. Slots B to D stayed digital (ID 0x41). Read from the driver: it sends 0x43 to
@@ -47,7 +42,7 @@ Untested: a match with two or four players in either game, one player unchanged,
 
 Next:
 
-1. Apply the edits and the two patches, build both titles.
+1. The two titles' own part: `padPorts` 4 and "Keyboard plays with" (their plans 0059 and 0060).
 2. Run `crashbash_scout.py 4 "10 0"` and `ctr_players.py 4 <keys>` (from the titles' `scratch/film/`): do slots B to D become analog
    (0x73), and does every player move their own character or kart, with two and with four players? Then one player as before.
 3. Title records: a state row each, `docs/controls.md` ("Two players"), and the README's known problem on a second controller.
