@@ -33,4 +33,5 @@ Loudness per second of the captured sound, the new build beside the installed on
 | Mega Man X4 | 0x7F down to 0 in steps | the music, now with its fades |
 | Tomba! 1 | 0x7F and 0 | the same |
 | Tomba! 2, Vagrant Story, Crash Team Racing | full | the same |
-
+| Tekken 3 | 0x70, 0x64 and 0x5F, down to 0x14 while paused | the music, quieter, now dipping in the pause menu |
+| Crash Bash | not seen to set any | the same |
