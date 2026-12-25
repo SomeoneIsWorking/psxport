@@ -47,5 +47,7 @@ What the first two taught:
 | title | trailer |
 |---|---|
 | Spyro 1/2/3 | public since 2026-12-25: <https://youtu.be/yGBKGBcznjI>, Short <https://youtube.com/shorts/HpQoVFXLNpM>; opens the README |
-| Tomba! 1/2 | filmed; being cut |
-| the other nine | not started |
+| Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
+| Crash, Mega Man X4, Spider-Man | being filmed |
+| CTR, Crash Bash, Tekken 3, Toy Story 2, C-12 | after those |
+| Vagrant Story | not started |
