@@ -45,6 +45,12 @@ public:
   void endAtFrame(int frame);
   // Decode and present at most one frame. Ends the movie at end of stream or on a Start press.
   void step();
+  // End the movie at its next step as a held Start would, so its caller leaves the way a skip does.
+  void requestSkip() {
+    skip_requested_ = active_;
+  }
+  // Drop the movie and the fields it owes: a machine state replaces the guest call that was playing it.
+  void abandon();
   // Display fields the last step() covered: the shown frame's hold, or the wait to the movie's end. A frame
   // driver delivers them to the guest's field clock while presenting() so guest time follows the movie.
   int stepFields() const {
@@ -140,11 +146,12 @@ private:
   bool finished_ = true;
   bool active_ = false;
   bool skipped_ = false;
+  bool skip_requested_ = false;
   int frames_ = 0;
   int end_frame_ = 0;
   int step_fields_ = 0;
   std::optional<int> owed_fields_;
-  int movie_fields_ = 0;           // fields the movie's steps covered, for the done line
-  std::uint64_t begin_field_ = 0; // the guest's display field at begin()
+  int movie_fields_ = 0;             // fields the movie's steps covered, for the done line
+  std::uint64_t begin_field_ = 0;    // the guest's display field at begin()
   bool start_held_at_begin_ = false; // a Start down when the movie opened needs a release first
 };

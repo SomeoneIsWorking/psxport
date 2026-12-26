@@ -50,6 +50,20 @@ std::filesystem::path QuickSave::pathOf(Request request) const {
 void QuickSave::request(Request request) {
   pending_ = request;
   waitedFields_ = 0;
+  endedMovie_ = false;
+}
+
+bool QuickSave::saveReady(Core &core) const {
+  return !game_.fmv.presenting() && game_.runtime.quickSaveReady(core);
+}
+
+bool QuickSave::leavingMovie(Core &core) {
+  if (game_.fmv.presenting()) {
+    game_.fmv.requestSkip();
+    endedMovie_ = true;
+    return true;
+  }
+  return endedMovie_ && !game_.runtime.quickLoadReady(core);
 }
 
 void QuickSave::readActions() {
@@ -75,14 +89,19 @@ void QuickSave::atFieldBoundary(Core &core) {
     return;
   }
   // Neither side of a load may stand in the middle of a card write.
-  if (cardFileOpen(game_.memcard) && ++waitedFields_ < kCardWaitFields) {
+  if (cardFileOpen(game_.memcard) && ++waitedFields_ < kWaitFields) {
+    return;
+  }
+  game_.memcard.init(); // the paths are the card's, known once it is opened
+  // Nothing to load ends no movie.
+  if (pending_ != Request::Save && Fs::exists(pathOf(pending_).string()) && leavingMovie(core) &&
+      ++waitedFields_ < kWaitFields) {
     return;
   }
   const Request request = pending_;
   pending_ = Request::None;
   const bool saves = request == Request::Save;
-  if (cardFileOpen(game_.memcard) ||
-      !(saves ? game_.runtime.quickSaveReady(core) : game_.runtime.quickLoadReady(core))) {
+  if (cardFileOpen(game_.memcard) || !(saves ? saveReady(core) : game_.runtime.quickLoadReady(core))) {
     game_.rml_overlay.showNotice(saves ? "Can't quick save here" : "Can't quick load here");
     return;
   }
@@ -123,7 +142,7 @@ void QuickSave::load(Core &core, Request request) {
                                                                  : "There is no quick load to undo");
     return;
   }
-  const bool resumes = game_.runtime.quickSaveReady(core);
+  const bool resumes = saveReady(core);
   MachineState state(game_);
   const auto before = state.capture(error);
   if (!before) {

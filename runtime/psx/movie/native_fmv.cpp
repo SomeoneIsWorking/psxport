@@ -110,7 +110,7 @@ int Fmv::pace(double dueMs) {
   if (!startHeld) {
     start_held_at_begin_ = false; // a release re-arms the skip for this movie
   }
-  const int pressed = startHeld && !start_held_at_begin_ ? 1 : 0;
+  const int pressed = skip_requested_ || (startHeld && !start_held_at_begin_) ? 1 : 0;
   if (uncapped_) {
     feedAudio(dueMs);
     return pressed;
@@ -202,6 +202,7 @@ bool Fmv::begin(psx::movie::SectorSource &source, uint32_t lba, uint32_t size_by
   // A movie that ended this turn still owes its last fields; this one begins after them.
   begin_field_ = game->timing.displayField() + static_cast<std::uint64_t>(*owed_fields_);
   skipped_ = false;
+  skip_requested_ = false;
   finished_ = false;
   active_ = true;
 
@@ -362,7 +363,19 @@ void Fmv::endWithSkip() {
   }
   skipped_ = true;
   endAtEndOfStream();
-  lucent::info("fmv", "skipped by Start at frame {}", frames_);
+  lucent::info("fmv", "skipped {} at frame {}", skip_requested_ ? "for a quick load" : "by Start", frames_);
+}
+
+void Fmv::abandon() {
+  owed_fields_.reset();
+  step_fields_ = 0;
+  if (!active_) {
+    return;
+  }
+  finished_ = true;
+  active_ = false;
+  audio_.clear();
+  lucent::info("fmv", "dropped at frame {}: a loaded state replaced its caller", frames_);
 }
 
 // No frame driver services the pad while this blocks, so it pumps host input for the skip.

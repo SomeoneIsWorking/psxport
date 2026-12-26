@@ -31,11 +31,15 @@ public:
   void atFieldBoundary(Core &core);
 
 private:
-  // A save waits this many fields for the game to finish with its card file.
-  static constexpr int kCardWaitFields = 180;
+  // A request waits this many fields for the game to finish with its card file, a load also for a movie to end.
+  static constexpr int kWaitFields = 180;
 
   [[nodiscard]] std::filesystem::path pathOf(Request request) const;
   void readActions();
+  // Whether a state saved now resumes; not while the host's movie player runs, which is in no state.
+  [[nodiscard]] bool saveReady(Core &core) const;
+  // A load ends the host's movie first, by the way out a skip takes. True while the game is still leaving it.
+  [[nodiscard]] bool leavingMovie(Core &core);
   void save(Core &core);
   void load(Core &core, Request request);
   // The moment before a load, or empty when a state of it would not resume: then there is nothing to undo.
@@ -44,6 +48,7 @@ private:
   Game &game_;
   Request pending_ = Request::None;
   int waitedFields_ = 0;
+  bool endedMovie_ = false;
   bool saveWasDown_ = false;
   bool loadWasDown_ = false;
 };

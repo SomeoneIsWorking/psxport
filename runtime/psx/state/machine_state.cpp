@@ -339,6 +339,8 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
   if (port != nullptr) {
     port->restored(core);
   }
+  // The guest call that was playing the host's movie is gone, and the fields the movie owes are not the loaded guest's.
+  mGame.fmv.abandon();
   // The replay's samples are of the guest the restore replaced.
   if (present::ReplayFrame *replay = mGame.runtime.replayFrame(core)) {
     replay->forget();
