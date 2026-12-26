@@ -34,3 +34,14 @@ body {
 	height: 0.9vh;
 	background-color: #4A6FA5;
 }
+
+#prompt {
+	display: none;
+	margin-right: 0.8vh;
+}
+
+glyph {
+	font-family: PromptFont;
+	font-size: 1.3em;
+	color: #E0DBC8;
+}

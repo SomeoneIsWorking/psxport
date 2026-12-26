@@ -123,8 +123,8 @@ Tomba! 2's `assets/menu/` is the worked example.
 
 A hidden window drives the menu through the player's own path: the control channel's `key`, `text`,
 `mouse`, `touch` and `gamepad` verbs push SDL events into the window's queue on the main thread
-(`input/input_injection.h`), and `HostInput` hands them to RmlUi exactly as a real device would. ESC opens
-the menu, a click at a tab's window coordinates selects it, arrows and Return walk and run rows. `pshot`
+(`input/input_injection.h`), and `HostInput` hands them to RmlUi exactly as a real device would. ESC on
+a title screen opens the menu, a click at a tab's window coordinates selects it, arrows and Return walk and run rows. `pshot`
 shows the result. `menu` alone dumps every tab, pane and row with its LIVE value to the log.
 
 The dump is the instrument that answers "did a change lose a row?" by measuring instead of by
@@ -137,6 +137,27 @@ unavailable binding from layout and navigation; it does not leave a disabled or 
 authored ids remain visible and loudly inert because those are document defects, not capability
 absences.
 
+## The one way out: Esc
+
+Esc, the pad's menu button and the touch screen's do one thing at a time, the first of these that fits (`RmlOverlay::escape`, then
+`psx::input::EscapeKey`, plan 0310):
+
+| on screen | Esc |
+|---|---|
+| the bug report form, a row waiting for a key, a page of the port's menu | leaves it, one step |
+| a native movie, or a scene the title says Start ends (`GameRuntime::skippable`) | skips it |
+| the game in play (`GameRuntime::escapeStep`: `Pause`) | the game's own pause; its OPTIONS row opens the port's menu |
+| the game's pause or another menu of its own (`Back`) | back one step, by the game's own button |
+| anything else (`PortMenu`, the default) | the port's menu |
+
+The game's share is a press of its own button in the pad mask, before the recording, so a replay agrees. Where the game answers a
+pause with nothing for 40 input turns, the port's menu opens instead.
+
+While something can be skipped, Enter, Space and a controller's A, B and Start skip it too, whatever they are bound to, once they have
+been up since it began. The corner names the key for the first four seconds (`RmlOverlay::showSkipPrompt`).
+
+B files a bug report over an open menu too: the menu stays under the form and is on the screenshot.
+
 ## Pads and button prompts
 
 The menu takes PSX buttons from the keyboard and the pads through fixed bindings (`input/input_binding.h`), so no change
@@ -145,7 +166,7 @@ Up/Down move between rows and Left/Right change tab; Cross runs a row and Circle
 values (`RowBinding::values`). A choice or slider of more values, or a row of parts, takes Left/Right only while it
 is edited: Cross starts editing it (marked `.editing`), then Cross cycles the selected part or leaves a value row,
 and Circle, Up/Down or a tab change leave it. The pad's guide button, or L3 and R3 pressed
-together where Guide never reaches the game (a launcher's virtual pad), opens and closes the menu as ESC does, and Return and Space act as Cross. While it is open (`RmlOverlay::holdsInput`) `HostInput`
+together where Guide never reaches the game (a launcher's virtual pad), does what ESC does, and Return and Space act as Cross. While it is open (`RmlOverlay::holdsInput`) `HostInput`
 keeps the keyboard and the pads from the guest.
 
 ### Changing the keys

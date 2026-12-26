@@ -10,6 +10,7 @@
 
 #include "art_scene.h"
 #include "camera_stick.h"
+#include "escape_key.h"
 #include "execution_exit.h"
 #include "field_cadence.h"
 #include "guest_address_range.h"
@@ -182,6 +183,16 @@ public:
   // change every one. Static, and fixed for the title's life; a title that names none gets the framework's.
   virtual psx::input::KeyLayout keyLayout() const {
     return {};
+  }
+  // What Esc does on the screen the game shows now: its own pause button in play, its back button in a menu of its
+  // own, else the port's menu. A pause menu has an OPTIONS row that opens the port's menu.
+  virtual psx::input::EscapeStep escapeStep(Core &) const {
+    return {};
+  }
+  // A scene or screen besides a native movie that Start ends; then Esc, Enter, Space and the controller's A and B are
+  // Start too, and the corner names the key.
+  virtual bool skippable(Core &) const {
+    return false;
   }
   // The title's own touch controls; one that names none gets a PlayStation pad drawn on the screen.
   virtual psx::input::TouchLayout touchLayout() const {

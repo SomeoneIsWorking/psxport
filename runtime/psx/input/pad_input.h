@@ -6,6 +6,7 @@
 #include "camera_stick.h"
 #include "diagnostic_config.h"
 #include "dual_shock.h"
+#include "escape_key.h"
 #include "host_input.h"
 #include "pad_record_replay.h"
 #include <array>
@@ -77,6 +78,9 @@ public:
   // holds the player's input and while a pad replay feeds the guest; the .pad recording does not carry it.
   bool actionDown(std::string_view id) const;
 
+  // Esc, or a menu button, with none of the port's menus open.
+  void escape();
+
   // Edges of the final mask; consumers decide what an edge means.
   void resetButtonEdges(uint16_t current = psx::input::kNoButtons) {
     mButtonEdges.reset(current);
@@ -132,6 +136,7 @@ private:
   void followMouseLook(bool served);
 
   psx::input::HostInput &mHost;
+  psx::input::EscapeKey mEscape;
   ActiveLowEdges mButtonEdges;
   bool mForcedRead = false;
   psx::config::ForcedInput mForced;

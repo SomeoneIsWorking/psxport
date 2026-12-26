@@ -20,6 +20,9 @@ bool MenuPause::holds(const Game &game) {
     --steps_;
     return false;
   }
+  if (game.bugReport.pending()) {
+    return false; // a report is taken from the next frame shown
+  }
   return true;
 }
 

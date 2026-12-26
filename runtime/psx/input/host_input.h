@@ -200,6 +200,8 @@ public:
     mFrameStepRequested = false;
     return requested;
   }
+  // Enter, Space, or a controller's A, B or Start, whatever the title binds them to: what skips a movie or a scene.
+  bool skipKeyDown() const;
   // The B (file a bug report) edge; the action is psx::debug::BugReportSession's.
   bool takeBugReportRequest() {
     const bool requested = mBugReportRequested;

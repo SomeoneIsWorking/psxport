@@ -9,6 +9,7 @@
 #include "rmlui_render_gpu.h"
 
 #include "../ui/menu_document.h"
+#include "../ui/menu_prompts.h"
 #include "../ui/menu_skin.h"
 #include "../ui/stage_band.h"
 #include "../ui/ui_assets.h"
@@ -21,6 +22,7 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Input.h>
+#include <limits>
 #include <lucent/log.h>
 #include <string>
 
@@ -107,7 +109,7 @@ void RmlOverlay::init(psx::ui::RmlUiLibrary &library, psx::present::PixelSize si
   mMenu = std::make_unique<psx::ui::MenuDocument>(c, d, game);
 
   lucent::info("rmlui",
-               "overlay up (sink {}x{}, {}/{} fonts, {} panes / {} rows, ESC to toggle)",
+               "overlay up (sink {}x{}, {}/{} fonts, {} panes / {} rows)",
                sink_w,
                sink_h,
                library.fontsLoaded(),
@@ -125,6 +127,7 @@ void RmlOverlay::shutdown() {
   mMenu.reset();
   mStage.reset();
   mStageShown = false;
+  mCornerPrompts.reset();
   mAutosave = nullptr;
   mAutosavePresents = 0;
   if (Rml::Context *base = ctx_(mCtx)) {
@@ -151,17 +154,13 @@ void RmlOverlay::event(const SDL_Event *e) {
   if (takeListenedKey(*e)) {
     return;
   }
-  // In options-mode the game owns visibility; ESC toggles only a menu that exists.
   if (!mOptionsMode && e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_ESCAPE) {
-    toggleMenu();
+    escape();
     return;
   }
   // The pad's Esc is Guide, or L3 + R3 where Guide never reaches the game (issue 0216); no title presses both sticks.
   if (!mOptionsMode && e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && isMenuPress(e->gbutton)) {
-    if (hasMenu()) {
-      setVisible(!mMenu->visible());
-      mByPlayer = mMenu->visible();
-    }
+    escape();
     return;
   }
   if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_F1) {
@@ -188,18 +187,24 @@ void RmlOverlay::event(const SDL_Event *e) {
   RmlSDL::InputEventHandler(c, mLibrary->window(), ev);
 }
 
-void RmlOverlay::toggleMenu() {
+void RmlOverlay::escape() {
   if (mOptionsMode) {
     return;
   }
+  if (!visible()) {
+    game->pad.escape();
+  } else if (!mMenu->back()) {
+    setVisible(false);
+  }
+}
+
+void RmlOverlay::openByPlayer() {
   if (!hasMenu()) {
     lucent::warn("rmlui", "Esc ignored: no menu document loaded (see the LoadDocument error above)");
     return;
   }
-  if (!mMenu->back()) {
-    setVisible(!mMenu->visible());
-    mByPlayer = mMenu->visible();
-  }
+  setVisible(true);
+  mByPlayer = true;
 }
 
 // The key, mouse button or controller button a row waits for. Esc, or a press on the other device, leaves it as it was.
@@ -345,6 +350,9 @@ void RmlOverlay::newFrame() {
   if (mStage && mStageShown) {
     mStage->update();
   }
+  if (mAutosavePresents > 0) {
+    mCornerPrompts->update();
+  }
   if (mAutosavePresents > 0 && --mAutosavePresents == 0) {
     static_cast<Rml::ElementDocument *>(mAutosave)->Hide();
   }
@@ -394,14 +402,30 @@ bool RmlOverlay::showStageBand(std::span<const std::string> titles, std::string_
 }
 
 void RmlOverlay::showAutosaveIcon() {
-  showCorner("Saving", true);
+  showCorner("Saving", Corner::Card, kAutosaveIconPresents);
 }
 
 void RmlOverlay::showNotice(std::string_view text) {
-  showCorner(text, false);
+  showCorner(text, Corner::Words, kAutosaveIconPresents);
 }
 
-void RmlOverlay::showCorner(std::string_view text, bool card) {
+void RmlOverlay::showSkipPrompt() {
+  const bool touch = game->hostInput.glyphs().family() == psx::input::PadFamily::Touch;
+  showCorner(touch ? "Press a button to skip" : "Skip",
+             touch ? Corner::Words : Corner::Prompt,
+             std::numeric_limits<int>::max());
+  mSkipPrompt = true;
+}
+
+void RmlOverlay::hideSkipPrompt() {
+  if (mSkipPrompt && mAutosavePresents > 0) {
+    mAutosavePresents = 0;
+    static_cast<Rml::ElementDocument *>(mAutosave)->Hide();
+  }
+  mSkipPrompt = false;
+}
+
+void RmlOverlay::showCorner(std::string_view text, Corner kind, int presents) {
   Rml::Context *c = ctx_(mCtx);
   if (!mInited || !c) {
     return;
@@ -415,12 +439,16 @@ void RmlOverlay::showCorner(std::string_view text, bool card) {
       lucent::error("rmlui", "the autosave icon did not load from {}", path);
       return;
     }
+    mCornerPrompts = std::make_unique<psx::ui::MenuPrompts>(static_cast<Rml::ElementDocument *>(mAutosave),
+                                                            &game->hostInput.glyphs());
   }
   auto *corner = static_cast<Rml::ElementDocument *>(mAutosave);
-  corner->GetElementById("card")->SetProperty("display", card ? "inline-block" : "none");
+  corner->GetElementById("card")->SetProperty("display", kind == Corner::Card ? "inline-block" : "none");
+  corner->GetElementById("prompt")->SetProperty("display", kind == Corner::Prompt ? "inline-block" : "none");
   corner->GetElementById("notice")->SetInnerRML(psx::ui::rmlTextMarkup(std::string(text)));
   corner->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
-  mAutosavePresents = kAutosaveIconPresents;
+  mAutosavePresents = presents;
+  mSkipPrompt = false;
 }
 
 void RmlOverlay::selectStageTitle(int title) {
@@ -443,7 +471,6 @@ bug_report::Form *RmlOverlay::showBugReport(const lucent::bug_report::Draft &dra
     return nullptr;
   }
   mBugReport.reset();
-  setVisible(false); // the form is modal; the menu would only sit behind it
   mBugReport = std::make_unique<bug_report::Form>(*c, draft, bug_report::FormOptions{.fontFamily = "Fira Sans"});
   if (!mBugReport->loaded()) {
     lucent::error("rmlui", "the bug report form did not load");

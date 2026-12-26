@@ -134,7 +134,7 @@ void psx::input::HostInput::drainEvents() {
     }
     if (touched) {
       if (mTouchPad->takeMenuRequest() && overlay != nullptr) {
-        overlay->toggleMenu();
+        overlay->escape();
       }
       continue;
     }
@@ -248,6 +248,22 @@ bool psx::input::HostInput::keyDown(int scancode) const {
   }
   const bool *keys = SDL_GetKeyboardState(nullptr);
   return keys != nullptr && keys[scancode] != 0;
+}
+
+bool psx::input::HostInput::skipKeyDown() const {
+  if (!mGameOwnsInput) {
+    return false;
+  }
+  for (const int key : {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_SPACE}) {
+    if (keyDown(key)) {
+      return true;
+    }
+  }
+  return std::ranges::any_of(mGamepads, [](SDL_Gamepad *pad) {
+    return pad != nullptr &&
+           (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST) ||
+            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START));
+  });
 }
 
 bool psx::input::HostInput::debugKeyDown(int scancode) const {
@@ -438,7 +454,7 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
   // the gameplay keys, and on a window that does not hold focus. Not while the player is TYPING into
   // an overlay text field, though: there a "p" or a "b" is a letter, not a command.
   const RmlOverlay *overlay = liveOverlay();
-  const bool typing = overlay != nullptr && overlay->typingText();
+  const bool typing = (overlay != nullptr && overlay->typingText()) || !mKeys.listening().empty();
   const bool pauseKey = debugKeyDown(SDL_SCANCODE_P);
   const bool stepKey = debugKeyDown(SDL_SCANCODE_PERIOD);
   const bool bugReportKey = debugKeyDown(SDL_SCANCODE_B);
@@ -548,6 +564,10 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
 // No host input at all in a build without SDL: there is no window to read and no controller to open,
 // so the mask is "nothing pressed" and no debug-key edge can exist.
 bool psx::input::HostInput::actionDown(std::string_view) const {
+  return false;
+}
+
+bool psx::input::HostInput::skipKeyDown() const {
   return false;
 }
 

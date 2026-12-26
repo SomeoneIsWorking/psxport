@@ -22,6 +22,7 @@ class Form;
 
 namespace psx::ui {
 class MenuDocument;
+class MenuPrompts;
 class RmlUiLibrary;
 class StageBand;
 } // namespace psx::ui
@@ -39,7 +40,7 @@ public:
   void init(psx::ui::RmlUiLibrary &library, psx::present::PixelSize sink);
   void shutdown();
 
-  // Feed every SDL event (ESC toggles the menu; F1 debugger). Safe if not inited.
+  // Feed every SDL event (ESC goes back or out; F1 debugger). Safe if not inited.
   void event(const SDL_Event *e);
   // CPU-side per-frame update (RmlUi context + live row/readout refresh). Safe if not inited.
   void newFrame();
@@ -55,8 +56,11 @@ public:
   }
   bool visible() const;
   void setVisible(bool v);
-  // What Esc does: opens the menu, goes back a level, or closes it. Nothing where the title owns its visibility.
-  void toggleMenu();
+  // Esc, the controller's menu button and the touch screen's: the open menu goes back a level or closes; with none open
+  // the press goes to the game first (psx::input::EscapeKey). Nothing where the title owns its visibility.
+  void escape();
+  // The player's own way in, which holds the game still (psx::frame::MenuPause).
+  void openByPlayer();
   // The menu is open because the player asked for it, not the game.
   bool openedByPlayer() const {
     return mByPlayer && visible();
@@ -92,6 +96,9 @@ public:
   // A few words in the same corner, for as long.
   void showNotice(std::string_view text);
   static constexpr int kAutosaveIconPresents = 120;
+  // The key or button that skips the movie or scene shown, there until it is hidden.
+  void showSkipPrompt();
+  void hideSkipPrompt();
 
   // Every tab, pane and row with its live value, to the log (control channel `menu`).
   void dumpMenu() const;
@@ -99,7 +106,8 @@ public:
   std::string revealMenuRow(std::string_view id);
 
 private:
-  void showCorner(std::string_view text, bool card);
+  enum class Corner : std::uint8_t { Card, Words, Prompt };
+  void showCorner(std::string_view text, Corner kind, int presents);
   bool takeListenedKey(const SDL_Event &e);
   bool mInited = false;
   bool mByPlayer = false;
@@ -120,5 +128,7 @@ private:
   lucent::perf::OperationMeter::Operation mDrawWork = 0;
 
   void *mAutosave = nullptr; // Rml::ElementDocument*, loaded on first use
+  std::unique_ptr<psx::ui::MenuPrompts> mCornerPrompts;
+  bool mSkipPrompt = false;  // what the corner shows
   int mAutosavePresents = 0; // left to show it for
 };

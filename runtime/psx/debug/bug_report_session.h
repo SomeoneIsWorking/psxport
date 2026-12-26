@@ -45,6 +45,10 @@ class BugReportSession {
 public:
   // Ask for a report at the next frame boundary. Repeated requests before it opens are one report.
   void request();
+  // A report is asked for and its form is not up yet.
+  bool pending() const {
+    return mState != State::Idle;
+  }
 
   // Logic frame `record` was sealed: the device has drawn it into its draw area.
   void frameSealed(Core &core, const psx::present::FrameRecord &record);

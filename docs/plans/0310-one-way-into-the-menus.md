@@ -16,3 +16,19 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
    overlap are disliked.
 4. The key that skips a cutscene was hard to find, and the user still did not know it afterwards; Enter was expected. It was P, seemingly
    because P pauses and pause is the pad's Start. Keys are chosen for what the player does, never carried over from the pad's button.
+
+## Design
+
+- **One way in.** Esc skips, else pauses the game with its own pause menu, else goes back one step, and opens the port's menu only
+  where the game has none of these: `docs/ui-architecture.md`, The one way out. Every title's pause menu has an OPTIONS row that opens the port's
+  menu, where the saves and Quit game are. The controller's menu button and the touch screen's do the same.
+- **Skipping** is Esc, Enter, Space, and A, B or Start on a controller, with the key named in the corner as a movie begins.
+- **Default keys** follow what the player does. The I, J, K, L diamond and Right Shift, which stood for the pad's face buttons and Select, go
+  where a better key does the same; a title with a mouse keeps J as the attack for play without one. P stays a second pause key. Keys a
+  player has set stay as set.
+- **Game speed** is a page under Gameplay in every title's menu; the key's row is in Controls.
+- **A bug report** can be filed over the open menu, which stays on the picture and is there again afterwards.
+
+## Progress
+
+- Done in psxport and Toy Story 2 (2026-12-26): all of the above, seen in runs from the user's reported state and from boot.

@@ -5,7 +5,7 @@
 </head>
 <body>
 	<!-- RmlOverlay::showAutosaveIcon shows the card and "Saving" while a title's autosave is written, and
-	     RmlOverlay::showNotice a few words without the card. -->
-	<div id="autosave"><div id="card"><div id="label"></div></div><span id="notice">Saving</span></div>
+	     RmlOverlay::showNotice a few words without the card, showSkipPrompt the key that skips. -->
+	<div id="autosave"><div id="card"><div id="label"></div></div><span id="prompt"><glyph button="cross"/></span><span id="notice">Saving</span></div>
 </body>
 </rml>

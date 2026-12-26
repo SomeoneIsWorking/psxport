@@ -44,6 +44,14 @@ bool Pad::actionDown(std::string_view id) const {
   return !mPlayerInputSuppressed && !replaying() && mHost.actionDown(id);
 }
 
+void Pad::escape() {
+  if (replaying()) {
+    game->rml_overlay.openByPlayer(); // the replay owns the game's buttons
+  } else {
+    mEscape.press();
+  }
+}
+
 void Pad::pumpHostInput() {
   if (!mPlayerInputSuppressed) {
     mHost.keys().useLayout(game->core.runtime.keyLayout(), game->core.runtime.quickSaves());
@@ -82,6 +90,9 @@ void Pad::pumpHostInput() {
       mPlayerInputSuppressed || replaying() ? psx::input::StickAxes{} : pads.rightSticks[0];
   mCameraStick = psx::input::cameraLookFrom(
       {.x = psx::input::stickDeflection(camera.x), .y = -psx::input::stickDeflection(camera.y)});
+  if (!mPlayerInputSuppressed && !replaying()) {
+    buttons = mEscape.apply(*game, mHost, buttons);
+  }
   // The debug keys act on the one Game the host gave the player's input.
   if (mPlayerInputSuppressed) {
     return;
