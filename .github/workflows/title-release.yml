@@ -20,6 +20,11 @@ on:
         required: false
         type: string
         default: linux windows macos
+      framework:
+        description: The psxport commit (full hash) the packages are built with; defaults to main
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -57,6 +62,14 @@ jobs:
           version: "0.10.12"
       - name: Resolve the framework
         run: uv run --no-project https://raw.githubusercontent.com/SomeoneIsWorking/psxport/main/tools/psxport_fetch.py --auto
+      - name: Take the framework commit asked for
+        if: inputs.framework != ''
+        env:
+          FRAMEWORK: ${{ inputs.framework }}
+        run: |
+          git -C external/psxport fetch --depth 1 origin "${FRAMEWORK}"
+          git -C external/psxport checkout --detach FETCH_HEAD
+          git -C external/psxport submodule update --depth 1
       - name: Build and package the AppImage in the Ubuntu 22.04 container
         run: >-
           uv run --frozen python external/psxport/tools/port/appimage_container.py --engine docker
@@ -88,6 +101,14 @@ jobs:
           version: "0.10.12"
       - name: Resolve the framework
         run: uv run --no-project https://raw.githubusercontent.com/SomeoneIsWorking/psxport/main/tools/psxport_fetch.py --auto
+      - name: Take the framework commit asked for
+        if: inputs.framework != ''
+        env:
+          FRAMEWORK: ${{ inputs.framework }}
+        run: |
+          git -C external/psxport fetch --depth 1 origin "${FRAMEWORK}"
+          git -C external/psxport checkout --detach FETCH_HEAD
+          git -C external/psxport submodule update --depth 1
       - name: Install the build host's tools
         run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
@@ -129,6 +150,14 @@ jobs:
           version: "0.10.12"
       - name: Resolve the framework
         run: uv run --no-project https://raw.githubusercontent.com/SomeoneIsWorking/psxport/main/tools/psxport_fetch.py --auto
+      - name: Take the framework commit asked for
+        if: inputs.framework != ''
+        env:
+          FRAMEWORK: ${{ inputs.framework }}
+        run: |
+          git -C external/psxport fetch --depth 1 origin "${FRAMEWORK}"
+          git -C external/psxport checkout --detach FETCH_HEAD
+          git -C external/psxport submodule update --depth 1
       - name: Install the build host's tools
         run: |
           brew install ninja shaderc spirv-cross

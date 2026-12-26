@@ -10,7 +10,7 @@ owner, and `docs/appimage.md` the title identity, version and content audit (`to
 | `tools/port/release_platform.py` | that provisioning under psxport's dependency root |
 | `tools/port/consumer_build.py --platform macos` | the title's build in `build/macos`, natively for the Mac's own architecture (arm64 on Apple silicon) |
 | `tools/port/macos_package.py` | `<Name>-<version>-macos-<arch>.zip` (`arm64` or `x86_64`) holding `<Name>.app`, signed ad hoc, and beside it the title's `recomplauncher.json` when it has one |
-| `.github/workflows/title-release.yml` `macos` | the same build and package on `macos-15` (`arm64`) and on `macos-15-intel` (`x86_64`), each uploaded to the title's release |
+| `.github/workflows/title-release.yml` `macos` | the same build and package on `macos-15` (`arm64`) and on `macos-15-intel` (`x86_64`), each uploaded to the title's release; the input `framework` names a psxport commit other than `main`, which a title offers as an input of its own `release.yml` (`psx-crash`) |
 
 ## Inputs and outputs
 In: a clean title commit, its desktop entry (`Name=`, app id, SVG icon) and licence. Out:
