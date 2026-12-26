@@ -50,8 +50,8 @@ private:
   int pressTurns_ = 0;
   int pauseTurns_ = 0;
   std::uint64_t promptEnds_ = 0; // the display field
-  bool skipping_ = false; // a skippable screen is up
-  bool released_ = false; // no skip key is left from the screen before it
+  bool skipping_ = false;        // a skippable screen is up
+  bool released_ = false;        // no skip key is left from the screen before it
 };
 
 } // namespace psx::input
