@@ -3,7 +3,7 @@ id: 0194
 title: steady-state CPU work the player never sees
 status: resolved
 created: 2026-10-28
-updated: 2026-12-05
+updated: 2026-12-26
 ---
 
 # 0194: steady-state CPU work the player never sees
@@ -80,3 +80,9 @@ before and after, Tekken 3 3000 fields and Vagrant Story 6000 fields, and so are
 - SPU emulation 2-7% and CHD hunk decoding on its worker threads 2-3%; neither has a subsystem doc.
 - Allocations: issue 0175 (guest execution) and psx-crash-bash 0046 (its producers).
 - SDL3 GPU has no timestamp queries, so there is no GPU time per pass.
+
+## Residency lookups (2026-12-26)
+`ImageCatalog::resolve`, asked on every host dispatch, walked every code image ever loaded, dropped ones too; those now sit in
+a list of their own that only `describe` reads. psx-crash, instructions per logic frame after one warp: Crash 1 and the light
+scenes the same within 0.1 M, Crash 2 0x0A 59.2 M to 58.9 M, Crash 3 0x13 117.3 M to 117.1 M. The old walk grew with each
+load, so a long session gains more; that was not measured.

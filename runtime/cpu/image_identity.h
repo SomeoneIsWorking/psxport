@@ -68,7 +68,6 @@ private:
     std::vector<GuestAddressRange> ranges;
     std::uint64_t contentIdentity = 0;
     ImageIdentity identity;
-    bool active = false;
   };
 
   void changed() {
@@ -76,8 +75,11 @@ private:
     dispatchEpoch_.advance();
   }
 
+  void retire(std::vector<Entry>::iterator entry);
+
   DispatchEpoch &dispatchEpoch_;
-  std::vector<Entry> entries_;
+  std::vector<Entry> entries_; // the active residencies, oldest first: `resolve` walks them on every host dispatch
+  std::vector<Entry> retired_; // the inactive ones, kept only for `describe`
   std::uint64_t nextId_ = 1;
   std::uint64_t nextGeneration_ = 1;
   std::uint64_t revision_ = 0;

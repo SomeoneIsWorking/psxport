@@ -11,7 +11,7 @@ namespace psx::cpu {
 ImageIdentity ImageCatalog::activate(std::string_view name, GuestAddressRange range, std::uint64_t contentIdentity) {
   const ImageIdentity identity{nextId_++, nextGeneration_++};
   changed();
-  entries_.push_back({std::string(name), {range}, contentIdentity, identity, true});
+  entries_.push_back({std::string(name), {range}, contentIdentity, identity});
   return identity;
 }
 
@@ -20,7 +20,7 @@ std::size_t ImageCatalog::subtractRange(ImageIdentity identity, GuestAddressRang
     throw std::invalid_argument("image range subtraction requires a valid physical range");
   }
   const auto entry = std::find_if(entries_.begin(), entries_.end(), [identity](const Entry &candidate) {
-    return candidate.active && candidate.identity == identity;
+    return candidate.identity == identity;
   });
   if (entry == entries_.end()) {
     return 0u;
@@ -40,19 +40,22 @@ std::size_t ImageCatalog::subtractRange(ImageIdentity identity, GuestAddressRang
     }
   }
   entry->ranges = std::move(surviving);
-  entry->active = !entry->ranges.empty();
+  const std::size_t count = entry->ranges.size();
+  if (count == 0) {
+    retire(entry);
+  }
   changed();
-  return entry->ranges.size();
+  return count;
 }
 
 bool ImageCatalog::deactivate(ImageIdentity identity) {
   const auto entry = std::find_if(entries_.begin(), entries_.end(), [identity](const Entry &candidate) {
-    return candidate.active && candidate.identity == identity;
+    return candidate.identity == identity;
   });
   if (entry == entries_.end()) {
     return false;
   }
-  entry->active = false;
+  retire(entry);
   changed();
   return true;
 }
@@ -63,7 +66,7 @@ std::optional<ImageIdentity> ImageCatalog::resolve(std::uint32_t guestAddress) c
   // module to cover part of a still-resident executable and makes unload
   // reveal the underlying image again without address-only collisions.
   for (auto entry = entries_.rbegin(); entry != entries_.rend(); ++entry) {
-    if (!entry->active || std::none_of(entry->ranges.begin(), entry->ranges.end(), [physical](GuestAddressRange range) {
+    if (std::none_of(entry->ranges.begin(), entry->ranges.end(), [physical](GuestAddressRange range) {
           return range.containsPhysical(physical);
         })) {
       continue;
@@ -78,9 +81,6 @@ std::optional<ImageIdentity> ImageCatalog::resolve(GuestAddressRange physicalRan
     return std::nullopt;
   }
   for (auto entry = entries_.rbegin(); entry != entries_.rend(); ++entry) {
-    if (!entry->active) {
-      continue;
-    }
     for (const GuestAddressRange part : entry->ranges) {
       if (part.end <= physicalRange.begin || part.begin >= physicalRange.end) {
         continue;
@@ -97,17 +97,13 @@ std::optional<ImageIdentity> ImageCatalog::resolve(GuestAddressRange physicalRan
 }
 
 std::size_t ImageCatalog::activeCount() const {
-  return std::count_if(entries_.begin(), entries_.end(), [](const Entry &entry) {
-    return entry.active;
-  });
+  return entries_.size();
 }
 
 std::vector<ImageDescription> ImageCatalog::activeResidencies() const {
   std::vector<ImageDescription> active;
   for (const Entry &entry : entries_) {
-    if (entry.active) {
-      active.push_back({entry.name, entry.contentIdentity, entry.ranges});
-    }
+    active.push_back({entry.name, entry.contentIdentity, entry.ranges});
   }
   return active;
 }
@@ -118,33 +114,32 @@ void ImageCatalog::adopt(std::span<const ImageDescription> residencies) {
            entry.ranges == residency.ranges;
   };
   std::size_t kept = 0;
-  bool matching = true;
-  for (Entry &entry : entries_) {
-    if (!entry.active) {
-      continue;
-    }
-    if (matching && kept < residencies.size() && same(entry, residencies[kept])) {
-      kept++;
-      continue;
-    }
-    matching = false;
-    entry.active = false;
+  while (kept < entries_.size() && kept < residencies.size() && same(entries_[kept], residencies[kept])) {
+    kept++;
+  }
+  while (entries_.size() > kept) {
+    retire(entries_.end() - 1);
   }
   for (const ImageDescription &residency : residencies.subspan(kept)) {
-    entries_.push_back(
-        {residency.name, residency.ranges, residency.contentIdentity, {nextId_++, nextGeneration_++}, true});
+    entries_.push_back({residency.name, residency.ranges, residency.contentIdentity, {nextId_++, nextGeneration_++}});
   }
   changed();
 }
 
 std::optional<ImageDescription> ImageCatalog::describe(ImageIdentity identity) const {
-  const auto entry = std::find_if(entries_.begin(), entries_.end(), [identity](const Entry &candidate) {
-    return candidate.identity == identity;
-  });
-  if (entry == entries_.end()) {
-    return std::nullopt;
+  for (const std::vector<Entry> *held : {&entries_, &retired_}) {
+    for (const Entry &entry : *held) {
+      if (entry.identity == identity) {
+        return ImageDescription{entry.name, entry.contentIdentity, entry.ranges};
+      }
+    }
   }
-  return ImageDescription{entry->name, entry->contentIdentity, entry->ranges};
+  return std::nullopt;
+}
+
+void ImageCatalog::retire(std::vector<Entry>::iterator entry) {
+  retired_.push_back(std::move(*entry));
+  entries_.erase(entry);
 }
 
 std::uint64_t ImageCatalog::revision() const {
