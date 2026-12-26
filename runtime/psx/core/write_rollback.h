@@ -53,13 +53,7 @@ public:
   }
   // True when every open run keeps the store, so it outlives them all.
   bool note(std::uint8_t *at, std::uint32_t width) {
-    // The newest whole first: a replay restores its packet pools after the scratchpad and stack.
-    for (std::size_t whole = wholes_.size(); whole-- > runs_.back().wholes;) {
-      if (at >= wholes_[whole].at && at + width <= wholes_[whole].at + wholes_[whole].bytes) {
-        return false;
-      }
-    }
-    return log(at, width);
+    return !insideWhole(at, width, runs_.back().wholes, wholes_.size()) && log(at, width);
   }
   void rollBack() {
     const std::size_t inner = runs_.size() - 1;
@@ -86,12 +80,14 @@ public:
       return;
     }
     wholes_.resize(run.wholes);
-    // What this run kept is still the outer run's to put back.
+    // What this run kept is still the outer run's to put back; inside the outer run's whole ranges their copy does
+    // that, and it is older than these stores.
+    const std::size_t outerWholes = runs_[inner - 1].wholes;
     std::size_t entry = run.entries;
     std::size_t held = run.held;
     for (std::size_t i = run.entries; i < entries_.size(); ++i) {
       const Entry moved = entries_[i];
-      if (!kept(moved)) {
+      if (!kept(moved) || insideWhole(moved.at, moved.width, outerWholes, run.wholes)) {
         continue;
       }
       entries_[entry] = moved;
@@ -110,6 +106,17 @@ public:
   }
 
 private:
+  // The newest whole first: a replay restores its packet pools after the scratchpad and stack.
+  [[nodiscard]] bool
+  insideWhole(const std::uint8_t *at, std::uint32_t width, std::size_t firstWhole, std::size_t endWhole) const {
+    for (std::size_t whole = endWhole; whole-- > firstWhole;) {
+      if (at >= wholes_[whole].at && at + width <= wholes_[whole].at + wholes_[whole].bytes) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // A guest store is a byte, a halfword or a word; those copy inline, without a call into the C library.
   static void copyBytes(void *to, const void *from, std::uint32_t width) {
     switch (width) {
