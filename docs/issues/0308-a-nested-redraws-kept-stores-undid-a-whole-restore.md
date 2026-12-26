@@ -19,4 +19,4 @@ it that keeps one byte) left the replay's byte before and the first one after.
 
 Seen in Crash 1 with its pool restored whole (scenes 0x0F and 0x2C, objects past the 4:3 edge): a butterfly lost most of its
 polygons for one picture; after the fix 241 pictures of three levels equal those of the logged pool. psx-tomba is the other
-title that restores its pool whole; it was not run for this.
+title that restores its pool whole: 243 pictures of three Tomba! 2 areas are the same with and without the fix.
