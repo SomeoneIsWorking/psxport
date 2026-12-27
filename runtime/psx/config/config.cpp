@@ -442,9 +442,14 @@ Config Config::fromEnvironment() {
   }
 #else
   // APPDIR is inherited by whatever an AppImage launches, so it names our package only if it holds our executable.
-  const std::filesystem::path root(lucent::config::text("APPDIR"));
+  // executable_path() is the kernel's resolved name, so resolve APPDIR too: a launcher may spell it through a symlink
+  // (/home is a link to /var/home on Fedora Atomic and Bazzite).
+  const std::filesystem::path named(lucent::config::text("APPDIR"));
+  std::error_code unresolved;
+  const std::filesystem::path root =
+      named.is_absolute() ? std::filesystem::canonical(named, unresolved) : std::filesystem::path();
   const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
-  if (root.is_absolute() && executable) {
+  if (!root.empty() && executable) {
     const std::filesystem::path inside = executable->lexically_relative(root);
     if (!inside.empty() && *inside.begin() != "..") {
       config.package = Package{root, root / "usr" / "share" / "psxport"};
