@@ -32,4 +32,4 @@ Not started (2026-12-27). It follows 0310.
 - Titles add options of their own (`TitleSettings`); the same rule and test cover them.
 - The preset shown is worked out from the values, never stored, so a settings file of an older release reads as Custom, Vanilla or Revamped by
   itself.
-- Revamped also turns on extras a title has, off in Vanilla: the box counter in Crash 1 and 2 (psx-crash plan 0083) is one.
+- Revamped also turns on extras a title has, off in Vanilla: the box counter in Crash 1 and 2 (psx-crash plan 0085) is one.
