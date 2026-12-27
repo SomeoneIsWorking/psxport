@@ -70,7 +70,7 @@ std::uint16_t EscapeKey::skip(Game &game, const HostInput &host, std::uint16_t d
     pressTurns_ = kPressTurns;
   }
   if ((released_ && held) || pressTurns_ > 0) {
-    down |= kButtonStart;
+    down |= game.core.runtime.skipButton(game.core);
   }
   if (pressTurns_ > 0) {
     --pressTurns_;

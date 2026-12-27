@@ -15,6 +15,7 @@
 #include "field_cadence.h"
 #include "guest_address_range.h"
 #include "guest_packet_pool_windows.h"
+#include "host_input.h"
 #include "input_phase.h"
 #include "key_layout.h"
 #include "pad_delivery.h"
@@ -189,10 +190,13 @@ public:
   virtual psx::input::EscapeStep escapeStep(Core &) const {
     return {};
   }
-  // A scene or screen besides a native movie that Start ends; then Esc, Enter, Space and the controller's A and B are
-  // Start too, and the corner names the key.
+  // A scene or screen besides a native movie that one button ends; then Esc, Enter, Space and the controller's Start, A
+  // and B are that button too, and the corner names the key.
   virtual bool skippable(Core &) const {
     return false;
+  }
+  virtual std::uint16_t skipButton(Core &) const {
+    return psx::input::kButtonStart;
   }
   // A screen that takes Start alone, such as PRESS START: there Confirm presses Start too.
   virtual bool waitsForStart(Core &) const {

@@ -145,7 +145,7 @@ Esc, the pad's menu button and the touch screen's do one thing at a time, the fi
 | on screen | Esc |
 |---|---|
 | the bug report form, a row waiting for a key, a page of the port's menu | leaves it, one step |
-| a native movie, or a scene the title says Start ends (`GameRuntime::skippable`) | skips it |
+| a native movie, or a scene the title says a button ends (`GameRuntime::skippable`, `skipButton`) | skips it |
 | the game in play (`GameRuntime::escapeStep`: `Pause`) | the game's own pause; its OPTIONS row opens the port's menu |
 | the game's pause or another menu of its own (`Back`) | back one step, by the game's own button |
 | anything else (`PortMenu`, the default) | the port's menu |

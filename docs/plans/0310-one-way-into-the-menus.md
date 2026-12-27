@@ -38,3 +38,6 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
   rules go back a page, and open the port's menu on the first; the other player's pause in Tekken 3 opens the port's menu. At a screen that
   takes Start alone Confirm presses it too (`GameRuntime::waitsForStart`, Spider-Man's PRESS START).
 - Left: Vagrant Story, which has no plain pause. Esc opens the port's menu there; its Game speed page and its default keys are not done.
+- 2026-12-27: `skipButton`, for a scene that leaves on another button than Start; Crash 1, 2 and 3 leave every film, demo and
+  talking head on any skip key (psx-crash issue 0084 names what cannot be left). Spyro 1's Options row opens the port's
+  menu, and Spider-Man 2 pauses and goes on with Esc, both seen in play.
