@@ -194,6 +194,10 @@ public:
   virtual bool skippable(Core &) const {
     return false;
   }
+  // A screen that takes Start alone, such as PRESS START: there Confirm presses Start too.
+  virtual bool waitsForStart(Core &) const {
+    return false;
+  }
   // The title's own touch controls; one that names none gets a PlayStation pad drawn on the screen.
   virtual psx::input::TouchLayout touchLayout() const {
     return {};

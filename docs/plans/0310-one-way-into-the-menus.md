@@ -32,3 +32,8 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
 ## Progress
 
 - Done in psxport and Toy Story 2 (2026-12-26): all of the above, seen in runs from the user's reported state and from boot.
+- Every other title but Vagrant Story (2026-12-27), each seen in a hidden run: Esc in play, on the pause menu's rows and at the title, and one
+  skipped card or movie. Three answers are not the plain ones: Crash 1's pause has no menu, so Esc opens the port's menu there; Crash Bash's
+  rules go back a page, and open the port's menu on the first; the other player's pause in Tekken 3 opens the port's menu. At a screen that
+  takes Start alone Confirm presses it too (`GameRuntime::waitsForStart`, Spider-Man's PRESS START).
+- Left: Vagrant Story, which has no plain pause. Esc opens the port's menu there; its Game speed page and its default keys are not done.

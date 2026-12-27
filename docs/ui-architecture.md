@@ -156,6 +156,8 @@ pause with nothing for 40 input turns, the port's menu opens instead.
 While something can be skipped, Enter, Space and a controller's A, B and Start skip it too, whatever they are bound to, once they have
 been up since it began. The corner names the key for the first four seconds (`RmlOverlay::showSkipPrompt`).
 
+On a screen that takes Start alone, such as PRESS START, Confirm presses Start too (`GameRuntime::waitsForStart`).
+
 B files a bug report over an open menu too: the menu stays under the form and is on the screenshot.
 
 ## Pads and button prompts

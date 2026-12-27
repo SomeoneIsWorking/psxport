@@ -20,6 +20,9 @@ std::uint16_t EscapeKey::apply(Game &game, const HostInput &host, std::uint16_t 
     game.rml_overlay.hideSkipPrompt();
   }
 
+  if ((down & kButtonCross) != 0 && core.runtime.waitsForStart(core)) {
+    down |= kButtonStart;
+  }
   if (asked_) {
     asked_ = false;
     const EscapeStep step = core.runtime.escapeStep(core);
