@@ -28,6 +28,7 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
   player has set stay as set.
 - **Game speed** is a page under Gameplay in every title's menu; the key's row is in Controls.
 - **A bug report** can be filed over the open menu, which stays on the picture and is there again afterwards.
+- **Crash 1** (user, 2026-12-27): Esc opening the port's menu there is accepted, provided it skips every cutscene as elsewhere.
 
 ## Progress
 
