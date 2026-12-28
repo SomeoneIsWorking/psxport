@@ -1,7 +1,7 @@
 ---
 id: 0312
 title: Started by a launcher from a linked folder, the port closes without a window
-status: open
+status: in-progress
 symptom: started by RecompLauncher on Bazzite, the port exits with code 0 after about a second and never shows a window
 state_items: []
 tags: [launcher, linux, config]
@@ -20,7 +20,7 @@ Review of the pull request: the whole diff is 7 lines in that function and touch
 `APPDIR` with `canonical` first; a missing or foreign folder still names no package. The fix is at the owner. It has no
 test, and its author ran neither clang-format nor clang-tidy.
 
-Left: build it, add a focused test that starts from a linked folder, then land it with the contributor as author.
+Landed 2026-12-28 with the contributor as author; hosted Linux CI compiled it. Not run here, and it has no test yet (plan 0313, step 3).
 Titles get it by moving their psxport pin and releasing.
 
 Other projects, searched for `APPDIR` on 2026-12-28: self-update, hotel-luigi and the Zelda installer already resolve both
