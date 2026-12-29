@@ -361,6 +361,11 @@ public:
   virtual std::span<const TitleIntSetting> titleIntSettings() const {
     return {};
   }
+  // Whether the menu has the Vanilla, Modern and Reimagined presets (psx::game::Presets); every setting then says what
+  // it is in each (TitleIntSetting::preset).
+  virtual bool offersPresets() const {
+    return false;
+  }
   // Whether the menu offers `value` of `setting` now; a title leaves out a choice the player has not earned. A setting
   // with nothing offered but its first value has no row.
   virtual bool offersTitleSettingValue(Core &core, const TitleIntSetting &setting, long value) const {

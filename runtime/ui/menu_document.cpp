@@ -1,14 +1,12 @@
 #include "menu_document.h"
 
-#include "camera_stick.h"
 #include "config_vars.h"
 #include "game.h"
-#include "game_speed.h"
 #include "hd_texture_rows.h"
 #include "host_input.h"
 #include "key_rows.h"
 #include "mod_row_model.h"
-#include "mouse_look.h"
+#include "preset_rows.h"
 #include "rml_text.h"
 #include "ui_component.h"
 #include "update_rows.h"
@@ -41,7 +39,7 @@ constexpr std::string_view kRestoreAutosave = "restore_autosave_";
 
 // A title's declared settings: adjust rows with this id prefix, added under `#title_settings` on the Mods tab, which a
 // title with none does not have.
-constexpr std::string_view kTitleSettingPrefix = "title:";
+constexpr std::string_view kTitleSettingPrefix = psx::game::kTitleSettingRow;
 constexpr const char *kTitleSettingsHostId = "title_settings";
 // The title's debug menu rows and the About lines.
 constexpr const char *kTitleDebugHostId = "title_debug";
@@ -75,12 +73,14 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
     set_markup(host, KeyRows::markup(*mGame));
   }
 
+  PresetRows::author(*mDoc, mGame);
   HdTextureRows::author(*mDoc, mDoc->QuerySelector("tab-bar") == nullptr);
 
   // Before the first tab selection below, which refreshes them.
   mReadouts = &adopt<MenuReadouts>(mDoc, mGame);
   adopt<UpdateRows>(mDoc, mGame);
   adopt<HdTextureRows>(mDoc, mGame);
+  adopt<PresetRows>(mDoc, mGame);
   adopt<MenuPrompts>(mDoc, mGame != nullptr ? &mGame->hostInput.glyphs() : nullptr);
 
   if (Rml::Element *bar = mDoc->QuerySelector("tab-bar")) {
@@ -141,13 +141,8 @@ void MenuDocument::drop_debug_page() {
 }
 
 std::array<std::span<const psx::game::TitleIntSetting>, 4> MenuDocument::title_settings() const {
-  if (!mGame) {
-    return {};
-  }
-  return {mGame->runtime.titleIntSettings(),
-          psx::input::cameraStickSettings(mGame->runtime.cameraStickAxes()),
-          mGame->runtime.mouseLook() ? psx::input::mouseLookSettings() : std::span<const psx::game::TitleIntSetting>(),
-          psx::frame::GameSpeed::settings()};
+  return mGame != nullptr ? psx::game::declaredSettings(mGame->runtime)
+                          : std::array<std::span<const psx::game::TitleIntSetting>, 4>{};
 }
 
 std::optional<psx::game::TitleSettingRow> MenuDocument::find_title_setting_row(std::string_view id) const {
@@ -236,6 +231,11 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
   mShownIds.insert(shown);
   if (UpdateRows::knows(shown)) {
     return UpdateRows::bind(shown, mGame);
+  }
+  if (PresetRows::knows(shown)) {
+    return PresetRows::bind(shown, mGame, [this] {
+      open_page(PresetRows::kPage);
+    });
   }
   if (HdTextureRows::knows(shown)) {
     return HdTextureRows::bind(shown, mGame);

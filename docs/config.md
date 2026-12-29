@@ -85,7 +85,7 @@ A set variable resolves exactly as a `BoolVar`'s environment layer does (`lucent
 at runtime is not config: 60 fps lives in `Mods::fps60` (`game.mods`), seeded from the settings file's
 `fps60=` line and overridden for the run by `Config::fps60`, which is never saved. A shown window's run (the
 player's) defaults to `aspect=3` (match the sink) and `fps60` on, so a player with no settings file gets the widened,
-interpolated picture in the fullscreen window; a hidden run keeps 4:3 and fps60 off unless its settings name them. Checked 2026-12-15 on Tomba! 2: a hidden run with `aspect=1`, `fps60=0`, `ires=2` and `smooth_geometry=1` shows them in the menu, and a menu change rewrites the file with them and no fullscreen default. Native depth is `Mods::depth` (`PSXPORT_DEPTH`, default on; `presentation.md` Depth). Perspective textures are `Mods::perspective` (`PSXPORT_PERSPECTIVE`, default on); steady vertices `Mods::steadyVertices` (`PSXPORT_STEADY_VERTICES`, default on). These three are the port's choice: no menu row, never saved, and a line an older version saved is not read. `dev_menu=1` (`PSXPORT_DEV_MENU`) gives the menu its Debug page. Smooth geometry is `Mods::smoothGeometry` (`smooth_geometry=` line, `PSXPORT_SMOOTH_GEOMETRY`, default off) with its crease angle `Mods::smoothCrease` (`smooth_crease=` degrees, `PSXPORT_SMOOTH_CREASE`, default 65; `presentation.md` Smooth geometry). The title selector's
+interpolated picture in the fullscreen window; a hidden run keeps 4:3 and fps60 off unless its settings name them. Checked 2026-12-15 on Tomba! 2: a hidden run with `aspect=1`, `fps60=0`, `ires=2` and `smooth_geometry=1` shows them in the menu, and a menu change rewrites the file with them and no fullscreen default. Native depth is `Mods::depth` (`PSXPORT_DEPTH`, default on; `presentation.md` Depth). Perspective textures are `Mods::perspective` (`PSXPORT_PERSPECTIVE`, default on); steady vertices `Mods::steadyVertices` (`PSXPORT_STEADY_VERTICES`, default on). These three are the port's choice, off only under the Vanilla preset: no menu row, never saved, and a line an older version saved is not read. `dev_menu=1` (`PSXPORT_DEV_MENU`) gives the menu its Debug page. Smooth geometry is `Mods::smoothGeometry` (`smooth_geometry=` line, `PSXPORT_SMOOTH_GEOMETRY`, default off) with its crease angle `Mods::smoothCrease` (`smooth_crease=` degrees, `PSXPORT_SMOOTH_CREASE`, default 65; `presentation.md` Smooth geometry). The title selector's
 layout is also a settings-file value in `Mods`: `picker_selected_share` (the least fraction of
 the width the selected panel takes, default 0.64; the other side takes the rest), `picker_slant` (seam slant as a fraction of
 the width, 0.1) and `picker_width_response` (fraction of the remaining width travel per frame, 0.25).
@@ -157,6 +157,27 @@ row (`TitleSettingRow`, `forEachTitleSettingRow`): each is a part named by its `
 a part and pass to the tab bar at either end, Cross cycles it. `enh_int(var)` reads it, and reads 0 in a comparison
 run. A setting marked `gameMenu` is shown by the title's own menus instead: the Mods tab leaves it out, and it is
 still declared, clamped and saved like the rest.
+
+### Presets
+
+Vanilla, Modern and Reimagined (plan 0311) set every option they cover at once: `psx::game::Presets`, the first option of the
+menu's root page and the page it opens (`runtime/ui/preset_rows.*`). The preset in use is worked out from the values and never
+stored; values that fit none read Custom. A title has the row once it does two things:
+
+1. `GameRuntime::offersPresets()` answers true. It is false by default, so a title that does nothing has no row.
+2. Every one of its settings says what it is, in `TitleIntSetting::preset` (`runtime/psx/game/preset_values.h`). A title that
+   takes part with a setting that says nothing stops at start with its name in the log.
+
+| `.preset =` | for |
+|---|---|
+| `presetModern(vanilla, modern)` | the artists' own work shown better, or the game easier to handle |
+| `presetReimagined(off, on)` | what the artists did not make |
+| `presetChosen(off)` | a mod that changes how the game plays, an added pack: Vanilla turns it off, the others leave it |
+| `presetLeftAlone()` | keys, volumes, language, the game's own options |
+
+Reimagined is shown only where it turns something on. The Mods rows say theirs in `ModRowModel`'s table. Vanilla also draws 3D as
+the console did (`Mods::drawAsConsole`: slot order, affine textures, whole-pixel vertices, the game's bitmap letters), because
+those have no option of their own.
 
 ## Render path
 

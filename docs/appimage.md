@@ -22,6 +22,8 @@ optionally `<app-id>.metainfo.xml` (required when the licence is not MIT). Out:
 ## Invariants
 - No game content: the packager refuses disc-image suffixes, PS-X EXE headers and any file whose hash a
   title manifest names.
+- AppStream metadata names the title's GitHub page and developer; where `appstreamcli` is installed, any warning from it
+  refuses the package, as the AppImage catalog does.
 - glibc 2.35 at most: every bundled ELF is read with `readelf`; a newer `GLIBC_` need is refused.
 - No C++ runtime dependency: libc++ is linked statically.
 - Update information `gh-releases-zsync|<owner>|<repo>|latest|<Name>-*-x86_64.AppImage.zsync`, read from

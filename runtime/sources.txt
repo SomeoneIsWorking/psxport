@@ -192,6 +192,8 @@ runtime/psx/debug/gpu_perf.cpp
 runtime/psx/frame/frame_time_histogram.cpp # the frame-time distribution gpu_perf reports percentiles from
 runtime/psx/game/infinite_lives.cpp
 runtime/psx/game/mods.cpp
+runtime/psx/game/presets.cpp # Vanilla, Modern and Reimagined over every option
+runtime/psx/game/title_settings.cpp
 runtime/psx/config/config.cpp
 runtime/psx/config/number_text.cpp
 runtime/psx/config/diagnostic_config.cpp # the opt-in diagnostic knobs
@@ -249,6 +251,7 @@ runtime/ui/rmlui_render_gpu.cpp
 runtime/ui/touch_painter.cpp # touch-ui's painter over that renderer
 runtime/ui/rml_text.cpp # DATA -> RML markup boundary (see rml_text.h)
 # ---- runtime/ui: the overlay's component tree. One file pair per responsibility.
+runtime/ui/preset_rows.cpp # the presets: the first option and the page it opens
 runtime/ui/ui_event.cpp # ScopedEventListener — registration IS lifetime
 runtime/ui/ui_component.cpp # Component base + the ONE data->DOM text boundary
 runtime/ui/ui_file_interface.cpp # RmlUi's files: a title's embedded menu, or disk

@@ -32,6 +32,7 @@
 #include "pad_frame_probes.h"
 #include "pad_input.h"
 #include "platform_hle.h"
+#include "presets.h"
 #include "quick_save.h"
 #include "repl.h"
 #include "rmlui_overlay.h"
@@ -105,7 +106,7 @@ public:
   psx::present::GuestPresentationState guestDisplay; // latched only when the title publishes matching guest projection
   psx::present::OutlineText outlineText;             // the title's font cells as outline glyphs (plan 0207)
   psx::present::TextureReplacements textureReplacements; // art standing in for uploaded texels (plan 0204)
-  psx::mods::VisualPack visualPack; // the player's texture and model packs, while Mods::visualPacks is on
+  psx::mods::VisualPack visualPack;        // the player's texture and model packs, while Mods::visualPacks is on
   psx::mods::HdTextures hdTextures{*this}; // the texture packs made for emulators the player chose (plan 0319)
   // A resume replay or a selector scene on its way: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
@@ -117,6 +118,7 @@ public:
   Memcard memcard;          // host-backed 128 KB memory card device (BIOS libcard/libmcrd)
   psx::platform::CardAutosave cardAutosave{memcard, rml_overlay}; // a title's autosave and its backups
   Mods mods;
+  psx::game::Presets presets{*this};  // Vanilla, Modern and Reimagined over the options
   psx::host::SessionRun run;          // whether the title asked to end its run
   psx::frame::SessionControl session; // host-level request to end this Game and show the selector (session_control.h)
   DbgServer dbg_server;               // live TCP debug endpoint (PSXPORT_DEBUG_SERVER=<port>)

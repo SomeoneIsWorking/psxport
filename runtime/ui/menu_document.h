@@ -12,6 +12,7 @@
 //   <select-button open="<pane id>">                             a row that goes into a page (MenuPages)
 //   <pane id="..." title="...">                                  a page; with a <tab-bar>, the Nth tab's
 //   #page_title, #row_help                                       the open page's name and the focused row's help
+//   nothing for the presets                                      the first option and its page (preset_rows.h)
 //   #updates, #update_notice                                    a release's updates (update_rows.h)
 //   #title_settings                                              every title setting no authored row shows
 //   #key_bindings                                               the rows that change the keys (key_rows.h)
@@ -108,7 +109,6 @@ private:
   std::unique_ptr<RowBinding> bind_row(Rml::Element *row) override;
   void on_row_clicked(MenuRow &row) override;
 
-  // The title's own settings, then the framework's mouse rows for a title that looks with the mouse.
   std::array<std::span<const psx::game::TitleIntSetting>, 4> title_settings() const;
   void drop_debug_page();
   void add_title_setting_rows();

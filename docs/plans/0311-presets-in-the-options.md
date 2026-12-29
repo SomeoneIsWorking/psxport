@@ -1,7 +1,7 @@
 ---
 id: 0311
 title: Presets in the options, Vanilla, Modern and Reimagined, in every title
-status: planned
+status: in-progress
 created: 2026-12-26
 ---
 
@@ -37,13 +37,30 @@ picture changes and an untouched settings file reads as Modern.
 | C-12, Toy Story 2 | nothing yet: `CLEAR_VISOR` and `NO_VISOR_REFLECTION` take something away, so they stay the player's own choice |
 | the others | nothing yet; a title with nothing of its own offers Vanilla and Modern only |
 
-Not started (2026-12-29). It follows 0310.
+Step 1 is built (2026-12-30) in psxport, Spyro 1-3, Tomba! 2 and Tomba! 1 (Vanilla and Modern), and waits for the user's look at it. A title
+has the row only once it asks for it (`docs/config.md` Presets). Seen on the Ally: Spyro 1 and Tomba! 2 at one spot in all three,
+Tomba! 1's menu, and Custom after one changed option. Spyro 2 and 3 share Spyro 1's code and were not looked at. No release has it.
 
 ## Order
 
 1. psxport with Spyro and Tomba! 2, the two titles that have all three. The user sees frames of the choice in both before any other title gets it.
 2. After the user's yes, every other title on psxport.
 3. The user's games that do not use psxport are only listed in re-harness, each with what it would need.
+
+## Choices made in step 1
+
+- The row is the first option: in a menu that begins with "Resume" it stands right under it. It opens a page with the presets, where the
+  one under the cursor lists what it would change; choosing it applies it at once.
+- Smooth shapes is by the rule not Modern's, and Reimagined's list above leaves it out. So it stays the player's own choice, like C-12's
+  clear visor: Vanilla turns it off, the others leave it.
+- Vanilla is shown only while the play mods and the packs are off too, since it turns them off. Modern and Reimagined ignore them.
+- The three things without an option that keep 3D steady (depth, straight textures, steady vertices) and the redrawn letters follow the
+  preset in use: off in Vanilla, on in the others and in Custom. The list calls them "Steady 3D".
+- Modern's values are the ones a new player starts with: aspect ratio Auto, resolution Auto, draw distance Far. Any other wide shape or
+  resolution is Custom.
+- The game's own options (message speed, Spyro's active camera, the level map), the hits of a boss fight, the speed-up key and the camera and
+  mouse directions are left alone. The mouse camera is Modern's, like the right stick's.
+- Short loading, skips and autosave have no option, so Vanilla keeps them.
 
 ## Notes for the build
 

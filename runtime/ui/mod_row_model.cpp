@@ -14,6 +14,7 @@ struct ToggleRow {
   const char *const *labels;
   int states;
   int fallback;
+  psx::game::PresetValues preset;
 };
 
 const char *const kOnOff[] = {"Off", "On"};
@@ -29,42 +30,50 @@ const ToggleRow kToggleRows[] = {
      },
      kAspect,
      4,
-     0},
+     0,
+     psx::game::presetModern(ASPECT_4_3, ASPECT_AUTO)},
     {"widescreen",
      [](Mods &m) {
        return &m.widescreen;
      },
      kWidescreen,
      2,
-     0},
+     0,
+     // Vanilla has no extra width to fill.
+     {.declared = true, .modern = WIDESCREEN_EXTEND, .reimagined = WIDESCREEN_EXTEND}},
     {"ires",
      [](Mods &m) {
        return &m.ires;
      },
      kIres,
      9,
-     1},
+     1,
+     psx::game::presetModern(1, 0)},
     {"fps60",
      [](Mods &m) {
        return &m.fps60;
      },
      kOnOff,
      2,
-     0},
+     0,
+     psx::game::presetModern(0, 1)},
     {"smooth_geometry",
      [](Mods &m) {
        return &m.smoothGeometry;
      },
      kOnOff,
      2,
-     0},
+     0,
+     // It bends the artists' own shapes, and no title turns it on for its Reimagined yet (plan 0311).
+     psx::game::presetChosen(0)},
     {"visual_packs",
      [](Mods &m) {
        return &m.visualPacks;
      },
      kOnOff,
      2,
-     0},
+     0,
+     psx::game::presetChosen(0)},
 };
 
 // The window's and the touchscreen's, not Mods fields: one choice for every title the process runs.
@@ -117,6 +126,27 @@ bool ModRowModel::value_text(const Mods &m, std::string_view id, std::string &ou
   }
   out = r->labels[v];
   return true;
+}
+
+int ModRowModel::value(const Mods &m, std::string_view id) {
+  const ToggleRow *r = find_toggle(id);
+  return r != nullptr ? *r->field(const_cast<Mods &>(m)) : 0;
+}
+
+void ModRowModel::set(Mods &m, std::string_view id, int value) {
+  if (const ToggleRow *r = find_toggle(id)) {
+    *r->field(m) = value;
+  }
+}
+
+std::string ModRowModel::label(std::string_view id, int value) {
+  const ToggleRow *r = find_toggle(id);
+  return r != nullptr ? r->labels[value >= 0 && value < r->states ? value : r->fallback] : std::string();
+}
+
+psx::game::PresetValues ModRowModel::preset(std::string_view id) {
+  const ToggleRow *r = find_toggle(id);
+  return r != nullptr ? r->preset : psx::game::presetLeftAlone();
 }
 
 int ModRowModel::states(std::string_view id) {

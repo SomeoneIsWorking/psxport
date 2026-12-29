@@ -21,6 +21,7 @@ headless-operation, content-authoring, and testability requirements; the codemap
     runtime/ui/mod_row_model.{h,cpp}       what a row MEANS (the Mods toggle/adjust tables)
     runtime/ui/title_debug_rows.{h,cpp}    the Debug and About tabs generated from the title's TitleDebugMenu
     runtime/ui/update_rows.{h,cpp}         a release's updates: notice, button, switch, what is new (docs/updates.md)
+    runtime/ui/preset_rows.{h,cpp}         Vanilla, Modern, Reimagined: the first option and its page (docs/config.md Presets)
     runtime/ui/menu_row.{h,cpp}            one <select-button> + its binding (incl. a title's stepped integer setting)
     runtime/ui/menu_pane.{h,cpp}           one tab's page of rows
     runtime/ui/menu_tab_bar.{h,cpp}        the <tab> row and which one is selected

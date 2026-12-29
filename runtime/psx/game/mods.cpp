@@ -95,12 +95,21 @@ void Mods::reload() {
   pickerSlantPerWidth = static_cast<float>(cv_picker_slant.get());
   pickerWidthResponse = static_cast<float>(cv_picker_width_response.get());
   fps60 = temporalInterpolationSupported_ && cv_fps60.get() ? 1 : 0;
-  depth = cv_depth.get() ? 1 : 0;
-  perspective = cv_perspective.get() ? 1 : 0;
-  steadyVertices = cv_steady_vertices.get() ? 1 : 0;
+  drawAsConsole(console_);
   smoothGeometry = cv_smooth_geometry.get() ? 1 : 0;
   smoothCrease = static_cast<float>(std::clamp(cv_smooth_crease.get(), 0.0, 180.0));
   visualPacks = cv_visual_packs.get() ? 1 : 0;
+}
+
+void Mods::drawAsConsole(bool console) {
+  console_ = console;
+  const auto on = [console](const Var<bool> &var) {
+    const bool named = var.has(Layer::Override) || var.has(Layer::Runtime);
+    return var.get() && (named || !console) ? 1 : 0;
+  };
+  depth = on(cv_depth);
+  perspective = on(cv_perspective);
+  steadyVertices = on(cv_steady_vertices);
 }
 
 // Only what the player changed reaches the file; an environment override stays this run's.

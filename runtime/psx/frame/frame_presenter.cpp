@@ -78,8 +78,9 @@ void FramePresenter::commit(Core *core, int guestFields) {
   core->gpuDevice().sealRecord(slot);
   slot.setWindows(present::frameWindows(*core));
   present::classifyCropLayers(*core, slot.entries());
+  core->game->presets.sync();
   present::markGlyphs(core->runtime.outlineFonts(*core),
-                      core->runtime.outlineGlyphs(*core),
+                      core->game->mods.drawsAsConsole() ? nullptr : core->runtime.outlineGlyphs(*core),
                       slot.entries(),
                       core->game->outlineText,
                       core->gpuDevice().vram(),

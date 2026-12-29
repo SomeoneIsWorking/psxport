@@ -2,14 +2,21 @@
 #pragma once
 
 #include "config_var.h"
+#include "preset_values.h"
 #include "stepped_range.h"
 
+#include <array>
 #include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
 
 namespace psx::game {
+
+class GameRuntime;
+
+// A setting's menu row is this and its id.
+inline constexpr std::string_view kTitleSettingRow = "title:";
 
 struct TitleIntSetting {
   const char *id;    // menu row id, unique within the title
@@ -23,6 +30,8 @@ struct TitleIntSetting {
   const char *row = nullptr;
   // The title's own menus show it; the overlay leaves it out.
   bool gameMenu = false;
+  // What it is in Vanilla, Modern and Reimagined; a title that offers them must say (psx::game::Presets).
+  PresetValues preset{};
 
   std::string text() const {
     return text(range.clamp(var->get()));
@@ -74,5 +83,9 @@ template <typename Visit> void forEachTitleSettingRow(std::span<const TitleIntSe
     first += row.parts.size();
   }
 }
+
+// Every setting a title's menu shows: its own, then the framework's for its camera stick, its mouse look and speeding
+// the game up.
+std::array<std::span<const TitleIntSetting>, 4> declaredSettings(const GameRuntime &runtime);
 
 } // namespace psx::game

@@ -26,7 +26,8 @@ TitleIntSetting infiniteLivesSetting() {
           .unit = "",
           .var = &cvInfiniteLives,
           .range = {.min = 0, .max = 1, .step = 1},
-          .labels = kOffOn};
+          .labels = kOffOn,
+          .preset = presetChosen(0)};
 }
 
 SpareLife::SpareLife(Core &core, LifeCount count) : core_(core), count_(count), on_(infiniteLivesOn()) {

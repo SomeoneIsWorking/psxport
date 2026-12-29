@@ -59,3 +59,19 @@ colgroup {
 thead, tbody, tfoot {
 	display: table-row-group;
 }
+
+/* The presets (runtime/ui/preset_rows.h): the preset in use follows its row's name, and the changes stand in two columns.
+   Left and Right do nothing on these rows. */
+select-button.preset key value
+{
+	flex: 0 0 auto;
+}
+select-button.preset:focus value
+{
+	decorator: none;
+}
+.preset-change
+{
+	display: inline-block;
+	width: 50%;
+}

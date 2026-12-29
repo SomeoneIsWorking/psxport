@@ -23,13 +23,15 @@ const std::array<psx::game::TitleIntSetting, 2> kSettings{{
      .unit = "",
      .var = &cvSpeed,
      .range = {.min = 2, .max = 4, .step = 1},
-     .labels = kSpeeds},
+     .labels = kSpeeds,
+     .preset = psx::game::presetLeftAlone()},
     {.id = "speed_up_switch",
      .label = "Speed Up Key",
      .unit = "",
      .var = &cvSwitch,
      .range = {.min = 0, .max = 1, .step = 1},
-     .labels = kKinds},
+     .labels = kKinds,
+     .preset = psx::game::presetLeftAlone()},
 }};
 
 } // namespace

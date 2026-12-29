@@ -19,13 +19,15 @@ const std::array<psx::game::TitleIntSetting, 2> kSettings{{
      .unit = "",
      .var = &cvInvertX,
      .range = {.min = 0, .max = 1, .step = 1},
-     .labels = kOffOn},
+     .labels = kOffOn,
+     .preset = psx::game::presetLeftAlone()},
     {.id = "camera_invert_y",
      .label = "Invert Camera Up/Down",
      .unit = "",
      .var = &cvInvertY,
      .range = {.min = 0, .max = 1, .step = 1},
-     .labels = kOffOn},
+     .labels = kOffOn,
+     .preset = psx::game::presetLeftAlone()},
 }};
 
 } // namespace

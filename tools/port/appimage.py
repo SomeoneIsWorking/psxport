@@ -34,6 +34,7 @@ from xml.sax.saxutils import escape
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from port import desktop_shortcut
+from port.product_updates import origin_repository
 from port.release_package import (
     LAUNCHER_MANIFEST,
     Mismatch,
@@ -173,7 +174,8 @@ class Workspace:
         return target / "AppRun"
 
 
-def prepare_appdir(title: Title, binary: Path, space: Workspace, tools: Mapping[str, Tool]) -> None:
+def prepare_appdir(title: Title, binary: Path, space: Workspace, tools: Mapping[str, Tool],
+                   repository: str) -> None:
     linuxdeploy = space.extract(tools["linuxdeploy"])
     patchelf = space.unpack(tools["patchelf"], "bin/patchelf")
     space.reset(space.appdir)
@@ -201,7 +203,7 @@ def prepare_appdir(title: Title, binary: Path, space: Workspace, tools: Mapping[
     if title.metainfo is not None:
         shutil.copy2(title.metainfo, metainfo / title.metainfo.name)
     else:
-        (metainfo / f"{title.entry.app_id}.metainfo.xml").write_text(generated_metainfo(title, binary.name),
+        (metainfo / f"{title.entry.app_id}.metainfo.xml").write_text(generated_metainfo(title, binary.name, repository),
                                                                     encoding="utf-8")
 
     if title.launcher_manifest is not None:
@@ -215,7 +217,7 @@ def prepare_appdir(title: Title, binary: Path, space: Workspace, tools: Mapping[
     audit_appdir(title, space.appdir)
 
 
-def generated_metainfo(title: Title, binary: str) -> str:
+def generated_metainfo(title: Title, binary: str, repository: str) -> str:
     """AppStream metadata from the desktop entry, for an MIT title with no committed metainfo."""
     if not title.licence.read_text(encoding="utf-8").startswith("MIT License"):
         raise Mismatch(f"{title.licence.name} is not MIT; commit "
@@ -226,6 +228,7 @@ def generated_metainfo(title: Title, binary: str) -> str:
         raise Mismatch(f"{title.entry.source} has no Comment= for the AppStream summary")
     categories = "".join(f"    <category>{escape(category)}</category>\n"
                          for category in desktop_shortcut.field(text, "Categories").split(";") if category)
+    owner = repository.partition("/")[0]
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<component type="desktop-application">\n'
             f"  <id>{title.entry.app_id}</id>\n"
@@ -233,6 +236,9 @@ def generated_metainfo(title: Title, binary: str) -> str:
             f"  <summary>{comment}</summary>\n"
             f"  <metadata_license>CC0-1.0</metadata_license>\n"
             f"  <project_license>MIT</project_license>\n"
+            f'  <developer id="io.github.{escape(owner.lower())}">\n    <name>{escape(owner)}</name>\n  </developer>\n'
+            f'  <url type="homepage">https://github.com/{escape(repository)}</url>\n'
+            f'  <url type="bugtracker">https://github.com/{escape(repository)}/issues</url>\n'
             f"  <description>\n"
             f"    <p>{comment}. The original game is not included: the first launch asks for the player's "
             f"own disc image.</p>\n"
@@ -248,6 +254,10 @@ def audit_appdir(title: Title, appdir: Path) -> None:
     validator = shutil.which("desktop-file-validate")
     if validator is not None:
         run_checked([validator, str(appdir / title.entry.source.name)])
+    # The AppImage catalog refuses a package whose metadata gives this a warning.
+    appstream = shutil.which("appstreamcli")
+    if appstream is not None:
+        run_checked([appstream, "validate-tree", "--no-net", str(appdir)])
     print(f"[appimage] content audit: {files} packaged files, 0 game files")
 
 
@@ -350,7 +360,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tools = load_tools()
         space = Workspace(root / "build" / "package" / "appimage")
         update = update_information(title, args.update_repository) if args.update_repository else None
-        prepare_appdir(title, binary, space, tools)
+        prepare_appdir(title, binary, space, tools, args.update_repository or origin_repository(root))
         if args.max_glibc:
             audit_glibc(space.appdir, parse_glibc(args.max_glibc))
         build_appimage(title, space, args.output or space.work / "out", version, epoch, tools, update)

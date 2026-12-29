@@ -71,6 +71,8 @@ void Game::wireRuntimeMembers() {
   memcard.game = this;
   mods.declareTitleSettings(runtime.titleIntSettings());
   mods.init(runtime.interpolates());
+  presets.requireDeclared();
+  presets.sync();
   core.rsub.mode.setPath(psx::config::render_path());
   lucent::info("render", "render path: {}", psx::present::renderPathName(core.rsub.mode.path()));
   cdc.reset();
