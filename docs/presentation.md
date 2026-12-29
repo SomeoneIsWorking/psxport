@@ -451,7 +451,8 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   to nearer terrain leaves that terrain's depth. A `Model` polygon whose vertices name no model or two draws in
   slot order. `Tested` marks a draw that only reads depth, translucent or not: it draws where nothing that wrote depth
   before it is nearer (Tomba! 2's own sea, whose small tiles the slot order put over or under a cliff's long triangles
-  by the camera's angle).
+  by the camera's angle). `DepthTest::testsGlass` gives the translucent polygons of an opaque draw's mark the same (Toy Story 2's
+  visor and window panes): they are hidden by what lies nearer and textured straight.
 - **Contact within the sort's resolution.** Surfaces that touch within one bin are ordered by the slot
   order, as retail orders them: a later `Polygon` loses only where its true depth lies farther than the
   depth there, and the depth a `Polygon` leaves is its own moved back by its `bin` and its `back`. So the

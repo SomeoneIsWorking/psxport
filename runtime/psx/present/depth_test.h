@@ -38,6 +38,7 @@ struct DepthMark {
   std::uint32_t model = 0;
   bool shadowed = true;
   bool amidCover = false; // an Object a tested CoverRun is drawn over
+  bool glass = false;     // its translucent polygons draw as Tested
 };
 
 class DepthTest {
@@ -58,6 +59,15 @@ public:
     for (Mark &mark : marks_) {
       if (mark.function == function) {
         mark.mark.amidCover = true;
+      }
+    }
+  }
+  // The translucent polygons of the marked `function` (a pane, a visor) only read depth, as a Tested draw's do, and so
+  // take the straight textures its opaque ones have.
+  void testsGlass(std::uint32_t function) {
+    for (Mark &mark : marks_) {
+      if (mark.function == function) {
+        mark.mark.glass = true;
       }
     }
   }
@@ -97,13 +107,15 @@ public:
     const std::optional<DepthMark> marked = find(function);
     return marked && marked->order == DepthOrder::Polygon;
   }
-  // Whether `primitive` is a marked draw's that only reads depth (a Tested mark), translucent or not.
+  // Whether `primitive` is a marked draw's that only reads depth (a Tested mark, translucent or not, or glass).
   [[nodiscard]] bool readsOnly(const DrawPrimitive &primitive) const {
     if (primitive.kind != PrimitiveKind::Polygon) {
       return false;
     }
     const std::optional<DepthMark> marked = find(primitive.site);
-    return marked && (marked->order == DepthOrder::Tested || shown(primitive) < 1.0f) &&
+    return marked &&
+           (marked->order == DepthOrder::Tested || (marked->glass && primitive.semiTransparent) ||
+            shown(primitive) < 1.0f) &&
            std::all_of(primitive.vertices.begin(),
                        primitive.vertices.begin() + primitive.vertexCount,
                        [](const RecordVertex &vertex) {
