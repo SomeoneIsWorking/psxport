@@ -1,6 +1,7 @@
 #include "menu_document.h"
 
 #include "camera_stick.h"
+#include "config_vars.h"
 #include "game.h"
 #include "game_speed.h"
 #include "host_input.h"
@@ -58,6 +59,9 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
     return;
   }
 
+  if (!psx::config::dev_menu()) {
+    drop_debug_page();
+  }
   add_title_setting_rows();
   if (Rml::Element *host = mDoc->GetElementById(kTitleDebugHostId)) {
     set_markup(host, mDebugRows.debugMarkup());
@@ -123,6 +127,14 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
 }
 
 MenuDocument::~MenuDocument() = default;
+
+void MenuDocument::drop_debug_page() {
+  for (const char *selector : {"[open=\"debug\"]", "#debug_tab", "#debug"}) {
+    if (Rml::Element *element = mDoc->QuerySelector(selector)) {
+      element->GetParentNode()->RemoveChild(element);
+    }
+  }
+}
 
 std::array<std::span<const psx::game::TitleIntSetting>, 4> MenuDocument::title_settings() const {
   if (!mGame) {
@@ -313,8 +325,10 @@ void MenuDocument::report_uncovered() const {
       }
     });
   }
-  for (const char *host : {kTitleDebugHostId, kAboutHostId, KeyRows::kHostId, "debug_status", "video_readout"}) {
-    if (mDoc->GetElementById(host) == nullptr) {
+  const bool dev = psx::config::dev_menu();
+  for (const char *host : {kAboutHostId, KeyRows::kHostId, kTitleDebugHostId, "debug_status", "video_readout"}) {
+    const bool debug = host != kAboutHostId && host != KeyRows::kHostId;
+    if ((dev || !debug) && mDoc->GetElementById(host) == nullptr) {
       missing += std::string(" #") + host;
     }
   }

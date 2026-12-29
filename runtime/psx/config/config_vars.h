@@ -68,6 +68,8 @@ void setFullscreen(bool on);
 // The player's saved choice to show the on-screen pad on a touchscreen; PSXPORT_TOUCH_CONTROLS overrides it.
 bool touch_controls();
 void setTouchControls(bool on);
+// Whether the menu has its Debug page; `dev_menu=1` in the settings file or PSXPORT_DEV_MENU. No menu row sets it.
+bool dev_menu();
 // The player's saved choice to look for a newer version once a day; a hidden run looks only with PSXPORT_UPDATE_CHECK.
 bool update_check();
 void setUpdateCheck(bool on);

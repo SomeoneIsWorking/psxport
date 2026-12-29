@@ -75,6 +75,8 @@ Var<std::string> cv_user_data("PSXPORT_USER_DATA", "", kRunOnly);
 Var<bool> cv_bug_report_clip("PSXPORT_BUG_REPORT_CLIP", true, kSaved);
 // Only a shown window reads it, so the player's window opens fullscreen.
 Var<bool> cv_fullscreen("fullscreen", true, {lucent::cvar::Persistence::Saved, "PSXPORT_FULLSCREEN"});
+// The menu's Debug page: warps, sound test and readouts for whoever works on the port.
+Var<bool> cv_dev_menu("dev_menu", false, {lucent::cvar::Persistence::Saved, "PSXPORT_DEV_MENU"});
 Var<bool> cv_touch_controls("touch_controls", true, {lucent::cvar::Persistence::Saved, "PSXPORT_TOUCH_CONTROLS"});
 Var<bool> cv_update_check("update_check", true, {lucent::cvar::Persistence::Saved, "PSXPORT_UPDATE_CHECK"});
 Var<std::string> cv_update_api("PSXPORT_UPDATE_API", "", kRunOnly);
@@ -118,6 +120,7 @@ const Registration kRegistration{
     cv_bug_report_clip,
     cv_fullscreen,
     cv_touch_controls,
+    cv_dev_menu,
     cv_update_check,
     cv_update_api,
     cv_picker_titles,
@@ -367,6 +370,10 @@ long native_frames() {
 
 std::string asset_dir() {
   return cv_asset_dir.get();
+}
+
+bool dev_menu() {
+  return cv_dev_menu.get();
 }
 
 bool fullscreen() {

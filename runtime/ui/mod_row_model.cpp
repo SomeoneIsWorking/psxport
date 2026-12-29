@@ -51,27 +51,6 @@ const ToggleRow kToggleRows[] = {
      kOnOff,
      2,
      0},
-    {"depth",
-     [](Mods &m) {
-       return &m.depth;
-     },
-     kOnOff,
-     2,
-     1},
-    {"perspective",
-     [](Mods &m) {
-       return &m.perspective;
-     },
-     kOnOff,
-     2,
-     0},
-    {"steady_vertices",
-     [](Mods &m) {
-       return &m.steadyVertices;
-     },
-     kOnOff,
-     2,
-     0},
     {"smooth_geometry",
      [](Mods &m) {
        return &m.smoothGeometry;
@@ -111,13 +90,7 @@ bool ModRowModel::available(const Mods &m, std::string_view id) {
   if (id == "fps60") {
     return m.temporalInterpolationSupported();
   }
-  if (id == "widescreen") {
-    return m.cropOffered();
-  }
-  if (id == "perspective") {
-    return m.nativeDepthOffered() && m.depth != 0;
-  }
-  return id != "depth" || m.nativeDepthOffered();
+  return id != "widescreen" || m.cropOffered();
 }
 
 bool ModRowModel::value_text(const Mods &m, std::string_view id, std::string &out) {

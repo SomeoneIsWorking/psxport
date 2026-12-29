@@ -1,7 +1,7 @@
 ---
 id: 0266
 title: Title scenes built from the game's own models
-status: planned
+status: in-progress
 created: 2026-12-23
 ---
 

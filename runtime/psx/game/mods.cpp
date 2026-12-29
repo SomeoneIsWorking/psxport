@@ -18,9 +18,11 @@ Var<long> cv_widescreen("widescreen", WIDESCREEN_EXTEND, {lucent::cvar::Persiste
 Var<long> cv_ires("ires", 1, {lucent::cvar::Persistence::Saved, "PSXPORT_IRES"});
 // PSXPORT_FPS60 is this run's choice at the Override layer; the saved one stays in the file.
 Var<bool> cv_fps60("fps60", false, {lucent::cvar::Persistence::Saved, "PSXPORT_FPS60"});
-Var<bool> cv_depth("depth", true, {lucent::cvar::Persistence::Saved, "PSXPORT_DEPTH"});
-Var<bool> cv_perspective("perspective", false, {lucent::cvar::Persistence::Saved, "PSXPORT_PERSPECTIVE"});
-Var<bool> cv_steady_vertices("steady_vertices", false, {lucent::cvar::Persistence::Saved, "PSXPORT_STEADY_VERTICES"});
+// The port's own choice, on in every title; a value an older version saved is not read. The environment sets them for
+// one run.
+Var<bool> cv_depth("depth", true, {lucent::cvar::Persistence::RunOnly, "PSXPORT_DEPTH"});
+Var<bool> cv_perspective("perspective", true, {lucent::cvar::Persistence::RunOnly, "PSXPORT_PERSPECTIVE"});
+Var<bool> cv_steady_vertices("steady_vertices", true, {lucent::cvar::Persistence::RunOnly, "PSXPORT_STEADY_VERTICES"});
 Var<bool> cv_smooth_geometry("smooth_geometry", false, {lucent::cvar::Persistence::Saved, "PSXPORT_SMOOTH_GEOMETRY"});
 Var<double> cv_smooth_crease("smooth_crease", 65.0, {lucent::cvar::Persistence::Saved, "PSXPORT_SMOOTH_CREASE"});
 Var<bool> cv_visual_packs("visual_packs", false, {lucent::cvar::Persistence::Saved, "PSXPORT_VISUAL_PACKS"});
@@ -73,8 +75,8 @@ void Mods::init(bool interpolates) {
   // Only an explicit request is refused aloud; the player's default asks wherever a title can interpolate.
   const bool requested = cv_fps60.get() && (cv_fps60.has(Layer::Value) || cv_fps60.has(Layer::Override));
   const char *source = cv_fps60.has(Layer::Override) ? "PSXPORT_FPS60"
-                       : cv_fps60.has(Layer::Value)    ? "settings"
-                                                       : "player default";
+                       : cv_fps60.has(Layer::Value)  ? "settings"
+                                                     : "player default";
   if (!temporalInterpolationSupported_ && requested) {
     lucent::warn(
         "fps60", "interpolated 60fps refused: this title declares no temporal interpolation (source: {})", source);
@@ -111,9 +113,6 @@ void Mods::save() const {
   keep(cv_aspect, static_cast<long>(aspect));
   keep(cv_widescreen, static_cast<long>(widescreen));
   keep(cv_ires, static_cast<long>(ires));
-  keep(cv_depth, depth != 0);
-  keep(cv_perspective, perspective != 0);
-  keep(cv_steady_vertices, steadyVertices != 0);
   keep(cv_smooth_geometry, smoothGeometry != 0);
   keep(cv_visual_packs, visualPacks != 0);
   keep(cv_picker_selected_share, pickerSelectedShare);

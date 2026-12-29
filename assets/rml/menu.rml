@@ -10,7 +10,7 @@
 			<tab>Display</tab>
 			<tab id="mods_tab">Mods</tab>
 			<tab>Controls</tab>
-			<tab>Debug</tab>
+			<tab id="debug_tab">Debug</tab>
 			<tab>Game</tab>
 			<tab>About</tab>
 		</tab-bar>
@@ -39,18 +39,13 @@
 			     instead of producing a dead row. The value text is refreshed from live state
 			     by psx::ui::MenuDocument every frame the menu is open. -->
 			<pane>
-				<div id="video_readout" class="readout">render -</div>
-
 				<div class="section-heading">Display</div>
 				<select-button toggle="fullscreen"><key>Fullscreen</key><value>Off</value></select-button>
 				<select-button toggle="touch_controls"><key>Touch Controls</key><value>On</value></select-button>
 				<select-button toggle="aspect"><key>Aspect Ratio</key><value>Vanilla</value></select-button>
 				<select-button toggle="widescreen"><key>Widescreen</key><value>Extend</value></select-button>
-				<select-button toggle="ires"><key>Internal Resolution</key><value>Vanilla</value></select-button>
-				<select-button toggle="fps60"><key>60fps Interpolation</key><value>Off</value></select-button>
-				<select-button toggle="depth"><key>Native Depth</key><value>On</value></select-button>
-				<select-button toggle="perspective"><key>Perspective Textures</key><value>Off</value></select-button>
-				<select-button toggle="steady_vertices"><key>Steady Vertices</key><value>Off</value></select-button>
+				<select-button toggle="ires"><key>Resolution</key><value>Vanilla</value></select-button>
+				<select-button toggle="fps60"><key>60 fps</key><value>Off</value></select-button>
 				<select-button toggle="smooth_geometry"><key>Smooth Geometry</key><value>Off</value></select-button>
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> change &#183; <glyph button="circle"/> close</p>
 			</pane>
@@ -70,7 +65,9 @@
 				<p class="hint"><glyph button="left"/><glyph button="right"/> switch tab &#183; <glyph button="up"/><glyph button="down"/> move &#183; <glyph button="cross"/> then press the new key or button &#183; <glyph button="circle"/> close</p>
 			</pane>
 
-			<pane>
+			<!-- Only with dev_menu on (psx::config::dev_menu); the document drops the page and its tab otherwise. -->
+			<pane id="debug">
+				<div id="video_readout" class="readout">render -</div>
 				<div id="debug_status" class="readout"></div>
 				<!-- Filled from the title's debug menu (psx::game::TitleDebugMenu). -->
 				<div id="title_debug"></div>

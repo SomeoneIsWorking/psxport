@@ -120,7 +120,6 @@ bool TitleSession::boot() {
   // The overrides before the preflight: a title's own registration may be what gives it a finite
   // frame owner.
   runtime.registerOverrides(game);
-  game.mods.offerNativeDepth(core.depthTest.marksAny());
   game.mods.offerCrop(runtime.cropUiLayers(core) != nullptr);
   services_.frameLoop.prepareProduct(game);
   if (!panel_) {

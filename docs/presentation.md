@@ -496,19 +496,19 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   Interiors that meet start a new group, so two members never share a sample at any S.
 - **Interpolation.** In-betweens re-run the title's draw (a replay), so depth is re-projected with the
   vertex and captured with its word; there is no separate depth lerp.
-- **Off.** The `depth` setting (default on, `PSXPORT_DEPTH`, menu "Native Depth") off passes no policy: no
+- **Off.** The `depth` setting (default on, `PSXPORT_DEPTH`, in no menu: plan 0321) off passes no policy: no
   op tests, so no plane is written and the planner and rasterizer take the slot-order path unchanged.
-  The menu row shows only for a title that marks a draw (`Mods::nativeDepthOffered`). Off is the
+  Off is the
   slot-order record picture, which is not the device picture: at 4:3, ires 1, one Toasty portal frame's
   record and device VRAM (same run, same frame) differ in 1,252 of 122,880 pixels by more than 8
   levels, scattered along edges, none in the portal sky (psx-spyro issue 0224).
-- **Perspective textures.** The `perspective` setting (default off, `PSXPORT_PERSPECTIVE`, menu "Perspective
-  Textures", shown while native depth is on) textures each depth-tested triangle perspective-correct instead of the
+- **Perspective textures.** The `perspective` setting (default on, `PSXPORT_PERSPECTIVE`, in no
+  menu) textures each depth-tested triangle perspective-correct instead of the
   console's affine walk, which warps textures across large near polygons. The planner gives each corner the texel
   its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
   record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Untested polygons, sprites and rects
   keep the affine walk; off divides by 1, so the picture is unchanged.
-- **Steady vertices.** The `steady_vertices` setting (default off, `PSXPORT_STEADY_VERTICES`, menu "Steady Vertices")
+- **Steady vertices.** The `steady_vertices` setting (default on, `PSXPORT_STEADY_VERTICES`, in no menu)
   places each RTPS/RTPT vertex at its view position before the GTE truncates it to whole units (IR1, IR2, the Z FIFO),
   so a vertex no longer steps by up to H/z native pixels as the camera turns. Beetle's `TransformXY` takes that
   position from `MultiplyMatrixByVector_PT` while the bound `GteRegs::exactPlaces` is set; guest-visible registers

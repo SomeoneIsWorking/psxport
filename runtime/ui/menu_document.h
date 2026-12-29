@@ -15,7 +15,10 @@
 //   #updates, #update_notice                                    a release's updates (update_rows.h)
 //   #title_settings                                              every title setting no authored row shows
 //   #key_bindings                                               the rows that change the keys (key_rows.h)
-//   #title_debug, #about, #debug_status, #video_readout          filled from the title's debug menu and the renderer
+//   #about                                                       the title's About lines
+//   <pane id="debug"> with #title_debug, #debug_status, #video_readout
+//                                                                the title's debug menu; dropped with its row unless
+//                                                                psx::config::dev_menu
 // A setting or action the document leaves out is an error in the log at load: the menu must cover all of them.
 #ifndef PSXPORT_UI_MENU_DOCUMENT_H
 #define PSXPORT_UI_MENU_DOCUMENT_H
@@ -105,6 +108,7 @@ private:
 
   // The title's own settings, then the framework's mouse rows for a title that looks with the mouse.
   std::array<std::span<const psx::game::TitleIntSetting>, 4> title_settings() const;
+  void drop_debug_page();
   void add_title_setting_rows();
   std::optional<psx::game::TitleSettingRow> find_title_setting_row(std::string_view id) const;
   void report_uncovered() const; // the settings and actions no row shows
