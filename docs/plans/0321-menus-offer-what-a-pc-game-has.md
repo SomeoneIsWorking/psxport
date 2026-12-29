@@ -1,7 +1,7 @@
 ---
 id: "0321"
 title: "The menus offer what a PC game has"
-status: in-progress
+status: done
 created: 2026-12-29
 ---
 
@@ -17,4 +17,4 @@ or the environment, and a player's old choice does not stay behind.
 - **Smooth shapes** moved to Picture where it was the only row left on its page.
 
 Seen, play and menu: Mega Man X4, Spider-Man and Tekken 3 on 2026-12-30, the other titles with their own fixes on 2026-12-29.
-Left: CTR was seen at 4:3 only; look at a race at 16:9 with its next build.
+CTR's races at 16:9 were seen on 2026-12-30.
