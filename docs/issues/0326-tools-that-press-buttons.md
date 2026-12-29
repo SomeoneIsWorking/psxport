@@ -21,3 +21,7 @@ the comparison drivers `tools/oracle/{compare,compare_cores,picture}.py` and the
 
 These verbs push SDL events into the product's own queue and attach SDL's in-process virtual gamepad; nothing leaves the process.
 `menu choose <row>`, added meanwhile, stays: it does what choosing a menu row does, without a key.
+
+Checked on 2026-12-30 with Tomba! 2: a session played with these commands from the title into play, reported with the in-game form (B, Ctrl+Enter),
+then replayed from the report's `repro.pad` and card: guest memory identical at pad frames 300, 1000, 1700 and 2600, on main and in the released v0.4.4;
+`state.bin` loads in both.
