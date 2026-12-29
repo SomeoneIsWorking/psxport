@@ -55,8 +55,13 @@ void HostPackets::refuse(Core &core, std::string_view what, std::uint32_t root, 
       walking_ ? ", inside a walk" : "");
 }
 
-void HostPackets::insert(
-    Core &core, std::uint32_t root, std::uint32_t node, PacketView packet, std::uint32_t site, bool after) {
+void HostPackets::insert(Core &core,
+                         std::uint32_t root,
+                         std::uint32_t node,
+                         PacketView packet,
+                         std::uint32_t site,
+                         bool after,
+                         std::uint32_t name) {
   if (walking_ || packets_.size() == kPacketCapacity || words_.size() + packet.words.size() > kWordCapacity) {
     refuse(
         core, lucent::format("insert of {} word(s) {}", packet.words.size(), after ? "after" : "before"), root, node);
@@ -67,6 +72,7 @@ void HostPackets::insert(
                       .firstWord = static_cast<std::uint32_t>(words_.size()),
                       .wordCount = static_cast<std::uint32_t>(packet.words.size()),
                       .site = site,
+                      .name = name,
                       .after = after,
                       .marginsOnly = packet.marginsOnly});
   words_.insert(words_.end(), packet.words.begin(), packet.words.end());
@@ -217,7 +223,8 @@ bool HostPackets::makeRoom(Core &core, const GuestPool &pool, std::uint32_t room
   return true;
 }
 
-void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end) {
+std::uint32_t
+HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end) {
   const std::uint32_t root = ramOffset(rootGuestAddress);
   const std::uint32_t low = ramOffset(begin);
   const std::uint32_t high = ramOffset(end - kOtHeaderBytes);
@@ -227,6 +234,7 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
   struct Taken {
     std::uint32_t node;
     std::uint32_t site;
+    std::uint32_t name; // 0: its node's
     std::size_t first;
     std::size_t count;
     bool after;
@@ -235,9 +243,16 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
   std::vector<Taken> taken;
   std::vector<std::uint32_t> words;
   std::vector<gte::WordPlace> places;
-  const auto take = [&](PacketView packet, std::uint32_t site) {
+  std::uint32_t number = 1;
+  for (const Packet &packet : packets_) {
+    if (packet.root == root && packet.name != 0) {
+      number = std::max(number, ((packet.name & ~0x80000000u) >> kTakeShift) + 1u);
+    }
+  }
+  const auto take = [&](PacketView packet, std::uint32_t site, std::uint32_t name) {
     taken.push_back({.node = 0,
                      .site = site,
+                     .name = name,
                      .first = words.size(),
                      .count = packet.words.size(),
                      .after = false,
@@ -259,7 +274,11 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
     const OtNode node = walk.node();
     const std::uint32_t at = node.ramOffset();
     if (spent(at)) {
-      forEach(at, false, take);
+      // What was drawn as part of this node goes on as part of it.
+      const auto takeAround = [&](PacketView packet, std::uint32_t site, std::uint32_t name) {
+        take(packet, site, name == at ? takenName(at, number) : name);
+      };
+      forEach(at, false, takeAround);
       if (node.carriesPrimitive()) {
         const std::span<std::uint32_t> stored = std::span(own).first(node.gp0WordCount());
         const std::span<gte::WordPlace> noted = std::span(ownPlaces).first(node.gp0WordCount());
@@ -267,9 +286,9 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
           stored[i] = core.mem_r32(node.gp0WordRamOffset(i));
         }
         const std::uint32_t site = memory.placeWords(node.guestAddress() + kOtHeaderBytes, stored, walk.words(), noted);
-        take({.words = walk.words(), .places = noted}, site);
+        take({.words = walk.words(), .places = noted}, site, takenName(at, number));
       }
-      forEach(at, true, take);
+      forEach(at, true, takeAround);
       if (node.endsChain() && open != taken.size()) {
         relink(node.nextAddressField());
         for (; open != taken.size(); ++open) {
@@ -281,7 +300,9 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
     }
     if (open != taken.size()) {
       // What was already drawn right before this node was linked earlier, so it stays the last before it.
-      forEach(at, false, take);
+      forEach(at, false, [&](PacketView packet, std::uint32_t site, std::uint32_t name) {
+        take(packet, site, name == at ? 0u : name);
+      });
       for (auto held = first(at, false); held != order_.end() && packets_[*held].node == at && !packets_[*held].after;
            ++held) {
         packets_[*held].walked = true;
@@ -304,9 +325,11 @@ void HostPackets::takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint
             .places = std::span<const gte::WordPlace>(places).subspan(packet.first, packet.count),
             .marginsOnly = packet.marginsOnly},
            packet.site,
-           packet.after);
+           packet.after,
+           packet.name);
   }
   lucent::debug("host-packets", "took over {} packet(s), {} words", taken.size(), words.size());
+  return number;
 }
 
 void HostPackets::writePackets(platform::BlobWriter &out, std::span<const Packet> packets) {
@@ -539,7 +562,7 @@ void HostPackets::draw(GpuDevice &device, std::uint32_t nodeGuestAddress, bool a
     // Drawn as part of the node's packet, so the record classifies it as the node's.
     device.gp0Packet(
         {.words = std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
-         .node = nodeGuestAddress,
+         .node = packet.name != 0 ? packet.name : nodeGuestAddress,
          .hostPlaces = std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
          .site = packet.site,
          .marginsOnly = packet.marginsOnly});

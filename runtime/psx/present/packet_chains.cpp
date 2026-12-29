@@ -31,8 +31,8 @@ template <class Visit> void PacketChainWalker::follow(std::uint32_t link, OtSlot
       return;
     }
     tag = gpu::OtNode(gpu::mainRamOffsetOf(packet), gpu::OtHeaderWord{memory_.mem_r32(packet)});
-    hostPackets.forEach(packet, false, [&](gpu::PacketView view, std::uint32_t site) {
-      visit(packet, view, site);
+    hostPackets.forEach(packet, false, [&](gpu::PacketView view, std::uint32_t site, std::uint32_t name) {
+      visit(name, view, site);
     });
     const std::uint32_t count = tag.gp0WordCount();
     const std::uint32_t arenaOffset = packet - kseg0Address(bound_.arena.address);
@@ -59,8 +59,8 @@ template <class Visit> void PacketChainWalker::follow(std::uint32_t link, OtSlot
           memory_.placeWords(packet + 4u, std::span(stored).first(count), command, commandPlaces);
       visit(packet, gpu::PacketView{command, commandPlaces}, site);
     }
-    hostPackets.forEach(packet, true, [&](gpu::PacketView view, std::uint32_t site) {
-      visit(packet, view, site);
+    hostPackets.forEach(packet, true, [&](gpu::PacketView view, std::uint32_t site, std::uint32_t name) {
+      visit(name, view, site);
     });
   }
 }

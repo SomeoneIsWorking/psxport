@@ -113,8 +113,14 @@ public:
                std::span<const std::uint32_t> words);
   // The packets the walk from `rootGuestAddress` would draw from the guest's packet memory [begin, end) become inserts
   // at the same point of the draw order, each as it would have been drawn, and the chain skips their nodes: the title
-  // may build new packets over that memory within the same table. For a packet pool about to run out.
-  void takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end);
+  // may build new packets over that memory within the same table. For a packet pool about to run out. Later packets of
+  // the table get the same addresses, so a taken one is recorded as takenName(address, take) with the returned take,
+  // 1 on, for a title that names its packets by address.
+  std::uint32_t takeOver(Core &core, std::uint32_t rootGuestAddress, std::uint32_t begin, std::uint32_t end);
+  [[nodiscard]] static constexpr std::uint32_t takenName(std::uint32_t packet, std::uint32_t take) {
+    return 0x80000000u | (take << kTakeShift) | (packet & ((1u << kTakeShift) - 1u));
+  }
+  static constexpr std::uint32_t kTakeShift = 21; // above every main-RAM offset
   // Called between two objects: once fewer than `room` bytes of `pool` are free its packets are taken over and the next
   // object builds from the pool's start, so no view fills it. No owner may still hold the address of a packet built in
   // this table. Whether it did.
@@ -141,12 +147,12 @@ public:
   void select(std::uint32_t rootGuestAddress);
   // `visit(words)` for each packet drawn right before `nodeGuestAddress` in the selected table, in order.
   template <typename Visit> void forEachBefore(std::uint32_t nodeGuestAddress, Visit visit) const {
-    forEach(nodeGuestAddress, false, [&visit](PacketView packet, std::uint32_t /*site*/) {
+    forEach(nodeGuestAddress, false, [&visit](PacketView packet, std::uint32_t /*site*/, std::uint32_t /*name*/) {
       visit(packet.words);
     });
   }
-  // `visit(packet, site)` for each packet drawn right before (`after` false) or after `nodeGuestAddress` in the
-  // selected table, in order.
+  // `visit(packet, site, name)` for each packet drawn right before (`after` false) or after `nodeGuestAddress` in the
+  // selected table, in order; `name` is the address the record calls it by.
   template <typename Visit> void forEach(std::uint32_t nodeGuestAddress, bool after, Visit visit) const {
     const std::uint32_t node = ramOffset(nodeGuestAddress);
     if (!holds(node)) {
@@ -158,7 +164,8 @@ public:
       visit(PacketView{std::span<const std::uint32_t>(words_.data() + packet.firstWord, packet.wordCount),
                        std::span<const gte::WordPlace>(places_.data() + packet.firstWord, packet.wordCount),
                        packet.marginsOnly},
-            packet.site);
+            packet.site,
+            packet.name != 0 ? packet.name : nodeGuestAddress);
     }
   }
   // The columns the selected table's walk moves `nodeGuestAddress`'s own packet, 0 when none.
@@ -184,6 +191,7 @@ private:
     std::uint32_t firstWord = 0;
     std::uint32_t wordCount = 0;
     std::uint32_t site = 0;
+    std::uint32_t name = 0; // the address it is recorded as, 0 its node's (takeOver); not kept by a saved state
     bool after = false;
     bool walked = false;
     bool marginsOnly = false;
@@ -207,7 +215,13 @@ private:
   void mark(std::uint32_t node);
   // The first of the selected table's packets at `node` (a main-RAM offset) on its `after` side.
   std::vector<std::uint32_t>::const_iterator first(std::uint32_t node, bool after) const;
-  void insert(Core &core, std::uint32_t root, std::uint32_t node, PacketView packet, std::uint32_t site, bool after);
+  void insert(Core &core,
+              std::uint32_t root,
+              std::uint32_t node,
+              PacketView packet,
+              std::uint32_t site,
+              bool after,
+              std::uint32_t name = 0);
   // The entry is left out of the frame; the first one of a run is logged.
   void refuse(Core &core, std::string_view what, std::uint32_t root, std::uint32_t node);
   bool refused_ = false;
