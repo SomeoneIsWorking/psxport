@@ -133,13 +133,13 @@ UpdateNotice SelfUpdater::notice() const {
   case Step::Downloading:
     return {out,
             "Downloading " + std::to_string(std::lround(status.fraction * 100.0)) + "%",
-            "You can play on while it downloads.\n" + status.notes};
+            "The game keeps running during the download.\n" + status.notes};
   case Step::Preparing:
     return {out, "Getting Ready", status.notes};
   case Step::Ready:
     return {"Version " + status.newest + " is ready",
             "Restart to Update",
-            "Save your game first: it closes and starts again as version " + status.newest + ".\n" + status.notes};
+            "Save the game first: it closes and starts again as version " + status.newest + ".\n" + status.notes};
   case Step::Failed:
     return {
         {}, "Try Again", (status.newest.empty() ? "The check failed: " : "The update failed: ") + status.error + "."};
