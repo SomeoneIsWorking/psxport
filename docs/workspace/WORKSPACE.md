@@ -108,31 +108,24 @@ Products: `spyro_port`, `toystory2_port`, `crashbash_port`, `crash_port`, `ctr_p
 
 ## Second machine (`ssh ally`)
 
-The Ally (Bazzite, 16 threads, 11 GB) is a handheld the user plays on, so agents work there through an account of their own.
+The Ally (Bazzite, 16 threads, 11 GB) is a handheld the user plays on. `ssh ally` is the user's own account, the only one there.
 
-- `ssh ally` is the account `agent`: every build, test and run. The system keeps it from the speakers, the pads and the
-  screen. Runs still set `PSXPORT_SHOW_WINDOW=0` and `PSXPORT_NOAUDIO=1`.
-- `ssh ally-player` is the user's own account: only for installing, and for reading or backing up the user's files. An install
-  step that must run something there goes through `agent-quiet-run COMMAND`. Never replace a running game, and back up a
-  title's saves before installing over it.
-- Every build and run goes through the queue, `python3 ~/agents/turn.py`, at any hour, with 8 jobs at most. It pauses jobs for
-  minutes while the drive is hot, so a job must bear that.
-- A run that needs a compositor gets a headless Gamescope of its own, never the user's display session.
+- Work lies in `~/agents` and nothing of it stays behind when a job ends. Never read or write the player's settings and saves for a
+  test (copy them), never replace a running game, and back up a title's saves before installing over it.
+- Every build and run goes through the queue there (`~/agents/turn.py`), with 8 jobs at most; every run through
+  `~/agents/hidden_run.py`, hidden and silent in a compositor of its own. The queue pauses jobs for minutes while the drive is hot.
+- The discs are read in place from `/var/home/ally/ROM/PSX CHD/`; none is copied there.
 
-`coord/ally.py` in the workspace directory (on the Fedora PC, not in git) does all of this from the local sources, so nothing has to be
-pushed first:
+`coord/` in the workspace directory (on the Fedora PC, not in git) does this from the local sources, uncommitted work included:
 
 ```sh
-python3 coord/ally.py sync  psx-tomba                     # sources and their psxport to ~/agents/psx/psx-tomba
-python3 coord/ally.py build psx-tomba tomba2_port         # in the my-distrobox box, queued
-python3 coord/ally.py run   psx-tomba -- env PSXPORT_NOPACE=1 PSXPORT_NATIVE_FRAMES=400 build/agent/bin/tomba2_port
-python3 coord/ally.py pull  psx-tomba scratch/<activity> <local directory>
-python3 coord/ally.py drop  psx-tomba                     # removes its build tree when the job is finished
+python3 coord/ally_build.py psx-tomba tomba2_port                      # the program returns to build/agent/bin here
+python3 coord/ally_run.py psx-tomba tomba2_port look.py <local folder> 400  # look.py uses tools/port/film.py; its OUT returns
+python3 coord/ally.py drop psx-tomba                                   # removes what the title left there
 ```
 
-A run has its own home there (`~/agents/psx/home`), so it never reads the player's settings or saves; to test the player's
-saves, copy them. The discs are read from `/home/bazzite/ROM/PSX CHD/`. The build box is Fedora with clang, lld, cmake, ninja
-and `uv`; runs start on the host, which has no `uv`. The clones in `~/repo/psx` there are not used by `ally.py`.
+The build box is Fedora with clang, lld, cmake, ninja and `uv`; runs start on the host, which has no `uv`. `ally_run.py` needs
+`CLAUDE_JOB_DIR`; `FIRST=1` puts a run before our own waiting ones, `EXTRA=file:file` sends files the script finds beside itself.
 
 ## Rules
 
