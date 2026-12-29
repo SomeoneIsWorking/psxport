@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 class Core;
 
 namespace psx::platform {
@@ -34,6 +35,8 @@ public:
   int32_t fieldRun = 0;
   // Beetle's clocks to its next sample as of the last run; 0 when unknown.
   int32_t untilSample = 0;
+  // The second sound RAM (writeHostSamples), empty until it is used.
+  std::vector<uint16_t> hostSamples;
 
   // The field run and key latches, carried beside Beetle's own state so a load resumes the SPU's clock.
   void saveField(psx::platform::BlobWriter &out) const;

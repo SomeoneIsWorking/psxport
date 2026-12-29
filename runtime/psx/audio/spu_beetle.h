@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 class Core;
 
@@ -31,6 +32,11 @@ void beginField(std::uint64_t now, std::int32_t clocks);
 void finishField(std::int32_t clocks);
 // Drain up to `maxFrames` mixed 44.1 kHz stereo frames; returns the frames written.
 int render(std::int16_t *out, int maxFrames);
+// Samples beside sound RAM, for sounds the console has no room for: `samples` stand at byte `address` of a second sound
+// RAM of 512 KB, which stays until it is written again. A machine state does not hold it.
+void writeHostSamples(std::uint32_t address, std::span<const std::uint8_t> samples);
+// Whether the next start address the guest writes to these voices (a bit each) lies in the second sound RAM.
+void startFromHostSamples(std::uint32_t voices, bool host);
 // The SPU interrupt line into `core` (spu_device.cpp).
 void raiseIrq(Core &core, bool asserted);
 

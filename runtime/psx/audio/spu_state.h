@@ -1,5 +1,6 @@
 // spu_state.h — Beetle spu.c's C API: per-instance state handles, register file, DMA and mixer.
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -13,6 +14,9 @@ uint16_t SPU_Read(int32_t timestamp, uint32_t A);
 void SPU_WriteDMA(uint32_t V);
 uint32_t SPU_ReadDMA(void);
 int32_t SPU_UpdateFromCDC(int32_t clocks);
+// A second 512 KB of samples for voices, owned by the caller; the voices whose next start address lies in it.
+void SPU_HostSamples(const uint16_t *samples);
+void SPU_StartFromHost(uint32_t voices, bool host);
 int SPU_Render(int16_t *out, int max_frames); // drains the BOUND state's output ring
 #ifdef __cplusplus
 }

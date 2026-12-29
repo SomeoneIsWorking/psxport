@@ -12,6 +12,8 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <cstring>
+#include <vector>
 
 namespace {
 
@@ -215,6 +217,25 @@ void finishField(int32_t clocks) {
   run(spu, clocks - spu.fieldRun);
   spu.fieldRun = std::max(spu.fieldRun - clocks, 0);
   spu.fieldOpen = false;
+}
+
+void writeHostSamples(uint32_t address, std::span<const uint8_t> samples) {
+  constexpr std::size_t kSoundRamBytes = 0x80000;
+  std::vector<uint16_t> &ram = SpuDevice::bound()->hostSamples;
+  if (ram.empty()) {
+    ram.resize(kSoundRamBytes / sizeof(uint16_t));
+    SPU_HostSamples(ram.data());
+  }
+  if (address >= kSoundRamBytes) {
+    return;
+  }
+  std::memcpy(reinterpret_cast<uint8_t *>(ram.data()) + address,
+              samples.data(),
+              std::min<std::size_t>(samples.size(), kSoundRamBytes - address));
+}
+
+void startFromHostSamples(uint32_t voices, bool host) {
+  SPU_StartFromHost(voices, host);
 }
 
 int render(int16_t *out, int max_frames) {
