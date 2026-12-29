@@ -4,6 +4,7 @@
 
 #include "picker_panes.h"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <future>
@@ -29,7 +30,7 @@ public:
   PickerPanels &operator=(const PickerPanels &) = delete;
 
   // One entry per panel: its art, null for a panel with none; its scene's picture, or the one kept from the last time.
-  // The first time there is none, and the scenes' pictures come together once every one is there.
+  // The first time there is none, and the scenes' pictures come together, or one by one when that takes seconds.
   std::span<const PanelArt *const> art() const {
     return shown_;
   }
@@ -74,9 +75,10 @@ private:
   std::vector<std::optional<PickerPanes::Live>> live_;
   SessionServices *services_ = nullptr; // while open
   std::function<void()> onShown_;
-  bool together_ = false;                 // the scenes' pictures wait for each other
-  std::vector<std::future<void>> writes_; // kept pictures on their way to the disk
-  int heard_ = -1;                        // the panel whose scene has the speakers
+  bool together_ = false;                               // the scenes' pictures wait for each other
+  std::chrono::steady_clock::time_point togetherUntil_; // no longer than this
+  std::vector<std::future<void>> writes_;               // kept pictures on their way to the disk
+  int heard_ = -1;                                      // the panel whose scene has the speakers
 };
 
 } // namespace psx::host

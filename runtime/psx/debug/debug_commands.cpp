@@ -18,6 +18,7 @@
 #include "model_verbs.h"
 #include "ordering_table.h"
 #include "ot_attr.h"
+#include "place_audit.h"
 #include "render.h"
 #include "render_device.h"
 #include "render_mode.h"
@@ -331,6 +332,10 @@ void owners(const Call &call) {
   constexpr std::size_t kDefaultRows = 20;
   const std::size_t limit = call.args.word(1) == "write" ? kDefaultRows : call.args.number(1).value_or(kDefaultRows);
   replyLines(call.reply, journal.describe(limit));
+}
+
+void places(const Call &call) {
+  replyLines(call.reply, psx::present::describePlaces(call.core, call.core.game->presentation.currentRecord()));
 }
 
 void renderPath(const Call &call) {
@@ -786,6 +791,10 @@ inline constexpr std::array kVerbs{
     Verb{"cvar", "cvar <name> [value]", "set a knob for this run; bare clears it", &cvar},
     Verb{"guest", "guest", "the executor's counters now", &guestLedger},
     Verb{"owners", "owners [n|write]", "the owner journal: draws with no owner, held intervals", &owners},
+    Verb{"places",
+         "places",
+         "who drew the last frame's polygons that can wobble (writers need `debug owners`)",
+         &places},
     Verb{"renderpath", "renderpath [record|device]", "switch the live render path; bare prints it", &renderPath},
     Verb{"gpufault",
          "gpufault",

@@ -100,6 +100,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/present/depth_test.h` — native depth policy: the draw functions a title marks as opaque world 3D, which record polygons test and write depth
 - `runtime/psx/present/owner_ledger.*` — owner ledger: the writer of every main-RAM word (guest function, block PC, dispatched entry) and port writers (block DMA, MMIO GP0, LoadImage)
 - `runtime/psx/present/owner_journal.*` — owner journal: moving writers, ports, refused replays and held intervals as rows with screen and warp, `owners` verb, JSONL
+- `runtime/psx/present/place_audit.*` — which writers drew polygons without a 3D place or a depth, the ones that can wobble: `places` verb.
 - `runtime/psx/present/gp0_command.h`, `gp0_primitive_decode.*` — GP0 command and primitive decode: opcodes, libgpu polygon, line and poly-line segments, packet tags and sizes, vertex x moves, draw mode E1
 - `runtime/psx/present/vram_rect.h`, `vram_pixel.h` — VRAM size, points and rects, 555 pixel and 5-to-8 expand, texpage and CLUT words, CLUT entry count, texel sampler
 - `runtime/psx/present/outline_text.*` — outline text (plan 0207): a title's fonts (glyph rectangles on a page, `OutlineGrid` for equal cells) and each glyph packet's font, the MSDF atlas of the glyphs drawn, fitted to each bitmap glyph (msdfgen, faces under `assets/rml`), sampled by `kOpOutline`

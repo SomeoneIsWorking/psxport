@@ -31,6 +31,9 @@ constexpr std::chrono::milliseconds kReachTime{10};
 constexpr std::chrono::milliseconds kReachTimeBeside{8};
 // The first time, with nothing moving on the screen, the scenes get most of every second field.
 constexpr std::chrono::milliseconds kReachTimeTogether{30};
+// How long the first pictures wait for each other. Past it each is shown as it comes: a slow scene must not leave
+// every panel an empty tile, nor a player who picks early one without any picture.
+constexpr std::chrono::milliseconds kTogetherWait{3000};
 // The first pictures after `Game::reachingScene` are made from frames nothing was drawn for.
 constexpr int kStillPresents = 6;
 constexpr int kKeptHeight = 1080;
@@ -82,6 +85,7 @@ void PickerPanels::open(SessionServices &services, std::function<void()> shown) 
     together_ = together_ || (kept_[static_cast<std::size_t>(panel)] == nullptr &&
                               catalog_.runtime(content_.panelTitle(panel).index).panelScene());
   }
+  togetherUntil_ = Clock::now() + kTogetherWait;
   for (int panel = 0; panel < content_.panelCount(); ++panel) {
     show(panel);
   }
@@ -240,7 +244,10 @@ bool PickerPanels::step(int selected, bool mayReach) {
     const auto other = std::ranges::find_if(scenes_, unreached);
     return other == scenes_.end() ? std::nullopt : std::optional(static_cast<int>(other - scenes_.begin()));
   };
-  const Clock::time_point until = Clock::now() + (together_                                        ? kReachTimeTogether
+  const bool still = std::ranges::none_of(live_, [](const auto &live) {
+    return live.has_value();
+  });
+  const Clock::time_point until = Clock::now() + (still                                            ? kReachTimeTogether
                                                   : scenes_[static_cast<std::size_t>(selected)].up ? kReachTimeBeside
                                                                                                    : kReachTime);
   while (mayReach) {
@@ -258,14 +265,15 @@ bool PickerPanels::step(int selected, bool mayReach) {
     }
   }
   if (together_) {
-    if (next()) {
+    const bool all = !next();
+    if (!all && Clock::now() < togetherUntil_) {
       return false;
     }
     together_ = false;
     for (int panel = 0; panel < content_.panelCount(); ++panel) {
       show(panel);
     }
-    lucent::info("picker", "every title screen is there");
+    lucent::info("picker", "{}", all ? "every title screen is there" : "the title screens are shown as they come");
   }
   const Scene &scene = scenes_[static_cast<std::size_t>(selected)];
   hear(scene.up ? selected : -1);
