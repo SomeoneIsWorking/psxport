@@ -174,8 +174,8 @@ PadSample PadRecordReplay::service(std::uint64_t phase, PadSample live) {
     } else if (resume_ && !resumeAnnounced_) {
       resumeAnnounced_ = true;
       lucent::info("padrec",
-                   "RESUME handed over at pad frame {} — real-time pacing, sound and control are yours. This "
-                   "session keeps recording, so you can resume from here too",
+                   "RESUME handed over at pad frame {} — real-time pacing, sound and the controls go to the player. This "
+                   "session keeps recording, so a run can resume from here too",
                    frameIndex());
     }
   }

@@ -94,7 +94,7 @@ void CrashReport::arm(Core &core, const std::filesystem::path &root, std::string
         .steps =
             {
                 "Copy memcard.mcr and settings.ini to a writable place outside the report: the game writes to both.",
-                "Run the title with the variables below, hidden and unpaced if you like.",
+                "Run the title with the variables below, hidden and unpaced if wished.",
             },
         .command = std::string("PSXPORT_SETTINGS=<copy of settings.ini> PSXPORT_CARD=<copy of memcard.mcr> "
                                "PSXPORT_PAD_REPLAY=<report>/") +

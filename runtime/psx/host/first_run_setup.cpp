@@ -171,7 +171,7 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) {
   const std::string name(title.displayName);
   setup_ui::Config config;
   config.title = name + " setup";
-  config.message = name + " needs your " + std::string(title.serial) + " disc image.";
+  config.message = name + " needs its " + std::string(title.serial) + " disc image.";
   config.hint = "A .chd, .cue or .bin image of the original disc. It is checked before anything is saved.";
   if (!title.discCrc32.empty()) {
     config.hint += "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title.discCrc32);
