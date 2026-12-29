@@ -28,3 +28,4 @@ OpenPete (MIT) does this up to the display's rate and describes how it spreads t
 
 Players this would help (2026-12-24): one on a 165 Hz screen (issue 0275) and one on a 100 Hz screen (issue 0278). 60 pictures
 a second divide into neither, so each stands for a changing number of refreshes even when none is late or skipped.
+A player of Crash asked for up to 120 (RecompLauncher 243020, 2026-12-29).
