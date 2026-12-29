@@ -99,6 +99,8 @@ public:
       nearer += translation.nearer;
       place.back += translation.slot;
       place.model = translation.model;
+    } else if (depthModel_ != 0) {
+      place.model = depthModel_;
     }
     placeNearer(place, place.z * scale, nearer);
     return {engine_.readData(gte::kSxy0 + entry), place};
@@ -192,6 +194,7 @@ private:
   GtePreOpObserver observer_;
   float depthScale_ = 1.0f;
   float depthNearer_ = 0.0f;
+  std::uint32_t depthModel_ = 0;
   std::unique_ptr<ProjectionMemo> memo_;
   ProjectionMemo *openMemo_ = nullptr;
 };
@@ -222,13 +225,14 @@ private:
 // While open, `projected` depths are SZ times `scale`, less `nearer`: a draw site whose translation and model are
 // scaled from the title's common view units (a moby drawn at its own position shift) names that scale, so depths
 // compare across draws, and one the guest sorts nearer than it lies (a bias in ordering-table bins) names that
-// distance.
+// distance. With `model`, corners whose translation names none belong to that model.
 class DepthUnit {
 public:
-  DepthUnit(Gte &gte, float scale, float nearer = 0.0f)
-      : gte_(gte), previousScale_(gte.depthScale_), previousNearer_(gte.depthNearer_) {
+  DepthUnit(Gte &gte, float scale, float nearer = 0.0f, std::uint32_t model = 0)
+      : gte_(gte), previousScale_(gte.depthScale_), previousNearer_(gte.depthNearer_), previousModel_(gte.depthModel_) {
     gte_.depthScale_ = scale;
     gte_.depthNearer_ = nearer;
+    gte_.depthModel_ = model;
   }
   DepthUnit(const DepthUnit &) = delete;
   DepthUnit &operator=(const DepthUnit &) = delete;
@@ -237,12 +241,14 @@ public:
   ~DepthUnit() {
     gte_.depthScale_ = previousScale_;
     gte_.depthNearer_ = previousNearer_;
+    gte_.depthModel_ = previousModel_;
   }
 
 private:
   Gte &gte_;
   float previousScale_;
   float previousNearer_;
+  std::uint32_t previousModel_;
 };
 
 } // namespace psx::cpu

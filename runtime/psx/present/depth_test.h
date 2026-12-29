@@ -82,8 +82,22 @@ public:
   void fades(std::uint32_t function) {
     fading_.push_back(function);
   }
+  // The polygons of `model` (GtePlace::model) show by `share`, 0 to 1, in the same dither at any distance: a character
+  // the camera stands in. Until `showModels`.
+  void fadeModel(std::uint32_t model, float share) {
+    models_.push_back({.model = model, .share = share});
+  }
+  void showModels() {
+    models_.clear();
+  }
   // How much of `primitive` shows, 0 to 1.
   [[nodiscard]] float shown(const DrawPrimitive &primitive) const {
+    if (const std::uint32_t model = primitive.vertices[0].model;
+        model != 0 && primitive.kind == PrimitiveKind::Polygon) {
+      if (const auto faded = std::ranges::find(models_, model, &ModelShare::model); faded != models_.end()) {
+        return faded->share;
+      }
+    }
     if (fadeTo_ <= fadeFrom_ || primitive.kind != PrimitiveKind::Polygon || primitive.site == 0 ||
         (!drawsWorld(primitive.site) && std::ranges::find(fading_, primitive.site) == fading_.end())) {
       return 1.0f;
@@ -155,6 +169,10 @@ private:
     std::uint32_t function = 0;
     DepthMark mark;
   };
+  struct ModelShare {
+    std::uint32_t model = 0;
+    float share = 1.0f;
+  };
   [[nodiscard]] std::optional<DepthMark> find(std::uint32_t function) const {
     if (function == 0) {
       return std::nullopt;
@@ -165,6 +183,7 @@ private:
 
   std::vector<Mark> marks_;
   std::vector<std::uint32_t> fading_;
+  std::vector<ModelShare> models_;
   float fadeFrom_ = 0.0f;
   float fadeTo_ = 0.0f;
 };
