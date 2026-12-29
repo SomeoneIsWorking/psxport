@@ -1,0 +1,29 @@
+---
+id: 0325
+title: Each title's own first-run page
+status: planned
+created: 2026-12-29
+---
+
+# 0325 — Each title's own first-run page
+
+The user approved setup-ui's new layout on 2026-12-29 (38dcec3, pinned here already). The PS1 titles take it with their next group of
+releases, each with a picture, an emblem and an accent colour of its own; one sheet of all eleven pages goes to the user first.
+
+## Design
+
+- `setup_ui::Design` (`vendor/setup-ui/include/setup_ui/design.h`, `docs/design.md` there) through `ViewOptions::design`:
+  `picture`, `picture_align`, `emblem`, `accent`, and the PNG files. A title that gives none keeps the built-in look.
+- `TitleIdentity` carries the title's design, `FirstRunSetup::show` passes it on; the files are the title's own and compiled in as its
+  icon is. No other place in a title changes.
+- The page stands before any disc is chosen, so nothing on it comes from a game: the emblem is the title's own icon art, the picture is
+  drawn for the port in the same style, the accent is taken from the icon.
+- The framework's words for the states (`refused_title`, `accepted_title`, ...) are written once here for all titles.
+
+## Order
+
+1. The design's way through `TitleIdentity` and `FirstRunSetup`.
+2. Eleven pictures and accents; the sheet drawn with `setup_ui_preview`, collecting and refused, upright and wide.
+3. The user's look at the sheet, then each title's next release.
+
+Goes with 0297's look at the drive list under Wine. It follows the open defect reports.
