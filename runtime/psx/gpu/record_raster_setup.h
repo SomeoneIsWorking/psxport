@@ -53,6 +53,7 @@ enum RecordOpField : std::uint8_t {
   kOpClut = 6,    // halfword index into the CLUT pool
   kOpShiftX = 12, // sprite: its place past its whole pixel, target pixels
   kOpShiftY = 13,
+  kOpShown = 12,   // triangle with kOpFade
   kOpOriginX = 22, // sprite/upload/copy destination origin, native pixels
   kOpOriginY = 23,
   kOpSourceX = 24, // copy source origin, native pixels; sprite u0; upload width
@@ -139,6 +140,9 @@ enum RecordOpFlag : std::uint32_t {
   kOpTexModeShift = 18, // two bits
   // With kOpShadow: ground cover, which stands along the light and takes shadow at any slope.
   kOpStanding = 1u << 20,
+  // A triangle that is only partly there (present::DepthTest::shown): kOpShown of 256 of its pixels, in a dither
+  // pattern.
+  kOpFade = 1u << 21,
   kOpFlipX = 1u << 22,
   kOpFlipY = 1u << 23,
   kOpReadBack = 1u << 24,    // texels from the read-back capture, not VRAM

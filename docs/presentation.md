@@ -461,6 +461,9 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   unmarked or `Object` draw over nearer terrain that the slot order then hides with a later, farther polygon
   stays visible, because that polygon loses to the nearer terrain's depth (a Stone Hill tree's trunk base over a
   grass hill, psx-spyro issue 0233).
+- **Fade at the end of the draw distance.** `DepthTest::fadeOut(from, to)` thins the `Polygon` draws out in a dither pattern between two
+  view depths, and `fades(function)` adds a draw that tests no depth. Toy Story 2 ends its draw distance with it (its plan 0104). A thinning
+  polygon only reads depth, since a dropped pixel must hide nothing.
 - **How it draws.** A tested polygon's op carries `kOpDepthTest`, and an `Object` polygon's also
   `kOpDepthObject`. The planner takes each triangle's 1/z plane over native coordinates (`depthPlane`), evaluates it
   at each drawn triangle's corners (`RecordShape::depths`) and stores the polygon's bin plus its `back` in the

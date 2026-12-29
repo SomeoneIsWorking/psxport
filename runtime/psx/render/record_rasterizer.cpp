@@ -295,7 +295,7 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
       (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {
     return RecordShader::Full;
   }
-  if ((flags & (gpu::kOpTextured | gpu::kOpMaskCheck)) == 0u) {
+  if ((flags & (gpu::kOpTextured | gpu::kOpMaskCheck | gpu::kOpFade)) == 0u) {
     return RecordShader::Opaque;
   }
   return kind == gpu::RecordOpKind::Triangle ? RecordShader::Triangle

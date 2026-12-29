@@ -61,6 +61,34 @@ public:
       }
     }
   }
+  // From view depth `from` on, the polygons of the Polygon draws thin out in a dither pattern and are gone at `to`,
+  // where the title stops drawing them, so none appears or vanishes at once; from == to turns it off. A polygon that is
+  // thinning only reads depth.
+  void fadeOut(float from, float to) {
+    fadeFrom_ = from;
+    fadeTo_ = to;
+  }
+  // `function`'s polygons, which test no depth, fade as the Polygon draws do.
+  void fades(std::uint32_t function) {
+    fading_.push_back(function);
+  }
+  // How much of `primitive` shows, 0 to 1.
+  [[nodiscard]] float shown(const DrawPrimitive &primitive) const {
+    if (fadeTo_ <= fadeFrom_ || primitive.kind != PrimitiveKind::Polygon || primitive.site == 0 ||
+        (!drawsWorld(primitive.site) && std::ranges::find(fading_, primitive.site) == fading_.end())) {
+      return 1.0f;
+    }
+    float sum = 0.0f;
+    for (int v = 0; v < primitive.vertexCount; v++) {
+      const float depth = primitive.vertices[static_cast<std::size_t>(v)].depth;
+      if (depth <= 0.0f) {
+        return 1.0f;
+      }
+      sum += depth;
+    }
+    const float mean = sum / static_cast<float>(primitive.vertexCount);
+    return std::clamp((fadeTo_ - mean) / (fadeTo_ - fadeFrom_), 0.0f, 1.0f);
+  }
   [[nodiscard]] bool marksAny() const {
     return !marks_.empty();
   }
@@ -75,7 +103,7 @@ public:
       return false;
     }
     const std::optional<DepthMark> marked = find(primitive.site);
-    return marked && marked->order == DepthOrder::Tested &&
+    return marked && (marked->order == DepthOrder::Tested || shown(primitive) < 1.0f) &&
            std::all_of(primitive.vertices.begin(),
                        primitive.vertices.begin() + primitive.vertexCount,
                        [](const RecordVertex &vertex) {
@@ -102,6 +130,9 @@ public:
         return std::nullopt;
       }
     }
+    if (shown(primitive) < 1.0f) {
+      return std::nullopt;
+    }
     DepthMark how = *marked;
     how.model = model;
     return how;
@@ -121,6 +152,9 @@ private:
   }
 
   std::vector<Mark> marks_;
+  std::vector<std::uint32_t> fading_;
+  float fadeFrom_ = 0.0f;
+  float fadeTo_ = 0.0f;
 };
 
 } // namespace psx::present

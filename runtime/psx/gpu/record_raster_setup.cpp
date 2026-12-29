@@ -1892,6 +1892,12 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   RecordOp polygonOp = sky     ? skyOp(primitive)
                        : flame ? flameOp(primitive)
                                : primitiveOp(primitive, RecordOpKind::Triangle);
+  if (depthTest_ != nullptr && !sky && !flame) {
+    if (const float shown = depthTest_->shown(primitive); shown < 1.0f) {
+      polygonOp[kOpFlags] |= kOpFade;
+      polygonOp[kOpShown] = static_cast<std::uint32_t>(shown * 256.0f);
+    }
+  }
   // A surface's triangles each take their own plane.
   const bool surface = !sky && !flame && surface_ && plan_.surface && primitive.textured &&
                        (polygonOp[kOpFlags] & (kOpReadBack | kOpReplace | kOpOutline)) == 0u;
