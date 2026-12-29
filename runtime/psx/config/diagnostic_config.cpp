@@ -30,6 +30,10 @@ Var<bool> cv_movie_dump_codes("PSXPORT_FMV_DUMPCODES", false, kRunOnly);
 Var<std::string> cv_wav_capture_path("PSXPORT_WAV", "", kRunOnly);
 Var<std::string> cv_spu_write_backtrace("PSXPORT_SPUBT", "", kRunOnly);
 Var<std::string> cv_guest_poke("PSXPORT_GUEST_POKE", "", kRunOnly);
+Var<std::string> cv_forced_buttons("PSXPORT_FORCE_BUTTONS", "", kRunOnly);
+Var<std::string> cv_forced_hold("PSXPORT_FORCE_HOLD", "", kRunOnly);
+Var<long> cv_forced_hold_at("PSXPORT_FORCE_HOLD_AT", 0, kRunOnly);
+Var<long> cv_forced_stop_at("PSXPORT_FORCE_STOP_AT", -1, kRunOnly);
 Var<std::string> cv_pad_shot_frames("PSXPORT_PAD_SHOT_AT", "", kRunOnly);
 Var<std::string> cv_pad_dump_frames("PSXPORT_PAD_DUMP_AT", "", kRunOnly);
 Var<bool> cv_no_host_pads("PSXPORT_PAD_NOPAD", false, kRunOnly);
@@ -73,6 +77,10 @@ const Registration kRegistration{
     cv_wav_capture_path,
     cv_spu_write_backtrace,
     cv_guest_poke,
+    cv_forced_buttons,
+    cv_forced_hold,
+    cv_forced_hold_at,
+    cv_forced_stop_at,
     cv_pad_shot_frames,
     cv_pad_dump_frames,
     cv_no_host_pads,
@@ -88,6 +96,18 @@ std::vector<std::uint32_t> frameList(const Var<std::string> &var) {
     return {};
   }
   return std::move(*frames);
+}
+
+std::optional<std::uint16_t> buttonMask(const Var<std::string> &var) {
+  if (var.get().empty()) {
+    return std::nullopt;
+  }
+  const std::optional<std::uint32_t> mask = parseUnsigned(var.get(), 16);
+  if (!mask || *mask > 0xFFFFu) {
+    lucent::error("cfg", "{}='{}' is not a hex pad mask; ignored", var.name(), var.get());
+    return std::nullopt;
+  }
+  return static_cast<std::uint16_t>(*mask);
 }
 
 std::uint32_t nonNegative(const Var<long> &var) {
@@ -226,6 +246,13 @@ std::optional<std::vector<GuestPoke>> guest_poke() {
 
 std::string guest_poke_text() {
   return cv_guest_poke.get();
+}
+
+ForcedInput forced_input() {
+  return {buttonMask(cv_forced_buttons),
+          buttonMask(cv_forced_hold),
+          nonNegative(cv_forced_hold_at),
+          cv_forced_stop_at.get()};
 }
 
 std::vector<std::uint32_t> pad_shot_frames() {

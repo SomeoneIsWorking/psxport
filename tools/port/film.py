@@ -5,11 +5,11 @@
         film.wait(300)                              # pictures shown, not seconds
         print(film.send("warp 1/0"))
         film.send("state save " + str(film.out / "start.state"))
-        film.take("options", 480, [(200, "menu row aspect"), (400, "warp 2/0")])
+        film.take("run", 480, [(30, "press right"), (200, "tap x 20"), (400, "release right")])
 
 A take is ``out/<name>.mov``: 60 fps, near-lossless H.264 with 16-bit sound, for re-harness ``tools/trailer_cut.py``. Its events
-are control-channel commands (``help`` lists them) at a picture of the take; one lands a picture or two after its number.
-Nothing presses a button: a take shows the title's own demos, or what a command starts. The game waits while a picture is encoded, so a slow host changes nothing. The sound stands
+are control-channel commands (``help`` lists them: pad, key, mouse, touch, cvar, state) at a picture of the take; one
+lands a picture or two after its number. The game waits while a picture is encoded, so a slow host changes nothing. The sound stands
 still while a menu holds the game, so a take that opens one keeps its sound only up to there. ``settings`` are lines of the
 settings file. Two takes of one moment with different settings: load the same ``state`` before each.
 

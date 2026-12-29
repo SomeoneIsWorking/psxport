@@ -15,7 +15,7 @@ void Pad::init() {
   sticks = {};
 }
 
-// A shown or unmapped window reads the same queue; a replayed mask is applied after this.
+// A shown or unmapped window reads the same queue; forced and replayed masks are applied after this.
 void Pad::pollHostInput() {
   pumpHostInput();
   followMouseLook(false);
@@ -101,6 +101,8 @@ void Pad::pumpHostInput() {
   if (mPlayerInputSuppressed) {
     return;
   }
+  // Control-channel taps last this Game's input turns, the pause loop's included, so a tap releases while paused.
+  mHost.injection().afterInputTurn();
   if (mHost.takePauseRequest()) {
     game->dbg_server.togglePause();
   }
@@ -131,6 +133,25 @@ void Pad::setPlayerInputSuppressed(bool suppressed) {
   mHost.setOverlayLive(&game->rml_overlay, !suppressed);
 }
 
+std::string
+Pad::injectButtons(std::uint16_t bits, psx::input::InjectedPress press, int holdFrames, std::uint32_t port) {
+  if (port >= game->core.runtime.padPorts()) {
+    return lucent::format("pad: this title reads {} controller port(s); port {} was not pressed",
+                          game->core.runtime.padPorts(),
+                          port + 1);
+  }
+  if (press != psx::input::InjectedPress::Up) {
+    if (replaying()) {
+      return "pad: a pad replay owns the guest's input; nothing was pressed";
+    }
+    // The host queue is shared, so a press here would reach the Game that holds the player's input.
+    if (mPlayerInputSuppressed) {
+      return "pad: this Game does not hold the player's input; nothing was pressed";
+    }
+  }
+  return mHost.padButtons(bits, press, holdFrames, port);
+}
+
 void Pad::serviceFrame() {
   Core *c = &game->core;
   const bool shown = game->renderDevice.shown();
@@ -138,6 +159,19 @@ void Pad::serviceFrame() {
   followMouseLook(true);
   mHostButtons = buttons;
 
+  if (!mForcedRead) {
+    mForcedRead = true;
+    mForced = psx::config::forced_input();
+  }
+  // The forced pulse is 8 frames down, 24 up, so each press is a fresh edge; past FORCE_HOLD_AT the hold wins.
+  const bool stopped = mForced.stopAt >= 0 && static_cast<long>(mFc) >= mForced.stopAt;
+  if ((mForced.pulse || mForced.hold) && !stopped) {
+    if (mForced.hold && *mForced.hold != psx::input::kNoButtons && mFc >= mForced.holdAt) {
+      buttons = *mForced.hold;
+    } else {
+      buttons = (mFc % 32u) < 8u ? mForced.pulse.value_or(psx::input::kNoButtons) : psx::input::kNoButtons;
+    }
+  }
   mFc++;
 
   // Before record/replay, so the guest, the recording and a replay agree.
@@ -180,6 +214,8 @@ void Pad::serviceFrame() {
   const psx::input::PadSample sample = mSession.service(c->runtime.inputPhase(*c), {.mask = buttons, .sticks = sticks});
   buttons = sample.mask;
   sticks = sample.sticks;
+  // Guest-pad taps count the frames the guest is served, so a paused or stepped run holds them.
+  mHost.injection().afterPadFrame();
   // Edges latch only once every source has resolved to the mask the guest receives.
   mButtonEdges.sample(buttons);
   game->padProbes.service(*game, mSession.frameIndex());

@@ -13,6 +13,7 @@
 #include "gpu_device.h"
 #include "guest_call.h"
 #include "guest_executor.h"
+#include "input_injection.h"
 #include "machine_state.h"
 #include "model_verbs.h"
 #include "ordering_table.h"
@@ -192,6 +193,74 @@ void unwatch(const Call &call) {
 
 void watchHits(const Call &call) {
   call.reply(lucent::format("watch hits={}", call.core.storeWatch.hits()));
+}
+
+// Pad frames a guest-pad `tap` holds when none are given.
+inline constexpr int kDefaultTapFrames = 4;
+
+// A guest-pad verb's port: a last word `p2`, `p3` or `p4` names that player's, anything else is port 1.
+struct PadPortArgs {
+  std::uint32_t port = 0;
+  std::size_t words = 0; // the words before the port word
+};
+
+PadPortArgs padPortArgs(const Call &call) {
+  const std::size_t size = call.args.size();
+  for (std::uint32_t port = 1; size >= 2 && port < input::kMaxPadPorts; ++port) {
+    if (call.args.word(size - 1) == lucent::format("p{}", port + 1)) {
+      return {.port = port, .words = size - 1};
+    }
+  }
+  return {.port = 0, .words = size};
+}
+
+void press(const Call &call) {
+  const PadPortArgs port = padPortArgs(call);
+  if (port.words < 2) {
+    call.reply("usage: press <button> [p2|p3|p4]");
+    return;
+  }
+  call.reply(
+      call.core.game->pad.injectButtons(padButtonBit(call.args.word(1)), input::InjectedPress::Down, 0, port.port));
+}
+
+void release(const Call &call) {
+  const PadPortArgs port = padPortArgs(call);
+  if (port.words < 2) {
+    call.reply("usage: release <button> [p2|p3|p4]");
+    return;
+  }
+  call.reply(
+      call.core.game->pad.injectButtons(padButtonBit(call.args.word(1)), input::InjectedPress::Up, 0, port.port));
+}
+
+// Every button held where the active-low mask clears its bit, every other one let go.
+void hold(const Call &call) {
+  const PadPortArgs port = padPortArgs(call);
+  const std::optional<std::uint32_t> mask = call.args.hex(1);
+  if (!mask) {
+    call.reply("usage: hold <active-low-hex> [p2|p3|p4]");
+    return;
+  }
+  const auto held = static_cast<std::uint16_t>(~*mask);
+  const std::string down =
+      held != 0 ? call.core.game->pad.injectButtons(held, input::InjectedPress::Down, 0, port.port) : std::string();
+  const std::string up =
+      call.core.game->pad.injectButtons(static_cast<std::uint16_t>(~held), input::InjectedPress::Up, 0, port.port);
+  call.reply(down.empty() ? up : down + "; " + up);
+}
+
+void tap(const Call &call) {
+  const PadPortArgs port = padPortArgs(call);
+  if (port.words < 2) {
+    call.reply("usage: tap <button> [frames] [p2|p3|p4]");
+    return;
+  }
+  const std::uint32_t frames = port.words > 2 ? call.args.number(2).value_or(0) : 0;
+  call.reply(call.core.game->pad.injectButtons(padButtonBit(call.args.word(1)),
+                                               input::InjectedPress::Tap,
+                                               frames != 0 ? static_cast<int>(frames) : kDefaultTapFrames,
+                                               port.port));
 }
 
 // Every frame's mask is kept from frame 0, so a session in progress can be cut into a replay on demand.
@@ -577,6 +646,114 @@ void menu(const Call &call) {
   }
 }
 
+// Injected input enters the window's own event queue, so every reader sees it as the player's.
+input::WindowId windowId(const Call &call) {
+  return input::WindowId{SDL_GetWindowID(call.core.game->renderDevice.window().window())};
+}
+
+input::InputInjection &injection(const Call &call) {
+  return call.core.game->hostInput.injection();
+}
+
+// About a human tap: a tenth of a second of input turns.
+inline constexpr int kDefaultHoldTurns = 6;
+
+// `down`, `up` or `tap` at word `index` (tap when absent) and the tap's hold in input turns after it.
+struct PressWords {
+  std::optional<input::InjectedPress> press;
+  int holdTurns = kDefaultHoldTurns;
+};
+
+PressWords pressWords(const Call &call, std::size_t index) {
+  const std::string_view word = call.args.word(index);
+  PressWords words;
+  words.press = word.empty() || word == "tap" ? std::optional(input::InjectedPress::Tap)
+                : word == "down"              ? std::optional(input::InjectedPress::Down)
+                : word == "up"                ? std::optional(input::InjectedPress::Up)
+                                              : std::nullopt;
+  words.holdTurns = call.args.integer(index + 1).value_or(kDefaultHoldTurns);
+  return words;
+}
+
+void key(const Call &call) {
+  const PressWords words = pressWords(call, 2);
+  if (call.args.word(1).empty() || !words.press) {
+    call.reply("usage: key <name|scancode> [down|up|tap] [frames]");
+    return;
+  }
+  call.reply(injection(call).key(windowId(call), call.args.word(1), *words.press, words.holdTurns));
+}
+
+void text(const Call &call) {
+  call.reply(injection(call).text(windowId(call), call.args.rest(1)));
+}
+
+void mouse(const Call &call) {
+  const std::string_view what = call.args.word(1);
+  if (what == "move") {
+    const std::optional<float> x = call.args.decimal(2);
+    const std::optional<float> y = call.args.decimal(3);
+    call.reply(x && y ? injection(call).mouseMove(windowId(call), {.x = *x, .y = *y})
+                      : std::string("usage: mouse move <x> <y>"));
+    return;
+  }
+  if (what == "wheel") {
+    const std::optional<float> dy = call.args.decimal(2);
+    const float dx = call.args.decimal(3).value_or(0.0f);
+    call.reply(dy ? injection(call).mouseWheel(windowId(call), {.x = dx, .y = *dy})
+                  : std::string("usage: mouse wheel <dy> [dx]"));
+    return;
+  }
+  const PressWords words = pressWords(call, 2);
+  if (what.empty() || !words.press) {
+    call.reply(
+        "usage: mouse move <x> <y> | mouse <left|middle|right|x1|x2> [down|up|tap] [frames] | mouse wheel <dy> [dx]");
+    return;
+  }
+  call.reply(injection(call).mouseButton(windowId(call), what, *words.press, words.holdTurns));
+}
+
+void gamepad(const Call &call) {
+  if (call.args.word(1) == "make") {
+    call.reply(injection(call).gamepadMake(call.args.word(2)));
+    return;
+  }
+  if (call.args.word(1) == "axis") {
+    const std::optional<int> value = call.args.integer(3);
+    call.reply(value ? injection(call).gamepadAxis(call.args.word(2), *value)
+                     : std::string("usage: gamepad axis <name> <value>"));
+    return;
+  }
+  const PressWords words = pressWords(call, 2);
+  if (call.args.word(1).empty() || !words.press) {
+    call.reply("usage: gamepad <button> [down|up|tap] [frames] | gamepad axis <name> <value> | gamepad make "
+               "<xbox|playstation|nintendo|generic>");
+    return;
+  }
+  call.reply(injection(call).gamepadButton(call.args.word(1), *words.press, words.holdTurns));
+}
+
+void touch(const Call &call) {
+  const std::optional<int> finger = call.args.integer(1);
+  const std::string_view what = call.args.word(2);
+  const std::optional<float> x = call.args.decimal(3);
+  const std::optional<float> y = call.args.decimal(4);
+  const std::optional<input::InjectedPress> press = what == "down"  ? std::optional(input::InjectedPress::Down)
+                                                    : what == "up"  ? std::optional(input::InjectedPress::Up)
+                                                    : what == "tap" ? std::optional(input::InjectedPress::Tap)
+                                                                    : std::nullopt;
+  if (!finger || !(press || what == "move") || !x || !y) {
+    call.reply("usage: touch <finger> <down|move|up|tap> <x> <y> [frames]");
+    return;
+  }
+  if (!press) {
+    call.reply(injection(call).touchMove(windowId(call), *finger, {.x = *x, .y = *y}));
+    return;
+  }
+  call.reply(injection(call).touch(
+      windowId(call), *finger, *press, {.x = *x, .y = *y}, call.args.integer(5).value_or(kDefaultHoldTurns)));
+}
+
 inline constexpr std::array kVerbs{
     Verb{"r", "r <hex> [n]", "read n bytes of guest RAM (default 16, at most 256)", &readBytes},
     Verb{"rw", "rw <hex> [n]", "read n words of guest RAM (default 8)", &readWords},
@@ -588,6 +765,23 @@ inline constexpr std::array kVerbs{
     Verb{"watch", "watch <lo> <hi>", "log every guest store into [lo, hi)", &watch},
     Verb{"unwatch", "unwatch", "stop the store watch", &unwatch},
     Verb{"hits", "hits", "store-watch hits so far", &watchHits},
+    Verb{"press",
+         "press <button> [p2|p3|p4]",
+         "hold a pad button (up/down/left/right/x/o/t/sq/start/select/l1..r3) on the virtual gamepad (p2 to p4: that "
+         "player's)",
+         &press},
+    Verb{"release",
+         "release <button> [p2|p3|p4]",
+         "let go of a pad button on the virtual gamepad (p2 to p4: that player's)",
+         &release},
+    Verb{"hold",
+         "hold <hex> [p2|p3|p4]",
+         "the virtual gamepad's buttons as an active-low pad mask (p2 to p4: that player's)",
+         &hold},
+    Verb{"tap",
+         "tap <button> [frames] [p2|p3|p4]",
+         "a pad button on the virtual gamepad for n pad frames (default 4; p2 to p4: that player's)",
+         &tap},
     Verb{"padrec",
          "padrec [save <path> [frames]]",
          "frames captured / cut the live session into a replay",
@@ -639,6 +833,24 @@ inline constexpr std::array kVerbs{
          "every overlay row with its live value, to the log; or open the menu on a row and print it; choose also does "
          "what the row does",
          &menu},
+    Verb{"key",
+         "key <name|scancode> [down|up|tap] [frames]",
+         "a keyboard key as SDL events (tap holds 6 input turns); a name with a space by number (224 Left Ctrl); hold "
+         "a modifier down for a chord",
+         &key},
+    Verb{"text", "text <utf8>", "typed text as an SDL text-input event", &text},
+    Verb{"mouse",
+         "mouse move <x> <y> | <button> [down|up|tap] [frames] | wheel <dy> [dx]",
+         "the mouse as SDL events, in window coordinates",
+         &mouse},
+    Verb{"gamepad",
+         "gamepad <button> [down|up|tap] [frames] | axis <name> <value> | make <xbox|playstation|nintendo|generic>",
+         "an SDL virtual gamepad, attached on first use, of a make SDL types by its USB ids",
+         &gamepad},
+    Verb{"touch",
+         "touch <finger> <down|move|up|tap> <x> <y> [frames]",
+         "a finger as SDL touch events, in window coordinates",
+         &touch},
 };
 
 } // namespace

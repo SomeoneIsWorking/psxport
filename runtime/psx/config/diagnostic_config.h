@@ -1,4 +1,4 @@
-// The opt-in diagnostic knobs: probes, dumps, and watches, each a run-only knob read through these.
+// The opt-in diagnostic knobs: probes, dumps, watches and forced input, each a run-only knob read through these.
 #pragma once
 
 #include "guest_address_range.h"
@@ -66,6 +66,16 @@ struct GuestPoke {
 };
 std::optional<std::vector<GuestPoke>> guest_poke();
 std::string guest_poke_text();
+
+// PSXPORT_FORCE_BUTTONS pulses, PSXPORT_FORCE_HOLD holds from _HOLD_AT, all stop at _STOP_AT (-1 never); active-low
+// hex.
+struct ForcedInput {
+  std::optional<std::uint16_t> pulse;
+  std::optional<std::uint16_t> hold;
+  std::uint32_t holdAt = 0;
+  long stopAt = -1;
+};
+ForcedInput forced_input();
 
 std::vector<std::uint32_t> pad_shot_frames(); // PSXPORT_PAD_SHOT_AT: pad frames
 std::vector<std::uint32_t> pad_dump_frames(); // PSXPORT_PAD_DUMP_AT: pad frames

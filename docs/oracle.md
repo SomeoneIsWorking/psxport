@@ -40,11 +40,25 @@ not represent equal game progress. Comparisons use ordered, title-owned state pr
 The framework owns the barrier mechanism. The consuming title owns checkpoint predicates, legitimate
 exclusions, and representative input. An absolute frame count is not a state predicate.
 
-## Driving both cores
+## Shared comparison driver
 
-The shared drivers `compare.py`, `compare_cores.py` and `picture.py` steered both cores with held buttons and were removed on
-2026-12-30: nothing simulates a press (issue 0326). A comparison now starts from the boot and the title's own demos, or from a
-state a command reached. What they measured stays below and in git before that date.
+`tools/oracle/compare.py` implements the procedure above once for every consumer, over
+`tools/oracle/compare_cores.py`'s two core sessions: the product under `PSXPORT_REPL=1` and the
+full-console host (`CONSOLE.md`). A title supplies a module satisfying `compare.Title`: its declared
+main-RAM ranges (decisive or informational), named exclusions with reasons, ordered checkpoints with
+a reach policy each, a game-frame barrier (`advance`: the console is VBlank-stepped, and a product
+whose REPL step is one field is too, so the title steps such a core until its guest main loop has
+run exactly one frame, usually with `step_until_counter_resets` on the guest's per-field counter),
+the per-core pad latency between a park point and the frame whose input read sees a hold
+(`lookahead`) and a held-input gameplay schedule. The title's thin `tools/oracle_compare.py` builds a
+`compare.Product` from its own launch owner and calls `compare.run`.
+
+The driver delivers the same pad to the same game frame's input read on both cores (`Driver`,
+`Playback`), drives the console first at each checkpoint so the product's settle frame reads the
+console's arrival pad, and treats the title's pad words as decisive so a delivery difference fails
+before anything downstream, unless the title's park point already holds the next frame's input (its oracle notes say
+so). Tomba! 2 (`psx-tomba/tools/oracle_title.py`) and Spyro 1
+(`psx-spyro/tools/oracle_spyro1.py`) are the consumers.
 
 ## Audio comparison
 

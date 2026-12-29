@@ -184,6 +184,7 @@ void psx::input::HostInput::drainEvents() {
       requestQuit();
     }
   }
+  mInjection.afterDrain();
 #endif
 }
 
@@ -356,6 +357,28 @@ bool psx::input::HostInput::actionDown(std::string_view id) const {
   return action != nullptr && (std::ranges::any_of(action->keys, down) || std::ranges::any_of(action->pad, down));
 }
 
+std::string
+psx::input::HostInput::padButton(std::uint16_t bit, InjectedPress press, int holdFrames, std::uint32_t port) {
+  // The controller button that does it now, or where it stands by custom.
+  const std::optional<GamepadBinding> binding = gamepadBinding(bit);
+  const KeyCode code = mKeys.padFor(bit);
+  if (code >= kPadLeftTrigger || (code == kNoKey && binding && binding->button == SDL_GAMEPAD_BUTTON_INVALID)) {
+    const SDL_GamepadAxis trigger = code == kNoKey            ? binding->trigger
+                                    : code == kPadLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER
+                                                              : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    return mInjection.gamepadTrigger(trigger, press, holdFrames, TapClock::PadFrames, port);
+  }
+  if (code != kNoKey || binding) {
+    return mInjection.gamepadButton(code != kNoKey ? static_cast<SDL_GamepadButton>(code - kFirstPadButton)
+                                                   : binding->button,
+                                    press,
+                                    holdFrames,
+                                    TapClock::PadFrames,
+                                    port);
+  }
+  return lucent::format("pad: 0x{:04X} is not one PSX button", bit);
+}
+
 bool psx::input::HostInput::noPadRequested() {
   if (mNoPad < 0) {
     mNoPad = psx::config::no_host_pads() ? 1 : 0;
@@ -369,7 +392,7 @@ void psx::input::HostInput::rescanControllers(bool shown) {
   if (!mGamepadSubsystem) {
     return;
   }
-  // A tool window and PSXPORT_PAD_NOPAD read no controller.
+  // A tool window and PSXPORT_PAD_NOPAD read only the virtual pad, the control channel's.
   const bool physicalPads = shown && !noPadRequested();
   if (!mPadsChanged && physicalPads == mPhysicalPadsScanned) {
     return;
@@ -377,7 +400,8 @@ void psx::input::HostInput::rescanControllers(bool shown) {
   mPadsChanged = false;
   mPhysicalPadsScanned = physicalPads;
   for (int slot = 0; slot < kMaxGamepads; slot++) {
-    if (mGamepads[slot] && (!SDL_GamepadConnected(mGamepads[slot]) || !physicalPads)) {
+    if (mGamepads[slot] && (!SDL_GamepadConnected(mGamepads[slot]) ||
+                            (!physicalPads && !SDL_IsJoystickVirtual(SDL_GetGamepadID(mGamepads[slot]))))) {
       SDL_CloseGamepad(mGamepads[slot]);
       std::erase(mPortClaims, mGamepadInstance[slot]);
       mGamepads[slot] = nullptr;
@@ -392,7 +416,7 @@ void psx::input::HostInput::rescanControllers(bool shown) {
     for (int slot = 0; slot < kMaxGamepads; slot++) {
       held = held || mGamepadInstance[slot] == static_cast<int>(instance);
     }
-    if (held || !physicalPads) {
+    if (held || (!physicalPads && !SDL_IsJoystickVirtual(instance))) {
       continue;
     }
     for (int slot = 0; slot < kMaxGamepads; slot++) {
@@ -401,6 +425,7 @@ void psx::input::HostInput::rescanControllers(bool shown) {
           mGamepads[slot] = opened;
           mGamepadInstance[slot] = static_cast<int>(SDL_GetGamepadID(opened));
           lucent::info("pad", "controller {} opened in slot {}: {}", instance, slot, SDL_GetGamepadName(opened));
+          mInjection.afterGamepadOpened(instance);
           mGlyphs.noteGamepad(SDL_GetGamepadType(opened));
         }
         break;
@@ -480,22 +505,28 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
     }
     std::uint32_t port = 0;
     if (ports.count > 1) {
-      const std::size_t first = ports.keyboardAlone ? 1 : 0;
-      auto claim = std::ranges::find(mPortClaims, mGamepadInstance[slot]);
-      if (claim == mPortClaims.end()) {
-        std::uint16_t pressed = kNoButtons;
-        std::uint16_t steered = kNoButtons;
-        applyGamepad(mGamepads[slot], mKeys, pressed, steered);
-        if ((pressed & steered) == kNoButtons) {
-          continue;
+      const std::optional<std::uint32_t> virtualPort =
+          mInjection.virtualPadPort(static_cast<std::uint32_t>(mGamepadInstance[slot]));
+      if (virtualPort) {
+        port = *virtualPort;
+      } else {
+        const std::size_t first = ports.keyboardAlone ? 1 : 0;
+        auto claim = std::ranges::find(mPortClaims, mGamepadInstance[slot]);
+        if (claim == mPortClaims.end()) {
+          std::uint16_t pressed = kNoButtons;
+          std::uint16_t steered = kNoButtons;
+          applyGamepad(mGamepads[slot], mKeys, pressed, steered);
+          if ((pressed & steered) == kNoButtons) {
+            continue;
+          }
+          claim = mPortClaims.insert(mPortClaims.end(), mGamepadInstance[slot]);
+          lucent::info("pad",
+                       "controller {} takes port {}",
+                       mGamepadInstance[slot],
+                       std::min<std::size_t>(first + mPortClaims.size(), ports.count));
         }
-        claim = mPortClaims.insert(mPortClaims.end(), mGamepadInstance[slot]);
-        lucent::info("pad",
-                     "controller {} takes port {}",
-                     mGamepadInstance[slot],
-                     std::min<std::size_t>(first + mPortClaims.size(), ports.count));
+        port = std::min(static_cast<std::uint32_t>(first + (claim - mPortClaims.begin())), ports.count - 1);
       }
-      port = std::min(static_cast<std::uint32_t>(first + (claim - mPortClaims.begin())), ports.count - 1);
     }
     if (gameOwnsInput) {
       applyGamepad(mGamepads[slot], mKeys, pads.masks[port], stickMasks[port]);
@@ -550,4 +581,20 @@ psx::input::HostPads psx::input::HostInput::poll(bool shown, PortSharing ports) 
   return {};
 }
 
+std::string psx::input::HostInput::padButton(std::uint16_t bit, InjectedPress, int, std::uint32_t) {
+  return lucent::format("pad: 0x{:04X}: this build has no SDL gamepad", bit);
+}
+
 #endif // PSXPORT_SDL
+
+std::string
+psx::input::HostInput::padButtons(std::uint16_t bits, InjectedPress press, int holdFrames, std::uint32_t port) {
+  std::string reply;
+  for (std::uint16_t bit = 1; bit != 0; bit = static_cast<std::uint16_t>(bit << 1)) {
+    if ((bits & bit) != 0) {
+      reply += reply.empty() ? "" : "; ";
+      reply += padButton(bit, press, holdFrames, port);
+    }
+  }
+  return reply.empty() ? std::string("pad: no button named") : reply;
+}

@@ -109,8 +109,8 @@ that a card asserts from power-on until a frame is written to it, cleared only i
 path. A title branches on that flag, not on the format -- Spyro 1's `CREATING SAVE FILE...` page is
 the flag, not an unformatted card (spyro issue 0123).
 
-A driver mirrors a card only when asked: doing it by default would hide a product that cannot serve the card state the
-reference starts from.
+`--console-card CARD.MCR` on `compare.py` and `picture.py` drives this. It defaults OFF: mirroring a
+card by default would hide a product that cannot serve the card state the reference starts from.
 
 ## Bounded PC observations
 

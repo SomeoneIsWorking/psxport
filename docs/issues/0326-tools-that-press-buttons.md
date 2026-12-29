@@ -1,7 +1,7 @@
 ---
 id: 0326
-title: Some tools still press the game's buttons
-status: resolved
+title: Some tools press the game's buttons
+status: wontfix
 symptom: trailer and test tools steer a title with simulated presses
 state_items: []
 tags: [tools]
@@ -11,15 +11,13 @@ updated: 2026-12-30
 
 # 0326: Tools that press buttons
 
-The user's rule of 2026-12-29: no test, check or tool simulates a press, touch or pointer move. A tool uses a control-channel command that calls
-the game's own function (`warp`, `newgame`, `menu row`).
+Not a defect. The user's rule is about simulated input that can reach other programs: a virtual pad on the system, uinput, events sent
+to the desktop. Input that stays inside the product is allowed, the control channel's button commands and the replays of
+bug reports among it (user, 2026-12-30).
 
-Fixed on 2026-12-30. The control channel's `press`, `release`, `hold`, `tap`, `key`, `text`, `mouse`, `gamepad` and `touch` verbs, the owner
-behind them (`input/input_injection.*`, `Pad::injectButtons`) and the `PSXPORT_FORCE_*` knobs are gone, so no tool can press anything.
-`menu choose <row>` does what choosing a menu row does; `update_check.py` uses it.
+The rule was first read as "no simulated press at all", so 0f2ea823 and one commit in each title removed the control channel's
+`press`, `release`, `hold`, `tap`, `key`, `text`, `mouse`, `gamepad` and `touch` verbs, `tools/psx_pad.py`, `tools/port/game_music.py`,
+the comparison drivers `tools/oracle/{compare,compare_cores,picture}.py` and the titles' tools that pressed. All of it is back.
 
-Removed with them: `tools/psx_pad.py`, `tools/port/game_music.py`, the comparison drivers `tools/oracle/{compare,compare_cores,picture}.py`,
-every title's `tools/trailer.py`, psx-toy-story-2 `tools/{route,headless_run,execution_ledger}.py`, psx-crash `tests/pose_model_switch.py`
-and psx-crash-bash's `pause` debug command. psx-mega-man-x4 `tools/behavior.py` never pressed anything and stays.
-
-A recording of a player's own play (`PSXPORT_PAD_REPLAY`, bug reports) still replays: those are the player's presses.
+These verbs push SDL events into the product's own queue and attach SDL's in-process virtual gamepad; nothing leaves the process.
+`menu choose <row>`, added meanwhile, stays: it does what choosing a menu row does, without a key.

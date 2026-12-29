@@ -23,19 +23,18 @@ Player reports and defects go before it.
 
 `film <path>` on the control channel writes every picture the player would see, menus and touch buttons included, as raw frames into one
 file or pipe, and `wav <path>` its sound. A pipe holds the game back until the encoder has taken the picture, so no picture is lost at any
-load, and a command sent at a film frame lands on it. `tools/port/film.py` drives a build that way and makes takes for re-harness
+load, and input sent at a film frame lands on it. `tools/port/film.py` drives a build that way and makes takes for re-harness
 `tools/trailer_cut.py`.
 
-`tools/port/trailer_card.py` makes the end card. Trailers have no music (user, 2026-12-29). A title's own part is `tools/trailer_shots.json` (the cut) and `tools/trailer_card.json`, run from the title's root; the first is Spyro's.
+`tools/port/trailer_card.py` makes the end card. Trailers have no music (user, 2026-12-29); `tools/port/game_music.py`, which recorded a level's music, stays but no
+trailer uses it. A title's own part is `tools/trailer.py` (the takes),
+`tools/trailer_shots.json` (the cut) and `tools/trailer_card.json`, run from the title's root; the first is Spyro's.
 In a wipe, the shot is the original and `wipe` the port: the line uncovers `wipe` from the left.
-
-Nothing presses a button (user, 2026-12-29), so a take shows the title's own demos and scenes, or what a command starts. The titles'
-`tools/trailer.py` steered by presses and were removed on 2026-12-30; each title's next takes need a new script over `film.py`.
 
 What the first two taught:
 
 - Film the released version's features only. A take pair (4:3 and 16:9, 30 and 60 fps, original and high resolution, a setting off and on)
-  starts from one saved moment with nobody playing, so the wipe or the two panels line up picture for picture.
+  starts from one saved moment and gets the same input, so the wipe or the two panels line up picture for picture.
 - 1920x1080, the game's music off and its effects on. A take is 4 to 6 seconds of something happening, not a character that stands still;
   one with a wipe shows the difference in every second. Two or three quiet scenes of at least 400 pictures are for the end card.
 - Takes: widescreen (two places), 60 fps where the game ran at 30, sharp 3D (something near, with edges), the title's own additions, the
