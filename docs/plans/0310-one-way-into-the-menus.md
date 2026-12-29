@@ -40,14 +40,13 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
 - 2026-12-27: `skipButton`, for a scene that leaves on another button than Start; Crash 1, 2 and 3 leave every film, demo and
   talking head on any skip key (psx-crash issue 0084 names what cannot be left). Spyro 1's Options row opens the port's
   menu, and Spider-Man 2 pauses and goes on with Esc, both seen in play.
+- 2026-12-29: a player's own keys. The game writes every action it has as soon as one key is changed, so a list of an older release keeps all
+  of them; an action added since kept its default key even where the player had given that key to another. It now gives way
+  (`KeyMap::rebuild`).
 
 ## Left
 
 - **Vagrant Story**: psx-vagrant-story plan 0074 has the steps.
-- **A player's own keys under the new defaults**, not tried. Start from a settings file of the last release whose `keys` line
-  (`input/key_map.*`, "action:code,code ...") has changed keys, and see each kept. `KeyMap::rebuild` takes the saved actions as they are and
-  gives an action the file lacks its new default, without asking whether a saved action already has that key: two actions on one key is the
-  case to look for. New or renamed ids since the releases: Crash Bash `jump`, Crash 1 `c1_spin_2`, C-12 `second_attack`.
 - **A report with typed text over the open menu**, not tried. Reports are only ever written to the local folder; run with settings and folder of the
   run's own (`agent_environment`).
 - Not tried either: touch and a real controller, a recording with Esc replayed, each new default key pressed in play, the Game speed page anywhere

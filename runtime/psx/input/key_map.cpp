@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <charconv>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace psx::input {
 namespace {
@@ -67,7 +69,7 @@ KeyBinding *find(std::vector<KeyBinding> &bindings, std::string_view id) {
 }
 
 // Takes `key` from the action that has it; its other keys move up.
-void unbind(std::vector<KeyBinding> &bindings, KeyCode key) {
+void unbind(std::span<KeyBinding> bindings, KeyCode key) {
   for (KeyBinding &binding : bindings) {
     std::fill(std::ranges::remove(binding.keys, key).begin(), binding.keys.end(), kNoKey);
     std::fill(std::ranges::remove(binding.pad, key).begin(), binding.pad.end(), kNoKey);
@@ -143,9 +145,10 @@ void KeyMap::useLayout(KeyLayout title, bool quickSaves) {
 
 void KeyMap::rebuild() {
   bindings_ = defaults_;
-  std::string_view text;
+  std::vector<KeyCode> chosen;
+  std::vector<const KeyBinding *> named;
   const std::string saved = cv_keys.get();
-  text = saved;
+  std::string_view text = saved;
   while (!text.empty()) {
     std::string_view entry = text.substr(0, text.find(' '));
     text.remove_prefix(std::min(entry.size() + 1, text.size()));
@@ -155,6 +158,7 @@ void KeyMap::rebuild() {
     if (binding == nullptr) {
       continue;
     }
+    named.push_back(binding);
     binding->keys = {};
     binding->pad = {};
     while (!entry.empty()) {
@@ -164,6 +168,15 @@ void KeyMap::rebuild() {
         break;
       }
       addKey(*binding, static_cast<KeyCode>(*code));
+      chosen.push_back(static_cast<KeyCode>(*code));
+    }
+  }
+  // An action the player's list does not name is newer than the list: its own keys give way to the player's.
+  for (KeyBinding &binding : bindings_) {
+    if (std::ranges::find(named, &binding) == named.end()) {
+      for (const KeyCode key : chosen) {
+        unbind(std::span(&binding, 1), key);
+      }
     }
   }
   ++generation_;
