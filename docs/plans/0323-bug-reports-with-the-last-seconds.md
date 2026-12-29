@@ -24,3 +24,9 @@ To build:
 5. `recorded.json`, the inbox and `tools/` that read a report's `motion.png` take `recording.avi`.
 
 Done when a report from a title shows its last seconds in the form in a real window, saves them with sound, and the cost is written here.
+
+## Shared parts are ready (2026-12-30)
+
+- Lucent 5083d63 has `anonymise(text)` (`lucent/privacy.h`): every log that leaves the machine goes through it.
+- bug-report 4f3bc3a: the form names what goes along, and `showSaved(folder)`, called after Save, shows where the report lies.
+- Both come in with this plan's recording work, not as a release of their own. The form's new line and its page after Save are looked at once.
