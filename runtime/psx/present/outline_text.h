@@ -7,9 +7,9 @@
 // distance field (msdfgen), and keeps the bitmap's CLUT indices for its colours. A word glyph is lettering: its text
 // drawn whole from the text face into the glyph's rectangle, shaded by its OutlineLettering. Fields are drawn on
 // a worker thread: a word glyph's, which needs nothing of its bitmap, from the first sealed frame that names its font,
-// any other's once it is drawn. A glyph draws its bitmap until its field lands in the atlas at a later sealed frame.
-// The record rasterizer samples the atlas for those packets' primitives (kOpOutline) instead of VRAM, so a glyph keeps
-// its ordering-table slot, its widescreen place and its replay.
+// any other's from when its font's page lies still in VRAM. A glyph draws its bitmap until its field lands in the atlas
+// at a later sealed frame. The record rasterizer samples the atlas for those packets' primitives (kOpOutline) instead
+// of VRAM, so a glyph keeps its ordering-table slot, its widescreen place and its replay.
 #pragma once
 
 #include "device_vram.h"
@@ -51,6 +51,8 @@ struct OutlineLettering {
   double gloss = 1;
   double fall = 1;
   double bevel = 0;
+
+  bool operator==(const OutlineLettering &) const = default;
 };
 
 // One glyph of a font page: the rectangle its text drawer samples, in texels of the page, and what it shows:
@@ -187,17 +189,18 @@ public:
   OutlineText(const OutlineText &) = delete;
   OutlineText &operator=(const OutlineText &) = delete;
 
-  // Asks the worker for the word glyphs of `fonts` before a frame draws them; nothing once asked.
+  // Asks the worker for the word glyphs of `fonts` before the first sealed frame; nothing once asked.
   void prepare(std::span<const OutlineFont> fonts);
-  // A sealed frame drew the glyphs `drawn` names: the atlas takes the fields the worker has drawn since the last call
-  // and asks it for every glyph drawn so far in `vram` and the pad family of `pads` whose field it lacks; a glyph
-  // without its field draws its bitmap. Never waits on the worker. `texelWidth` is a texel's width on screen in its
-  // heights, by which buttons keep their shape.
-  void drew(std::span<const OutlineFont> fonts,
-            const DrawnGlyphs &drawn,
-            const gpu::DeviceVram &vram,
-            const psx::input::GlyphSet &pads,
-            double texelWidth);
+  // A frame was sealed and drew the glyphs `drawn` names, or none: the atlas takes the fields the worker has drawn and
+  // asks it for every glyph of a font whose field it lacks in `vram` and the pad family of `pads`, those drawn so far
+  // first. A font is read as soon as its page lies still in VRAM, so its fields are there before its first text; a
+  // glyph without its field draws its bitmap. Never waits on the worker. `texelWidth` is a texel's width on screen in
+  // its heights, by which buttons keep their shape.
+  void sealed(std::span<const OutlineFont> fonts,
+              const DrawnGlyphs &drawn,
+              const gpu::DeviceVram &vram,
+              const psx::input::GlyphSet &pads,
+              double texelWidth);
   // Null until a font's atlas is built.
   [[nodiscard]] const OutlineAtlas *atlas() const;
 
@@ -210,9 +213,8 @@ private:
 // semi-transparency bit; 0 where the game's own colour stands.
 std::array<std::uint32_t, 4> buttonFaceColours(const OutlineAtlas &atlas, const psx::input::GlyphSet &pads);
 
-// Tags the primitives among a sealed frame's `entries` whose packets `glyphs` names with their font; when any, `text`'s
-// atlas follows those fonts' glyphs in `vram`, the pad family of `pads` and `texelWidth` (OutlineText::drew). Nothing
-// without both fonts and naming.
+// Tags the primitives among a sealed frame's `entries` whose packets `glyphs` names with their font and hands the frame
+// to `text` (OutlineText::sealed). Nothing without both fonts and naming.
 void markGlyphs(std::span<const OutlineFont> fonts,
                 const OutlineGlyphs *glyphs,
                 std::span<RecordEntry> entries,

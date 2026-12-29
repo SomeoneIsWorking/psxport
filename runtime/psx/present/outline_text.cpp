@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -319,6 +320,13 @@ struct FieldJob {
   int width = 0;
   int height = 0;
   OutlineLettering lettering; // a word glyph's
+
+  // Whether `other` draws the same field, wherever its glyph lies.
+  [[nodiscard]] bool sameField(const FieldJob &other) const {
+    return key == other.key && face == other.face && weight == other.weight && stretch == other.stretch &&
+           typeset == other.typeset && shadowX == other.shadowX && shadowY == other.shadowY && width == other.width &&
+           height == other.height && lettering == other.lettering;
+  }
 };
 
 // port-assets' cap.svg: a box this many units high with a stroked round rectangle in it, its letters this large.
@@ -416,10 +424,7 @@ void colourEdges(msdfgen::Shape &shape) {
 
 // A drawn field; `rgba` empty where the glyph has no outline.
 struct FieldResult {
-  std::uint64_t layout = 0;
-  std::size_t font = 0;
-  std::size_t glyph = 0;
-  FieldKey key;
+  FieldJob job;
   std::vector<std::uint8_t> rgba; // the glyph's tile, width x height texels at kFieldScale
 };
 
@@ -1064,6 +1069,22 @@ public:
     }
   }
 
+  // Glyph `glyph` of font `font` is asked anew: its field not yet begun is no longer wanted.
+  void forget(std::uint64_t layout, std::size_t font, std::size_t glyph) {
+    const std::lock_guard lock(mutex_);
+    for (std::deque<FieldJob> *queue : {&jobs_, &ahead_}) {
+      std::erase_if(*queue, [&](const FieldJob &job) {
+        return job.layout == layout && job.font == font && job.glyph == glyph;
+      });
+    }
+  }
+
+  // Whether an asked field is still to come.
+  bool busy() {
+    const std::lock_guard lock(mutex_);
+    return drawing_ || !jobs_.empty() || !ahead_.empty();
+  }
+
   // Forgets the asked fields not yet begun that were asked under a layout before `layout`.
   void forgetBefore(std::uint64_t layout) {
     const std::lock_guard lock(mutex_);
@@ -1099,11 +1120,12 @@ private:
           std::deque<FieldJob> &queue = jobs_.empty() ? ahead_ : jobs_;
           job = std::move(queue.front());
           queue.pop_front();
+          drawing_ = true;
         }
-        FieldResult result{
-            .layout = job.layout, .font = job.font, .glyph = job.glyph, .key = job.key, .rgba = generator_.draw(job)};
+        std::vector<std::uint8_t> rgba = generator_.draw(job);
         const std::lock_guard lock(mutex_);
-        done_.push_back(std::move(result));
+        done_.push_back({.job = std::move(job), .rgba = std::move(rgba)});
+        drawing_ = false;
       }
     } catch (...) {
       const std::lock_guard lock(mutex_);
@@ -1117,6 +1139,7 @@ private:
   std::deque<FieldJob> jobs_;  // drawn by a frame
   std::deque<FieldJob> ahead_; // asked before a frame draws them
   std::vector<FieldResult> done_;
+  bool drawing_ = false;
   std::exception_ptr failure_;
   bool stopping_ = false;
   std::thread thread_{[this] {
@@ -1129,87 +1152,30 @@ private:
 class OutlineText::Builder {
 public:
   void prepare(std::span<const OutlineFont> fonts) {
-    const auto lettered = [](const OutlineFont &font) {
-      return std::ranges::any_of(font.glyphs, &isWord);
-    };
-    if (std::ranges::any_of(fonts, lettered) && !laidOut(fonts)) {
+    if (!laidOut(fonts)) {
       layOut(fonts);
     }
   }
 
-  void drew(std::span<const OutlineFont> fonts,
-            const DrawnGlyphs &drawn,
-            const gpu::DeviceVram &vram,
-            const psx::input::GlyphSet &pads,
-            double texelWidth) {
-    if (!laidOut(fonts)) {
-      layOut(fonts);
+  void sealed(std::span<const OutlineFont> fonts,
+              const DrawnGlyphs &drawn,
+              const gpu::DeviceVram &vram,
+              const psx::input::GlyphSet &pads,
+              double texelWidth) {
+    prepare(fonts);
+    const bool looks = ++sealed_ % kLookEvery == 0;
+    std::array<bool, kMaxOutlineFonts> draws{};
+    for (std::size_t f = 0; f < fonts.size(); f++) {
+      draws.at(f) = std::ranges::find(drawn.at(f), true) != drawn.at(f).end();
+      if (draws.at(f)) {
+        want(f, drawn.at(f));
+      }
     }
     bool changed = land(fonts);
     for (std::size_t f = 0; f < fonts.size(); f++) {
-      const OutlineFont &font = fonts[f];
-      FontState &state = states_.at(f);
-      const double fontTexelWidth = texelWidth * font.texelColumns;
-      if (std::ranges::find(drawn.at(f), true) == drawn.at(f).end()) {
-        continue;
+      if (draws.at(f) || looks) {
+        changed = read(fonts[f], f, vram, pads, texelWidth * fonts[f].texelColumns, draws.at(f)) || changed;
       }
-      state.wanted.resize(font.glyphs.size());
-      bool wantedMore = false;
-      for (std::size_t i = 0; i < font.glyphs.size(); i++) {
-        wantedMore = wantedMore || (drawn.at(f)[i] && !state.wanted[i]);
-        state.wanted[i] = state.wanted[i] || drawn.at(f)[i];
-      }
-      std::vector<char32_t> codepoints(font.glyphs.size(), psx::input::kNoGlyph);
-      std::vector<std::string> icons(font.glyphs.size());
-      for (std::size_t i = 0; i < font.glyphs.size(); i++) {
-        const OutlineGlyph &glyph = font.glyphs[i];
-        if (!state.wanted[i]) {
-          continue;
-        }
-        if (glyph.button == 0) {
-          codepoints[i] = glyph.codepoint;
-          continue;
-        }
-        const char32_t shown = pads.glyph(glyph.button);
-        icons[i] = pads.touchIcon(shown);
-        const bool own =
-            pads.ownPicture(glyph.button) || (pads.family() == psx::input::PadFamily::Touch && icons[i].empty());
-        codepoints[i] = glyph.padArt && own ? psx::input::kNoGlyph : shown;
-      }
-      const gpu::VramRect pageBox = gpu::pageRect(font.page);
-      const std::span<const std::uint16_t> page = vram.settled(pageBox);
-      pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
-      vram.read(pageBox, pageWords_);
-      const bool sameGlyphs = codepoints == state.codepoints && icons == state.icons;
-      if (state.built && !wantedMore && sameGlyphs && fontTexelWidth == state.texelWidth &&
-          pageWords_ == state.pageWords) {
-        continue;
-      }
-      std::swap(state.pageWords, pageWords_);
-      std::vector<BitmapGlyph> bitmaps(font.glyphs.size());
-      for (std::size_t i = 0; i < font.glyphs.size(); i++) {
-        if (state.wanted[i]) {
-          bitmaps[i] = readGlyph(font, page, font.glyphs[i]);
-        }
-      }
-      const auto sameIndices = [](const BitmapGlyph &a, const BitmapGlyph &b) {
-        return a.indices == b.indices;
-      };
-      const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
-      const int padHeight = padHeightOf(font, page);
-      if (state.built && sameGlyphs && line == state.line && padHeight == state.padHeight &&
-          fontTexelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
-        continue;
-      }
-      state.bitmaps = std::move(bitmaps);
-      state.codepoints = std::move(codepoints);
-      state.icons = std::move(icons);
-      state.line = line;
-      state.padHeight = padHeight;
-      state.texelWidth = fontTexelWidth;
-      state.built = true;
-      draw(font, f);
-      changed = true;
     }
     if (changed) {
       atlas_.generation++;
@@ -1229,6 +1195,95 @@ public:
   }
 
 private:
+  // A font no frame has drawn yet is looked for in VRAM once in this many sealed frames.
+  static constexpr std::uint64_t kLookEvery = 15;
+  // Fields kept past their layout, so a title that changes its fonts back finds them drawn.
+  static constexpr std::size_t kKeptFields = 2048;
+
+  // The frame draws `drawn` of font `f`: their fields come before the rest.
+  void want(std::size_t f, const std::vector<bool> &drawn) {
+    FontState &state = states_.at(f);
+    state.wanted.resize(drawn.size());
+    for (std::size_t i = 0; i < drawn.size(); i++) {
+      if (drawn[i] && !state.wanted[i]) {
+        state.wanted[i] = true;
+        if (state.asked.contains(i)) {
+          worker_.hurry(layout_, f, i);
+        }
+      }
+    }
+  }
+
+  // Font `f`'s glyphs as VRAM and the pads now have them; whether its place in the atlas changed. `draws`: the frame
+  // draws the font. Otherwise only a font no frame has drawn yet is read, once its page stands still, and a drawn one
+  // for another pad's buttons.
+  bool read(const OutlineFont &font,
+            std::size_t f,
+            const gpu::DeviceVram &vram,
+            const psx::input::GlyphSet &pads,
+            double texelWidth,
+            bool draws) {
+    FontState &state = states_.at(f);
+    state.wanted.resize(font.glyphs.size());
+    const double fontTexelWidth = draws || !state.built ? texelWidth : state.texelWidth;
+    std::vector<char32_t> codepoints(font.glyphs.size(), psx::input::kNoGlyph);
+    std::vector<std::string> icons(font.glyphs.size());
+    for (std::size_t i = 0; i < font.glyphs.size(); i++) {
+      const OutlineGlyph &glyph = font.glyphs[i];
+      if (glyph.button == 0) {
+        codepoints[i] = glyph.codepoint;
+        continue;
+      }
+      const char32_t shown = pads.glyph(glyph.button);
+      icons[i] = pads.touchIcon(shown);
+      const bool own =
+          pads.ownPicture(glyph.button) || (pads.family() == psx::input::PadFamily::Touch && icons[i].empty());
+      codepoints[i] = glyph.padArt && own ? psx::input::kNoGlyph : shown;
+    }
+    const gpu::VramRect pageBox = gpu::pageRect(font.page);
+    const std::span<const std::uint16_t> page = vram.settled(pageBox);
+    pageWords_.resize(static_cast<std::size_t>(pageBox.width) * static_cast<std::size_t>(pageBox.height));
+    vram.read(pageBox, pageWords_);
+    const bool sameGlyphs = codepoints == state.codepoints && icons == state.icons;
+    if (state.built && sameGlyphs && fontTexelWidth == state.texelWidth && pageWords_ == state.pageWords) {
+      state.drawn = state.drawn || draws;
+      return false;
+    }
+    if (!draws) {
+      if (state.drawn && pageWords_ != state.pageWords) {
+        return false;
+      }
+      if (!state.drawn && pageWords_ != state.glance) {
+        std::swap(state.glance, pageWords_);
+        return false;
+      }
+    }
+    state.drawn = state.drawn || draws;
+    std::swap(state.pageWords, pageWords_);
+    std::vector<BitmapGlyph> bitmaps(font.glyphs.size());
+    for (std::size_t i = 0; i < font.glyphs.size(); i++) {
+      bitmaps[i] = readGlyph(font, page, font.glyphs[i]);
+    }
+    const auto sameIndices = [](const BitmapGlyph &a, const BitmapGlyph &b) {
+      return a.indices == b.indices;
+    };
+    const FontLine line = font.typeset ? lineOf(font, page) : FontLine{};
+    const int padHeight = padHeightOf(font, page);
+    if (state.built && sameGlyphs && line == state.line && padHeight == state.padHeight &&
+        fontTexelWidth == state.texelWidth && std::ranges::equal(bitmaps, state.bitmaps, sameIndices)) {
+      return false;
+    }
+    state.bitmaps = std::move(bitmaps);
+    state.codepoints = std::move(codepoints);
+    state.icons = std::move(icons);
+    state.line = line;
+    state.padHeight = padHeight;
+    state.texelWidth = fontTexelWidth;
+    state.built = true;
+    draw(font, f);
+    return true;
+  }
+
   struct GlyphField {
     FieldKey key;
     std::vector<std::uint8_t> rgba; // the glyph's tile, width x height texels at kFieldScale; empty without an outline
@@ -1246,6 +1301,8 @@ private:
     std::vector<char32_t> codepoints;
     std::vector<std::string> icons;       // of the touch buttons among them (GlyphSet::touchIcon)
     std::vector<std::uint16_t> pageWords; // the font's page as its bitmaps were last read
+    std::vector<std::uint16_t> glance;    // and as last looked at before a frame drew it
+    bool drawn = false;                   // by a frame since the atlas was laid out
     FontLine line;
     int padHeight = 0;                        // padHeightOf
     double texelWidth = 1;                    // FieldKey's
@@ -1318,7 +1375,9 @@ private:
     for (std::size_t f = 0; f < fonts.size(); f++) {
       for (std::size_t i = 0; i < fonts[f].glyphs.size(); i++) {
         if (isWord(fonts[f].glyphs[i])) {
-          ask(fonts[f], f, i, wordKey(fonts[f].glyphs[i]), true);
+          if (const FieldKey key = wordKey(fonts[f].glyphs[i]); !recall(fonts[f], f, i, key)) {
+            ask(fonts[f], f, i, key, true);
+          }
         }
       }
     }
@@ -1432,59 +1491,90 @@ private:
       }
       return;
     }
-    at->second = key;
-    const OutlineGlyph &glyph = font.glyphs[i];
-    // Fonts sharing a variable text face at other weights or widths each need their own instance.
-    worker_.ask({.layout = layout_,
-                 .font = f,
-                 .glyph = i,
-                 .key = key,
-                 .face = !key.cap.empty() && !psx::input::GlyphSet::arrowLabel(key.cap) ? kCapFace
-                         : key.face == OutlineFace::Prompt                              ? "promptfont.ttf"
-                         : key.face == OutlineFace::Symbol                              ? font.symbolFace
-                                                                                        : font.textFace,
-                 .weight = key.face == OutlineFace::Text ? font.weight : 0,
-                 .stretch = key.face == OutlineFace::Text ? font.stretch : 0,
-                 .typeset = font.typeset,
-                 .shadowX = font.shadowX,
-                 .shadowY = font.shadowY,
-                 .u = glyph.u,
-                 .v = glyph.v,
-                 .width = glyph.width,
-                 .height = glyph.height,
-                 .lettering = glyph.text.empty() ? OutlineLettering{} : letteringOf(font, glyph)},
-                ahead);
+    if (!added) {
+      worker_.forget(layout_, f, i);
+      at->second = key;
+    }
+    worker_.ask(jobOf(font, f, i, key), ahead);
     ++asked_;
   }
 
-  // The fields the worker drew for the glyphs as they stand into their tiles; whether any landed. A font not drawn yet
-  // keeps its fields for draw().
+  // Glyph `i` of font `f`'s field for `key` from those kept; false when it has yet to be drawn.
+  bool recall(const OutlineFont &font, std::size_t f, std::size_t i, const FieldKey &key) {
+    const FieldJob job = jobOf(font, f, i, key);
+    const auto [first, last] = kept_.equal_range(key.codepoint);
+    const auto at = std::find_if(first, last, [&](const auto &field) {
+      return field.second.job.sameField(job);
+    });
+    if (at == last) {
+      return false;
+    }
+    states_.at(f).fields[i] = {.key = key, .rgba = at->second.rgba};
+    return true;
+  }
+
+  FieldJob jobOf(const OutlineFont &font, std::size_t f, std::size_t i, const FieldKey &key) const {
+    const OutlineGlyph &glyph = font.glyphs[i];
+    // Fonts sharing a variable text face at other weights or widths each need their own instance.
+    return {.layout = layout_,
+            .font = f,
+            .glyph = i,
+            .key = key,
+            .face = !key.cap.empty() && !psx::input::GlyphSet::arrowLabel(key.cap) ? kCapFace
+                    : key.face == OutlineFace::Prompt                              ? "promptfont.ttf"
+                    : key.face == OutlineFace::Symbol                              ? font.symbolFace
+                                                                                   : font.textFace,
+            .weight = key.face == OutlineFace::Text ? font.weight : 0,
+            .stretch = key.face == OutlineFace::Text ? font.stretch : 0,
+            .typeset = font.typeset,
+            .shadowX = font.shadowX,
+            .shadowY = font.shadowY,
+            .u = glyph.u,
+            .v = glyph.v,
+            .width = glyph.width,
+            .height = glyph.height,
+            .lettering = glyph.text.empty() ? OutlineLettering{} : letteringOf(font, glyph)};
+  }
+
+  // The fields the worker drew for the glyphs as they stand into their tiles; whether any landed. A font not read yet
+  // keeps its fields for draw(). Fields no frame draws land together, once the last is drawn: each landing uploads the
+  // atlas.
   bool land(std::span<const OutlineFont> fonts) {
     bool any = false;
-    for (FieldResult &done : worker_.take()) {
-      if (done.layout != layout_) {
-        continue;
-      }
-      FontState &state = states_.at(done.font);
-      if (const auto asked = state.asked.find(done.glyph); asked != state.asked.end() && asked->second == done.key) {
-        state.asked.erase(asked);
-      }
-      const OutlineFont &font = fonts[done.font];
-      const std::optional<FieldKey> key = keyOf(font, done.font, done.glyph);
-      if (!key || !(*key == done.key)) {
-        continue;
-      }
-      if (!done.rgba.empty()) {
-        ++landed_;
-      }
-      GlyphField &field = state.fields[done.glyph];
-      field.key = done.key;
-      field.rgba = std::move(done.rgba);
-      if (state.built) {
-        place(font, done.font, done.glyph, field);
-        any = true;
-      }
+    const bool busy = worker_.busy();
+    std::ranges::move(worker_.take(), std::back_inserter(done_));
+    const bool awaited = std::ranges::any_of(done_, [this](const FieldResult &done) {
+      const std::vector<bool> &wanted = states_.at(done.job.font).wanted;
+      return done.job.layout == layout_ && done.job.glyph < wanted.size() && wanted[done.job.glyph];
+    });
+    if (busy && !awaited) {
+      return false;
     }
+    for (FieldResult &done : done_) {
+      const auto &[layout, f, glyph, wasKey] = std::tie(done.job.layout, done.job.font, done.job.glyph, done.job.key);
+      if (layout == layout_) {
+        FontState &state = states_.at(f);
+        if (const auto asked = state.asked.find(glyph); asked != state.asked.end() && asked->second == wasKey) {
+          state.asked.erase(asked);
+        }
+        const std::optional<FieldKey> key =
+            state.built || isWord(fonts[f].glyphs[glyph]) ? keyOf(fonts[f], f, glyph) : std::nullopt;
+        if (key && *key == wasKey) {
+          landed_ += done.rgba.empty() ? 0 : 1;
+          GlyphField &field = state.fields[glyph];
+          field = {.key = wasKey, .rgba = done.rgba};
+          if (state.built) {
+            place(fonts[f], f, glyph, field);
+            any = true;
+          }
+        }
+      }
+      if (kept_.size() >= kKeptFields) {
+        kept_.clear();
+      }
+      kept_.emplace(wasKey.codepoint, std::move(done));
+    }
+    done_.clear();
     return any;
   }
 
@@ -1502,7 +1592,10 @@ private:
       if (!key) {
         continue;
       }
-      const auto field = state.fields.find(i);
+      auto field = state.fields.find(i);
+      if ((field == state.fields.end() || !(field->second.key == *key)) && recall(font, f, i, *key)) {
+        field = state.fields.find(i);
+      }
       if (field == state.fields.end() || !(field->second.key == *key)) {
         ask(font, f, i, *key, !state.wanted[i]);
         if (font.glyphs[i].button != 0) {
@@ -1607,7 +1700,10 @@ private:
   std::vector<FontPlaces> places_; // the fonts the atlas is laid out for
   std::uint64_t layout_ = 0;       // bumped each time the atlas is laid out again
   std::array<FontState, kMaxOutlineFonts> states_;
-  std::vector<std::uint16_t> pageWords_; // a sealed frame's read of a font's page, kept to spare the allocation
+  std::uint64_t sealed_ = 0;
+  std::vector<FieldResult> done_;             // drawn, not yet landed
+  std::multimap<char32_t, FieldResult> kept_; // by codepoint: the fields drawn in this run
+  std::vector<std::uint16_t> pageWords_;      // a sealed frame's read of a font's page, kept to spare the allocation
   int landed_ = 0;
   int asked_ = 0;
   OutlineAtlas atlas_;
@@ -1622,12 +1718,12 @@ void OutlineText::prepare(std::span<const OutlineFont> fonts) {
   builder_->prepare(fonts);
 }
 
-void OutlineText::drew(std::span<const OutlineFont> fonts,
-                       const DrawnGlyphs &drawn,
-                       const gpu::DeviceVram &vram,
-                       const psx::input::GlyphSet &pads,
-                       double texelWidth) {
-  builder_->drew(fonts, drawn, vram, pads, texelWidth);
+void OutlineText::sealed(std::span<const OutlineFont> fonts,
+                         const DrawnGlyphs &drawn,
+                         const gpu::DeviceVram &vram,
+                         const psx::input::GlyphSet &pads,
+                         double texelWidth) {
+  builder_->sealed(fonts, drawn, vram, pads, texelWidth);
 }
 
 const OutlineAtlas *OutlineText::atlas() const {
@@ -1651,12 +1747,10 @@ void markGlyphs(std::span<const OutlineFont> fonts,
                 const gpu::DeviceVram &vram,
                 const psx::input::GlyphSet &pads,
                 double texelWidth) {
-  text.prepare(fonts);
   if (fonts.empty() || glyphs == nullptr) {
     return;
   }
   DrawnGlyphs drawn;
-  bool any = false;
   for (std::size_t f = 0; f < fonts.size(); f++) {
     drawn.at(f).assign(fonts[f].glyphs.size(), false);
   }
@@ -1670,13 +1764,10 @@ void markGlyphs(std::span<const OutlineFont> fonts,
           std::abort();
         }
         markDrawn(fonts[*primitive->outlineFont], *primitive, drawn.at(*primitive->outlineFont));
-        any = true;
       }
     }
   }
-  if (any) {
-    text.drew(fonts, drawn, vram, pads, texelWidth);
-  }
+  text.sealed(fonts, drawn, vram, pads, texelWidth);
 }
 
 } // namespace psx::present

@@ -158,8 +158,9 @@ Phases 2a to 2e are built and shown. Phase 2 is done.
   asked once per glyph and key, and each sealed frame that draws text lands the finished ones into the atlas before
   asking for new ones, so a glyph draws its bitmap (index A 0) for the few presents until its field lands and its
   outline from the next upload on. Word glyphs need nothing of
-  VRAM, so they are asked at the first sealed frame that names their font (`OutlineText::prepare`), behind every glyph on
-  screen, and the first frame that draws one has its lettering (psx-tomba 0150). A field asked under a layout the atlas has since left is dropped. Paced, 3840x2160
+  VRAM, so they are asked at the first sealed frame that names their font, behind every glyph on
+  screen, and the first frame that draws one has its lettering (psx-tomba 0150). Since 2026-12-29 (issue 0322) the rest of
+  a font's glyphs are asked the same way once its page stands still in VRAM, before its first text, and land together. A field asked under a layout the atlas has since left is dropped. Paced, 3840x2160
   (2026-11-14): Spyro 3's Atlas open (`warp 0/1/0`, select) was 14 ms late at fence 1264 in every run, now at most
   2.9 ms over three; Tomba 2's narration has no late present at its first text (fence 1059). Fields land one sealed
   frame after they are asked; on both routes that is before the text is visible. Baking the fields

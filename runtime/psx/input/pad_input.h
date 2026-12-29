@@ -123,6 +123,9 @@ public:
   // the P / '.' / B debug keys do nothing here and this Game's overlay takes no host events. When the input
   // comes back, buttons still held from the host's screen stay hidden from the guest until released.
   void setPlayerInputSuppressed(bool suppressed);
+  bool holdsPlayerInput() const {
+    return !mPlayerInputSuppressed;
+  }
 
   // The one way to press PSX buttons (kButton bits, active high) on port `port`'s virtual gamepad (0 is port 1). A
   // press is refused, with the reason as the reply, while a pad replay feeds the guest, another Game holds the
