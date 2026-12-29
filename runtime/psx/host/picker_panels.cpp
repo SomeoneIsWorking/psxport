@@ -54,25 +54,46 @@ void writeKept(const std::filesystem::path &file, const psx::present::ArtImage &
   }
 }
 
+// The still picture a panel starts with: the one its scene left the last time, or its art where there is none.
+struct Still {
+  std::unique_ptr<PanelArt> kept;
+  std::unique_ptr<PanelArt> art;
+};
+
+Still readStill(const psx::game::GameRuntime &runtime, const TitleIdentity &title) {
+  const std::optional<std::filesystem::path> file = keptPicture(title).path();
+  if (runtime.panelScene() && file && std::filesystem::exists(*file)) {
+    if (std::optional<psx::debug::RgbaImage> picture = psx::debug::readImageRgba(file->string().c_str())) {
+      return {.kept = std::make_unique<PanelArt>(psx::present::ArtImage{
+                  .width = picture->width, .height = picture->height, .rgba = std::move(picture->rgba)}),
+              .art = nullptr};
+    }
+  }
+  return {.kept = nullptr, .art = PanelArt::read(runtime, title)};
+}
+
 } // namespace
 
 PickerPanels::PickerPanels(const TitleCatalog &catalog, const PickerContent &content)
     : catalog_(catalog), content_(content), art_(static_cast<std::size_t>(content.panelCount())),
       shown_(art_.size(), nullptr), kept_(art_.size()), scenes_(art_.size()), live_(art_.size()) {
+  const Clock::time_point began = Clock::now();
+  // Each from a disc of its own, so they are read side by side.
+  std::vector<std::future<Still>> reads;
   for (int panel = 0; panel < content_.panelCount(); ++panel) {
     const TitleAvailability &title = content_.panelTitle(panel);
-    const auto at = static_cast<std::size_t>(panel);
-    art_[at] = PanelArt::read(catalog_.runtime(title.index), *title.identity);
-    shown_[at] = art_[at].get();
-    const std::optional<std::filesystem::path> file = keptPicture(*title.identity).path();
-    if (!catalog_.runtime(title.index).panelScene() || !file || !std::filesystem::exists(*file)) {
-      continue;
-    }
-    if (std::optional<psx::debug::RgbaImage> picture = psx::debug::readImageRgba(file->string().c_str())) {
-      kept_[at] = std::make_unique<PanelArt>(
-          psx::present::ArtImage{.width = picture->width, .height = picture->height, .rgba = std::move(picture->rgba)});
-    }
+    reads.push_back(std::async(
+        std::launch::async, readStill, std::cref(catalog_.runtime(title.index)), std::cref(*title.identity)));
   }
+  for (std::size_t at = 0; at < reads.size(); ++at) {
+    Still still = reads[at].get();
+    kept_[at] = std::move(still.kept);
+    art_[at] = std::move(still.art);
+    shown_[at] = art_[at].get();
+  }
+  lucent::info("picker",
+               "every panel's picture read in {} ms",
+               std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - began).count());
 }
 
 PickerPanels::~PickerPanels() = default;
@@ -82,7 +103,8 @@ void PickerPanels::open(SessionServices &services, std::function<void()> shown) 
   onShown_ = std::move(shown);
   together_ = false;
   for (int panel = 0; panel < content_.panelCount(); ++panel) {
-    together_ = together_ || (kept_[static_cast<std::size_t>(panel)] == nullptr &&
+    const auto at = static_cast<std::size_t>(panel);
+    together_ = together_ || (kept_[at] == nullptr && art_[at] == nullptr &&
                               catalog_.runtime(content_.panelTitle(panel).index).panelScene());
   }
   togetherUntil_ = Clock::now() + kTogetherWait;

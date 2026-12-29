@@ -28,6 +28,19 @@ time takes 1.7 s for Spyro and 7 s for Crash on the Ally, and each panel is a wh
 1. Spyro 1: Spyro's model and one idle animation under the logo.
 2. Spyro 2 and 3, then the three Crash titles, each beside a picture of the real title screen.
 
+## Done
+
+Crash 1, 2 and Warped (2026-12-29), as stills: `GameRuntime::panelArt` returns their title screen as a scene of the
+disc's own models (`ArtScene::triangles`, drawn by `present/art_raster`), and `PickerPanels` shows it from the selector's
+first frame until the title's own screen, running, takes the panel over. Only entries, frames, places, light and camera are
+in the port (psx-crash `titles/crash*/panel/title_art.cpp`). Beside a capture of the running screen the edges fall on the
+same pixels; what differs is the menu's words, Crash 1's trademark sign, the stars' places and the resolution.
+
+From CHDs on the desktop a title's reading takes 20 to 90 ms and drawing 1080 lines 25 to 40 ms; the selector, each title on
+a thread of its own, had all three in 142 ms with the machine busy, and showed them in its first frame. The running
+screens took over from 4 to 8 s after the start.
+
 ## Open
 
-- Reading time of the needed parts from a compressed disc image is not measured.
+- Spyro.
+- The idle animation: the Crash stills do not move until the running title takes over.

@@ -36,7 +36,8 @@ public:
   int height() const {
     return image_.height;
   }
-  // Shown at any size, smoothed: art whose pixels are not square. Other art only at whole texels.
+  // Shown at any size, smoothed: art drawn at a height of its own or whose pixels are not square. Other art only at
+  // whole texels.
   bool scalesFreely() const {
     return scalesFreely_;
   }

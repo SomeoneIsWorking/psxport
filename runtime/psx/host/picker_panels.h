@@ -23,14 +23,15 @@ struct SessionServices;
 
 class PickerPanels {
 public:
-  // `catalog` and `content` outlive this. Reads every panel's picture.
+  // `catalog` and `content` outlive this. Reads every panel's picture: the one its scene left, or its art.
   PickerPanels(const TitleCatalog &catalog, const PickerContent &content);
   ~PickerPanels();
   PickerPanels(const PickerPanels &) = delete;
   PickerPanels &operator=(const PickerPanels &) = delete;
 
   // One entry per panel: its art, null for a panel with none; its scene's picture, or the one kept from the last time.
-  // The first time there is none, and the scenes' pictures come together, or one by one when that takes seconds.
+  // The first time there is none: a panel with art shows that until its scene's picture is there, and scenes without
+  // art come together, or one by one when that takes seconds.
   std::span<const PanelArt *const> art() const {
     return shown_;
   }

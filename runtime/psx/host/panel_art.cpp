@@ -51,7 +51,7 @@ std::unique_ptr<PanelArt> PanelArt::read(const psx::game::GameRuntime &runtime, 
 
 PanelArt::PanelArt(psx::present::ArtImage image)
     : image_(std::move(image)), width_(static_cast<int>(std::lround(image_.width * image_.pixelAspect))),
-      scalesFreely_(image_.pixelAspect != 1.0), opaque_(isOpaque(image_)) {}
+      scalesFreely_(image_.scaled || image_.pixelAspect != 1.0), opaque_(isOpaque(image_)) {}
 
 // The device outlives every panel, so a rebuilt picker does not leak one texture per title.
 PanelArt::~PanelArt() {

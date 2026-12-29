@@ -107,9 +107,9 @@ and a title's own run-end lines come from `reportRun`.
 `GameRuntime` carries two optional virtuals the host asks, each with a neutral default:
 
 - `panelArt(Disc &)`: the title's selector art read from its own disc, as an `ArtScene`
-  (`runtime/psx/present/art_scene.h`): VRAM uploads and the raw-texture sprites its title screen draws them with.
-  gpu.c draws the scene on a scratch `GpuDevice` over a cleared canvas with GP0(E6) setting the mask bit, so a pixel
-  is the art's exactly where the device wrote it. `nullopt` by default, so the panel is a plain tile.
+  (`runtime/psx/present/art_scene.h`): VRAM uploads, the raw-texture sprites its title screen draws them with, and the
+  triangles of its models. `drawArt` draws it on the CPU over a cleared or black canvas, at the canvas's own pixels or,
+  for models, at the height the scene names. `nullopt` by default, so the panel is a plain tile.
 - `reportRun(Core &)`: title-specific lines after the framework's `run complete` line.
 
 ## Data flow
@@ -149,7 +149,8 @@ Each title is a picture from its own disc; one whose title screen is a scene run
   - *Art from the disc* (`GameRuntime::panelArt`), at a whole texel scale: a full picture (no transparent pixel)
     covers the panel, at the smallest scale at which every full picture covers a selected panel; a wordmark is shown
     whole on the tile, at the largest scale at which every wordmark fits the window's height and the selected panel's
-    clear width.
+    clear width. Art drawn at a height of its own (`ArtScene::lines`), or with pixels that are not square, covers the
+    panel at any scale, as a scene does. Each title's art is read on a thread of its own before the selector's first frame.
   - *A scene* (`GameRuntime::panelScene`, `panelSceneShowing`) for a title whose title screen is not a painting: that
     screen, running, covers the panel at any scale in place of the art once it is up.
 - **The scene.** `PickerPanels` starts each such title behind its art while the panels stand still and runs it from
@@ -158,8 +159,9 @@ Each title is a picture from its own disc; one whose title screen is a scene run
   its logos and holds as a press would. The selected panel's scene comes first. Each goes on, still
   unpaced, to where it makes a good still (`PanelScene::settleMs`: a logo has landed, a camera has stopped), and is
   shown from there, so it takes over from its kept picture without a jump. That still is kept in `<user data>/<slug>/panel-scene.png`, at most 1080 lines high, and stands in the panel from
-  the selector's first frame the next time, until the scene itself is there. While a scene has none, the first time,
-  the scenes get most of every second field and their pictures come all together.
+  the selector's first frame the next time, until the scene itself is there. The first time there is no still: a title with art shows
+  that until its scene is there. While none of the panels has a scene's picture the scenes get most of every second
+  field, and those of titles without art are shown all together.
   A selected scene that is up paces itself, and
   each of its presents draws the selector around it; it takes no player input, has the speakers, and keeps an empty card
   in `<user data>/<slug>/panel-card.mcr`. Another panel's scene waits where it was. Left alone, the title goes on into

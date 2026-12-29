@@ -1,10 +1,12 @@
 #include "art_scene.h"
 
+#include "art_raster.h"
 #include "vram_pixel.h"
 
 #include <lucent/log.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -47,24 +49,43 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
                   vram.begin() + (static_cast<std::ptrdiff_t>(upload.rect.y + row) * gpu::kVramWidth) + upload.rect.x);
     }
   }
-  ArtImage image{canvas.width,
-                 canvas.height,
-                 std::vector<std::uint8_t>(static_cast<std::size_t>(canvas.width) * canvas.height * 4, 0),
-                 scene.pixelAspect};
+  const bool scaled = scene.lines > 0;
+  const int height = scaled ? scene.lines : canvas.height;
+  const int width = scaled
+                        ? static_cast<int>(std::lround(canvas.width * scene.pixelAspect * scene.lines / canvas.height))
+                        : canvas.width;
+  ArtImage image{.width = width,
+                 .height = height,
+                 .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 4, 0),
+                 .pixelAspect = scaled ? 1.0 : scene.pixelAspect,
+                 .scaled = scaled};
+  for (std::size_t alpha = 3; scene.black && alpha < image.rgba.size(); alpha += 4) {
+    image.rgba[alpha] = 0xFF;
+  }
+  // The canvas pixel under a pixel of the picture.
+  const auto canvasAt = [](int at, int pixels, int canvasPixels) {
+    return static_cast<int>(((static_cast<std::int64_t>(at) * 2 + 1) * canvasPixels) / (std::int64_t{pixels} * 2));
+  };
+  // The first pixel of the picture at or past a canvas pixel.
+  const auto pictureAt = [](int at, int pixels, int canvasPixels) {
+    return static_cast<int>(static_cast<std::int64_t>(std::clamp(at, 0, canvasPixels)) * pixels / canvasPixels);
+  };
   bool written = false;
   // A raw textured sprite (psx-spx GP0(65h)) at the canvas origin, clipped to the canvas: u and v wrap at 256 and
   // texel 0 writes nothing. The texels come from the uploads, which the canvas overlaps none of.
   for (const ArtSprite &sprite : scene.sprites) {
     const gpu::TexPage page = gpu::decodeTexPage(sprite.texPage);
     const gpu::VramPoint clut = gpu::decodeClut(sprite.clut);
-    for (int dy = 0; dy < sprite.height; ++dy) {
-      const int row = sprite.y + dy;
-      if (row < 0 || row >= canvas.height) {
+    const int bottom = std::min(pictureAt(sprite.y + sprite.height, height, canvas.height) + 1, height);
+    const int right = std::min(pictureAt(sprite.x + sprite.width, width, canvas.width) + 1, width);
+    for (int row = pictureAt(sprite.y, height, canvas.height); row < bottom; ++row) {
+      const int dy = canvasAt(row, height, canvas.height) - sprite.y;
+      if (dy < 0 || dy >= sprite.height) {
         continue;
       }
-      for (int dx = 0; dx < sprite.width; ++dx) {
-        const int column = sprite.x + dx;
-        if (column < 0 || column >= canvas.width) {
+      for (int column = pictureAt(sprite.x, width, canvas.width); column < right; ++column) {
+        const int dx = canvasAt(column, width, canvas.width) - sprite.x;
+        if (dx < 0 || dx >= sprite.width) {
           continue;
         }
         const std::uint16_t texel = gpu::sampleTexel(vram, page, clut, (sprite.u + dx) & 0xFF, (sprite.v + dy) & 0xFF);
@@ -73,7 +94,7 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
         }
         const gpu::VramPixel pixel = gpu::decodeVramPixel(texel);
         written = true;
-        std::uint8_t *out = &image.rgba[((static_cast<std::size_t>(row) * canvas.width) + column) * 4];
+        std::uint8_t *out = &image.rgba[((static_cast<std::size_t>(row) * width) + column) * 4];
         out[0] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.red));
         out[1] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.green));
         out[2] = static_cast<std::uint8_t>(gpu::scale5to8(pixel.blue));
@@ -81,8 +102,16 @@ std::optional<ArtImage> drawArt(const ArtScene &scene) {
       }
     }
   }
+  ArtRaster raster(vram,
+                   image,
+                   static_cast<float>(width) / static_cast<float>(canvas.width),
+                   static_cast<float>(height) / static_cast<float>(canvas.height));
+  for (const ArtTriangle &triangle : scene.triangles) {
+    written = raster.draw(triangle) || written;
+  }
   if (!written) {
-    lucent::error("art", "{} sprite(s) wrote no pixel", scene.sprites.size());
+    lucent::error(
+        "art", "{} sprite(s) and {} triangle(s) wrote no pixel", scene.sprites.size(), scene.triangles.size());
     return std::nullopt;
   }
   return image;

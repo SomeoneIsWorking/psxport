@@ -111,7 +111,8 @@ runtime/psx/gpu/vram_mirror.cpp # the VRAM pixels the CPU side writes, and which
 runtime/psx/gpu/resolved_vram.cpp # VRAM read from the mirror, drawn pixels resolved from the image
 runtime/psx/present/gp0_primitive_decode.cpp # a GP0 draw packet's words to a record primitive
 runtime/psx/present/frame_record.cpp # one logic frame's GPU work in execution order
-runtime/psx/present/art_scene.cpp # a title's still art drawn on the CPU from its uploads and sprites
+runtime/psx/present/art_scene.cpp # a title's still art drawn on the CPU from its uploads, sprites and triangles
+runtime/psx/present/art_raster.cpp # the shaded triangles of that art
 runtime/psx/present/owner_ledger.cpp # owner of every RAM word: scope instance or unowned writer
 runtime/psx/present/owner_journal.cpp # rows of unowned draws and held intervals
 runtime/psx/present/place_audit.cpp # which writers drew polygons that can wobble
