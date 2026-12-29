@@ -43,11 +43,11 @@ Three in-game reports of the user's from Toy Story 2 (2026-12-26, desktop PC, v0
 - 2026-12-29: a player's own keys. The game writes every action it has as soon as one key is changed, so a list of an older release keeps all
   of them; an action added since kept its default key even where the player had given that key to another. It now gives way
   (`KeyMap::rebuild`).
+- 2026-12-29: a report with typed text, filed over Toy Story 2's open OPTIONS menu, was saved with its text and the menu's picture, and the menu was
+  there again afterwards.
 
 ## Left
 
 - **Vagrant Story**: psx-vagrant-story plan 0074 has the steps.
-- **A report with typed text over the open menu**, not tried. Reports are only ever written to the local folder; run with settings and folder of the
-  run's own (`agent_environment`).
-- Not tried either: touch and a real controller, a recording with Esc replayed, each new default key pressed in play, the Game speed page anywhere
+- Not tried: touch and a real controller, a recording with Esc replayed, each new default key pressed in play, the Game speed page anywhere
   but in Toy Story 2, the other player's pause in Tekken 3.
