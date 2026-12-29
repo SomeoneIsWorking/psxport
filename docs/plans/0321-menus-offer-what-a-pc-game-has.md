@@ -16,4 +16,5 @@ or the environment, and a player's old choice does not stay behind.
   window at every picture), 60 fps, smooth shapes, picture packs, and each title's own settings.
 - **Smooth shapes** moved to Picture where it was the only row left on its page.
 
-To see: each title's picture with the two options that were off by default, and its menu, with the next group's build.
+Seen, play and menu: Mega Man X4, Spider-Man and Tekken 3 on 2026-12-30, the other titles with their own fixes on 2026-12-29.
+Left: CTR was seen at 4:3 only; look at a race at 16:9 with its next build.
