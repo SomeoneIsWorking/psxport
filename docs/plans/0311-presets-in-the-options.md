@@ -33,7 +33,7 @@ picture changes and an untouched settings file reads as Modern.
 | title | Reimagined turns on |
 |---|---|
 | Spyro 1-3 | `more_vegetation`, `real_shadows` |
-| Tomba! 2 | `SOLID_OBJECTS`, `BETTER_FIRE`, `BETTER_WATER`, `SEA_AND_SKY`, `SUN_SHADOWS`, `VECTOR_HUD` |
+| Tomba! 2 | `SOLID_OBJECTS`, `BETTER_FIRE`, `BETTER_WATER`, better lava once built (psx-tomba plan 0183), `SEA_AND_SKY`, `SUN_SHADOWS`, `VECTOR_HUD` |
 | C-12, Toy Story 2 | nothing yet: `CLEAR_VISOR` and `NO_VISOR_REFLECTION` take something away, so they stay the player's own choice |
 | the others | nothing yet; a title with nothing of its own offers Vanilla and Modern only |
 
