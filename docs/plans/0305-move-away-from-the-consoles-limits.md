@@ -20,6 +20,10 @@ wider and the view longer; it then loses objects or ends the program (psx-tomba 
 3. **Object, record and queue pools.** Where a title drops an object because a guest table is full (cull queues, render records),
    the port owns the table without the limit, as Tomba! 2's ground lists already are (psx-tomba 0175).
 
+4. **What the ports add is drawn as a PC game draws it** (user, 2026-12-30: forget the PS1 and its limits, these are PC games). Added
+   grass, shadows and effects use a real depth buffer, instancing and the full view distance, never the console's drawing order or
+   budgets. Where a scene has no depth to test against, the scene gets it. First: Spyro's grass (psx-spyro 0285).
+
 A state the game's own logic reads stays in guest memory, so saves and quick saves keep working.
 
 ## Survey of the packet pools (2026-12-25, by reading the code; sizes per draw buffer)
