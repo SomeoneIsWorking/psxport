@@ -1,5 +1,7 @@
 #pragma once
 
+#include "first_run_page.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -38,6 +40,8 @@ struct TitleIdentity {
   // A later revision of the title before it in the catalog, with the same slug and serial and code of its own; empty
   // for a title's first. The revisions share the disc key, the settings and the saves, and are one title to the player.
   std::string_view revision;
+  // The look of the screen that asks for the disc; null keeps setup-ui's own.
+  const FirstRunPage *firstRunPage = nullptr;
 
   // Where the provisioned executable lives.
   std::filesystem::path defaultExecutable(const std::filesystem::path &provisioningRoot) const {

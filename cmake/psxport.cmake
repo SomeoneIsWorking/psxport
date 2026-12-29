@@ -18,6 +18,7 @@ set(MED ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen)
 
 include("${PSXPORT_ROOT}/cmake/dependency_prefix.cmake")
 include("${PSXPORT_ROOT}/cmake/menu_skin.cmake")
+include("${PSXPORT_ROOT}/cmake/first_run_page.cmake")
 
 # ---- RmlUi 6.3 (the overlay UI), static, Core + Debugger only --------------------------------
 # vendor/rmlui is a submodule of upstream RmlUi pinned at the 6.3 release, the workspace's standard

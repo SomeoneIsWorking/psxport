@@ -45,16 +45,19 @@ def resvg() -> Path:
     return binary
 
 
+def render(svg: Path, out: Path, *options: str) -> None:
+    """One PNG of a vector drawing, sized by resvg's own options."""
+    completed = subprocess.run([str(resvg()), *options, str(svg), str(out)], text=True, capture_output=True, check=False)
+    if completed.returncode != 0:
+        raise ToolError(f"resvg cannot render {svg}: {completed.stderr.strip()}")
+
+
 def _rendered(svg: Path, sizes: Iterable[int], work: Path) -> dict[int, bytes]:
-    renderer = resvg()
     work.mkdir(parents=True, exist_ok=True)
     pngs = {}
     for size in sorted(set(sizes)):
         out = work / f"icon_{size}.png"
-        completed = subprocess.run([str(renderer), "-w", str(size), "-h", str(size), str(svg), str(out)],
-                                   text=True, capture_output=True, check=False)
-        if completed.returncode != 0:
-            raise ToolError(f"resvg cannot render {svg} at {size}: {completed.stderr.strip()}")
+        render(svg, out, "-w", str(size), "-h", str(size))
         pngs[size] = out.read_bytes()
     return pngs
 

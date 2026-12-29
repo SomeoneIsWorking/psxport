@@ -1,7 +1,7 @@
 ---
 id: 0325
 title: Each title's own first-run page
-status: planned
+status: in-progress
 created: 2026-12-29
 ---
 
@@ -27,3 +27,10 @@ releases, each with a picture, an emblem and an accent colour of its own; one sh
 3. The user's look at the sheet, then each title's next release.
 
 Goes with 0297's look at the drive list under Wine. It follows the open defect reports.
+
+## Progress
+
+- 2026-12-30: steps 1 and 2. `TitleIdentity::firstRunPage` reaches `FirstRunSetup::show`; the eleven products have their page in
+  `assets/first_run` (`docs/title-host.md`). The emblem is the art of the title's icon without its tile. The words of the states are
+  in `first_run_setup.cpp`. Seen: all eleven collecting and refused, upright and wide, and the page in a Tekken 3 build.
+- Left: the user's look at the sheet, before any release takes the pages (step 3).
