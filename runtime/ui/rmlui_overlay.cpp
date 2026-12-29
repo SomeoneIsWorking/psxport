@@ -296,6 +296,10 @@ bool RmlOverlay::holdsInput() const {
   }
   return mMenu->visible() || typingText();
 }
+std::string RmlOverlay::chooseMenuRow(std::string_view id) {
+  return mMenu ? mMenu->choose(id) : std::string();
+}
+
 
 bool RmlOverlay::typingText() const {
   if (mBugReport) {

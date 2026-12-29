@@ -121,11 +121,9 @@ Tomba! 2's `assets/menu/` is the worked example.
 
 ## Driving the menu without a window
 
-A hidden window drives the menu through the player's own path: the control channel's `key`, `text`,
-`mouse`, `touch` and `gamepad` verbs push SDL events into the window's queue on the main thread
-(`input/input_injection.h`), and `HostInput` hands them to RmlUi exactly as a real device would. ESC on
-a title screen opens the menu, a click at a tab's window coordinates selects it, arrows and Return walk and run rows. `pshot`
-shows the result. `menu` alone dumps every tab, pane and row with its LIVE value to the log.
+Nothing simulates a key, a button or a touch. The control channel's `menu row <id>` opens the menu on a row and prints it,
+`menu choose <id>` also does what the row does, and `pshot` shows the result. `menu` alone dumps every tab, pane and row with its
+LIVE value to the log.
 
 The dump is the instrument that answers "did a change lose a row?" by measuring instead of by
 counting two files by hand. It prints its counts first, so the enumeration always arrives with its
@@ -200,8 +198,7 @@ It shows while the saved `touch_controls` setting (Display tab, `PSXPORT_TOUCH_C
 process has seen a touchscreen: from the start on Android, after the first finger on a desktop.
 `RenderState::recordScreen` lays it out for the window's safe area and draws it after the RmlUi overlay
 through `psx::ui::TouchPainter` (`ui/touch_painter.*`), touch-ui's painter over the RmlUi GPU renderer;
-`pshot` includes it. Check it headless: `touch 1 tap <x> <y>` off the controls to show it, `touch 0 down`
-on a button, `pshot`, and `PSXPORT_DEBUG=touch` logs each press with the port-1 mask.
+`pshot` includes it, and `PSXPORT_DEBUG=touch` logs each press with the port-1 mask.
 
 ## The bug report form
 

@@ -1,6 +1,5 @@
 #include "command_args.h"
 
-#include "host_input.h"
 #include "number_text.h"
 
 namespace psx::debug {
@@ -12,13 +11,6 @@ bool isSpace(char c) {
 }
 
 } // namespace
-
-std::uint16_t padButtonBit(std::string_view name) {
-  if (const std::uint16_t bit = input::buttonNamed(name)) {
-    return bit;
-  }
-  return static_cast<std::uint16_t>(config::parseUnsigned(name, 16).value_or(0));
-}
 
 CommandArgs::CommandArgs(std::string_view line) : line_(line) {
   std::size_t i = 0;

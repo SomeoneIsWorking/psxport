@@ -49,13 +49,13 @@ public:
   // probes and deliver the packet. Advances the pad-frame clock.
   void serviceFrame();
 
-  // This pad frame's mask from the keyboard and gamepads, the virtual one included, before forced and replayed input.
+  // This pad frame's mask from the keyboard and gamepads, before replayed input.
   uint16_t hostButtons() const {
     return mHostButtons;
   }
 
   // What the player on `port` (0 is player 1) holds, as their controller answers it. Past player 1 live host input
-  // only: forced input, recording and replay serve port 1.
+  // only: recording and replay serve port 1.
   psx::input::PadHeld held(std::uint32_t port) const;
   // Whether a controller sits there. Player 1's always does.
   bool present(std::uint32_t port) const;
@@ -106,7 +106,7 @@ public:
   const std::string &recordingFile() const {
     return mSession.sinkPath();
   }
-  // A pad replay is feeding the guest; it replaces live input, the virtual gamepad included.
+  // A pad replay is feeding the guest; it replaces live input.
   bool replaying() const {
     return mSession.replayPending();
   }
@@ -127,12 +127,6 @@ public:
     return !mPlayerInputSuppressed;
   }
 
-  // The one way to press PSX buttons (kButton bits, active high) on port `port`'s virtual gamepad (0 is port 1). A
-  // press is refused, with the reason as the reply, while a pad replay feeds the guest, another Game holds the
-  // player's input, or the title reads no such port.
-  std::string
-  injectButtons(std::uint16_t bits, psx::input::InjectedPress press, int holdFrames, std::uint32_t port = 0);
-
 private:
   void pumpHostInput();
   // Whether this Game's camera has the mouse from now on; another Game's hold is not this one's to change.
@@ -141,9 +135,7 @@ private:
   psx::input::HostInput &mHost;
   psx::input::EscapeKey mEscape;
   ActiveLowEdges mButtonEdges;
-  bool mForcedRead = false;
-  psx::config::ForcedInput mForced;
-  uint32_t mFc = 0; // pad frames serviced, the forced pulse's clock
+  uint32_t mFc = 0; // pad frames serviced
   uint16_t mHostButtons = psx::input::kNoButtons;
   struct FurtherPlayer {
     std::uint16_t buttons = psx::input::kNoButtons;

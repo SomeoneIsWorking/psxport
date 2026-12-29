@@ -104,6 +104,8 @@ public:
   void dumpMenu() const;
   // MenuDocument::reveal; empty with no menu too.
   std::string revealMenuRow(std::string_view id);
+  // MenuDocument::choose; empty with no menu too.
+  std::string chooseMenuRow(std::string_view id);
 
 private:
   enum class Corner : std::uint8_t { Card, Words, Prompt };

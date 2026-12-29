@@ -8,8 +8,7 @@ widescreen and how each part is tested.
 ## Order of work
 
 1. **Match Beetle.** The guest runs as it does on Beetle: same devices, same GP0 stream, same frames.
-   A real frame is proven by oracle compare (`oracle.md`, `tools/oracle/compare.py` and
-   `picture.py`), never by eye or by a counter.
+   A real frame is proven against the reference (`oracle.md`), never by eye or by a counter.
 2. **Replay the title's draw section** for each in-between (Interpolation): the guest's own draw code
    at blended inputs, inside a redraw that puts every store back. A native override stays only where a
    feature needs what no guest word holds (a depth, a widened cull, a place between pixels).

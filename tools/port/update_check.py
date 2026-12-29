@@ -145,9 +145,9 @@ class Trial:
         """What the menu's update row says; the menu opens on it."""
         return self.send("menu row update").rpartition(' = "')[2].partition('"')[0]
 
-    def press(self) -> None:
-        self.row()
-        self.send("key Return")
+    def choose(self) -> None:
+        """The row's own action: check, update or restart."""
+        self.send("menu choose update")
 
     def wait(self, what: str, ready: Callable[[], bool], seconds: float) -> None:
         deadline = time.monotonic() + seconds
@@ -280,10 +280,10 @@ def update(trial: Trial, old: str, new: str, api: str) -> None:
     with trial.running("update", api):
         trial.expect(f"Update to {number}")
         trial.picture("update-1-offered")
-        trial.press()
+        trial.choose()
         trial.expect("Restart to Update", UPDATE_SECONDS)
         trial.picture("update-2-ready")
-        trial.press()
+        trial.choose()
         trial.expect("Up to Date", UPDATE_SECONDS)
         trial.picture("update-3-new-version")
         trial.wait("the removal of the version before", lambda: not trial.leftovers(), 60.0)
@@ -302,7 +302,7 @@ def check_offline(trial: Trial) -> None:
         trial.expect("Check Now")
         trial.picture("offline-1-quiet")
         trial.wait("play going on", lambda: trial.frames() not in ("", first), 30.0)
-        trial.press()
+        trial.choose()
         trial.expect("Try Again")
         trial.picture("offline-2-asked")
     say(f"{trial.system}: offline, the game runs and says nothing until it is asked")
@@ -312,7 +312,7 @@ def check_refused(trial: Trial, new: str, api: str) -> None:
     before = content(trial.system, trial.title, trial.program)
     with trial.running("refused", api):
         trial.expect(f"Update to {product_updates.number(new)}")
-        trial.press()
+        trial.choose()
         trial.expect("Try Again", UPDATE_SECONDS)
         trial.picture("refused")
     if content(trial.system, trial.title, trial.program) != before:

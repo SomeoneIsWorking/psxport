@@ -11,8 +11,7 @@
 //   * whether the GAME or the overlay currently owns the keyboard;
 //   * the mouse's motion while a title camera looks with it, and the window's mouse capture for it;
 //   * the P / '.' / B debug-key edges, latched here and acted on by whoever owns the action;
-//   * the control channel's injected input, pushed into the same queue (InputInjection), and the one
-//     PSX-to-SDL gamepad binding that both reads controllers and presses PSX buttons on the virtual pad.
+//   * the one PSX-to-SDL gamepad binding the controllers are read with.
 //
 // It knows nothing about the PSX guest, the pad packet, the frame clock, a recording or a replay:
 // those belong to psx::input::Pad, which consumes the mask this owner produces. One per process, like
@@ -20,7 +19,6 @@
 // reads this one, so a key's press and release always land in the same state.
 #pragma once
 #include "glyph_set.h"
-#include "input_injection.h"
 #include "key_map.h"
 #include "mouse_look.h"
 #include "pad_delivery.h"
@@ -149,28 +147,23 @@ public:
   // The active-low PSX button masks for this frame, from the host keyboard and every connected
   // controller. Drains first, so a caller only ever has to pump here.
   //
-  // With one port everything adds into port 1. With more, the keyboard and the first physical controller drive
-  // port 1, each further physical controller the next port, and each virtual gamepad its own port. With the keyboard
-  // alone on port 1 every physical controller goes one port further.
+  // With one port everything adds into port 1. With more, the keyboard and the first controller drive port 1 and
+  // each further controller the next port. With the keyboard alone on port 1 every controller goes one port further.
   //
-  // `shown` says the window is mapped for a player. An unmapped tool window reads the same queue, which only
-  // injected events reach, and opens only virtual gamepads, so a connected controller never steers a tool run.
+  // `shown` says the window is mapped for a player. An unmapped tool window opens no controller, so a connected one
+  // never steers a tool run.
   HostPads poll(bool shown, PortSharing ports);
 
   // Whether a key, mouse button or controller button of the action is down, as the last poll found the game's input.
   bool actionDown(std::string_view id) const;
 
   // Whether the Game holding the player's input looks with the mouse now. While it does, motion adds up here and a
-  // shown window with the focus holds the mouse; an unmapped window never does, and only injected motion reaches it.
+  // shown window with the focus holds the mouse; an unmapped window never does.
   // Letting go drops the motion not taken.
   void followMouseLook(psx::render::RenderWindow &window, bool wanted);
   // The motion since the last take.
   MouseMotion takeMouseMotion();
 
-  // The control channel's keys, mouse, touch and virtual gamepad, delivered through drainEvents and poll.
-  InputInjection &injection() {
-    return mInjection;
-  }
 #ifdef PSXPORT_SDL
   // The on-screen pad, which the present draws over the window.
   TouchPad &touchPad() {
@@ -211,10 +204,6 @@ public:
 
 private:
   friend class ::Pad;
-  // PSX buttons (kButton bits, active high) on port `port`'s virtual gamepad, through the binding the controllers are
-  // read with; a tap holds for `holdFrames` pad frames the guest samples. Reached only through Pad::injectButtons.
-  std::string padButtons(std::uint16_t bits, InjectedPress press, int holdFrames, std::uint32_t port);
-  std::string padButton(std::uint16_t bit, InjectedPress press, int holdFrames, std::uint32_t port);
 #ifdef PSXPORT_SDL
   bool keyDown(int scancode) const;
   // A debug key's state; false while the player has bound the key to a button.
@@ -227,7 +216,7 @@ private:
   bool wheelHeld(KeyCode key) const;
   void rescanControllers(bool shown);
   // PSXPORT_PAD_NOPAD: ignore every physical controller and use the keyboard only, for a machine where a
-  // connected or phantom pad reports a drifting analog stick and cannot be unplugged. The virtual pad stays open.
+  // connected or phantom pad reports a drifting analog stick and cannot be unplugged.
   bool noPadRequested();
   // The press that closes the overlay's menu is the menu's: a button down when the overlay lets go of the input
   // reaches the game only after it is released.
@@ -242,7 +231,6 @@ private:
   RmlOverlay *liveOverlay() const;
 
   std::vector<AttachedOverlay> mOverlays;
-  InputInjection mInjection;
   KeyMap mKeys;
   GlyphSet mGlyphs{mKeys};
 

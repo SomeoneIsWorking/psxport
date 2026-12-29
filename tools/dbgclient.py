@@ -90,18 +90,6 @@ class LiveClient:
             )
         return found
 
-    def tap(self, button: str, frames: int = 4) -> str:
-        """Press a pad button on the product's virtual gamepad and let go after `frames` pad frames the guest
-        samples; a paused product holds it. A `press` immediately followed by a `release` can be serviced inside
-        one frame and be invisible to the game."""
-        return self.send(f"tap {button} {frames}")
-
-    def press(self, button: str) -> str:
-        return self.send(f"press {button}")
-
-    def release(self, button: str) -> str:
-        return self.send(f"release {button}")
-
     def shot(self, path: str) -> str:
         return self.send(f"shot {path}")
 

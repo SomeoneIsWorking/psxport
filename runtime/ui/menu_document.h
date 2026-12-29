@@ -82,6 +82,8 @@ public:
 
   // Shows the menu on the row wired to `id`, with the focus, and describes it; empty when no page has it.
   std::string reveal(std::string_view id);
+  // Opens the menu on the row and does what choosing it does; what the row says after that.
+  std::string choose(std::string_view id);
 
   // Every tab, pane and row with its kind, id, label and the text in the DOM, to the log.
   void dump() const;

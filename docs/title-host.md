@@ -253,6 +253,6 @@ the event drain, so it reaches the run-end report like a client `quit`.
 ## Running
 
 `PSXPORT_DEBUG=picker` logs the selector's choices; each title's art logs `<title> panel art WxH from its disc` once.
-The headless walk (`picker`, `select left|right`, `tap left|right`, `pshot <path>` for the
-selector's frame, `key`/`mouse`/`gamepad` input, `pick <slug>`, `session return`, `pick <slug>`) runs on a built port with `PSXPORT_DEBUG_SERVER` and
+The headless walk (`picker`, `select left|right`, `pshot <path>` for the selector's frame, `pick <slug>`, `session return`,
+`pick <slug>`) runs on a built port with `PSXPORT_DEBUG_SERVER` and
 `tools/dbgclient.py`; see the consuming port's docs for its route.

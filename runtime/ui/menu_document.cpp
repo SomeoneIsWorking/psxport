@@ -477,6 +477,18 @@ void MenuDocument::hide() {
   mVisible = false;
   stop_editing();
   if (mCtx) {
+std::string MenuDocument::choose(std::string_view id) {
+  if (reveal(id).empty()) {
+    return {};
+  }
+  MenuRow *row = focused_row();
+  if (!row) {
+    return {};
+  }
+  row->step(+1);
+  return row->describe();
+}
+
     if (Rml::Element *fe = mCtx->GetFocusElement()) {
       fe->Blur();
     }

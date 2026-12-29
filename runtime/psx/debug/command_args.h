@@ -43,7 +43,4 @@ private:
   std::vector<std::string_view> words_;
 };
 
-// A pad button name (start, x, up, ...) as its active-high PSX pad bit; anything else is read as hex.
-std::uint16_t padButtonBit(std::string_view name);
-
 } // namespace psx::debug
