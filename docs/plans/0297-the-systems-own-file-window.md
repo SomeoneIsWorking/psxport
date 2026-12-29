@@ -37,3 +37,6 @@ The user wants the ports to choose the disc in the system's own file and folder 
 ## Not seen yet
 
 On Windows, on macOS, on Android and with the real Linux portal. Wine shows the Windows side as far as it goes.
+
+2026-12-29: setup-ui 38dcec3 is pinned. On Windows its fallback list goes up from a drive's root to the list of drives (`ChooserText::drives`).
+Look at it under Wine with the next release's package; until then not seen here.
