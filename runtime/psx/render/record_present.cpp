@@ -84,6 +84,7 @@ void RenderState::catchUp(const present::FrameRecord &record) {
   }
   lucent::debug("recordcheck", "record {} reached the image without a present", record.sequence());
   snapshotDepth();
+  record_->useReplacements(&game_.textureReplacements);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   record_->catchUp(cmd, record);
   device_.submit(cmd, "record catch-up");
@@ -103,6 +104,7 @@ void RenderState::redrawLoaded() {
     return;
   }
   snapshotDepth();
+  record_->useReplacements(&game_.textureReplacements);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   record_->redrawRestored(cmd,
                           videoStatus(game_.core).ires,

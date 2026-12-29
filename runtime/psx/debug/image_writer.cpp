@@ -114,19 +114,16 @@ bool psx::debug::writeImageRgba(const char *path, std::span<const std::uint8_t> 
   return ok;
 }
 
-std::optional<psx::debug::RgbaImage> psx::debug::readImageRgba(const char *path) {
-  SDL_Surface *loaded = IMG_Load(path);
-  if (!loaded) {
-    lucent::error("image_read", "IMG_Load({}) failed: {}", path, SDL_GetError());
-    return std::nullopt;
+static std::optional<psx::debug::RgbaImage> rgbaOf(SDL_Surface *loaded, std::string &error) {
+  SDL_Surface *rgba = loaded != nullptr ? SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
+  if (rgba == nullptr) {
+    error = SDL_GetError();
   }
-  SDL_Surface *rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
   SDL_DestroySurface(loaded);
-  if (!rgba) {
-    lucent::error("image_read", "cannot convert {} to RGBA: {}", path, SDL_GetError());
+  if (rgba == nullptr) {
     return std::nullopt;
   }
-  RgbaImage image{rgba->w, rgba->h, {}};
+  psx::debug::RgbaImage image{rgba->w, rgba->h, {}};
   const auto rowBytes = static_cast<std::size_t>(rgba->w) * 4u;
   image.rgba.resize(rowBytes * static_cast<std::size_t>(rgba->h));
   for (int row = 0; row < rgba->h; ++row) {
@@ -136,6 +133,21 @@ std::optional<psx::debug::RgbaImage> psx::debug::readImageRgba(const char *path)
   }
   SDL_DestroySurface(rgba);
   return image;
+}
+
+std::optional<psx::debug::RgbaImage> psx::debug::readImageRgba(const char *path) {
+  std::string error;
+  std::optional<RgbaImage> image = rgbaOf(IMG_Load(path), error);
+  if (!image) {
+    lucent::error("image_read", "cannot read {}: {}", path, error);
+  }
+  return image;
+}
+
+std::optional<psx::debug::RgbaImage> psx::debug::decodeImageRgba(std::span<const std::uint8_t> bytes,
+                                                                 std::string &error) {
+  SDL_IOStream *stream = SDL_IOFromConstMem(bytes.data(), bytes.size());
+  return rgbaOf(stream != nullptr ? IMG_Load_IO(stream, true) : nullptr, error);
 }
 
 bool psx::debug::writeAnimationRgba(const char *path,

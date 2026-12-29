@@ -9,6 +9,7 @@
 #include "texture_replacements.h"
 #include "vram_pixel.h"
 
+#include <SDL3/SDL_events.h>
 #include <lucent/log.h>
 
 #include <optional>
@@ -175,6 +176,23 @@ void importArt(const DebugCommands::Call &call, const TextureReplacements::Uploa
 
 void TextureVerbs::run(const DebugCommands::Call &call) {
   const std::string_view what = call.args.word(1);
+  if (what == "packs") {
+    call.reply(lucent::format("HD textures: {}", call.core.game->hdTextures.value()));
+    for (const std::string &line : call.core.game->hdTextures.lines()) {
+      call.reply(line);
+    }
+    return;
+  }
+  if (what == "drop") {
+    static std::string dropped; // SDL reads it when the event is taken
+    dropped = call.args.rest(2);
+    SDL_Event event = {};
+    event.type = SDL_EVENT_DROP_FILE;
+    event.drop.data = dropped.c_str();
+    SDL_PushEvent(&event);
+    call.reply(lucent::format("dropped {} on the window", dropped));
+    return;
+  }
   if (what == "list") {
     list(call);
     return;

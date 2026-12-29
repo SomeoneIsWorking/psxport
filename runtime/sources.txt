@@ -35,6 +35,7 @@ runtime/cpu/store_observe.cpp # arms the dynarec store observer from PSXPORT_STO
 runtime/psx/frame/frame_loop_shell.cpp
 runtime/psx/frame/frame_presenter.cpp
 runtime/psx/present/guest_widescreen_projection.cpp
+runtime/psx/platform/pack_hash.cpp # the hashes emulators name texture dumps by
 runtime/psx/platform/fs_util.cpp # generic std::filesystem host-I/O wrapper (class Fs), no game types
 runtime/psx/platform/coro.cpp
 runtime/psx/debug/memcensus.cpp # --wrap=memcpy call-site attribution (PSXPORT_MEMCENSUS)
@@ -68,6 +69,9 @@ runtime/psx/debug/texture_verbs.cpp # the tex verbs over TextureReplacements (pl
 runtime/psx/debug/model_verbs.cpp # the model verbs over ModelSlots and VisualPack (plan 0204)
 runtime/psx/mods/model_mesh.cpp # a replacement model's triangles and their .glb form
 runtime/psx/mods/model_slots.cpp # the guest models a title lets a pack replace
+runtime/psx/mods/hd_textures.cpp # the texture packs the player chose
+runtime/psx/mods/pack_files.cpp # a pack's files, in a folder or a .zip
+runtime/psx/mods/texture_pack.cpp # the emulators' texture packs by their file names
 runtime/psx/mods/visual_pack.cpp # the player's visual packs on disk
 runtime/psx/debug/gpu_debug.cpp
 runtime/psx/debug/renderdoc_capture.cpp # RenderDoc captures of chosen presents (Linux)
@@ -123,6 +127,8 @@ runtime/psx/present/record_cluts.cpp # the CLUTs a record sampled, for primitive
 runtime/psx/present/motion_set.cpp # the guest words an in-between moves, sampled and blended into a replay
 runtime/psx/present/outline_text.cpp # a title's font cells as outline glyphs (plan 0207)
 runtime/psx/present/touch_icon.cpp # a touch button's picture as a distance, for its prompt glyph
+runtime/psx/present/atlas_space.cpp # rectangles of the replacement atlas
+runtime/psx/present/pack_art.cpp # texture packs' images, matched and streamed (plan 0319)
 runtime/psx/present/texture_replacements.cpp # art standing in for uploaded texels (plan 0204)
 runtime/psx/present/replay_frame.cpp # in-betweens drawn by replaying a title's draw section
 runtime/psx/present/guest_redraw.cpp # a guest draw routine re-run for an in-between, then undone
@@ -255,6 +261,7 @@ runtime/ui/menu_tab_bar.cpp # the <tab> row and which one is selected
 runtime/ui/menu_prompts.cpp # the button prompts in the active pad's glyphs
 runtime/ui/menu_readouts.cpp # the live video, debug status and title readout lines
 runtime/ui/menu_pages.cpp # the submenu stack of a document with no tab bar
+runtime/ui/hd_texture_rows.cpp # the HD textures page
 runtime/ui/key_rows.cpp # the menu's rows that change the keys
 runtime/ui/update_rows.cpp # the product's updates: the row, the switch, the quiet line
 runtime/ui/menu_document.cpp # the tree over a title's menu.rml or assets/rml/menu.rml

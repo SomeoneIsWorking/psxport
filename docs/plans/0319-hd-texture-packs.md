@@ -1,8 +1,9 @@
 ---
 id: 0319
 title: HD texture packs made for emulators, with help to set them up
-status: planned
+status: in-progress
 created: 2026-12-29
+updated: 2026-12-30
 ---
 
 # 0319: HD texture packs
@@ -28,9 +29,14 @@ own formats, art for a part of a page put together from several uploads, streami
   joined uploads. This is close to what psxport tracks already. (Its wiki, page "Texture Replacement".)
 - **Beetle PSX HW** (RetroArch). `<disc file name>-texture-replacements/`, PNG files named as its dump names them. Most packs are of
   this kind. Its documentation does not give the naming.
-- Not documented by either: the hash functions; for DuckStation also the names of page textures and of whole background pictures.
-  Beetle PSX HW is GPL: read for facts, nothing copied. DuckStation's source forbids derived work (CC BY-NC-ND): take the facts from its
-  documentation and from dumps of a known picture, whose hash can be found by trying the common functions.
+- **What the names hold** (found 2026-12-29). DuckStation, from its dumps of `testprog/guest/textures.c`, whose texels are known:
+  `texupload-[ST]<P4|P8|C16>-<texels>-<palette>-<upload w>x<h>-<x>-<y>-<part w>x<h>-P<first>-<last>`. Both hashes are XXH3 (64 bits, seed
+  0): of the whole upload's pixels, and of the palette's entries `first` to `last`. The upload's size is in halfwords, the part's place and size
+  in texels. `ST` marks draws that blend; there a half-clear pixel is one that blends. `texpage-` hashes the part of the page and
+  `vram-write-` ends in the XXH3 of the upload. All nine hashes of the test program were computed and are equal
+  (`tools/testprog/texture_names.py`). Its source was not read.
+  Beetle PSX HW, from its own source as vendored: `<texels>-<palette>.png`, the zlib CRC-32 of the whole upload's pixels and of the whole
+  palette, 0 for direct colour. Its picture covers the whole upload.
 - A Vagrant Story pack of its own kind: VS Reimagined's allows no other port without its maker's written permission. The port neither
   names nor detects it.
 
@@ -52,6 +58,29 @@ own formats, art for a part of a page put together from several uploads, streami
 5. **Vagrant Story**, then the other titles by looking, since the reader is the framework's.
 
 No pack is shipped or downloaded, and none is linked unless its maker offers it openly.
+
+## What is built (2026-12-29)
+
+`TexturePack` reads both formats from a folder or a `.zip`; `PackArt` finds an upload's images by hash when it lands, has a worker decode an
+image when a draw first needs it, and drops the longest unused when the atlas (it grows to 8192x8192, 4096 on Android) is full. A draw whose
+picture comes from several uploads or parts is put together; where a pack has no image the game's own texel shows. The menu page "HD textures"
+is made from a title's `visual_packs` row, so every title has it. Several packs, the first one wins; a pack in `<user data>/hd-textures` is found
+by itself. `tex packs` and `tex drop <path>` for agents.
+
+Not built:
+- DuckStation's `texpage-` and `vram-write-` names (the menu counts them as not supported) and the rules in `config.yaml` other than `Aliases`.
+- `.webp`, `.dds`, `.7z` and `.rar`. The menu says so for the archives.
+- Textures compressed for the GPU, and smaller copies for far away surfaces.
+- The picture is still 15-bit: an image's colours are dithered to it.
+- Android picks a `.zip` only, which is copied into the game's folder; an app cannot read a folder of the player's.
+
+Seen 2026-12-30 in Vagrant Story, in the prologue's hall with test packs made for this (the game's own pictures, tinted and lined, four
+times the size): a DuckStation pack as a folder and as a `.zip`, each dropped on the window; a Beetle PSX HW pack as a folder; a pack found in
+the textures folder; the switch off; and psxport's own art (plan 0204) beside it. Tomba! 2 without a pack is as before. The Beetle PSX HW names were
+computed from its source's rules, not taken from a dump it made. A repeated tile is named by its first draw, which may leave out the tile's first
+row; the image's own first row stands for it.
+
+Next: a real pack of each kind, played for longer; then the other titles by looking.
 
 Done when a DuckStation pack and a Beetle PSX HW pack each show in Vagrant Story from a folder dropped on the window. The player who asked
 is answered on GitHub when that version is out.

@@ -8,16 +8,23 @@
 // (gpu::kOpReplace), RecordPlanner asking at plan time, so replayed in-betweens sample it too. Art may cover part of
 // its upload, and may change across the logic frame: one image per phase, drawn by the records whose moment
 // (FrameRecord::moment) falls in it.
+//
+// The player's texture packs (PackArt, plan 0319) share the uploads and the atlas: a primitive no art above stands for
+// asks them. The atlas grows as it fills; the rasterizer holds the texture and takes what goes into it.
 #pragma once
 
+#include "atlas_space.h"
 #include "blob_codec.h"
 #include "frame_record.h"
+#include "pack_art.h"
 #include "record_geometry.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace psx::present {
@@ -29,6 +36,11 @@ public:
     gpu::RecordRect rect;
     std::uint64_t hash = 0;
     gpu::RectRegion written;
+    std::vector<std::uint16_t> pixels; // as it landed; empty when a loaded state no longer held them
+    PackArt::Matches matches;          // the packs' images for it
+    // What a copy inside VRAM brought along: the matches of the upload it copied, and where that upload would lie.
+    PackArt::Matches copied;
+    gpu::RecordRect copiedRect;
   };
   // An image for the texels of upload `upload` read at `texMode` (0 4-bit, 1 8-bit, 2 15-bit), through a CLUT whose
   // entries hash to `clut` or any: `scale` atlas pixels a texel, RGBA8 rows, alpha below half transparent. Indexed art
@@ -62,18 +74,13 @@ public:
     int scale = 1;
     bool indexed = false;
     bool semiTransparent = false;
-  };
-  struct Atlas {
-    std::uint64_t generation = 0;
-    int width = 0;
-    int height = 0;
-    std::vector<std::uint8_t> rgba;
+    bool fromPack = false; // its alpha is PackSource's
   };
 
   // A real frame's record, in order: art added or removed since comes in first, its uploads become live, and what
   // writes over a live upload marks that part, or ends it when it covers it. It runs at commit, when no present is
-  // being planned.
-  void track(const FrameRecord &record);
+  // being planned. `vram` is the device's, for the uploads a loaded state named.
+  void track(const FrameRecord &record, std::span<const std::uint16_t> vram);
   // The live uploads, for a machine state: what VRAM holds is machine state, and art is the player's.
   void save(platform::BlobWriter &out) const;
   bool load(platform::BlobReader &in, std::string &error);
@@ -92,9 +99,25 @@ public:
   void add(Art art);
   // Drops the art `key` names by its upload, mode, CLUT and indexing at the next track(); nothing when there is none.
   void remove(const Art &key);
-  // The art packed one image under another, null with none.
-  [[nodiscard]] const Atlas *atlas() const {
-    return entries_.empty() ? nullptr : &atlas_;
+  // The player's texture packs; a change takes effect at the next track().
+  void usePacks(std::shared_ptr<const PackSource> source);
+  [[nodiscard]] const PackArt::Counts &packCounts() const {
+    return packs_.counts();
+  }
+  // The size the atlas texture has to have; 0 x 0 with nothing in it.
+  [[nodiscard]] AtlasSpace::Size atlasSize() const {
+    return space_.size();
+  }
+  // What has to be written into the atlas before the next draw, given once.
+  [[nodiscard]] std::vector<AtlasWrite> takeAtlasWrites() const {
+    return std::exchange(writes_, {});
+  }
+  // The rasterizer has no atlas although it was filled before: nothing is replaced until the next track() fills it.
+  void atlasLost() const {
+    lost_ = true;
+  }
+  [[nodiscard]] bool atlasFilled() const {
+    return filled_;
   }
   // The texels a mode reads from one VRAM halfword.
   [[nodiscard]] static int texelsPerHalfword(int texMode) {
@@ -106,8 +129,7 @@ public:
 private:
   struct Entry {
     Art art;
-    int atlasX = 0;
-    int atlasY = 0;
+    gpu::RecordRect atlas; // its phases side by side; empty while the atlas has no room
   };
   // A live upload some art stands for, and the texels across VRAM that art covers.
   struct Live {
@@ -123,7 +145,15 @@ private:
   void apply();
   // live_ from entries_ and uploads_, after either changes.
   void relink();
-  void pack();
+  void place(Entry &entry);
+  void landed(Upload upload);
+  void copyWithin(const VramCopy &copy);
+  // Every live upload's matches, after the packs or the uploads were replaced as a whole.
+  void rematch(std::span<const std::uint16_t> vram);
+  [[nodiscard]] std::optional<Stamp> findInPacks(const DrawPrimitive &primitive,
+                                                 const gpu::RecordRect &page,
+                                                 const gpu::RecordRect &texels,
+                                                 std::span<const std::uint16_t> clutPool) const;
   [[nodiscard]] static bool sameKey(const Art &a, const Art &b);
   void end(const gpu::RecordRect &written);
 
@@ -131,7 +161,19 @@ private:
   std::vector<Entry> entries_;
   std::vector<Live> live_;
   std::vector<Pending> pending_;
-  Atlas atlas_;
+#if defined(__ANDROID__)
+  AtlasSpace space_{{4096, 4096}};
+#else
+  AtlasSpace space_{{8192, 8192}};
+#endif
+  PackArt packs_{space_};
+  std::optional<std::shared_ptr<const PackSource>> newPacks_;
+  bool rematch_ = false;
+  // The planner's and the rasterizer's side, which runs while no track() does.
+  mutable std::vector<AtlasWrite> writes_;
+  mutable bool lost_ = false;
+  bool filled_ = false;
+  std::vector<PackArt::Landed> matched_; // the uploads with matches, for find()
 };
 
 } // namespace psx::present

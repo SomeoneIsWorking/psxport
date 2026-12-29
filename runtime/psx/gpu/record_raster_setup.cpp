@@ -1120,7 +1120,8 @@ RecordOp RecordPlanner::Builder::primitiveOp(const DrawPrimitive &primitive, Rec
       op[kOpReplaceSize] = halves(stamp->width, stamp->height);
       op[kOpReplaceScale] = static_cast<std::uint32_t>(stamp->scale) |
                             (stamp->indexed ? static_cast<std::uint32_t>(kOpReplaceIndexed) : 0u) |
-                            (stamp->semiTransparent ? static_cast<std::uint32_t>(kOpReplaceSemiTransparent) : 0u);
+                            (stamp->semiTransparent ? static_cast<std::uint32_t>(kOpReplaceSemiTransparent) : 0u) |
+                            (stamp->fromPack ? static_cast<std::uint32_t>(kOpReplacePack) : 0u);
     }
   }
   // A palette with no blending entry draws opaque, so it need not read what it covers. Replacement art, a glyph's

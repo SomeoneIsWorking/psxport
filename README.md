@@ -72,6 +72,7 @@ Third-party assets and code:
 | `assets/rml/Sniglet-ExtraBold.ttf` | Sniglet ExtraBold, Haley Fiege, Brenda Gallo and Pablo Impallari, from google/fonts `ofl/sniglet` at 90abd17b | SIL OFL 1.1, `assets/rml/Sniglet-OFL.txt` |
 | `assets/rml/PopupHand.ttf` | Our own: Tomba! 2's score popup hand, drawn by psx-tomba `tools/art/popup_font.py` | this repository's |
 | `assets/rml/NotoSansJP-Symbols.ttf` | Noto Sans JP, Google LLC and Adobe, from google/fonts `ofl/notosansjp` at 66a36c8c: the wght 700 instance, subset to the symbols Tomba! 2's fonts draw (command below) | SIL OFL 1.1, `assets/rml/NotoSansJP-OFL.txt` |
+| `vendor/xxhash` | xxHash v0.8.3, Yann Collet (github.com/Cyan4973/xxHash) | BSD-2-Clause, `vendor/xxhash/LICENSE` |
 | `vendor/msdfgen` | msdfgen v1.13.1, Viktor Chlumsky (github.com/Chlumsky/msdfgen) | MIT, `vendor/msdfgen/LICENSE.txt` |
 
 `NotoSansJP-Symbols.ttf` is made from `NotoSansJP[wght].ttf` with the locked environment's fontTools:

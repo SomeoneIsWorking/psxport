@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace psx::debug {
@@ -22,6 +23,8 @@ struct RgbaImage {
 };
 // Any image SDL_image reads, as RGBA8 rows; none when it cannot be read.
 std::optional<RgbaImage> readImageRgba(const char *path);
+// Likewise from the file's bytes; none with `error` set.
+std::optional<RgbaImage> decodeImageRgba(std::span<const std::uint8_t> bytes, std::string &error);
 
 // Writes `delaysMs.size()` RGBA8 frames of `width`x`height`, packed in order in `rgba`, as one animated PNG
 // played once; frame i shows for delaysMs[i]. Returns false when no complete file was written.

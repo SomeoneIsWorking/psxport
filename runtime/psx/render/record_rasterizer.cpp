@@ -490,18 +490,79 @@ void RecordRasterizer::useOutline(const present::OutlineAtlas *atlas, const std:
 
 void RecordRasterizer::useReplacements(const present::TextureReplacements *replacements) {
   planner_.setReplacements(replacements);
-  const present::TextureReplacements::Atlas *atlas = replacements != nullptr ? replacements->atlas() : nullptr;
-  if (atlas == nullptr) {
+  const present::AtlasSpace::Size size =
+      replacements != nullptr ? replacements->atlasSize() : present::AtlasSpace::Size{};
+  if (size.width == 0) {
     device_.release(replaceAtlas_);
-    replaceGeneration_ = 0;
+    replaceSize_ = {};
     return;
   }
-  if (atlas->generation == replaceGeneration_) {
+  const std::vector<present::AtlasWrite> writes = replacements->takeAtlasWrites();
+  if (replaceAtlas_ == nullptr && writes.empty() && replacements->atlasFilled()) {
+    replacements->atlasLost();
     return;
   }
-  device_.release(replaceAtlas_);
-  replaceAtlas_ = device_.makeFilledTexture({atlas->width, atlas->height}, atlas->rgba);
-  replaceGeneration_ = atlas->generation;
+  if (size == replaceSize_ && writes.empty()) {
+    return;
+  }
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+  if (size != replaceSize_) {
+    SDL_GPUTexture *grown = device_.makeTexture(
+        {size.width, size.height}, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    // A space cleared and filled again may be smaller; all of it is then written anew.
+    if (replaceAtlas_ != nullptr && size.width >= replaceSize_.width && size.height >= replaceSize_.height) {
+      const SDL_GPUTextureLocation from{.texture = replaceAtlas_};
+      const SDL_GPUTextureLocation to{.texture = grown};
+      SDL_CopyGPUTextureToTexture(copy,
+                                  &from,
+                                  &to,
+                                  static_cast<Uint32>(replaceSize_.width),
+                                  static_cast<Uint32>(replaceSize_.height),
+                                  1,
+                                  false);
+    }
+    device_.release(replaceAtlas_);
+    replaceAtlas_ = grown;
+    replaceSize_ = size;
+    lucent::debug("textures", "replacement atlas {}x{}", size.width, size.height);
+  }
+  std::size_t bytes = 0;
+  for (const present::AtlasWrite &write : writes) {
+    bytes += write.rgba.size();
+  }
+  SDL_GPUTransferBuffer *staging = nullptr;
+  if (bytes != 0) {
+    staging = device_.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, static_cast<std::uint32_t>(bytes));
+    auto *mapped = static_cast<std::uint8_t *>(SDL_MapGPUTransferBuffer(device_.handle(), staging, false));
+    GPUCHK(mapped, "SDL_MapGPUTransferBuffer");
+    std::size_t at = 0;
+    for (const present::AtlasWrite &write : writes) {
+      std::memcpy(mapped + at, write.rgba.data(), write.rgba.size());
+      at += write.rgba.size();
+    }
+    SDL_UnmapGPUTransferBuffer(device_.handle(), staging);
+    at = 0;
+    for (const present::AtlasWrite &write : writes) {
+      const auto width = static_cast<Uint32>(write.rect.x1 - write.rect.x0);
+      const auto height = static_cast<Uint32>(write.rect.y1 - write.rect.y0);
+      const SDL_GPUTextureTransferInfo source{.transfer_buffer = staging,
+                                              .offset = static_cast<Uint32>(at),
+                                              .pixels_per_row = width,
+                                              .rows_per_layer = height};
+      const SDL_GPUTextureRegion destination{.texture = replaceAtlas_,
+                                             .x = static_cast<Uint32>(write.rect.x0),
+                                             .y = static_cast<Uint32>(write.rect.y0),
+                                             .w = width,
+                                             .h = height,
+                                             .d = 1};
+      SDL_UploadToGPUTexture(copy, &source, &destination, false);
+      at += write.rgba.size();
+    }
+  }
+  SDL_EndGPUCopyPass(copy);
+  device_.submit(cmd, "replacement textures");
+  device_.release(staging);
 }
 
 void RecordRasterizer::releaseImage() {

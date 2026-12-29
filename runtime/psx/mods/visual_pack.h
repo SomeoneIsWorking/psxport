@@ -25,6 +25,10 @@ public:
   // Loads every pack under `userData`/mods when `enabled` turned on, drops what they added when it turned off. Runs at
   // commit, before `art` tracks the record.
   void sync(bool enabled, const std::optional<std::filesystem::path> &userData, present::TextureReplacements &art);
+  // Whether a pack gave any art or model.
+  [[nodiscard]] bool holdsAny() const {
+    return !art_.empty() || !models_.empty();
+  }
   // The mesh standing in for `slot` while its guest geometry hashes to `source`; null when none does.
   [[nodiscard]] const ModelMesh *model(std::string_view slot, std::uint64_t source) const;
   // A mesh for `slot` and `source` from a debug import, kept until the run ends whatever the setting.

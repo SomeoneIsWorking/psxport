@@ -122,7 +122,7 @@ public:
   // The outline font atlas kOpOutline ops sample from the next show() on, uploaded when its generation is new, and
   // its button slots' face colours (present::buttonFaceColours).
   void useOutline(const present::OutlineAtlas *atlas, const std::array<std::uint32_t, 4> &faces);
-  // The replacements kOpReplace ops sample from the next show() on, their atlas uploaded when its generation is new.
+  // The replacements kOpReplace ops sample from the next show() on, what they put into their atlas uploaded now.
   void useReplacements(const present::TextureReplacements *replacements);
 
   // Whether the next show() counts its covered pixels; every other GpuWork count is always kept.
@@ -361,9 +361,9 @@ private:
   int outlineScale_ = 0;
   std::array<present::OutlineAtlasFont, present::kMaxOutlineFonts> outlineFonts_{};
   std::array<std::uint32_t, 4> outlineFaces_{};
-  // The replacement atlas (present::TextureReplacements::Atlas) as uploaded.
+  // The replacement atlas (present::TextureReplacements::atlasSize) and what it holds.
   SDL_GPUTexture *replaceAtlas_ = nullptr;
-  std::uint64_t replaceGeneration_ = 0;
+  present::AtlasSpace::Size replaceSize_;
 
   Buffer shapeBuffer_;
   Buffer ops_;

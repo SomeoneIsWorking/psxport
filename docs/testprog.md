@@ -122,3 +122,9 @@ then `owners` on the control channel (or the JSONL under `PSXPORT_OWNERS_DIR`) l
 by-design rows, and `presentseq` shows the turning square at `t` = 1/3, 2/3, 1 and 1/2, 1 alternating, never
 `t = 0`; the run-end `records:` line counts at most one `stalled` present per switch into the alternating
 cadence. On 2026-11-12 a 3600-step unpaced run gave exactly that: 14 rows (6 planted, 6 scene-change, 2 boot).
+
+## Known textures for emulators
+
+`testprog/guest/textures.c` is a second EXE that needs no title and no BIOS: one upload per texture kind. `uv run --no-project
+--with xxhash python tools/testprog/texture_names.py <folder>` builds it and prints the names an emulator with texture dumping on must
+give those uploads (plan 0319).

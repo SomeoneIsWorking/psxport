@@ -146,6 +146,26 @@ uint recoloured(uint t) {
 
 ivec2 unpackHalves(uint word) { return ivec2(int(word << 16) >> 16, int(word) >> 16); }
 
+// An image pixel's 15-bit colour, its rounding spread over 4x4 screen pixels so a soft shade does not band.
+uint spreadColour(vec3 colour) {
+    const uint kOrder[16] = uint[16](0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u);
+    uvec2 p = uvec2(gl_FragCoord.xy) & 3u;
+    uvec3 c = min(uvec3(colour * 31.0 + (float(kOrder[p.y * 4u + p.x]) + 0.5) / 16.0), uvec3(31u));
+    return c.r | (c.g << 5) | (c.b << 10);
+}
+
+// A texture pack's pixel: its alpha is one of present::PackSource's values.
+uint packTexel(vec4 art, uint guest, out bool covered) {
+    int alpha = int(art.a * 255.0 + 0.5);
+    if (alpha > 32 && alpha <= 100) {
+        covered = guest != 0u;
+        return guest;
+    }
+    covered = alpha > 100;
+    bool blends = alpha <= 195 || (alpha <= 237 && (guest & 0x8000u) != 0u);
+    return spreadColour(art.rgb) | (blends ? 0x8000u : 0u);
+}
+
 // A kOpReplace op's texel at (u, v) + (fu, fv) / 256 from the replacement atlas, its STP bit the art's
 // (kOpReplaceSemiTransparent) or the guest texel's, or for indexed art the live CLUT's entry at the art's index;
 // covered is false where the art is transparent.
@@ -157,6 +177,9 @@ uint replaceTexel(uint u, uint v, uint fu, uint fv, uint flags, out bool covered
                         unpackHalves(word(kOpReplaceSize)) - 1);
     ivec2 at = unpackHalves(word(kOpReplaceAtlas)) + local * scale + (ivec2(uvec2(fu, fv)) * scale >> 8);
     vec4 art = texelFetch(u_replace, at, 0);
+    if ((scaleWord & uint(kOpReplacePack)) != 0u) {
+        return packTexel(art, texel(u, v, fu, fv, flags), covered);
+    }
     covered = art.a >= 0.5;
     if ((scaleWord & uint(kOpReplaceIndexed)) != 0u) {
         uint entry = clutEntry(v_op.z + uint(art.r * 255.0 + 0.5));

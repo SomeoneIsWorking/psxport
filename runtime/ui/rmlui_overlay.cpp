@@ -8,6 +8,7 @@
 #include "rmlui_library.h"
 #include "rmlui_render_gpu.h"
 
+#include "../ui/hd_texture_rows.h"
 #include "../ui/menu_document.h"
 #include "../ui/menu_prompts.h"
 #include "../ui/menu_skin.h"
@@ -151,6 +152,16 @@ void RmlOverlay::event(const SDL_Event *e) {
     RmlSDL::InputEventHandler(c, mLibrary->window(), ev);
     return;
   }
+  if (e->type == SDL_EVENT_DROP_FILE && e->drop.data != nullptr && game != nullptr && !mOptionsMode) {
+    game->hdTextures.addText(e->drop.data);
+    if (hasMenu()) {
+      if (!visible()) {
+        openByPlayer();
+      }
+      revealMenuRow(psx::ui::HdTextureRows::kSwitch);
+    }
+    return;
+  }
   if (takeListenedKey(*e)) {
     return;
   }
@@ -285,6 +296,10 @@ std::string RmlOverlay::revealMenuRow(std::string_view id) {
   return mMenu ? mMenu->reveal(id) : std::string();
 }
 
+std::string RmlOverlay::chooseMenuRow(std::string_view id) {
+  return mMenu ? mMenu->choose(id) : std::string();
+}
+
 // The menu's arrows and buttons would also drive the game, so an open menu holds the input.
 bool RmlOverlay::holdsInput() const {
   if (mBugReport) {
@@ -296,10 +311,6 @@ bool RmlOverlay::holdsInput() const {
   }
   return mMenu->visible() || typingText();
 }
-std::string RmlOverlay::chooseMenuRow(std::string_view id) {
-  return mMenu ? mMenu->choose(id) : std::string();
-}
-
 
 bool RmlOverlay::typingText() const {
   if (mBugReport) {

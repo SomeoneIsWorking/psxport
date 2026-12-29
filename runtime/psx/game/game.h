@@ -19,6 +19,7 @@
 #include "gpu_perf.h"
 #include "gte_state.h"
 #include "guest_widescreen_projection.h"
+#include "hd_textures.h"
 #include "hle.h"
 #include "host_input.h"
 #include "mdec_device.h"
@@ -105,6 +106,7 @@ public:
   psx::present::OutlineText outlineText;             // the title's font cells as outline glyphs (plan 0207)
   psx::present::TextureReplacements textureReplacements; // art standing in for uploaded texels (plan 0204)
   psx::mods::VisualPack visualPack; // the player's texture and model packs, while Mods::visualPacks is on
+  psx::mods::HdTextures hdTextures{*this}; // the texture packs made for emulators the player chose (plan 0319)
   // A resume replay or a selector scene on its way: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
     return reachingScene || posing || pad.fastForwarding();

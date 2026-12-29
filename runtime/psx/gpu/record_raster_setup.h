@@ -163,6 +163,8 @@ inline constexpr int kOpColourFontShift = 24;
 inline constexpr int kOpReplaceIndexed = 256;
 // kOpReplaceScale's flag for art whose covered texels are semi-transparent (Art::semiTransparent).
 inline constexpr int kOpReplaceSemiTransparent = 512;
+// kOpReplaceScale's flag for a texture pack's image, whose alpha is present::PackSource's.
+inline constexpr int kOpReplacePack = 1024;
 // The outline fonts record.frag's Params hold (present::kMaxOutlineFonts).
 inline constexpr int kRecordOutlineFonts = 8;
 // The ripples record.frag's Params hold (present::SurfaceScene::kRipples).

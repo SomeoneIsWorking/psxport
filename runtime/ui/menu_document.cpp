@@ -4,6 +4,7 @@
 #include "config_vars.h"
 #include "game.h"
 #include "game_speed.h"
+#include "hd_texture_rows.h"
 #include "host_input.h"
 #include "key_rows.h"
 #include "mod_row_model.h"
@@ -74,9 +75,12 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
     set_markup(host, KeyRows::markup(*mGame));
   }
 
+  HdTextureRows::author(*mDoc, mDoc->QuerySelector("tab-bar") == nullptr);
+
   // Before the first tab selection below, which refreshes them.
   mReadouts = &adopt<MenuReadouts>(mDoc, mGame);
   adopt<UpdateRows>(mDoc, mGame);
+  adopt<HdTextureRows>(mDoc, mGame);
   adopt<MenuPrompts>(mDoc, mGame != nullptr ? &mGame->hostInput.glyphs() : nullptr);
 
   if (Rml::Element *bar = mDoc->QuerySelector("tab-bar")) {
@@ -232,6 +236,9 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
   mShownIds.insert(shown);
   if (UpdateRows::knows(shown)) {
     return UpdateRows::bind(shown, mGame);
+  }
+  if (HdTextureRows::knows(shown)) {
+    return HdTextureRows::bind(shown, mGame);
   }
   if (KeyRows::owns(id)) {
     if (std::unique_ptr<RowBinding> binding = KeyRows::bind(id, mGame)) {
@@ -470,13 +477,6 @@ std::string MenuDocument::reveal(std::string_view id) {
   return {};
 }
 
-void MenuDocument::hide() {
-  if (!mDoc) {
-    return;
-  }
-  mVisible = false;
-  stop_editing();
-  if (mCtx) {
 std::string MenuDocument::choose(std::string_view id) {
   if (reveal(id).empty()) {
     return {};
@@ -489,6 +489,13 @@ std::string MenuDocument::choose(std::string_view id) {
   return row->describe();
 }
 
+void MenuDocument::hide() {
+  if (!mDoc) {
+    return;
+  }
+  mVisible = false;
+  stop_editing();
+  if (mCtx) {
     if (Rml::Element *fe = mCtx->GetFocusElement()) {
       fe->Blur();
     }
