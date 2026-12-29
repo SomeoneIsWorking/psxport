@@ -47,9 +47,9 @@ long native_frames(); // PSXPORT_NATIVE_FRAMES: run cap in presentation-fence st
 
 std::string asset_dir(); // PSXPORT_ASSET_DIR: the directory containing assets/, empty for cwd
 
-// PSXPORT_SHOW_WINDOW: map the window for a player; off, the same window stays unmapped for tools.
+// PSXPORT_SHOW_WINDOW: the window is shown unless the caller asks for a hidden run with 0 (tools do).
 bool show_window();
-// A packaged product's defaults: a window, and the assets under `assetParent`.
+// A packaged product's default: the assets under `assetParent`.
 void applyPackagedDefaults(const std::filesystem::path &assetParent);
 
 // PSXPORT_OVERRIDE_DIFF (+ _FIRST, _EVERY, _DEAD_STACK, _REPORT): the override differential; empty selectors disarm.

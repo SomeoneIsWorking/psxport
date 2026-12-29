@@ -1,7 +1,7 @@
 ---
 id: 0303
 title: The character walks where the stick points, in games that only knew a d-pad
-status: planned
+status: in-progress
 created: 2026-12-25
 ---
 
@@ -20,3 +20,6 @@ Left: a game that moves its character by the d-pad alone has eight directions, w
 Crash 1, 2 and 3 are done (2026-12-25). Crash 2 and 3 walked at the stick's own angle all along; only the button bits come from sectors.
 Crash 1 takes a d-pad direction from a table of angles, and psx-crash's `StickWalk` puts the stick's angle and push there. For such a
 title `Pad::sticks` holds the left stick while it steers, though the guest's pad is digital.
+
+Vagrant Story is done (2026-12-29): its own dead zone cut each axis before taking the angle; psx-vagrant-story's `StickWalk` hands it the stick's
+own angle, and its walk button for a light push.

@@ -50,7 +50,7 @@ Var<long> cv_spin_runs("PSXPORT_SPIN_RUNS", 48, kRunOnly);
 Var<long> cv_watchdog_boot("PSXPORT_WATCHDOG_BOOT", -1, kRunOnly);
 Var<long> cv_native_frames("PSXPORT_NATIVE_FRAMES", 0, kRunOnly);
 Var<std::string> cv_asset_dir("PSXPORT_ASSET_DIR", "", kRunOnly);
-Var<bool> cv_show_window("PSXPORT_SHOW_WINDOW", false, kRunOnly);
+Var<bool> cv_show_window("PSXPORT_SHOW_WINDOW", true, kRunOnly);
 // Empty is the player's own file in the user-data directory; tools name a file of their own.
 Var<std::string> cv_settings_path("PSXPORT_SETTINGS", "", kRunOnly);
 Var<std::string> cv_render_path("PSXPORT_RENDER_PATH", "record", kSaved);
@@ -185,6 +185,37 @@ std::optional<std::filesystem::path> settingsFile() {
   return *directory / "settings.ini";
 }
 
+// The package is the folder layout around the running executable, so a start through a launcher, a shortcut, a link or
+// PATH finds the same one. No variable the starter sets is asked.
+std::optional<Package> packageHolding(const std::filesystem::path &executable) {
+  const std::filesystem::path folder = executable.parent_path();
+#if defined(_WIN32)
+  const Package package{folder, folder}; // the executable beside its assets/
+#elif defined(__APPLE__)
+  const std::filesystem::path contents = folder.parent_path(); // <Name>.app/Contents/MacOS/<executable>
+  const Package package{contents.parent_path(), contents / "Resources"};
+#else
+  const std::filesystem::path root = folder.parent_path().parent_path(); // an AppImage's <root>/usr/bin/<executable>
+  const Package package{root, root / "usr" / "share" / "psxport"};
+#endif
+  std::error_code missing;
+  return std::filesystem::is_directory(package.assetParent / "assets", missing) ? std::optional(package) : std::nullopt;
+}
+
+std::optional<Package> packageAroundExecutable() {
+  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
+  if (!executable) {
+    return std::nullopt;
+  }
+  if (std::optional<Package> package = packageHolding(*executable)) {
+    return package;
+  }
+  // Windows names a link to the executable by the link's own place.
+  std::error_code unresolved;
+  const std::filesystem::path real = std::filesystem::canonical(*executable, unresolved);
+  return unresolved ? std::nullopt : packageHolding(real);
+}
+
 bool reported = false;
 
 void reportExitAudit() {
@@ -214,7 +245,6 @@ bool show_window() {
 }
 
 void applyPackagedDefaults(const std::filesystem::path &assetParent) {
-  cv_show_window.set(true, Layer::Default);
   cv_asset_dir.set(assetParent.string(), Layer::Default);
 }
 
@@ -416,24 +446,7 @@ Config Config::fromEnvironment() {
       std::exit(2);
     }
   }
-#if defined(_WIN32)
-  // A Windows package is the executable beside its assets/.
-  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
-  std::error_code missing;
-  if (executable && std::filesystem::is_directory(executable->parent_path() / "assets", missing)) {
-    config.package = Package{executable->parent_path(), executable->parent_path()};
-  }
-#elif defined(__APPLE__)
-  // A macOS package is <Name>.app with the executable in Contents/MacOS and assets/ in Contents/Resources.
-  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
-  if (executable) {
-    const std::filesystem::path contents = executable->parent_path().parent_path();
-    std::error_code missing;
-    if (std::filesystem::is_directory(contents / "Resources" / "assets", missing)) {
-      config.package = Package{contents.parent_path(), contents / "Resources"};
-    }
-  }
-#elif defined(__ANDROID__)
+#if defined(__ANDROID__)
   // An APK keeps its data and the assets/ its Activity unpacks in the app-private files directory.
   if (const char *internal = SDL_GetAndroidInternalStoragePath()) {
     const std::filesystem::path root(internal);
@@ -441,20 +454,7 @@ Config Config::fromEnvironment() {
     config.package = Package{root, root};
   }
 #else
-  // APPDIR is inherited by whatever an AppImage launches, so it names our package only if it holds our executable.
-  // executable_path() is the kernel's resolved name, so resolve APPDIR too: a launcher may spell it through a symlink
-  // (/home is a link to /var/home on Fedora Atomic and Bazzite).
-  const std::filesystem::path named(lucent::config::text("APPDIR"));
-  std::error_code unresolved;
-  const std::filesystem::path root =
-      named.is_absolute() ? std::filesystem::canonical(named, unresolved) : std::filesystem::path();
-  const std::optional<std::filesystem::path> executable = lucent::platform::executable_path();
-  if (!root.empty() && executable) {
-    const std::filesystem::path inside = executable->lexically_relative(root);
-    if (!inside.empty() && *inside.begin() != "..") {
-      config.package = Package{root, root / "usr" / "share" / "psxport"};
-    }
-  }
+  config.package = packageAroundExecutable();
 #endif
   return config;
 }

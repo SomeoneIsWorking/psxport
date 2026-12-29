@@ -951,8 +951,8 @@ building after the wait makes a present late by its build (issue 0161). The line
 
 A pane build with no host attached leaves nothing to show, and `show` does nothing.
 
-**The window** (`RenderWindow`) is one path for players and tools. `PSXPORT_SHOW_WINDOW=1` (the player
-launcher, a packaged run) maps it; unset or 0 creates the same window unmapped, claims it with the same
+**The window** (`RenderWindow`) is one path for players and tools. It is mapped unless
+`PSXPORT_SHOW_WINDOW=0` asks for a hidden run (`agent_environment` does); a hidden run creates the same window unmapped, claims it with the same
 present mode and runs the same build, pace and show, so a tool run stamps `GpuPerf::presented` and its
 `[playcheck] presents:` line measures real pacing. On Wayland the tool window is a roleless surface: SDL
 counts it as shown, the compositor never maps it, and its swapchain presents (MAILBOX) without waiting. Elsewhere

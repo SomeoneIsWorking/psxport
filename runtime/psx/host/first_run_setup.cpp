@@ -236,7 +236,7 @@ FirstRunSetup::Outcome FirstRunSetup::show(const setup_ui::Config &asked, bool s
     view.frame();
     view.close();
     lucent::error("setup",
-                  "{} has no disc: set {}PSXPORT_DISC, or set PSXPORT_SHOW_WINDOW=1 to choose one",
+                  "{} has no disc: set {}PSXPORT_DISC, or leave PSXPORT_SHOW_WINDOW unset to choose one",
                   name,
                   title.discEnvVar != nullptr ? std::string(title.discEnvVar) + " or " : std::string());
     return Outcome::Unavailable;

@@ -9,7 +9,7 @@ namespace psx::config {
 
 // The installed package a process runs from.
 struct Package {
-  std::filesystem::path root;        // an AppImage's APPDIR, a macOS .app, a Windows executable's directory, or an
+  std::filesystem::path root;        // an AppImage's folder, a macOS .app, a Windows executable's directory, or an
                                      // APK's files directory
   std::filesystem::path assetParent; // the directory holding assets/
 };

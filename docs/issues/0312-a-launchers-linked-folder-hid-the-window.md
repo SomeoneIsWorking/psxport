@@ -1,12 +1,12 @@
 ---
 id: 0312
 title: Started by a launcher from a linked folder, the port closes without a window
-status: in-progress
+status: resolved
 symptom: started by RecompLauncher on Bazzite, the port exits with code 0 after about a second and never shows a window
 state_items: []
 tags: [launcher, linux, config]
 created: 2026-12-28
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Reported by the author of pull request 70 (2026-12-27; Vagrant Story v0.4.2, ROG Ally X, Bazzite). On 2026-12-28 the user
@@ -25,3 +25,9 @@ Titles get it by moving their psxport pin and releasing.
 
 Other projects, searched for `APPDIR` on 2026-12-28: self-update, hotel-luigi and the Zelda installer already resolve both
 sides; no other project compares it.
+
+2026-12-29, the user asked for the better fix behind it. `packageAroundExecutable` (`config.cpp`) finds the package from the
+folders around the running executable itself, on Linux as it already was on Windows and macOS: `APPDIR` is no longer read, so
+the special case of the pull request is gone with it, and a link, a shortcut, PATH, an unpacked AppImage and a wrong or missing
+`APPDIR` all find the same folder. A Windows link to the executable is followed to the real one. And a start that finds no
+package no longer ends unseen: plan 0313.
