@@ -650,17 +650,16 @@ private:
           insideRound((x + 0.5 - midX) * aspect, y + 0.5 - midY, width * aspect / 2, height / 2, corner, foot);
       return (inside / kFieldRange) + 0.5;
     };
-    const int shiftX = job.shadowX * kFieldScale;
-    const int shiftY = -job.shadowY * kFieldScale;
+    const int shiftX = job.key.shadowed ? job.shadowX * kFieldScale : 0;
+    const int shiftY = job.key.shadowed ? -job.shadowY * kFieldScale : 0;
     std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
     for (int y = 0; y < h; y++) {
       for (int x = 0; x < w; x++) {
         std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
         const double face = std::min(body(x, y), 1.0 - static_cast<double>(*letters(x, y)));
         std::fill_n(pixel, 3, fieldByte(static_cast<float>(face)));
-        if (job.key.shadowed) { // the body's alone, so it shows through the letters in one piece
-          pixel[3] = fieldByte(static_cast<float>(body(x - shiftX, y - shiftY)));
-        }
+        // The body's alone, so it shows through the letters in one piece; without a shadow it is the letters' backing.
+        pixel[3] = fieldByte(static_cast<float>(body(x - shiftX, y - shiftY)));
       }
     }
     return rgba;

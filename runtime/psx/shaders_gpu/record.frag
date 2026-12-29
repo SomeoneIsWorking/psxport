@@ -242,6 +242,10 @@ uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
         }
     } else if (distance.a >= 0.5) {
         index = uint(indices.g * 255.0 + 0.5);
+        if (index == 0u) {
+            // The letters of a pad button without a shadow: dark, with the ink's mask bit.
+            return (clutEntry(v_op.z + uint(indices.r * 255.0 + 0.5)) & 0x8000u) | 0x0421u;
+        }
     } else {
         return 0u;
     }
@@ -1058,6 +1062,12 @@ void main() {
     if (kind == kRecordOpKindRecolour) {
         write(recoloured(dst));
         return;
+    }
+#endif
+#if !defined(RECORD_SPRITE)
+    if ((flags & kOpFade) != 0u &&
+        (float(word(kOpShown)) + 0.5) / 256.0 <= (kBayer[(target.y & 3) * 4 + (target.x & 3)] + 0.5) / 16.0) {
+        discard;
     }
 #endif
     bool textured = (flags & kOpTextured) != 0u;

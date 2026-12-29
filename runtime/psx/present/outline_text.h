@@ -157,7 +157,8 @@ struct OutlineAtlasFont {
 // in `buttons` plus one (any other button draws in the glyph's own ink, 0), A 255 where a named glyph's field lies (a
 // texel without one draws from VRAM); the second the field pixel in `fields` of the texel's top-left, x then y, 16 bits
 // each, low byte first. `fields` packs one tile a glyph, `scale` pixels a texel: RGB a multi-channel distance field of
-// the glyph, A the field of its shadow (the glyph's own, shifted by the shadow's offset). A word glyph's texels have B
+// the glyph, A the field of its shadow (the glyph's own, shifted by the shadow's offset; of a
+// pad button without one, its body, dark behind its letters: shadow index 0). A word glyph's texels have B
 // kLetteringSlot, G the rim's index and R its fill run, OutlineLettering's fillFirst << 4 | fillCount; its tile has R
 // the distance field of its letters, G of their rim (the letters and their shadow, widened by the rim), B how far down
 // its own letter each pixel lies, 0 to 1. A keyboard key's or touch button's texels have B kKeyCapSlot and G how far
