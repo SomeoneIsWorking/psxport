@@ -126,6 +126,12 @@ disc once (`PanelArt::read` through `TitleDisc`), and runs `PickerSession`. On a
 for the title; `runToEnd` boots it, claims the debug endpoint, and steps it until `TitleSession::end()`.
 `session return` or the ESC row ends it as `ReturnedToSelector` and the selector runs again on the same title.
 `runExecutable` skips the selector and runs one serial-identified executable.
+`--title <name>` (a title's slug, `tomba2`, or its serial, `SCUS_944.54`) plays that title at once and shows the selector
+only when the player returns to it: for a launcher that lists each title of a collection. A title with no disc yet asks for
+its own disc first; an unknown name is refused with exit status 2.
+
+A title may have several revisions (`TitleIdentity::revision`): entries next to each other with one slug, serial and disc key. The
+player sees one title; the host takes the revision whose executable is on the disc (`revisionOnDisc`).
 
 ### The selector
 

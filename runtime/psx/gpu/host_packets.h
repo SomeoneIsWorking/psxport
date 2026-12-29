@@ -48,9 +48,9 @@ struct GuestPool {
 
 class HostPackets {
 public:
-  static constexpr std::size_t kPacketCapacity = 32768;
+  static constexpr std::size_t kPacketCapacity = 131072;
   static constexpr std::size_t kWordCapacity = kPacketCapacity * 9;
-  static constexpr std::size_t kMoveCapacity = 8192;
+  static constexpr std::size_t kMoveCapacity = 32768;
 
   // What the store held when a guest redraw began (GuestRedraw): its inserts are the redraw's own, visible only to
   // its capture, and dropped when it ends.

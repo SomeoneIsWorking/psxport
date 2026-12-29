@@ -133,8 +133,6 @@ std::string versionOf(const TitleIdentity &title) {
 
 } // namespace
 
-FirstRunSetup::FirstRunSetup(const TitleIdentity &title) : titles_(&title, 1) {}
-
 FirstRunSetup::FirstRunSetup(std::span<const TitleIdentity> titles) : titles_(titles) {}
 
 FirstRunSetup::Judgement FirstRunSetup::judge(const std::filesystem::path &image) const {
@@ -155,7 +153,9 @@ FirstRunSetup::Judgement FirstRunSetup::judge(const std::filesystem::path &image
     }
     lucent::info("setup", "{}: {}: {}", file, title.displayName, selection.detail);
     const std::string name = versionOf(title);
-    wanted += (wanted.empty() ? "" : ", ") + name;
+    if (title.revision.empty()) {
+      wanted += (wanted.empty() ? "" : ", ") + name;
+    }
     if (selection.status == SelectionStatus::IdentityMismatch) {
       judged.refusal = file + " holds a changed copy or another version of the game. This port needs " + name + ".";
     }
@@ -174,8 +174,11 @@ FirstRunSetup::Outcome FirstRunSetup::run(bool shown) {
   config.message = name + " needs your " + std::string(title.serial) + " disc image.";
   config.hint = "A .chd, .cue or .bin image of the original disc. It is checked before anything is saved.";
   if (!title.discCrc32.empty()) {
-    config.hint +=
-        "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title.discCrc32) + ".";
+    config.hint += "\nThe original disc's data track (.bin, not .chd) has the CRC32 " + std::string(title.discCrc32);
+    for (const TitleIdentity &later : titles_.subspan(1)) {
+      config.hint += " or " + std::string(later.discCrc32);
+    }
+    config.hint += ".";
   }
   return show(config, shown);
 }

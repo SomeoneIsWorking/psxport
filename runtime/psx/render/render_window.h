@@ -35,6 +35,8 @@ public:
   // Holds the mouse (hidden, relative motion) while `wanted` and the shown window has the focus; true while held.
   // Call on the event thread.
   bool followMouseCapture(bool wanted);
+  // Whether the mouse pointer shows over a shown window. Call on the event thread.
+  void followPointer(bool visible);
 
   SDL_Window *window() const {
     return window_;

@@ -32,7 +32,8 @@ public:
   ProductHost(const ProductHost &) = delete;
   ProductHost &operator=(const ProductHost &) = delete;
 
-  // `[disc image or executable]` or `-h`/`--help`; returns the process exit status. Help and refusals arm nothing.
+  // `[disc image or executable]`, `--title <slug or serial>` or `-h`/`--help`; returns the process exit status. Help
+  // and refusals arm nothing.
   int run(int argc, char **argv);
 
 private:
@@ -61,8 +62,12 @@ private:
 
   void printUsage(const char *program) const;
   Process &process();
-  int runSelector();
-  // The catalog's titles with their executables, each needing its disc to be available.
+  // `first` is played before the selector is shown, for a launcher that lists each title of a product; null shows the
+  // selector at once.
+  int runSelector(const TitleIdentity *first);
+  int runNamed(std::string_view name);
+  // The catalog's titles with their executables, each needing its disc to be available; of a title's revisions, the one
+  // on its disc.
   std::vector<TitleAvailability> probeTitles() const;
   // The zero-argument run of a one-title product: its executable (from a disc asked for at first run), then the title.
   int runOnlyTitle();
@@ -72,6 +77,10 @@ private:
   // With no title provisioned: each title's first-run screen. Accepted when one disc came; else Unavailable when a
   // screen or a disc failed, Declined when the player closed them.
   FirstRunSetup::Outcome firstRun() const;
+  // One title's first-run screen, given its revisions, and its executable from the disc it was given.
+  FirstRunSetup::Outcome setUp(std::span<const TitleIdentity> revisions) const;
+  // The executable of the revision the title's disc holds, extracted when it is missing.
+  void provision(std::span<const TitleIdentity> revisions) const;
   int runExecutable(const std::filesystem::path &executable);
   // Runs the title whose executable `image` holds, with that disc for this run.
   int runDisc(const std::filesystem::path &image);
@@ -83,6 +92,7 @@ private:
   // The player is told why drawing stopped; the exit status says so.
   int endOnDrawFault();
   static constexpr int kDrawFaultExit = 3;
+  static constexpr std::string_view kTitleOption = "--title";
 
   const TitleCatalog &catalog_;
   const std::string_view buildIdentity_;

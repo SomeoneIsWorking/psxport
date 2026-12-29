@@ -28,6 +28,10 @@ void Pad::followMouseLook(bool served) {
   }
   const bool looking = served && game->core.runtime.mouseLook() && psx::input::mouseLookOn() && !replaying() &&
                        !game->rml_overlay.holdsInput();
+#ifdef PSXPORT_SDL
+  // The pointer is for the port's menu; in play it would only lie over the picture.
+  game->renderDevice.window().followPointer(game->rml_overlay.holdsInput());
+#endif
   mHost.followMouseLook(game->renderDevice.window(), looking);
   mMouseLook = psx::input::mouseLookFrom(mHost.takeMouseMotion());
 #ifdef PSXPORT_SDL

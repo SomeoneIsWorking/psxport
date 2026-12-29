@@ -17,7 +17,7 @@ namespace psx::host {
 struct TitleIdentity {
   std::string_view displayName;
   std::string_view serial;
-  std::string_view slug; // directory under the provisioning root: <root>/<slug>/<serial>
+  std::string_view slug; // directory under the provisioning root: <root>/<slug>/[<revision>/]<serial>
   std::size_t fileSize = 0;
   std::string_view sha256;
   // PS-X EXE header cross-check.
@@ -35,12 +35,28 @@ struct TitleIdentity {
   std::string_view discName;
   // CRC32 of the disc's raw data track (2352-byte sectors) in hex, for the player to compare; may be empty.
   std::string_view discCrc32;
+  // A later revision of the title before it in the catalog, with the same slug and serial and code of its own; empty
+  // for a title's first. The revisions share the disc key, the settings and the saves, and are one title to the player.
+  std::string_view revision;
 
   // Where the provisioned executable lives.
   std::filesystem::path defaultExecutable(const std::filesystem::path &provisioningRoot) const {
-    return provisioningRoot / std::string(slug) / std::string(serial);
+    return provisioningRoot / std::string(slug) / std::string(revision) / std::string(serial);
   }
 };
+
+// The revisions of the title at `index`, which stand next to each other in `titles`.
+inline std::span<const TitleIdentity> revisionsAt(std::span<const TitleIdentity> titles, std::size_t index) {
+  std::size_t first = index;
+  while (first > 0 && titles[first - 1].slug == titles[index].slug) {
+    --first;
+  }
+  std::size_t end = index + 1;
+  while (end < titles.size() && titles[end].slug == titles[index].slug) {
+    ++end;
+  }
+  return titles.subspan(first, end - first);
+}
 
 // What a multi-title product supplies. Index i is catalog entry i everywhere.
 class TitleCatalog {

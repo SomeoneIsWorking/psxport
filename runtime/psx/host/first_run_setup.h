@@ -32,8 +32,8 @@ public:
     std::string refusal;
   };
 
-  explicit FirstRunSetup(const TitleIdentity &title);
-  // A disc of any of `titles` will do. They outlive this.
+  // A disc of any of `titles` will do; run() asks for the first, so for that it takes one title's revisions. They
+  // outlive this.
   explicit FirstRunSetup(std::span<const TitleIdentity> titles);
 
   Judgement judge(const std::filesystem::path &image) const;

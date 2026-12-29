@@ -99,6 +99,15 @@ bool RenderWindow::followMouseCapture(bool wanted) {
   return want && SDL_GetWindowRelativeMouseMode(window_);
 }
 
+void RenderWindow::followPointer(bool visible) {
+  if (!shown_ || visible == SDL_CursorVisible()) {
+    return;
+  }
+  if (!(visible ? SDL_ShowCursor() : SDL_HideCursor())) {
+    lucent::warn("render", "mouse pointer {} refused: {}", visible ? "on" : "off", SDL_GetError());
+  }
+}
+
 void RenderWindow::showError(const char *title, const std::string &message) const {
   std::string line = message;
   std::replace(line.begin(), line.end(), '\n', ' ');

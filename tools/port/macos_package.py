@@ -37,8 +37,14 @@ ASSETS = FRAMEWORK / "assets"
 SYSTEM_PREFIXES = ("/System/Library/", "/usr/lib/")
 
 
+def launcher_fields(title: Title) -> dict[str, str]:
+    """What the desktop entry tells openSU (box art, the games of a collection, a label), as Info.plist strings."""
+    lines = title.entry.source.read_text(encoding="utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines if line.startswith("X-OpenSU-") and "=" in line)
+
+
 def info_plist(title: Title, version: str) -> bytes:
-    return plistlib.dumps({
+    return plistlib.dumps(launcher_fields(title) | {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleDisplayName": title.name.replace("_", " "),
         "CFBundleExecutable": title.name,

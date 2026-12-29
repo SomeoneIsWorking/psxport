@@ -117,7 +117,11 @@ int ProductHost::start(int argc, char **argv) {
   }
   psx::config::keepPlayerLog();
   if (argc <= 1) {
-    return catalog_.titles().size() == 1 ? runOnlyTitle() : runSelector();
+    const std::span<const TitleIdentity> titles = catalog_.titles();
+    return revisionsAt(titles, 0).size() == titles.size() ? runOnlyTitle() : runSelector(nullptr);
+  }
+  if (argc == 3 && std::string_view(argv[1]) == kTitleOption) {
+    return runNamed(argv[2]);
   }
   const std::string_view argument = argc == 2 ? argv[1] : "";
   if (argument == "-h" || argument == "--help") {
@@ -138,7 +142,10 @@ int ProductHost::start(int argc, char **argv) {
 
 void ProductHost::printUsage(const char *program) const {
   const std::span<const TitleIdentity> titles = catalog_.titles();
-  lucent::info("cli", "Usage: {} [disc image or executable]", std::filesystem::path(program).filename().string());
+  lucent::info("cli",
+               "Usage: {} [disc image or executable | {} name]",
+               std::filesystem::path(program).filename().string(),
+               kTitleOption);
   if (titles.size() == 1) {
     lucent::info("cli",
                  "With no argument: {} from {}.",
@@ -152,26 +159,68 @@ void ProductHost::printUsage(const char *program) const {
   }
   lucent::info("cli", "With a disc image (.chd, .cue or .bin): the title on it, from that disc for this run.");
   lucent::info("cli", "With an executable: run exactly that serial-identified executable (maintainer override).");
+  lucent::info("cli", "With {}: that title at once, with no title selector first.", kTitleOption);
   lucent::info("cli", "Titles:");
   for (const TitleIdentity &title : titles) {
-    lucent::info("cli", "  {} ({})", title.displayName, title.serial);
+    lucent::info("cli", "  {}: {} ({})", title.slug, title.displayName, title.serial);
   }
   lucent::info("cli", "Options: -h, --help  Show this help and exit.");
 }
 
-int ProductHost::runSelector() {
+namespace {
+
+// The revision whose executable the title's disc holds; the first when the disc is missing or holds none of them.
+const TitleIdentity &revisionOnDisc(std::span<const TitleIdentity> revisions) {
+  if (revisions.size() > 1) {
+    TitleDisc disc(revisions.front());
+    if (disc.opened()) {
+      for (const TitleIdentity &revision : revisions) {
+        if (selectDiscExecutable(disc.state(), revision)) {
+          return revision;
+        }
+      }
+    }
+  }
+  return revisions.front();
+}
+
+} // namespace
+
+void ProductHost::provision(std::span<const TitleIdentity> revisions) const {
+  const TitleIdentity &title = revisionOnDisc(revisions);
+  provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot()));
+}
+
+int ProductHost::runNamed(std::string_view name) {
+  const std::span<const TitleIdentity> titles = catalog_.titles();
+  const auto named = std::ranges::find_if(titles, [name](const TitleIdentity &title) {
+    return title.slug == name || title.serial == name;
+  });
+  if (named == titles.end()) {
+    lucent::error("cli", "no title is named '{}'; --help lists them", name);
+    return 2;
+  }
+  return revisionsAt(titles, 0).size() == titles.size() ? runOnlyTitle() : runSelector(&*named);
+}
+
+int ProductHost::runSelector(const TitleIdentity *first) {
   Process &state = process();
   if (config_.package.has_value() && !enterUserData(config_.package->root)) {
     return 2;
   }
   PickerRuntime pickerRuntime;
-  for (const TitleIdentity &title : catalog_.titles()) {
-    provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot()));
+  const std::span<const TitleIdentity> known = catalog_.titles();
+  for (std::size_t index = 0; index < known.size(); index += revisionsAt(known, index).size()) {
+    provision(revisionsAt(known, index));
   }
   // Probed once: a session holds its title's entry for its whole run.
   std::vector<TitleAvailability> titles = probeTitles();
-  if (std::ranges::none_of(titles, &TitleAvailability::available)) {
-    const FirstRunSetup::Outcome outcome = firstRun();
+  const auto playable = [first](const TitleAvailability &title) {
+    return title.available() && (first == nullptr || title.identity->slug == first->slug);
+  };
+  if (std::ranges::none_of(titles, playable)) {
+    const FirstRunSetup::Outcome outcome =
+        first != nullptr ? setUp(revisionsAt(known, first - known.data())) : firstRun();
     if (outcome != FirstRunSetup::Outcome::Accepted) {
       return outcome == FirstRunSetup::Outcome::Unavailable ? 2 : 0;
     }
@@ -180,23 +229,32 @@ int ProductHost::runSelector() {
   // Empty (the default) is every provisioned title.
   const std::string panelList = psx::config::picker_titles();
   const std::vector<std::string_view> panelSlugs = psx::config::splitList(panelList, psx::config::kListSeparators);
-  const PickerContent content(titles, panelSlugs);
+  const PickerContent content(titles, first != nullptr ? std::span<const std::string_view>{} : panelSlugs);
   if (const std::string missing = content.missingNotice(); !missing.empty()) {
     lucent::warn("picker", "{}", missing);
   }
-  PickerPanels panels(catalog_, content);
+  std::optional<PickerPanels> panels; // read when the selector is first shown
   psx::config::load_settings();
-  int selected = std::max(content.panelOf(psx::config::last_title()), 0);
-  for (;;) {
-    PickerSession picker(pickerRuntime, catalog_, content, panels, selected, state.services);
-    const PickerSession::Result choice = picker.run();
-    if (choice.outcome == PickerSession::Outcome::DrawFault) {
-      return endOnDrawFault();
+  if (first != nullptr && content.panelOf(first->slug) < 0) {
+    lucent::error("host", "{} cannot be started from its disc", first->displayName);
+    return 2;
+  }
+  int selected = std::max(content.panelOf(first != nullptr ? std::string(first->slug) : psx::config::last_title()), 0);
+  for (bool chosen = first != nullptr;; chosen = false) {
+    if (!chosen) {
+      if (!panels) {
+        panels.emplace(catalog_, content);
+      }
+      PickerSession picker(pickerRuntime, catalog_, content, *panels, selected, state.services);
+      const PickerSession::Result choice = picker.run();
+      if (choice.outcome == PickerSession::Outcome::DrawFault) {
+        return endOnDrawFault();
+      }
+      if (choice.outcome != PickerSession::Outcome::Chosen) {
+        return 0;
+      }
+      selected = choice.panel;
     }
-    if (choice.outcome != PickerSession::Outcome::Chosen) {
-      return 0;
-    }
-    selected = choice.panel;
     const TitleAvailability &title = content.panelTitle(selected);
     psx::config::setLastTitle(title.identity->slug);
     lucent::info("host", "playing {} ({})", title.identity->displayName, title.identity->serial);
@@ -217,6 +275,9 @@ int ProductHost::runSelector() {
 std::vector<TitleAvailability> ProductHost::probeTitles() const {
   std::vector<TitleAvailability> titles =
       TitleAvailabilityProbe(catalog_.provisioningRoot(), catalog_.titles()).probe();
+  std::erase_if(titles, [known = catalog_.titles()](const TitleAvailability &title) {
+    return title.identity != &revisionOnDisc(revisionsAt(known, title.index));
+  });
   for (TitleAvailability &title : titles) {
     if (title.available() && !TitleDisc(*title.identity).opened()) {
       title.status = AvailabilityStatus::DiscMissing;
@@ -227,13 +288,17 @@ std::vector<TitleAvailability> ProductHost::probeTitles() const {
 }
 
 int ProductHost::runOnlyTitle() {
-  const TitleIdentity &only = catalog_.titles().front();
+  const std::span<const TitleIdentity> revisions = catalog_.titles();
   if (config_.package.has_value() && !enterUserData(config_.package->root)) {
     return 2;
   }
-  const std::filesystem::path executable = only.defaultExecutable(catalog_.provisioningRoot());
-  if (provisionExecutable(only, executable) == Provisioning::Unavailable) {
-    switch (FirstRunSetup(only).run(psx::config::show_window())) {
+  const auto executable = [this, revisions] {
+    return revisionOnDisc(revisions).defaultExecutable(catalog_.provisioningRoot());
+  };
+  provision(revisions);
+  std::error_code unreadable;
+  if (!std::filesystem::exists(executable(), unreadable)) {
+    switch (setUp(revisions)) {
     case FirstRunSetup::Outcome::Accepted:
       break;
     case FirstRunSetup::Outcome::Declined:
@@ -241,9 +306,8 @@ int ProductHost::runOnlyTitle() {
     case FirstRunSetup::Outcome::Unavailable:
       return 2;
     }
-    provisionExecutable(only, executable);
   }
-  return runExecutable(executable);
+  return runExecutable(executable());
 }
 
 int ProductHost::runDisc(const std::filesystem::path &image) {
@@ -277,12 +341,9 @@ int ProductHost::runDisc(const std::filesystem::path &image) {
 
 FirstRunSetup::Outcome ProductHost::firstRun() const {
   FirstRunSetup::Outcome ended = FirstRunSetup::Outcome::Declined;
-  for (const TitleIdentity &title : catalog_.titles()) {
-    FirstRunSetup::Outcome outcome = FirstRunSetup(title).run(psx::config::show_window());
-    if (outcome == FirstRunSetup::Outcome::Accepted &&
-        provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot())) == Provisioning::Unavailable) {
-      outcome = FirstRunSetup::Outcome::Unavailable;
-    }
+  const std::span<const TitleIdentity> titles = catalog_.titles();
+  for (std::size_t index = 0; index < titles.size(); index += revisionsAt(titles, index).size()) {
+    const FirstRunSetup::Outcome outcome = setUp(revisionsAt(titles, index));
     // One accepted disc is enough to start; otherwise a screen that failed is told over one the player closed.
     if (outcome == FirstRunSetup::Outcome::Accepted ||
         (outcome == FirstRunSetup::Outcome::Unavailable && ended == FirstRunSetup::Outcome::Declined)) {
@@ -290,6 +351,17 @@ FirstRunSetup::Outcome ProductHost::firstRun() const {
     }
   }
   return ended;
+}
+
+FirstRunSetup::Outcome ProductHost::setUp(std::span<const TitleIdentity> revisions) const {
+  FirstRunSetup setup(revisions);
+  const FirstRunSetup::Outcome outcome = setup.run(psx::config::show_window());
+  if (outcome != FirstRunSetup::Outcome::Accepted) {
+    return outcome;
+  }
+  const TitleIdentity &title = *setup.accepted().title;
+  const Provisioning got = provisionExecutable(title, title.defaultExecutable(catalog_.provisioningRoot()));
+  return got == Provisioning::Unavailable ? FirstRunSetup::Outcome::Unavailable : outcome;
 }
 
 bool ProductHost::enterUserData(const std::filesystem::path &packageRoot) const {

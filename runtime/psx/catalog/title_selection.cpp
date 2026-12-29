@@ -34,13 +34,12 @@ SelectionResult mismatch(std::span<const TitleIdentity> catalog, const TitleIden
 
 } // namespace
 
-SelectionResult
-selectExecutable(std::string_view serial, std::span<const std::uint8_t> bytes, std::span<const TitleIdentity> catalog) {
-  const auto found = std::ranges::find(catalog, serial, &TitleIdentity::serial);
-  if (found == catalog.end()) {
-    return {SelectionStatus::UnsupportedSerial, nullptr, "unsupported executable serial " + std::string(serial)};
-  }
-  const TitleIdentity &expected = *found;
+namespace {
+
+// Whether `bytes` is the executable of `expected`, a title of `catalog`.
+SelectionResult authenticate(const TitleIdentity &expected,
+                             std::span<const std::uint8_t> bytes,
+                             std::span<const TitleIdentity> catalog) {
   const std::size_t index = indexOf(catalog, expected);
   if (bytes.size() != expected.fileSize) {
     return mismatch(catalog,
@@ -89,6 +88,27 @@ selectExecutable(std::string_view serial, std::span<const std::uint8_t> bytes, s
           index};
 }
 
+} // namespace
+
+SelectionResult
+selectExecutable(std::string_view serial, std::span<const std::uint8_t> bytes, std::span<const TitleIdentity> catalog) {
+  SelectionResult refused{
+      SelectionStatus::UnsupportedSerial, nullptr, "unsupported executable serial " + std::string(serial)};
+  for (const TitleIdentity &title : catalog) {
+    if (title.serial != serial) {
+      continue;
+    }
+    SelectionResult judged = authenticate(title, bytes, catalog);
+    if (judged) {
+      return judged;
+    }
+    if (refused.identity == nullptr) {
+      refused = std::move(judged);
+    }
+  }
+  return refused;
+}
+
 SelectionResult selectExecutableFile(const std::filesystem::path &path, std::span<const TitleIdentity> catalog) {
   const std::string serial = path.filename().string();
   const auto found = std::ranges::find(catalog, serial, &TitleIdentity::serial);
@@ -105,12 +125,15 @@ SelectionResult selectExecutableFile(const std::filesystem::path &path, std::spa
             "cannot read " + path.string() + ": " + sizeError.message(),
             index};
   }
-  if (size != found->fileSize) {
+  const bool knownSize = std::ranges::any_of(catalog, [&serial, size](const TitleIdentity &title) {
+    return title.serial == serial && title.fileSize == size;
+  });
+  if (!knownSize) {
     return mismatch(
         catalog, *found, "expected " + std::to_string(found->fileSize) + " bytes, got " + std::to_string(size));
   }
 
-  std::vector<std::uint8_t> bytes(found->fileSize);
+  std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
   std::ifstream input(path, std::ios::binary);
   if (!input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
     return {SelectionStatus::MissingExecutable, &*found, "cannot read " + path.string(), index};
