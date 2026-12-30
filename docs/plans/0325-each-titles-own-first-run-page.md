@@ -39,4 +39,6 @@ Goes with 0297's look at the drive list under Wine. It follows the open defect r
 - 2026-12-30, after a second look: a setup screen is basic and does not take after another port's dressed page. It is setup-ui's plain page in the
   middle with one quiet blue button in every title, over the title's scene so faint that it is only just there. Accents and `page.json` are
   gone. Spider-Man v0.4.4 went out with the darker page before this.
+- 2026-12-30: the user likes Spider-Man's faint picture and asked for better ones: the other ten are drawn anew as misty dusk silhouettes, without
+  outlines or props, their sun or moon beside the words. How faint a picture is lies in the drawing itself now.
 - Left: each title's next release takes it.
