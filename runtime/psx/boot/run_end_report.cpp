@@ -27,6 +27,7 @@ void RunEndReport::emit(std::uint64_t productSteps) const {
     replay->report();
   }
   game_.ownerJournal.flush(core);
+  game_.pictureWarnings.report(core);
   game_.spu_audio.reportQueue();
   if (const std::string &path = psx::config::ramdump_path(); !path.empty()) {
     psx::debug::Snapshotter::writeRam(core, path);

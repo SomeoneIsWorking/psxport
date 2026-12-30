@@ -91,6 +91,7 @@ void FramePresenter::commit(Core *core, int guestFields) {
   core->game->hdTextures.sync();
   core->game->hdTextures.frame();
   core->game->textureReplacements.track(slot, core->gpuDevice().vram().all());
+  core->game->pictureWarnings.look(*core, slot);
   core->game->bugReport.frameSealed(*core, slot);
   commitSealed(*core, slot, guestFields);
 }

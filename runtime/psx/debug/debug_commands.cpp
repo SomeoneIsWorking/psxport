@@ -19,7 +19,7 @@
 #include "model_verbs.h"
 #include "ordering_table.h"
 #include "ot_attr.h"
-#include "place_audit.h"
+#include "picture_warnings.h"
 #include "render.h"
 #include "render_device.h"
 #include "render_mode.h"
@@ -335,8 +335,14 @@ void owners(const Call &call) {
   replyLines(call.reply, journal.describe(limit));
 }
 
-void places(const Call &call) {
-  replyLines(call.reply, psx::present::describePlaces(call.core, call.core.game->presentation.currentRecord()));
+// What the frames since the start or the last `warnings clear` showed, with PSXPORT_DEBUG=picture,owners.
+void warnings(const Call &call) {
+  psx::present::PictureWarnings &seen = call.core.game->pictureWarnings;
+  if (call.args.word(1) == "clear") {
+    seen.clear();
+  }
+  constexpr std::size_t kDefaultLines = 40;
+  replyLines(call.reply, seen.describe(call.core, call.args.number(1).value_or(kDefaultLines)));
 }
 
 void renderPath(const Call &call) {
@@ -801,10 +807,10 @@ inline constexpr std::array kVerbs{
     Verb{"cvar", "cvar <name> [value]", "set a knob for this run; bare clears it", &cvar},
     Verb{"guest", "guest", "the executor's counters now", &guestLedger},
     Verb{"owners", "owners [n|write]", "the owner journal: draws with no owner, held intervals", &owners},
-    Verb{"places",
-         "places",
-         "who drew the last frame's polygons that can wobble (writers need `debug owners`)",
-         &places},
+    Verb{"warnings",
+         "warnings [n|clear]",
+         "faults the frames showed by themselves, by writer (channel picture)",
+         &warnings},
     Verb{"renderpath", "renderpath [record|device]", "switch the live render path; bare prints it", &renderPath},
     Verb{"gpufault",
          "gpufault",

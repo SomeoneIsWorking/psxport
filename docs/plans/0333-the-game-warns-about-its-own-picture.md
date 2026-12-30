@@ -1,7 +1,7 @@
 ---
 id: 0333
 title: The game warns about faults in its own picture
-status: planned
+status: in-progress
 created: 2026-12-30
 ---
 

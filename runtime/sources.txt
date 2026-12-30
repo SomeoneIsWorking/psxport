@@ -119,7 +119,7 @@ runtime/psx/present/art_scene.cpp # a title's still art drawn on the CPU from it
 runtime/psx/present/art_raster.cpp # the shaded triangles of that art
 runtime/psx/present/owner_ledger.cpp # owner of every RAM word: scope instance or unowned writer
 runtime/psx/present/owner_journal.cpp # rows of unowned draws and held intervals
-runtime/psx/present/place_audit.cpp # which writers drew polygons that can wobble
+runtime/psx/present/picture_warnings.cpp # faults each frame's record shows by itself
 runtime/psx/present/emit_memory.cpp # guest or host bytes a packet-emitting body runs over
 runtime/psx/present/gte_control.cpp # the GTE control registers a render runs under
 runtime/psx/present/packet_chains.cpp # packets a body linked into tag chains, as primitives
