@@ -10,7 +10,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/host/picker_*`, `panel_art.*` — the title selector, a host screen built through the host Game's present: panel-to-title mapping, panel layout, seams and the pick's slide, panes of each title's disc art, title screen or tile, the titles' own title screens reached and run in their panels (`picker_panels.*`), `picker` / `pick` / `select` commands
 - `runtime/psx/host/run_budget.*` — run length cap in presentation-fence steps, frame limit
 - `runtime/psx/host/first_run_setup.*`, `saved_disc.*`, `title_disc.*`, `title_user_file.*` — first-run disc picker (setup-ui), remembered disc image choice, a title's disc opened for one read, a title user-data file replaced whole
-- `runtime/psx/catalog/first_run_page.h`, `cmake/first_run_page.cmake`, `tools/embed_first_run_page.py`, `tools/port/first_run_art.py` — a product's own first-run page: picture and accent compiled in, and drawn from the title's vector art (`docs/title-host.md`)
+- `runtime/psx/catalog/first_run_page.h`, `cmake/first_run_page.cmake`, `tools/embed_first_run_page.py`, `tools/port/first_run_art.py` — the faint picture behind a product's first-run page: compiled in, and drawn from the title's vector art (`docs/title-host.md`)
 - `runtime/psx/host/executable_provisioner.*` — extract and authenticate a missing boot executable (SCUS/SLUS) from the title's own disc
 - `runtime/psx/boot/run_end_report.*` — run-end report: executor ledger, guest-call census, RAM dump, title lines
 - `runtime/psx/catalog/` — title catalog, title identity (serial, hashes, disc key, executable path), single-title product, availability probe, executable selection and authentication

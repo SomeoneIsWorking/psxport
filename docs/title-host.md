@@ -13,7 +13,7 @@ catalog contract a title implements (`title_catalog.h`, `single_title_catalog`, 
 | File | Owner |
 | --- | --- |
 | `title_catalog.h` | `TitleIdentity` (one title: serial plus file identity, and its disc facts) and `TitleCatalog` (what a product supplies, including its provisioning root) |
-| `first_run_page.h` | `FirstRunPage`: a product's look of the first-run screen, named by every `TitleIdentity` of its catalog |
+| `first_run_page.h` | `FirstRunPage`: the faint picture behind a product's first-run screen, named by every `TitleIdentity` of its catalog |
 | `single_title_catalog.{h,cpp}` | `SingleTitleCatalog`: the catalog of a one-title product, built from the title's identity, its provisioning root and its runtime |
 | `title_selection.{h,cpp}` | `selectExecutable`, `selectExecutableFile`: does these bytes match this catalog entry (size, PS-X EXE header words, SHA-256); the file variant returns the bytes it authenticated |
 | `title_availability.{h,cpp}` | `TitleAvailabilityProbe`: which catalog titles are provisioned and authenticate at `<root>/<slug>/<serial>` right now |
@@ -79,11 +79,10 @@ exits 2, so a test run never waits on a player. With the debug channel `setup` t
 `scratch/screenshots/first_run.png`. A selector with no available title shows each title's
 first-run screen in turn and opens when one was provided; with none it exits 0.
 
-A product dresses that screen with `assets/first_run`: `page.json` (`accent`, and `align`, the part of the picture an upright
-screen keeps) and `picture.png`, which `tools/port/first_run_art.py` draws, dark and with half its colour, from
-`packaging/linux/first-run-picture.svg`; `psxport_add_first_run_page(<product> DIR
-assets/first_run)` compiles them in, and the title sets `.firstRunPage = &psx::host::productFirstRunPage`. Nothing on it
-comes from a game.
+That screen is plain, setup-ui's page in the middle (`first_run_document.h`) with the same quiet button in every title (user,
+2026-12-30). Behind it lies the product's `assets/first_run/picture.png`, barely visible: `tools/port/first_run_art.py` draws it from
+`packaging/linux/first-run-picture.svg`, `psxport_add_first_run_page(<product> DIR assets/first_run)` compiles it in, and the title sets
+`.firstRunPage = &psx::host::productFirstRunPage`. Nothing on it comes from a game.
 
 A packaged run (`Config::package`: the AppImage's absolute `APPDIR` with assets under `usr/share/psxport`, a
 macOS `.app`, or a Windows executable with `assets/` beside it) applies `psx::config::applyPackagedDefaults` (a

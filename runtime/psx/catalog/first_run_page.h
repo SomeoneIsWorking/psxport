@@ -3,14 +3,11 @@
 #pragma once
 
 #include <span>
-#include <string_view>
 
 namespace psx::host {
 
 struct FirstRunPage {
-  std::span<const unsigned char> picture; // PNG, fills the screen
-  std::string_view accent;                // "#rrggbb": the filled button and the progress bar
-  std::string_view pictureAlign;          // which part of the picture stays in sight, as RCSS has it
+  std::span<const unsigned char> picture; // PNG, faint, behind the words
 };
 
 // The product's one page, which every title of a collection names in its TitleIdentity.

@@ -36,4 +36,7 @@ Goes with 0297's look at the drive list under Wine. It follows the open defect r
 - 2026-12-30: the user found the pages far too busy, the big emblem over the scene most of all. The emblem is gone, the scenes lost
   their rays, trails and flying crates, every picture is drawn darker and with half its colour (`first_run_art.py`), and the buttons'
   colours are muted. Seen: all eleven wide, Spider-Man and Tomba! upright.
-- Left: each title's next release takes its page (step 3).
+- 2026-12-30, after a second look: a setup screen is basic and does not take after another port's dressed page. It is setup-ui's plain page in the
+  middle with one quiet blue button in every title, over the title's scene so faint that it is only just there. Accents and `page.json` are
+  gone. Spider-Man v0.4.4 went out with the darker page before this.
+- Left: each title's next release takes it.

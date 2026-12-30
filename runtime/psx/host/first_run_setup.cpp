@@ -1,5 +1,6 @@
 #include "first_run_setup.h"
 
+#include "first_run_document.h"
 #include "image_writer.h"
 #include "saved_disc.h"
 #include "title_catalog.h"
@@ -23,6 +24,7 @@
 namespace psx::host {
 namespace {
 
+constexpr const char *kAccent = "#5a7fb0"; // the button and the progress bar
 constexpr const char *kRefusedTitle = "This disc cannot be played";
 
 #if defined(__ANDROID__)
@@ -158,15 +160,11 @@ void savePicture(setup_ui::View &view) {
   psx::debug::writeImageRgba("scratch/screenshots/first_run.png", rgba, width, height);
 }
 
-// The product's own look, for setup-ui's built-in layout.
+// The plain page, the same in every title but for the faint picture behind it.
 setup_ui::Design designOf(const FirstRunPage &page) {
-  const auto file = [](const char *name, std::span<const unsigned char> bytes) {
-    return setup_ui::DesignFile{.name = name, .bytes = std::string(bytes.begin(), bytes.end())};
-  };
-  return {.files = {file("picture.png", page.picture)},
-          .picture = "picture.png",
-          .picture_align = std::string(page.pictureAlign),
-          .accent = std::string(page.accent)};
+  return {.document = kFirstRunDocument,
+          .files = {{.name = "picture.png", .bytes = std::string(page.picture.begin(), page.picture.end())}},
+          .accent = kAccent};
 }
 
 } // namespace
