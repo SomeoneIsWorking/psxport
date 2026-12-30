@@ -362,10 +362,32 @@ std::optional<ExecutionResult> NativeDispatcher::invoke(NativeKey key) {
   return invokeNativeFunction(core_, key.address, entry->second.function);
 }
 
-void dispatchGuestToReturn(Core &core, std::uint32_t guestAddress, ExecutionBudget budget, std::string_view owner) {
-  if (!requireGuestReturn(dispatchGuest(core, guestAddress, budget, owner), owner)) {
+void finishGuestCall(Core &core,
+                     GuestCallSite call,
+                     const std::optional<NativeKey> &original,
+                     ExecutionResult first,
+                     std::string_view owner) {
+  ExecutionResult result = std::move(first);
+  std::uint32_t turns = 1u;
+  // A turn that consumed nothing makes no progress.
+  while (result.reason == ExecutionExitReason::BudgetExhausted && result.cycles != 0u && turns < kFinishTurns) {
+    const std::uint32_t resumePc = result.guestPc;
+    const ExecutionBudget turn = ExecutionBudget::currentTurn(core);
+    result = original ? resumeOriginal(core, *original, resumePc, call.returnPc, turn)
+                      : resumeGuestToReturn(core, call, resumePc, turn);
+    ++turns;
+  }
+  if (turns > 1u) {
+    lucent::debug("guest-call", "{}: guest call 0x{:08X} took {} turns", owner, call.entry, turns);
+  }
+  if (!requireGuestReturn(result, owner)) {
     std::abort();
   }
+}
+
+void dispatchGuestToReturn(Core &core, std::uint32_t guestAddress, ExecutionBudget budget, std::string_view owner) {
+  const GuestCallSite call{guestAddress, core.r[31]};
+  finishGuestCall(core, call, std::nullopt, dispatchGuest(core, guestAddress, budget, owner), owner);
 }
 
 namespace {
@@ -410,15 +432,15 @@ ExecutionResult callOriginal(Core &core, std::uint32_t guestAddress, ExecutionBu
 }
 
 void callOriginalToReturn(Core &core, NativeKey key, ExecutionBudget budget, std::string_view owner) {
-  if (!requireGuestReturn(callOriginal(core, key, budget), owner)) {
-    std::abort();
-  }
+  const GuestCallSite call{key.address, core.r[31]};
+  finishGuestCall(core, call, key, callOriginal(core, key, budget), owner);
 }
 
 void callOriginalToReturn(Core &core, std::uint32_t guestAddress, ExecutionBudget budget, std::string_view owner) {
-  if (!requireGuestReturn(callOriginal(core, guestAddress, budget), owner)) {
-    std::abort();
-  }
+  const auto identity = core.imageCatalog().resolve(guestAddress);
+  const std::optional<NativeKey> key = identity ? std::optional(NativeKey{*identity, guestAddress}) : std::nullopt;
+  const GuestCallSite call{guestAddress, core.r[31]};
+  finishGuestCall(core, call, key, callOriginal(core, guestAddress, budget), owner);
 }
 
 bool callOriginalOrPropagate(Core &core, std::uint32_t guestAddress) {

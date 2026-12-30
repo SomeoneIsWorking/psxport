@@ -30,9 +30,8 @@ void dispatchGuestWithArgumentsToReturn(Core &core,
                                         std::span<const std::uint32_t> arguments,
                                         ExecutionBudget budget,
                                         std::string_view owner) {
-  if (!requireGuestReturn(dispatchGuestWithArguments(core, address, arguments, budget), owner)) {
-    std::abort();
-  }
+  const GuestCallSite call{address, core.r[kRa]};
+  finishGuestCall(core, call, std::nullopt, dispatchGuestWithArguments(core, address, arguments, budget), owner);
 }
 
 } // namespace psx::cpu

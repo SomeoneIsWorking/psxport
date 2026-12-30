@@ -33,8 +33,8 @@ inline ExecutionResult dispatchGuest0(Core &core, std::uint32_t address, Executi
   return dispatchGuestWithArguments(core, address, {}, budget);
 }
 
-// The native-to-guest leaf call: it must return within the current host turn, `owner` names the caller
-// in the failure report, and the arguments land in a0..a3. The one place the current-turn budget is spelled.
+// The native-to-guest leaf call: it runs until it returns (`finishGuestCall`), `owner` names the caller in the
+// failure report, and the arguments land in a0..a3. The one place the current-turn budget is spelled.
 template <typename... Args>
   requires(sizeof...(Args) <= 4 && (std::convertible_to<Args, std::uint32_t> && ...))
 void callGuestNow(Core &core, std::string_view owner, std::uint32_t address, Args... args) {

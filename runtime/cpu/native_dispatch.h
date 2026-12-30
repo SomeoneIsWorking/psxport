@@ -115,6 +115,16 @@ ExecutionResult invokeNativeFunction(Core &core, std::uint32_t guestAddress, Nat
 // `origin` names the caller in the refusal when `guestAddress` is not executable.
 ExecutionResult dispatchGuest(Core &core, std::uint32_t guestAddress, ExecutionBudget budget, std::string_view origin);
 ExecutionResult dispatchGuestUntilExit(Core &core, std::uint32_t guestAddress, ExecutionBudget budget);
+// A call a native needs finished: `first` is its first turn, and it runs on for the turns it still needs. `original` is
+// the key whose override stays suppressed. A call that ends any other way, or runs past kFinishTurns, aborts naming
+// `owner`.
+inline constexpr std::uint32_t kFinishTurns = 64u;
+void finishGuestCall(Core &core,
+                     GuestCallSite call,
+                     const std::optional<NativeKey> &original,
+                     ExecutionResult first,
+                     std::string_view owner);
+// The three `...ToReturn` calls finish that way; `budget` is their first turn's.
 void dispatchGuestToReturn(Core &core, std::uint32_t guestAddress, ExecutionBudget budget, std::string_view owner);
 // Resumes a call that outlived one host turn at `resumePc`, ending at `returnPc`; the key's override
 // stays suppressed, as it was for the first segment. ResumableGuestCall owns the loop.
