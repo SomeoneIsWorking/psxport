@@ -29,4 +29,5 @@ Done when a report from a title shows its last seconds in the form in a real win
 
 - Lucent 5083d63 has `anonymise(text)` (`lucent/privacy.h`): every log that leaves the machine goes through it.
 - bug-report 4f3bc3a: the form names what goes along, and `showSaved(folder)`, called after Save, shows where the report lies.
-- Both come in with this plan's recording work, not as a release of their own. The form's new line and its page after Save are looked at once.
+- Both are pinned since 2026-12-30 (Lucent dc59e30, bug-report 28ccccb): the workspace's bug-report no longer built with the older Lucent.
+  `showSaved` and `anonymise` are not called yet; that comes with this plan's recording work. The form's new line and its page after Save are looked at once.
