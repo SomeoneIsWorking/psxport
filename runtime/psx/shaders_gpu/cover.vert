@@ -221,5 +221,6 @@ void main() {
                        1.0 / (p.z + back),
                        1.0);
     v_w = 1.0 / p.z;
+    v_colour *= v_w;
     v_trueDepth = 1.0 / p.z;
 }

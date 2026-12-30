@@ -40,7 +40,7 @@ layout(location = 5) flat out uvec4 v_window; // kOpWindowXAnd, XAdd, YAnd, YAdd
 // A sprite's texel at native pixel m: (x + m.x * du, y + m.y * dv) mod 256, du and dv -1 when flipped; zw its place
 // past its whole pixel (kOpShiftX, kOpShiftY), target pixels.
 layout(location = 6) flat out ivec4 v_sprite;
-// 1/z for a perspective-correct triangle, whose v_uv then carries u/z and v/z; 1 otherwise.
+// 1/z for a perspective-correct triangle, whose v_uv and v_colour then carry their values over z; 1 otherwise.
 layout(location = 7) noperspective out float v_w;
 // A depth-tested triangle's true 1/z, without its draw site's sort bias.
 layout(location = 8) noperspective out float v_trueDepth;
@@ -49,6 +49,9 @@ layout(location = 9) flat out uvec4 v_colourRG;
 layout(location = 10) flat out uvec4 v_colourB;
 // The colour at corner c's place, channel units: the console's value at its pixel, stepped on to the place.
 vec3 cornerColour(Shape q, int c) {
+    if ((q.texels.y & 1u) != 0u) {
+        return vec3(colourCorners(q.colours[0])[c], colourCorners(q.colours[1])[c], colourCorners(q.colours[2])[c]);
+    }
     vec2 p = q.corners[c].xy;
     ivec2 pixel = ivec2(floor(p));
     vec2 past = p - vec2(pixel) - 0.5;
@@ -65,11 +68,12 @@ void triangleCorner(Shape q, int c, out vec2 p, out float depth) {
     p = q.corners[c].xy;
     depth = q.depths[c];
     v_uv = q.corners[c].zw;
+    v_colour = cornerColour(q, c);
     if ((q.texels.y & 1u) != 0u) {
         v_w = depth;
         v_uv *= depth;
+        v_colour *= depth;
     }
-    v_colour = cornerColour(q, c);
 }
 
 // The point of edge e (corner e to corner e + 1) k of its n segments along, evaluated from its lower welded vertex
@@ -109,7 +113,7 @@ ivec2 gridPoint(uint sub, uint k, uint L) {
 }
 
 // Vertex `index` of a smooth shape: on the patch's surface, its interpolants those of the flat triangle's point it
-// rose from (each corner weighted by its share over its depth, as the console's screen-linear walk sees it there).
+// rose from: each corner weighted by its share, times its depth where they are linear on screen as the console's walk.
 void smoothCorner(Shape q, uint index, out vec2 p, out float depth) {
     Patch surface = patches[q.texels.y >> 1];
     uint L = surface.edges.w;
@@ -154,22 +158,19 @@ void smoothCorner(Shape q, uint index, out vec2 p, out float depth) {
                 surface.points[8].xyz * (v * w * w)) + surface.points[9].xyz * (6.0 * u * v * w);
     }
     p = point.xy / point.z * surface.projection.x + surface.projection.yz;
-    vec3 weight = share / vec3(surface.points[0].z, surface.points[1].z, surface.points[2].z);
+    vec3 weight = share * vec3(surface.points[0].z, surface.points[1].z, surface.points[2].z);
     weight /= weight.x + weight.y + weight.z;
-    v_colour = weight.x * cornerColour(q, 0) + weight.y * cornerColour(q, 1) + weight.z * cornerColour(q, 2);
-    vec2 uv = weight.x * q.corners[0].zw + weight.y * q.corners[1].zw + weight.z * q.corners[2].zw;
     depth = 0.0;
     if (q.depths.x > 0.0) {
         float sortZ = point.z - dot(share, vec3(surface.points[0].w, surface.points[1].w, surface.points[2].w));
         depth = sortZ > 0.0 ? 1.0 / sortZ : dot(weight, q.depths.xyz);
     }
     if ((q.texels.y & 1u) != 0u) {
-        vec3 w = weight * q.depths.xyz;
-        uv = (w.x * q.corners[0].zw + w.y * q.corners[1].zw + w.z * q.corners[2].zw) / (w.x + w.y + w.z);
+        weight = share * depth;
         v_w = depth;
-        uv *= depth;
     }
-    v_uv = uv;
+    v_uv = weight.x * q.corners[0].zw + weight.y * q.corners[1].zw + weight.z * q.corners[2].zw;
+    v_colour = weight.x * cornerColour(q, 0) + weight.y * cornerColour(q, 1) + weight.z * cornerColour(q, 2);
 }
 
 void main() {
@@ -185,8 +186,9 @@ void main() {
     v_colourRG = uvec4(0u);
     v_colourB = uvec4(0u);
     if (q.info.w == kShapeTriangle || q.info.w == kShapeSmooth) {
-        // A flat triangle's every pixel takes the console's sum; a patch's sub-triangles their corners' colours.
-        bool summed = q.info.w == kShapeTriangle || target.smoothVertices == 0u;
+        // A flat triangle's every pixel takes the console's sum; a perspective-correct one and a patch's sub-triangles
+        // their corners' colours.
+        bool summed = (q.texels.y & 1u) == 0u && (q.info.w == kShapeTriangle || target.smoothVertices == 0u);
         v_colourRG = uvec4(q.colours[0], q.colours[1]);
         v_colourB = uvec4(q.colours[2].x, q.colours[2].y | (summed ? kColourSummed : 0u), uvec2(q.rect.xy));
         if (q.info.w == kShapeSmooth && target.smoothVertices != 0u) {

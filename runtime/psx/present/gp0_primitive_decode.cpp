@@ -18,9 +18,17 @@ constexpr float kScreenHigh = 1023.0f;
 // The farthest a place is drawn from the picture: the triangle setup's fixed point holds it at every scale.
 constexpr float kFarthest = 16384.0f;
 
+// A vertex word's 11 bits.
+constexpr float kWordRange = 2048.0f;
+
 // A place lies within one rounding of its whole pixel each way; farther, the GPU wrapped the 11-bit word.
 bool placesWhole(int whole, float place) {
   return std::abs(place - static_cast<float>(whole)) < 2.0f;
+}
+
+// The same for a word that wrapped: its place lies whole turns of its 11 bits away.
+bool placesWrapped(int whole, float place) {
+  return std::abs(std::remainder(place - static_cast<float>(whole), kWordRange)) < 2.0f;
 }
 
 // The vertex decoded from the word at `word` takes the place stored there.
@@ -93,19 +101,24 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
   vertex.subU = place.u;
   vertex.subV = place.v;
   vertex.placed = place.placed != 0;
-  // A word stops at the GTE's screen limits; its corner is drawn where it lies past them.
+  // A word stops at the GTE's screen limits, or wrapped when a packet was moved past them; the corner of a projection
+  // is drawn where it lies.
   float x = std::clamp(place.x, kScreenLow, kScreenHigh);
   float y = std::clamp(place.y, kScreenLow, kScreenHigh);
-  if (!placesWhole(vertex.x, x) || !placesWhole(vertex.y, y)) {
+  const bool projected = place.focal > 0.0f && place.z > (place.placed != 0 ? 0.0f : place.focal * 0.5f);
+  const auto fits = [projected](int whole, float limited, float at) {
+    return placesWhole(whole, limited) || (projected && placesWrapped(whole, at));
+  };
+  if (!fits(vertex.x, x, place.x) || !fits(vertex.y, y, place.y)) {
     return;
   }
-  if (place.focal > 0.0f && place.z > place.focal * 0.5f) {
+  vertex.focal = place.focal;
+  if (projected) {
     x = std::clamp(place.x, -kFarthest, kFarthest);
     y = std::clamp(place.y, -kFarthest, kFarthest);
   }
   vertex.subX = x - static_cast<float>(vertex.x);
   vertex.subY = y - static_cast<float>(vertex.y);
-  vertex.focal = place.focal;
   vertex.centreX = place.centreX;
   vertex.centreY = place.centreY;
 }

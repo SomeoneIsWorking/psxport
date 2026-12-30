@@ -248,12 +248,14 @@ struct RecordShape {
   std::uint32_t kind = kShapeRect;
   std::array<RecordCorner, 3> corners{};
   // r, g, b: each channel's value at pixel (x0, y0) and its steps a pixel right and down, modulo 2^kColourPlaneBits,
-  // value | right << 21 then right >> 11 | down << 10 (record.frag's gouraud).
+  // value | right << 21 then right >> 11 | down << 10 (record.frag's gouraud). Perspective-correct: each channel's
+  // values at the three corners, packed alike.
   std::array<std::array<std::uint32_t, 2>, 3> colours{};
   // A textured triangle's texels: u low | u high << 8 | v low << 16 | v high << 24, inclusive. The hardware covers edge
   // pixels the console's walk does not, whose interpolants lie just past the polygon's texels.
   std::uint32_t texels = 0;
-  // Bit 0: its u and v are perspective-correct, interpolated as u/z, v/z over 1/z; a kShapeSmooth's patch above it.
+  // Bit 0: its texels and colours are perspective-correct, interpolated over z and divided by 1/z; a kShapeSmooth's
+  // patch above it.
   std::uint32_t perspective = 0;
   // A depth-tested triangle's 1/z at each corner, which the hardware interpolates and tests; then how much nearer than
   // its vertices that depth lies, which all three share when it is shaded against a shadow map.

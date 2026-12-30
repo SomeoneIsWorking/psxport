@@ -242,13 +242,14 @@ inline constexpr int kFixedBits = 25;
 
 // One of a triangle's colour or texel channels: its 8.24 fixed point steps a target pixel right and down. A texel
 // channel keeps its value at VRAM-space target (0, 0), wrapped, and its plane; a colour channel, which has no fraction,
-// keeps its plane's value at (0, 0) as `fixed` (kFixedBits), exact there.
+// keeps its plane's value at (0, 0) as `fixed` (kFixedBits), exact there, and its vertices' own values.
 struct ChannelSetup {
   std::uint32_t dx = 0;
   std::uint32_t dy = 0;
   std::uint32_t origin = 0;
   Interpolant plane;
   std::int64_t fixed = 0;
+  std::array<double, 3> vertices{};
 };
 
 // A triangle's vertices 1 and 2 less vertex 0, and its doubled area: what its channels' slopes are taken over.
@@ -270,6 +271,9 @@ ChannelSetup setupChannel(
   ChannelSetup channel;
   const std::int32_t start = anchor.*Value;
   const double biased = static_cast<double>(bias) / 4096.0;
+  if constexpr (Fraction == nullptr) {
+    channel.vertices = {t[0].*Value + biased, t[1].*Value + biased, t[2].*Value + biased};
+  }
   if (!interpolated) {
     // What the general form below gives at zero slopes.
     if constexpr (Fraction != nullptr) {
@@ -392,6 +396,17 @@ std::array<std::array<std::uint32_t, 2>, 3> colourPlanes(const ChannelSetup *cha
                     (right >> (32 - kColourPlaneBits)) | (down << (2 * kColourPlaneBits - 32))};
   }
   return planes;
+}
+
+// A perspective-correct triangle's colour channels as a RecordShape stores them: the values at its corners, packed as
+// colourPlanes packs a value and two steps.
+std::array<std::uint32_t, 2> cornerColours(const std::array<double, 3> &values) {
+  std::array<std::uint32_t, 3> at{};
+  for (std::size_t k = 0; k < 3; k++) {
+    at.at(k) = static_cast<std::uint32_t>(std::clamp(values.at(k), 0.0, 256.0) * 4096.0);
+  }
+  return {at[0] | (at[1] << kColourPlaneBits),
+          (at[1] >> (32 - kColourPlaneBits)) | (at[2] << (2 * kColourPlaneBits - 32))};
 }
 
 // Whether a drawn op blends with or tests the pixels under it.
@@ -782,8 +797,8 @@ private:
   // A triangle through `corners` (VRAM-space scaled pixels, moved by `shiftX`/`shiftY` from where its interpolants
   // lie) placed on the current target plane; returns its bounds there.
   // A depth-tested one carries its plane `depth`'s 1/z at each corner and its moved-back depth, and under perspective_
-  // texels perspective-correct across `triangle`, the unclipped triangle `corners` cut from. `whole`: `corners` lie on
-  // whole target pixels.
+  // texels and colours perspective-correct across `triangle`, the unclipped triangle `corners` cut from. `whole`:
+  // `corners` lie on whole target pixels.
   RecordRect placeTriangle(const ClipPoint *corners,
                            const ClipPoint *triangle,
                            const ChannelSetup *channels,
@@ -921,7 +936,7 @@ private:
   bool declares_ = false;
   const present::DepthTest *depthTest_ = nullptr; // null: every primitive in slot order
   const present::ShadowScenes *shadows_ = nullptr;
-  bool perspective_ = false; // depth-tested triangles' texels perspective-correct
+  bool perspective_ = false; // triangles with a depth: texels and colours perspective-correct
   RecordSmooth smooth_;
   RecordSmoothing smoothing_;
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
@@ -1322,7 +1337,7 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
   const auto inverseDepth = [&](double x, double y) {
     return field.inverse + field.slopeX * (x / s - field.originX) + field.slopeY * (y / s - field.originY);
   };
-  // Under perspective_, each corner's texel is the triangle's vertices' texels weighted by their 1/z.
+  // Under perspective_, each corner's texel and colour are the triangle's vertices' weighted by their 1/z.
   std::array<double, 3> vertexDepth{};
   std::array<std::array<double, 2>, 3> vertexTexel{};
   const double area = (triangle[1].x - triangle[0].x) * (triangle[2].y - triangle[0].y) -
@@ -1358,10 +1373,10 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
                           static_cast<int>(floorWhole(y0)),
                           static_cast<int>(ceilWhole(x1)),
                           static_cast<int>(ceilWhole(y1))};
-  // Every pixel's colour is the console's value there, wherever the corners lie.
-  shape.colours = colourPlanes(
-      channels, bounds.x0 - static_cast<std::int64_t>(shiftX), bounds.y0 - static_cast<std::int64_t>(shiftY));
   if (!perspective) {
+    // Every pixel's colour is the console's value there, wherever the corners lie.
+    shape.colours = colourPlanes(
+        channels, bounds.x0 - static_cast<std::int64_t>(shiftX), bounds.y0 - static_cast<std::int64_t>(shiftY));
     for (std::size_t k = 0; k < 3; k++) {
       shape.corners.at(k).u = static_cast<float>(channels[3].plane(ix[k], iy[k]));
       shape.corners.at(k).v = static_cast<float>(channels[4].plane(ix[k], iy[k]));
@@ -1377,8 +1392,10 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
       shape.corners.at(k).u = static_cast<float>((uw == 0.0 ? 0.0 : uw) / w);
       shape.corners.at(k).v = static_cast<float>((vw == 0.0 ? 0.0 : vw) / w);
       shape.depths.at(k) = static_cast<float>(w);
+      shape.colours.at(k) = cornerColours(channels[k].vertices);
     }
   } else {
+    std::array<std::array<double, 3>, 3> colours{}; // by channel, then corner
     for (std::size_t k = 0; k < 3; k++) {
       const double x = corners[k].x;
       const double y = corners[k].y;
@@ -1393,10 +1410,19 @@ RecordRect RecordPlanner::Builder::placeTriangle(const ClipPoint *corners,
         w += weight.at(n) * vertexDepth.at(n);
         uw += weight.at(n) * vertexDepth.at(n) * vertexTexel.at(n)[0];
         vw += weight.at(n) * vertexDepth.at(n) * vertexTexel.at(n)[1];
+        for (std::size_t c = 0; c < 3; c++) {
+          colours.at(c).at(k) += weight.at(n) * vertexDepth.at(n) * channels[c].vertices.at(n);
+        }
+      }
+      for (std::size_t c = 0; c < 3; c++) {
+        colours.at(c).at(k) /= w;
       }
       shape.corners.at(k).u = static_cast<float>(uw / w);
       shape.corners.at(k).v = static_cast<float>(vw / w);
       shape.depths.at(k) = static_cast<float>(inverseDepth(x, y));
+    }
+    for (std::size_t c = 0; c < 3; c++) {
+      shape.colours.at(c) = cornerColours(colours.at(c));
     }
   }
   if (depth != nullptr) {
@@ -1473,7 +1499,9 @@ std::optional<RecordRect> RecordPlanner::Builder::placePatch(const TriVertex sca
   shape.y0 = bounds.y0 - scaledOriginY_;
   shape.x1 = bounds.x1 - scaledOriginX_;
   shape.y1 = bounds.y1 - scaledOriginY_;
-  shape.colours = colourPlanes(channels, bounds.x0, bounds.y0);
+  if ((shape.perspective & 1u) == 0u) {
+    shape.colours = colourPlanes(channels, bounds.x0, bounds.y0);
+  }
   plan_.patches.push_back(drawn);
   plan_.patchScissors.push_back(
       {area.x0 - scaledOriginX_, area.y0 - scaledOriginY_, area.x1 - scaledOriginX_, area.y1 - scaledOriginY_});
@@ -2218,8 +2246,9 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
   std::optional<DepthPlane> plane;
   if (polygon.mark) {
     plane = depthPlane(primitive, firstVertex, *polygon.mark, scaled, s);
-  } else if (perspective_ && primitive.textured && skyPolygons_ == 0 && slopes(primitive, firstVertex)) {
-    // Its texels need its depths, whether or not it tests them.
+  } else if (perspective_ && (primitive.textured || primitive.gouraud) && skyPolygons_ == 0 &&
+             slopes(primitive, firstVertex)) {
+    // Its texels and colours need its depths, whether or not it tests them.
     plane = depthPlane(primitive, firstVertex, present::DepthMark{}, scaled, s);
   }
   // A smoothed model's triangle in place, unwrapped: sky and crop canvases draw flat.

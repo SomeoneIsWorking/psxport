@@ -17,7 +17,7 @@
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
 layout(location = 0) flat in uvec4 v_info;
-layout(location = 1) noperspective in vec3 v_colour; // a triangle's colour interpolants, channel units
+layout(location = 1) noperspective in vec3 v_colour; // a triangle's colour interpolants, channel units times v_w
 layout(location = 2) noperspective in vec2 v_uv;     // its texel interpolants
 layout(location = 3) flat in uint v_texels;          // the texels it samples (RecordShape::texels)
 layout(location = 4) flat in uvec4 v_op;     // its op's kOpFlags, kOpColour and kOpClut (record.vert)
@@ -284,7 +284,7 @@ uint pack(vec3 rgb) { return 0x8000u | packChannels(uvec3(rgb * 0.125)); }
 // The gouraud colour at this pixel: the whole part of the console's sum here, else of each interpolant; clamped.
 vec3 gouraud() {
     if ((v_colourB.y & kColourSummed) == 0u) {
-        return clamp(floor(v_colour), vec3(0.0), vec3(255.0));
+        return clamp(floor(v_colour / v_w), vec3(0.0), vec3(255.0));
     }
     ivec2 d = ivec2(gl_FragCoord.xy) - ivec2(v_colourB.zw);
     ivec3 sum = ivec3(colourAt(v_colourRG.xy, d), colourAt(v_colourRG.zw, d), colourAt(v_colourB.xy, d));

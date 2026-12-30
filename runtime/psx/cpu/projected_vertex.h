@@ -34,12 +34,13 @@ public:
     return {x | (static_cast<std::uint32_t>(y) << 16), place};
   }
 
-  // This vertex moved by the whole-pixel step the guest takes from its word to `word`.
+  // This vertex moved by the whole-pixel step the guest takes from its word to `word`: the short way round where the
+  // GPU's 11 bits wrap, so that its place stays where it truly lies (applyPlace).
   [[nodiscard]] constexpr ProjectedVertex steppedTo(std::uint32_t word) const {
     const GtePlace from = whole(word_).place_;
     const GtePlace to = whole(word).place_;
-    const float dx = to.x - from.x;
-    const float dy = to.y - from.y;
+    const float dx = unwrapped(to.x - from.x);
+    const float dy = unwrapped(to.y - from.y);
     return {word,
             {.x = place_.x + dx,
              .y = place_.y + dy,
@@ -60,6 +61,11 @@ public:
   }
 
 private:
+  static constexpr float unwrapped(float step) {
+    constexpr float kRange = 2048.0f;
+    return step >= kRange / 2.0f ? step - kRange : step < -kRange / 2.0f ? step + kRange : step;
+  }
+
   std::uint32_t word_ = 0;
   GtePlace place_{};
 };

@@ -90,9 +90,9 @@ struct RecordVertex {
     return std::abs(subX) >= 2.0f || std::abs(subY) >= 2.0f;
   }
   // A projection put it at its place in front of the eye: the GTE divides by half its focal length at the least, so a
-  // nearer corner was not projected where it is.
+  // nearer corner was not projected where it is, unless a title placed it.
   [[nodiscard]] bool projected() const {
-    return focal > 0.0f && depth > focal * 0.5f;
+    return focal > 0.0f && depth > (placed ? 0.0f : focal * 0.5f);
   }
 
   bool operator==(const RecordVertex &) const = default;
