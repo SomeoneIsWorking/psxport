@@ -438,6 +438,14 @@ struct DepthPlane {
   float nearer = 0.0f;
 };
 
+// Whether the triangle's three depths are known and differ: one facing the view head on has the console's texels.
+bool slopes(const DrawPrimitive &primitive, int firstVertex) {
+  const auto depth = [&](int v) {
+    return primitive.vertices[static_cast<std::size_t>(firstVertex) + static_cast<std::size_t>(v)].depth;
+  };
+  return depth(0) > 0.0f && depth(1) > 0.0f && depth(2) > 0.0f && (depth(0) != depth(1) || depth(0) != depth(2));
+}
+
 // A triangle less high than this many target pixels takes its depths where it is drawn, its corners on whole pixels.
 constexpr double kThinTriangle = 8.0;
 
@@ -2190,6 +2198,9 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
   std::optional<DepthPlane> plane;
   if (polygon.mark) {
     plane = depthPlane(primitive, firstVertex, *polygon.mark, scaled, s);
+  } else if (perspective_ && primitive.textured && skyPolygons_ == 0 && slopes(primitive, firstVertex)) {
+    // Its texels need its depths, whether or not it tests them.
+    plane = depthPlane(primitive, firstVertex, present::DepthMark{}, scaled, s);
   }
   // A smoothed model's triangle in place, unwrapped: sky and crop canvases draw flat.
   const SmoothPatch *patch = wrapY == 0 && skyPolygons_ == 0 ? smoothing_.patch(entry, firstVertex) : nullptr;

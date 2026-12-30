@@ -509,11 +509,11 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   record and device VRAM (same run, same frame) differ in 1,252 of 122,880 pixels by more than 8
   levels, scattered along edges, none in the portal sky (psx-spyro issue 0224).
 - **Perspective textures.** The `perspective` setting (default on, `PSXPORT_PERSPECTIVE`, in no
-  menu) textures each depth-tested triangle perspective-correct instead of the
+  menu) textures each triangle whose three corners have a depth, tested or not, perspective-correct instead of the
   console's affine walk, which warps textures across large near polygons. The planner gives each corner the texel
   its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
-  record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Untested polygons, sprites and rects
-  keep the affine walk; off divides by 1, so the picture is unchanged.
+  record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Polygons with a corner of unknown depth,
+  the sky, sprites and rects keep the affine walk; off divides by 1, so the picture is unchanged.
 - **Steady vertices.** The `steady_vertices` setting (default on, `PSXPORT_STEADY_VERTICES`, in no menu)
   places each RTPS/RTPT vertex at its view position before the GTE truncates it to whole units (IR1, IR2, the Z FIFO),
   so a vertex no longer steps by up to H/z native pixels as the camera turns. Beetle's `TransformXY` takes that

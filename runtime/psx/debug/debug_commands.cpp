@@ -5,6 +5,7 @@
 #include "control_surface_limits.h"
 #include "core.h"
 #include "display_presenter.h"
+#include "draw_list_report.h"
 #include "execution_control.h"
 #include "execution_ledger.h"
 #include "fs_util.h"
@@ -392,6 +393,15 @@ void presentShot(const Call &call) {
   const std::string path = pathOr(call, 1, "scratch/screenshots/dbg_present.png");
   call.core.game->render().presentShot(path.c_str());
   call.reply(lucent::format("pshot -> {}", path));
+}
+
+// The last sealed frame as a bug report lists it (draws.jsonl).
+void drawList(const Call &call) {
+  const std::string path = pathOr(call, 1, "scratch/draws.jsonl");
+  DrawListReport list;
+  list.capture(call.core.game->presentation.currentRecord());
+  list.place(call.core.game->render().placement());
+  call.reply(lucent::format("drawlist {} {}", list.write(call.core, path) ? "->" : "FAILED:", path));
 }
 
 // Trailers and checks of motion: the window's pictures, menus and touch buttons included (plan 0294).
@@ -804,6 +814,7 @@ inline constexpr std::array kVerbs{
     Verb{"shot", "shot [path]", "the displayed picture: the record image, or the device's VRAM", &shot},
     Verb{"vkshot", "vkshot [path]", "the device's capture of the displayed picture", &deviceShot},
     Verb{"pshot", "pshot [path]", "the present image the player sees", &presentShot},
+    Verb{"drawlist", "drawlist [path]", "every entry of the last frame with its place, depth and writer", &drawList},
     Verb{"film", "film [path]", "every picture the window shows, raw, into a file or pipe; bare ends it", &film},
     Verb{
         "preseq", "preseq <N> [dir]", "dump the next N presented frames, interpolated ones included", &presentSequence},
