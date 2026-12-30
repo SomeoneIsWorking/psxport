@@ -13,6 +13,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -205,10 +206,7 @@ struct TriangleFrame {
 
 // The console starts every interpolant at the leftmost vertex. A tie between two goes to the next one round the
 // triangle (1 over 0, 2 over 1, 0 over 2), a tie of all three to vertex 2 (bench.py check).
-std::optional<TriangleFrame> frameTriangle(const TriVertex t[3], int s) {
-  if (!withinVramSpan(t, s)) {
-    return std::nullopt;
-  }
+std::optional<TriangleFrame> frameTriangle(const TriVertex t[3]) {
   const std::int64_t area = cross(t, &TriVertex::x, &TriVertex::y);
   if (area == 0) {
     return std::nullopt;
@@ -437,6 +435,15 @@ struct DepthPlane {
   float back = 0.0f;
   float nearer = 0.0f;
 };
+
+// Whether a projection put all three corners in front of the eye: the triangle is drawn whole wherever they lie, free
+// of the console's 11-bit positions and its limit on a polygon's size.
+bool projectedWhole(const DrawPrimitive &primitive, int firstVertex) {
+  const auto first = primitive.vertices.begin() + firstVertex;
+  return std::all_of(first, first + 3, [](const present::RecordVertex &vertex) {
+    return vertex.projected();
+  });
+}
 
 // Whether the triangle's three depths are known and differ: one facing the view head on has the console's texels.
 bool slopes(const DrawPrimitive &primitive, int firstVertex) {
@@ -1872,8 +1879,17 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   const int s = scale_;
   TriVertex scaled[4];
   TriVertex native[4];
+  const auto corners = std::span(primitive.vertices).first(static_cast<std::size_t>(primitive.vertexCount));
+  // With a corner behind the eye, where the others lie past their words says nothing: all keep to their words.
+  const bool words = std::any_of(corners.begin(), corners.end(), std::mem_fn(&present::RecordVertex::beyondWord)) &&
+                     !std::all_of(corners.begin(), corners.end(), std::mem_fn(&present::RecordVertex::projected));
   for (std::size_t i = 0; i < 4; i++) {
-    scaled[i] = scaledVertex(primitive.vertices[i], s);
+    present::RecordVertex corner = primitive.vertices[i];
+    if (words && corner.beyondWord()) {
+      corner.subX = 0.0f;
+      corner.subY = 0.0f;
+    }
+    scaled[i] = scaledVertex(corner, s);
     native[i] = scaledVertex(primitive.vertices[i], 1);
   }
   TriVertex first[3] = {scaled[0], scaled[1], scaled[2]};
@@ -2113,8 +2129,12 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
                                                                  bool offU,
                                                                  bool offV) {
   const int s = scale_;
-  const std::optional<TriangleFrame> frame = frameTriangle(scaled, s);
-  if (!frame || !withinVramSpan(native, 1)) {
+  const bool projected = s > 1 && projectedWhole(primitive, firstVertex);
+  if (!projected && (!withinVramSpan(scaled, s) || !withinVramSpan(native, 1))) {
+    return std::nullopt;
+  }
+  const std::optional<TriangleFrame> frame = frameTriangle(scaled);
+  if (!frame) {
     return std::nullopt;
   }
   std::uint32_t flags = polygon.op[kOpFlags];
@@ -2139,9 +2159,9 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
   const std::int32_t minY = std::min({scaled[0].y, scaled[1].y, scaled[2].y});
   const std::int32_t maxX = std::max({scaled[0].x, scaled[1].x, scaled[2].x});
   const std::int32_t maxY = std::max({scaled[0].y, scaled[1].y, scaled[2].y});
-  const std::int64_t wrapY = wrapSigned(minY, half) - minY;
+  const std::int64_t wrapY = projected ? 0 : wrapSigned(minY, half) - minY;
   const auto wrapXOn = [&](const PlaneClip &planeClip) {
-    return unwraps(planeClip.plane) ? 0 : wrapSigned(minX, half) - minX;
+    return projected || unwraps(planeClip.plane) ? 0 : wrapSigned(minX, half) - minX;
   };
   // Wholly past one side of a clip, it leaves nothing there.
   const auto reaches = [&](const PlaneClip &planeClip) {

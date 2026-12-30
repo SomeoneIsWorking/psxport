@@ -4,12 +4,19 @@
 #include "record_geometry.h"
 #include "vram_pixel.h"
 
+#include <algorithm>
 #include <cmath>
 #include <tuple>
 #include <utility>
 
 namespace psx::gpu {
 namespace {
+
+// Where the GTE's screen words saturate.
+constexpr float kScreenLow = -1024.0f;
+constexpr float kScreenHigh = 1023.0f;
+// The farthest a place is drawn from the picture: the triangle setup's fixed point holds it at every scale.
+constexpr float kFarthest = 16384.0f;
 
 // A place lies within one rounding of its whole pixel each way; farther, the GPU wrapped the 11-bit word.
 bool placesWhole(int whole, float place) {
@@ -86,11 +93,18 @@ void applyPlace(present::RecordVertex &vertex, const GtePlace &place) {
   vertex.subU = place.u;
   vertex.subV = place.v;
   vertex.placed = place.placed != 0;
-  if (!placesWhole(vertex.x, place.x) || !placesWhole(vertex.y, place.y)) {
+  // A word stops at the GTE's screen limits; its corner is drawn where it lies past them.
+  float x = std::clamp(place.x, kScreenLow, kScreenHigh);
+  float y = std::clamp(place.y, kScreenLow, kScreenHigh);
+  if (!placesWhole(vertex.x, x) || !placesWhole(vertex.y, y)) {
     return;
   }
-  vertex.subX = place.x - static_cast<float>(vertex.x);
-  vertex.subY = place.y - static_cast<float>(vertex.y);
+  if (place.focal > 0.0f && place.z > place.focal * 0.5f) {
+    x = std::clamp(place.x, -kFarthest, kFarthest);
+    y = std::clamp(place.y, -kFarthest, kFarthest);
+  }
+  vertex.subX = x - static_cast<float>(vertex.x);
+  vertex.subY = y - static_cast<float>(vertex.y);
   vertex.focal = place.focal;
   vertex.centreX = place.centreX;
   vertex.centreY = place.centreY;

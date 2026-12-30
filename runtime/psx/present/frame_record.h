@@ -63,7 +63,8 @@ struct RecordVertex {
   std::uint8_t b = 0;
   std::uint8_t u = 0;
   std::uint8_t v = 0;
-  // Polygons and lines: where the vertex lies past x/y above native scale, under two pixels either way.
+  // Polygons and lines: where the vertex lies past x/y above native scale: under two pixels either way, or
+  // any distance for one the GTE's screen word stops short of (beyondWord).
   float subX = 0.0f;
   float subY = 0.0f;
   // Polygons: the texel fraction past u/v a host packet's vertex carries (GtePlace::u/v), 0 for every guest vertex.
@@ -83,6 +84,16 @@ struct RecordVertex {
   float focal = 0.0f;
   float centreX = 0.0f;
   float centreY = 0.0f;
+
+  // Its place lies past where the GTE's screen word saturates.
+  [[nodiscard]] bool beyondWord() const {
+    return std::abs(subX) >= 2.0f || std::abs(subY) >= 2.0f;
+  }
+  // A projection put it at its place in front of the eye: the GTE divides by half its focal length at the least, so a
+  // nearer corner was not projected where it is.
+  [[nodiscard]] bool projected() const {
+    return focal > 0.0f && depth > focal * 0.5f;
+  }
 
   bool operator==(const RecordVertex &) const = default;
 };

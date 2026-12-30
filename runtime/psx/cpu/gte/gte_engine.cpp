@@ -300,10 +300,9 @@ std::int64_t GteEngine::projectVertex(unsigned v, const Fields &fields) {
   }
   const float offsetX = static_cast<float>(ofx) / static_cast<float>(1 << 16);
   const float offsetY = static_cast<float>(ofy) / static_cast<float>(1 << 16);
-  float preciseX = offsetX + (viewX * preciseHDivSz);
-  float preciseY = offsetY + (viewY * preciseHDivSz);
-  preciseX = maxFloat(-0x400, minFloat(preciseX, 0x3ff));
-  preciseY = maxFloat(-0x400, minFloat(preciseY, 0x3ff));
+  // Past the SXY word's limits too: a producer that cuts or splits a face needs where its corner truly lies.
+  const float preciseX = offsetX + (viewX * preciseHDivSz);
+  const float preciseY = offsetY + (viewY * preciseHDivSz);
   pushCorner(sz3, sxy, {preciseX, preciseY, preciseZ});
   return hDivSz;
 }

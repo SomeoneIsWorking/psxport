@@ -757,7 +757,7 @@ void PlaceWeld::weld(FrameRecord &record) {
     }
     for (int v = 0; v < primitive->vertexCount; v++) {
       RecordVertex &vertex = primitive->vertices[static_cast<std::size_t>(v)];
-      if (!vertex.placed) {
+      if (!vertex.placed && !vertex.beyondWord()) {
         members_.push_back({.vertex = &vertex, .group = primitive->site, .marginsOnly = primitive->marginsOnly});
       }
     }
