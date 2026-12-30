@@ -66,6 +66,10 @@ plan's key map lands.
 | Crash 1/2/3, Tomba! 1/2, Spider-Man 1/2 | none | no | analog movement; Spider-Man's camera to be read |
 | CTR, Crash Bash, Tekken 3, Mega Man X4 | none, none wanted | no | read as digital pads; the racer has no trigger for throttle and brake |
 
+**How far actions go** (user, 2026-12-30). A move the game does with a stick direction and a button stays that way: it gets no key or button of
+its own only because it can be named as an action (Spider-Man's web moves). The exception is touch, for a move too hard to do there without
+one (Mega Man X4's dash jump).
+
 So a layout binds **actions**, not buttons. Each presses one PlayStation button, and several may press the same one: C-12's Fire,
 Use and Confirm are all Cross, on three keys. The same table is to hold each action's controller button and touch control.
 
