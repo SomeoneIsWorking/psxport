@@ -17,6 +17,9 @@ int32_t SPU_UpdateFromCDC(int32_t clocks);
 // A second 512 KB of samples for voices, owned by the caller; the voices whose next start address lies in it.
 void SPU_HostSamples(const uint16_t *samples);
 void SPU_StartFromHost(uint32_t voices, bool host);
+// What a voice plays goes on beside the 24, and the end of what was moved there.
+bool SPU_KeepPlaying(unsigned voice);
+void SPU_EndKept(void);
 int SPU_Render(int16_t *out, int max_frames); // drains the BOUND state's output ring
 #ifdef __cplusplus
 }

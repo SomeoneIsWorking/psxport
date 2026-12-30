@@ -37,6 +37,12 @@ int render(std::int16_t *out, int maxFrames);
 void writeHostSamples(std::uint32_t address, std::span<const std::uint8_t> samples);
 // Whether the next start address the guest writes to these voices (a bit each) lies in the second sound RAM.
 void startFromHostSamples(std::uint32_t voices, bool host);
+// Lets a game that has run out of voices take a busy one without cutting its sound off: what `voice` plays now goes on
+// to its end in one of eight voices beside the console's, as loud as it is, and `voice` is silent until its next start.
+// False, with nothing moved, for noise and for a sample that loops, which only the game can stop.
+bool keepPlaying(unsigned voice);
+// Ends what was kept, for a game that silences everything.
+void endKept();
 // The SPU interrupt line into `core` (spu_device.cpp).
 void raiseIrq(Core &core, bool asserted);
 

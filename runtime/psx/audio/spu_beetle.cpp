@@ -238,6 +238,20 @@ void startFromHostSamples(uint32_t voices, bool host) {
   SPU_StartFromHost(voices, host);
 }
 
+bool keepPlaying(unsigned voice) {
+  SpuDevice &spu = *SpuDevice::bound();
+  catchUp(spu);
+  // A voice keyed since the last sample has not started yet.
+  if (spu.pendingKeys != decltype(spu.pendingKeys){}) {
+    run(spu, spu.untilSample > 0 ? spu.untilSample : static_cast<int32_t>(SpuFieldCadence::kClocksPerSample));
+  }
+  return SPU_KeepPlaying(voice);
+}
+
+void endKept() {
+  SPU_EndKept();
+}
+
 int render(int16_t *out, int max_frames) {
   return SPU_Render(out, max_frames);
 }

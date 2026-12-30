@@ -130,7 +130,7 @@ Dependency direction: title repo → `runtime/psx/game/` (the title interface) �
 - `runtime/psx/input/dual_shock.*`, `multitap.*` — one controller on SIO0 with its configuration commands, and the adapter that puts players 1 to 4 on port 1
 - `runtime/psx/input/pad_input.*`, `sio_pad.*`, `pad_delivery.h`, `stock_pad_buffers.*` — controller / pad as the guest sees it: SIO0, digital packet, fixed pad buffers; `Pad::cameraStick()` for a title's camera, centred in a replay
 - `runtime/psx/input/pad_recording.*`, `pad_record_replay.*`, `pad_phase_replay.*`, `input_phase.h` — `.pad` record and replay keyed on input phase
-- `runtime/psx/audio/spu_*` — SPU (Beetle spu.c) device, register file, mixer, field cadence, per-field host feed
+- `runtime/psx/audio/spu_*` — SPU (Beetle spu.c) device, register file, mixer, field cadence, per-field host feed; `spu::keepPlaying` lets a voice's sound play on in one of eight kept voices beside the 24
 - `runtime/psx/audio/xa_adpcm.*` — XA coding-byte format and ADPCM sector decode (the one decoder for SPU, FMV and tools)
 - `runtime/psx/audio/xa_state.h`, `xa_stream.cpp`, `xa_push_pacing.h` — XA streaming into the SPU CD ring, push and pull modes, clip playback (also the REPL xadump), pacing
 - `runtime/psx/audio/host_audio_output.*` — the SDL3 audio stream and the session claim on it (a hidden window means no audio)
