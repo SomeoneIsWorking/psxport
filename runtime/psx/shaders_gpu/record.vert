@@ -3,6 +3,7 @@
 // Record rasterizer: six vertices per RecordShape. A rect draws as two triangles; a triangle draws through its three
 // corners, its last three vertices collapsed onto the third so they cover nothing. A draw of smooth shapes takes
 // target.smoothVertices a shape: three a sub-triangle of its patch (RecordPatch).
+// RECORD_TRUE_DEPTH: tested at its true depth, without its draw site's sort bias.
 #include "record_op.glsl"
 #include "record_colour.glsl"
 struct Shape {
@@ -26,7 +27,7 @@ struct Patch {
 layout(std430, set = 0, binding = 2) readonly buffer Patches { Patch patches[]; };
 layout(set = 1, binding = 0) uniform Target {
     vec2 size;
-    uint coverDraws;     // cover.vert's
+    uint unused;
     uint smoothVertices; // vertices a shape in a draw of smooth shapes; 0: six
 } target;
 layout(location = 0) flat out uvec4 v_info;
@@ -204,6 +205,9 @@ void main() {
     }
     // Offscreen targets are Y-up: row 0 is NDC +1. Depth is 1/z, nearer larger, linear on screen as the hardware
     // interpolates it; the pipelines clamp it rather than clip, so z under 1 tests as 1.
+#ifdef RECORD_TRUE_DEPTH
+    depth = v_trueDepth;
+#endif
     gl_Position = vec4(p.x / target.size.x * 2.0 - 1.0, -(p.y / target.size.y * 2.0 - 1.0), depth, 1.0);
     v_info = q.info;
     uint at = q.info.x * kRecordOpWords;

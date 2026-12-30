@@ -689,8 +689,8 @@ title code.
   shades from the curved point's true depth; casters stay the flat meshes (`ShadowScenes`, the light draw).
   In-betweens plan their replayed records through the same path, so they are smoothed alike.
 - **Cost.** `[perf] gpu smooth triangles` counts each patch's L^2 per present: Tomba! 2's town goes from 2.1k
-  triangles a present to 21k (20k smooth), Spyro's Artisans from 4.2k to 58k; draws go 283 to 439 and 371 to 943 (a
-  smooth run draws apart, per scissor). The CPU builds the mesh once a plan, linear in the record's polygons and never
+  triangles a present to 21k (20k smooth), Spyro's Artisans from 4.2k to 58k; a
+  draw takes smooth shapes with the few flat ones between them (since 2026-12-30: Spyro's Stone Hill 687 to 483 draws). The CPU builds the mesh once a plan, linear in the record's polygons and never
   in ires: about 1.8k polygons a plan, the render thread's instructions a logic frame rise 7M on Tomba! 2 (one plan)
   and 18M on Spyro (two, its in-between too), mostly the weld, the edge sort and placing the patches.
 - **Off.** With the setting off the planner asks no patch, `smoothVertices` is 0 and a triangle shape keeps its six
@@ -699,52 +699,27 @@ title code.
 
 ## Ground cover
 
-A title's static triangles standing on its world (Spyro's added grass, psx-spyro plan more-vegetation) are built in
-immutable pieces and kept on the GPU; each draw costs the CPU its cells and runs, never its triangles.
+A title's lawn (Spyro's added grass, psx-spyro plan more-vegetation) is one instanced draw in the scene's depth. The
+CPU picks patches; it never sees a far blade.
 
-- **Mesh.** A `present::GroundCover` is one piece, never changed once shared; it holds `CoverTriangle`s (world
-  corners, each a base and a rise, colour and texel, a texture group and an anchor). A corner stands at `base + rise * grown`, `grown` running from 1 at the triangle's
-  `whole` share of the view's reach (eye to anchor) to 0 at its `gone` share, where the triangle is not drawn.
-  A title builds pieces as it needs them (Spyro: the cells newly within reach of a draw are one piece) and drops a piece
-  when no cell of it is needed. `render::RecordCover` keeps the pieces in one storage buffer until no record holds
-  them: a piece new to it is appended and uploaded alone, and only when the new ones do not fit is every piece the plan
-  draws laid out again from the start, so a level's cover is never uploaded whole.
-- **View.** Per draw the title stores a `CoverView` in `Core::coverViews` (`SceneRing`, the 16 newest kept, as
-  `ShadowScenes`): the camera it drew through (a `SceneCamera` in drawing coordinates), the eye and reach, the nearest
-  view depth a corner may lie at, and the cells it draws from (each a range of one of the pieces it names, `covers`), farthest
-  first. In-betweens store their own, so cover moves with the blended camera.
-- **Entries.** The title links a `CoverScene` (`gpu::HostEntryWords::coverScene`) where the walk meets its deepest run,
-  followed by one template GT3 per texture group: a point (no area) carrying the group's texture page, CLUT and the
-  texels its triangles span, so the record tap captures the CLUT and the planner makes the group's op from it; the
-  templates draw nothing. Then a `CoverRun` after each ordering-table bin anchor it draws in: the cells it may draw from
-  and the view depths `[near, far)` its triangles' first corners must lie at, and a screen bound.
-- **A model among it.** A title that sorts its player nearer than he lies (Spyro's depth bias) marks him
-  `DepthTest::standsAmidCover` and links a `CoverRun` with `tested` after him: its blades are drawn again only over his
-  pixels (stencil `gpu::kAmidCoverId`), where they are no farther than his own biased depth (`CoverView::nearer`), and
-  leave no depth (issue psx-spyro 0271).
-- **Plan.** The planner draws a run as one `kShapeCover` shape on each plane its bound reaches (clipped to the draw
-  area; the shape's rect is the scissor) and commits it like a primitive: its groups' ops follow each other, its reads
-  are the templates' texels, its writes the bound. A run in a depth-tested record draws as an Object (the template's
-  `DepthTest` mark): over what the slot order drew before it, leaving its depth.
-- **Draw.** `render::RecordCover` uploads, per plan, each view's cells and one draw record per `kShapeCover` shape
-  (its view's camera, the map to its plane's pixels, its run's depths and cells, its first op), numbering the shapes'
-  candidate triangles on through each plane, so consecutive cover shapes in a pass are one draw, scissored to the union
-  of their bounds (exact: a run's bound holds every triangle it draws). `cover.vert` draws three vertices a candidate
-  triangle, finds its shape's draw and then its cell by binary searches, fades and projects its corners through the
-  view, and collapses a triangle whose first corner lies outside the shape's depths, whose corner lies nearer than the
-  view's nearest, or that faded out. Otherwise it gives `record.frag` what `record.vert` gives a record triangle (its
-  group's op, perspective-correct texels, Gouraud colour, 1/z depth). A depth group's marks are held across a cover
-  draw, which tests no depth and, as an Object, zeroes the stencil where it writes its depth, so the marks leave what a
-  flush before it would have; `record.vert` collapses the cover shapes a mark draw spans. Its GPU work counts its
-  candidate triangles.
-- **Cost.** Spyro 1 Stone Hill (`warp 0/1/0`, 2,500 steps, fps60, 8x, two runs a side, identical within a side), grass
-  on against off: present phase 169.1 G against 166.3 G (+1.7%; it was 199.3 G placing blades on the CPU), render
-  thread 141.5 G against 125.2 G (+13%; 151.1 G drawing each run alone with a mark flush before it, 182.5 G on the
-  CPU), GPU draws p99 855 against 535 (1,167 before), candidate triangles p99 393 k. What is left is about two draws
-  and two pipeline switches a cover draw, inherent while blades keep their bins: Spyro's terrain draws as a depth group
-  (`groupTest`), so the cover's Object pipeline goes in and the group's comes back for the bins after it, and SDL's
-  Vulkan backend writes every descriptor set again after each switch. At 1x the render thread is 2% lower than at 8x
-  (138.6 G), the planner's in-pass syncs falling with the scale, as before this change (148.2 G against 151.1 G).
+- **Tufts.** A `present::GroundCover` is a level's tufts, 32 bytes each (root, spread, slope, near and far ground
+  colour, blade height), placed once and never changed. `render::RecordCover` uploads it once and keeps it until no
+  record holds it. `cover.vert` grows up to 80 blades (`kCoverBlades`) from a tuft by its index alone.
+- **View.** Per draw the title stores a `CoverView` in `Core::coverViews`: its camera, the distances the blades thin,
+  straighten and end at, the sway, the feet that part the lawn, and its runs of tufts (`CoverRun`: how many blades of
+  each, curved or straight, and the columns they reach). In-betweens store their own.
+- **Blades.** Near ones are curved strips of three segments that arch over with their height, each its own way; sway and
+  feet bend the same curve. Past `whole` a share stands that falls with the distance (`coverShare`), wider as it falls,
+  each blade going at a distance of its own, and the lawn sinks into ground of its own colour toward `gone`.
+- **Record.** The title links a `CoverScene` and one template polygon (its draw state and depth mark) after the
+  deepest terrain bin. The planner makes one `kShapeCover` shape on each plane the draw area reaches (the image, each
+  margin), and each shape draws only the runs its columns meet, as one indirect multi-draw.
+- **Depth.** A blade tests and leaves true depth and marks its pixels `gpu::kCoverId` in the stencil. Terrain after it
+  tests that depth, so the lawn needs no bin of its own. An Object run, which paints over by slot order, is drawn twice
+  while a plan holds cover: as ever where no blade stands, and by its parts' true depth where one does, so an actor
+  stands in the grass. Translucent ground marked `DepthTest::testsGlass` tints only what lies behind it.
+- **Shadows.** The title places casting blades near the camera as `ShadowMesh`es. Placements that share a transform are
+  one indirect draw a cascade.
 
 ## Widescreen
 

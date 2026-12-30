@@ -318,6 +318,7 @@ private:
     SDL_GPUGraphicsPipeline *groupTest = nullptr;
     SDL_GPUGraphicsPipeline *groupMark = nullptr;
     SDL_GPUGraphicsPipeline *object = nullptr;
+    SDL_GPUGraphicsPipeline *objectAmidCover = nullptr; // over ground cover, at its true depth
     SDL_GPUGraphicsPipeline *modelTest = nullptr;
     SDL_GPUGraphicsPipeline *modelPaint = nullptr;
     SDL_GPUGraphicsPipeline *modelMark = nullptr;

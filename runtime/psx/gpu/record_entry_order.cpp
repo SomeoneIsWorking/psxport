@@ -90,7 +90,7 @@ void orderEntries(std::span<const present::RecordEntry> entries,
     if (const auto *shade = std::get_if<present::SkyShade>(&entry)) {
       skyLeft = shade->polygons;
     } else if (const auto *cover = std::get_if<present::CoverScene>(&entry)) {
-      coverLeft = cover->groups;
+      coverLeft = cover->templates;
     } else if (const auto *primitive = std::get_if<present::DrawPrimitive>(&entry)) {
       if (primitive->ui) {
         barriers.push_back({.index = i, .bounds = std::nullopt});

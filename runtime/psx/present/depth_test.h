@@ -17,7 +17,8 @@ enum class DepthOrder : std::uint8_t {
   // farther than an earlier one by more than that one's `bin`: the guest's sort cannot order surfaces closer than that.
   Polygon,
   // A model the guest sorts into one OT slot, its parts painter-ordered: it draws over everything the slot order put
-  // before it, as retail does, and writes its depth so what the slot order puts after it is tested against it.
+  // before it, as retail does, and writes its depth so what the slot order puts after it is tested against it. Over
+  // ground cover it is tested, at its true depth: the console had no cover to sort it against.
   Object,
   // A model whose parts the guest paints in its own order, named by its vertices' GtePlace::model: each part tests
   // against everything drawn before it but the model's own parts, which it paints over in order, and leaves the
@@ -37,8 +38,7 @@ struct DepthMark {
   float bin = 0.0f;
   std::uint32_t model = 0;
   bool shadowed = true;
-  bool amidCover = false; // an Object a tested CoverRun is drawn over
-  bool glass = false;     // its translucent polygons draw as Tested
+  bool glass = false; // its translucent polygons draw as Tested
 };
 
 class DepthTest {
@@ -52,14 +52,6 @@ public:
   void mark(std::uint32_t function, DepthOrder order, float bin = 0.0f, bool shadowed = true) {
     if (!find(function)) {
       marks_.push_back({function, {.order = order, .bin = bin, .shadowed = shadowed}});
-    }
-  }
-  // The marked Object `function` stands among ground cover: a tested CoverRun draws over its pixels alone.
-  void standsAmidCover(std::uint32_t function) {
-    for (Mark &mark : marks_) {
-      if (mark.function == function) {
-        mark.mark.amidCover = true;
-      }
     }
   }
   // The translucent polygons of the marked `function` (a pane, a visor) only read depth, as a Tested draw's do, and so

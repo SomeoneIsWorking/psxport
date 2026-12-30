@@ -96,6 +96,8 @@ inline constexpr std::uint32_t kNoClut = 0xFFFFFFFFu;
 inline constexpr std::uint8_t kGpuLayoutMarginsOnly = 16;
 // The gpu state layout that first saves FlameShade entries.
 inline constexpr std::uint8_t kGpuLayoutFlameShade = 17;
+// The gpu state layout from which a record holds no cover runs (CoverScene draws the whole view).
+inline constexpr std::uint8_t kGpuLayoutWholeCover = 18;
 
 struct DrawPrimitive {
   PrimitiveKind kind = PrimitiveKind::Polygon;
@@ -480,62 +482,20 @@ struct SkyEntry {
   }
 };
 
-// Host-only (gpu::HostEntryWords): the next `groups` polygons are the texture groups of the ground cover view `view`
-// names (CoverViews): each one's draw state, texture page, CLUT and texels, drawn by no shape of their own.
+// Host-only (gpu::HostEntryWords): the ground cover of view `view` (CoverViews) is drawn here, in the draw state of the
+// next `templates` polygons (one: a point), which draw nothing of their own.
 struct CoverScene {
   std::uint32_t view = 0;
-  std::uint32_t groups = 0;
+  std::uint32_t templates = 0;
 
   static constexpr std::size_t kWords = 2;
   [[nodiscard]] std::array<std::uint32_t, kWords> words() const {
-    return {view, groups};
+    return {view, templates};
   }
   [[nodiscard]] static CoverScene fromWords(const std::array<std::uint32_t, kWords> &w) {
-    return {.view = w[0], .groups = w[1]};
+    return {.view = w[0], .templates = w[1]};
   }
   bool operator==(const CoverScene &) const = default;
-};
-
-// Host-only (gpu::HostEntryWords): the cover triangles of cells [firstCell, firstCell + cells) of view `view` whose
-// first corner lies at a view depth in [nearDepth, farDepth), drawn here under the record's CoverScene. They lie inside
-// `bound` (drawing coordinates x0, y0, x1, y1, half open). `tested`: linked after a model the guest sorts nearer than
-// it lies, each pixel is drawn only over it (DepthMark::amidCover) and where no depth left before it is nearer than it,
-// brought nearer by the view's CoverView::nearer as that model is, and leaves no depth.
-struct CoverRun {
-  std::uint32_t view = 0;
-  std::uint32_t firstCell = 0;
-  std::uint32_t cells = 0; // under 2^31
-  bool tested = false;
-  float nearDepth = 0.0F;
-  float farDepth = 0.0F;
-  std::array<float, 4> bound{};
-
-  static constexpr std::size_t kWords = 9;
-  static constexpr std::uint32_t kTestedBit = 1U << 31U; // in the cells word
-  [[nodiscard]] std::array<std::uint32_t, kWords> words() const {
-    return {view,
-            firstCell,
-            cells | (tested ? kTestedBit : 0U),
-            std::bit_cast<std::uint32_t>(nearDepth),
-            std::bit_cast<std::uint32_t>(farDepth),
-            std::bit_cast<std::uint32_t>(bound[0]),
-            std::bit_cast<std::uint32_t>(bound[1]),
-            std::bit_cast<std::uint32_t>(bound[2]),
-            std::bit_cast<std::uint32_t>(bound[3])};
-  }
-  [[nodiscard]] static CoverRun fromWords(const std::array<std::uint32_t, kWords> &w) {
-    return {.view = w[0],
-            .firstCell = w[1],
-            .cells = w[2] & ~kTestedBit,
-            .tested = (w[2] & kTestedBit) != 0U,
-            .nearDepth = std::bit_cast<float>(w[3]),
-            .farDepth = std::bit_cast<float>(w[4]),
-            .bound = {std::bit_cast<float>(w[5]),
-                      std::bit_cast<float>(w[6]),
-                      std::bit_cast<float>(w[7]),
-                      std::bit_cast<float>(w[8])}};
-  }
-  bool operator==(const CoverRun &) const = default;
 };
 
 using RecordEntry = std::variant<DrawPrimitive,
@@ -549,7 +509,6 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  SurfacePolygon,
                                  SkyEntry,
                                  CoverScene,
-                                 CoverRun,
                                  Recolour,
                                  FlameShade>;
 

@@ -514,11 +514,8 @@ public:
     shadows_ = depth.shadows;
     covers_ = depth.covers;
     plan_.covers.clear();
-    plan_.coverRuns.clear();
     coverView_.reset();
     coverTemplates_ = 0;
-    coverOps_.clear();
-    coverReads_.clear();
     plan_.shadow.reset();
     plan_.surface.reset();
     plan_.sky.reset();
@@ -622,10 +619,8 @@ public:
     flame_ = flame;
   }
 
-  // The next `scene.groups` polygons are the texture groups of the cover view it names.
+  // The next `scene.templates` polygons are the draw state of the cover view it names, drawn at the last of them.
   void addCoverScene(const present::CoverScene &scene);
-  // The cover triangles `run` names, drawn as one shape on each plane it reaches.
-  void addCoverRun(const present::CoverRun &run);
 
   // `sequence` is the planned record's, 0 for a VRAM upload.
   const RecordRasterPlan &finish(std::uint64_t sequence) {
@@ -741,10 +736,10 @@ private:
                    std::uint32_t modelRun,
                    const OpParts &second);
   void addSprite(const DrawPrimitive &primitive);
-  // A cover texture group's template polygon: its op and texel reads, kept for the runs.
-  void addCoverGroup(const DrawPrimitive &primitive);
+  // The cover view drawn as `primitive`, its template, says: one shape on each plane its draw area reaches.
+  void addCover(const DrawPrimitive &primitive);
   // `run`'s shape on each plane its bound reaches under the current pass, uncommitted.
-  void placeCoverRun(const present::CoverRun &run, std::uint32_t index);
+  void placeCover(const RecordDrawState &state, const std::shared_ptr<const present::CoverView> &view);
   void addLine(const DrawPrimitive &primitive);
   // A flat rectangle spanning the buffer's columns fills the margins; a read-back one continues past either edge.
   void addCanvasMargins(const DrawPrimitive &primitive);
@@ -919,15 +914,9 @@ private:
   std::optional<present::SurfacePolygon> surface_; // the next polygon's
   std::optional<present::FlameShade> flame_;       // the next polygon's
   const present::CoverViews *covers_ = nullptr;
-  // The cover view the record's CoverScene names, its id and index in plan_.covers, the template polygons still to
-  // come, and each group's op and texel reads.
+  // The cover view the record's CoverScene names, until its last template polygon, and how many are still to come.
   std::shared_ptr<const present::CoverView> coverView_;
-  std::uint32_t coverViewId_ = 0;
-  std::uint32_t coverViewIndex_ = 0;
   std::uint32_t coverTemplates_ = 0;
-  std::vector<RecordOp> coverOps_;
-  std::vector<RecordRect> coverReads_;
-  RecordDrawState coverState_;
   std::optional<ReadBackShift> sampling_; // the primitive being planned's
   bool canvasReads_ = false;              // no capture held or taken yet in this record
 };
@@ -1817,8 +1806,9 @@ void RecordPlanner::Builder::closeBatch() {
 
 void RecordPlanner::Builder::addPrimitive(const DrawPrimitive &primitive) {
   if (coverTemplates_ > 0 && primitive.kind == PrimitiveKind::Polygon) {
-    --coverTemplates_;
-    addCoverGroup(primitive);
+    if (--coverTemplates_ == 0) {
+      addCover(primitive);
+    }
     return;
   }
   if (crops_) {
@@ -1964,59 +1954,16 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
 }
 
 void RecordPlanner::Builder::addCoverScene(const present::CoverScene &scene) {
-  coverOps_.clear();
-  coverReads_.clear();
-  coverTemplates_ = scene.groups;
-  coverViewId_ = scene.view;
+  coverTemplates_ = scene.templates;
   coverView_ = covers_ != nullptr ? covers_->find(scene.view) : nullptr;
-  if (coverView_) {
-    coverViewIndex_ = static_cast<std::uint32_t>(plan_.covers.size());
-    plan_.covers.push_back(coverView_);
-  }
 }
 
-void RecordPlanner::Builder::addCoverGroup(const DrawPrimitive &primitive) {
-  RecordOp op = primitiveOp(primitive, RecordOpKind::Triangle);
-  // A run's groups draw through one pipeline, picked by the first's flags.
-  op[kOpFlags] |= primitive.semiTransparent ? static_cast<std::uint32_t>(kOpSemi) : 0u;
-  // Cover paints over what its slot drew before it and leaves its depth, as an Object (present::DepthOrder).
-  const std::optional<present::DepthMark> mark = depthTest_ != nullptr ? depthTest_->tests(primitive) : std::nullopt;
-  if (mark && mark->order == present::DepthOrder::Object) {
-    op[kOpFlags] |= kOpDepthTest | kOpDepthObject;
-    if (plan_.shadow != nullptr && mark->shadowed) {
-      op[kOpFlags] |= kOpShadow | kOpStanding;
-    }
-  }
-  coverState_ = primitive.state;
-  if (primitive.textured) {
-    TexelRange u;
-    TexelRange v;
-    for (int i = 0; i < primitive.vertexCount; i++) {
-      u.cover(primitive.vertices[static_cast<std::size_t>(i)].u);
-      v.cover(primitive.vertices[static_cast<std::size_t>(i)].v);
-    }
-    const std::size_t from = opReads_.size();
-    textureReads(primitive.state, u, v);
-    coverReads_.insert(coverReads_.end(), opReads_.begin() + static_cast<std::ptrdiff_t>(from), opReads_.end());
-    opReads_.resize(from);
-  }
-  coverOps_.push_back(op);
-}
-
-void RecordPlanner::Builder::placeCoverRun(const present::CoverRun &run, std::uint32_t index) {
+void RecordPlanner::Builder::placeCover(const RecordDrawState &state,
+                                        const std::shared_ptr<const present::CoverView> &view) {
   const int s = scale_;
-  const RecordDrawState &state = coverState_;
-  // The bound in VRAM-space native pixels, its fractions covered.
-  const RecordRect bound{static_cast<int>(std::floor(run.bound[0])) + state.offsetX,
-                         static_cast<int>(std::floor(run.bound[1])) + state.offsetY,
-                         static_cast<int>(std::ceil(run.bound[2])) + state.offsetX,
-                         static_cast<int>(std::ceil(run.bound[3])) + state.offsetY};
   for (const PlaneClip &planeClip : planeClips(state)) {
     const Clip &clip = planeClip.clip;
-    const RecordRect reach{std::max(bound.x0, clip.x0),
-                           std::max(bound.y0, clip.y0),
-                           std::min(bound.x1, clip.x1 + 1),
-                           std::min(bound.y1, clip.y1 + 1)};
+    const RecordRect reach{clip.x0, clip.y0, clip.x1 + 1, clip.y1 + 1};
     if (reach.x0 >= reach.x1 || reach.y0 >= reach.y1) {
       continue;
     }
@@ -2026,31 +1973,33 @@ void RecordPlanner::Builder::placeCoverRun(const present::CoverRun &run, std::ui
                         .y0 = reach.y0 * s - scaledOriginY_,
                         .x1 = reach.x1 * s - scaledOriginX_,
                         .y1 = reach.y1 * s - scaledOriginY_,
-                        .param = index,
+                        .param = static_cast<std::uint32_t>(plan_.covers.size()),
                         .mapping = mapping_,
                         .kind = kShapeCover};
     shape.corners[0] = {.x = static_cast<float>(s),
                         .y = static_cast<float>((state.offsetX * s) - scaledOriginX_),
                         .u = static_cast<float>((state.offsetY * s) - scaledOriginY_)};
+    plan_.covers.push_back({.view = view,
+                            .left = static_cast<float>(reach.x0 - state.offsetX),
+                            .right = static_cast<float>(reach.x1 - state.offsetX)});
     markWritten(reach);
     reaches_ = true;
   }
   target(0);
 }
 
-void RecordPlanner::Builder::addCoverRun(const present::CoverRun &run) {
-  if (!coverView_ || run.view != coverViewId_ || coverTemplates_ > 0 || coverOps_.empty() || run.cells == 0 ||
-      run.firstCell + run.cells > coverView_->cells.size()) {
+void RecordPlanner::Builder::addCover(const DrawPrimitive &primitive) {
+  const std::shared_ptr<const present::CoverView> view = std::exchange(coverView_, nullptr);
+  // Cover stands in the scene by its depth alone: with no depth it is not drawn.
+  const std::optional<present::DepthMark> mark = depthTest_ != nullptr ? depthTest_->tests(primitive) : std::nullopt;
+  if (!view || view->runs.empty() || !mark) {
     return;
   }
-  const auto index = static_cast<std::uint32_t>(plan_.coverRuns.size());
-  plan_.coverRuns.push_back({.view = coverViewIndex_,
-                             .firstCell = run.firstCell,
-                             .cells = run.cells,
-                             .nearDepth = run.nearDepth,
-                             .farDepth = run.farDepth,
-                             .groups = static_cast<std::uint32_t>(coverOps_.size()),
-                             .tested = run.tested});
+  RecordOp op = primitiveOp(primitive, RecordOpKind::Triangle);
+  op[kOpFlags] |= kOpDepthTest | kOpDepthObject;
+  if (plan_.shadow != nullptr && mark->shadowed) {
+    op[kOpFlags] |= kOpShadow | kOpStanding;
+  }
   if (crops_) {
     pass_ = Pass::Crop;
     for (const RecordCanvas &canvas : canvases_) {
@@ -2058,33 +2007,15 @@ void RecordPlanner::Builder::addCoverRun(const present::CoverRun &run) {
         scale_ = canvas.worldScale;
       }
     }
-    placeCoverRun(run, index);
+    placeCover(primitive.state, view);
     pass_ = Pass::Main;
     scale_ = plan_.scale;
   }
-  placeCoverRun(run, index);
+  placeCover(primitive.state, view);
   if (!reaches_) {
-    plan_.coverRuns.pop_back();
     return;
   }
-  opReads_ = coverReads_;
-  // A tested run reads the depth left before it and leaves none (present::DepthOrder::Tested).
-  const auto opOf = [&run](RecordOp op) {
-    if (run.tested && (op[kOpFlags] & kOpDepthObject) != 0u) {
-      op[kOpFlags] = (op[kOpFlags] & ~(kOpDepthTest | kOpDepthObject)) | kOpDepthRead;
-    }
-    return op;
-  };
-  const RecordOp front = opOf(coverOps_.front());
-  const std::size_t first = plan_.ops.size();
-  commit(front, opReadsDestination(front), 0);
-  // The other groups' ops follow the first's, where cover.vert finds them.
-  if (plan_.ops.size() > first) {
-    for (std::size_t group = 1; group < coverOps_.size(); group++) {
-      plan_.ops.push_back(opOf(coverOps_[group]));
-      plan_.depthRuns.push_back(0);
-    }
-  }
+  commit(op, false, 0);
 }
 
 bool RecordPlanner::Builder::secondFollowsFirst(const RecordOp &op, bool readsDestination, const OpParts &second) {
@@ -2191,8 +2122,6 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
     }
     if (mark->order == present::DepthOrder::Model) {
       modelRun_ = modelId(mark->model);
-    } else if (mark->order == present::DepthOrder::Object && mark->amidCover) {
-      modelRun_ = kAmidCoverId;
     }
   }
   // psx-spx: vertex positions are signed 11-bit, so the triangle draws moved by the wrap of its top-left corner. A
@@ -2857,8 +2786,6 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addSkyScene(*clouds->scene);
     } else if (const auto *cover = std::get_if<present::CoverScene>(&entry)) {
       builder_->addCoverScene(*cover);
-    } else if (const auto *run = std::get_if<present::CoverRun>(&entry)) {
-      builder_->addCoverRun(*run);
     } else if (const auto *recolour = std::get_if<present::Recolour>(&entry)) {
       builder_->addRecolour(*recolour);
     } else if (const auto *flame = std::get_if<present::FlameShade>(&entry)) {

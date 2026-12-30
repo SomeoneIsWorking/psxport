@@ -5,8 +5,8 @@
 // light, on a grid that stays put as the light's camera moves. Two cascades share the texture, one above the other: the
 // far one spans ShadowLight::reach either side of the camera's axis, the near one a fixed 2560 world units either side.
 // Each texel holds the nearest caster's depth along the axis, kNoCaster where none stands. Placed meshes stay in one
-// storage buffer while a scene holds them and are drawn one placement a draw; a light draw's casters follow them for
-// the scene.
+// storage buffer while a scene holds them, and placements that follow each other with one transform are one indirect
+// draw; a light draw's casters follow them for the scene.
 #pragma once
 
 #include "gpu_work.h"
@@ -62,6 +62,15 @@ private:
     float z = 0.0F;
     float unused = 0.0F;
   };
+  // Placements with one transform, as a stretch of the indirect draws.
+  struct Group {
+    std::array<std::array<float, 4>, 3> rows{}; // the light's view position of a corner
+    std::uint32_t first = 0;
+    std::uint32_t count = 0;
+  };
+  // The scene's draws, its light-draw casters from corner `casters`; and their upload.
+  void group(const present::ShadowScene &scene, std::uint32_t casters);
+  void uploadRuns(SDL_GPUCommandBuffer *cmd, GpuWork &work);
   // The scene's meshes resident and its light-draw casters after them; the corner those start at.
   std::uint32_t upload(SDL_GPUCommandBuffer *cmd, const present::ShadowScene &scene, GpuWork &work);
   [[nodiscard]] bool resident(const present::ShadowMesh *mesh) const;
@@ -77,6 +86,11 @@ private:
   std::vector<Corner> staged_;
   SDL_GPUTransferBuffer *upload_ = nullptr;
   std::uint32_t uploadBytes_ = 0;
+  std::vector<Group> groups_;
+  std::vector<SDL_GPUIndirectDrawCommand> runs_;
+  SDL_GPUBuffer *runBuffer_ = nullptr;
+  SDL_GPUTransferBuffer *runUpload_ = nullptr;
+  std::uint32_t runBytes_ = 0;
   std::weak_ptr<const present::ShadowScene> drawn_;
 };
 

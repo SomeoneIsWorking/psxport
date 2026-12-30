@@ -120,8 +120,8 @@ enum RecordRecolourField : std::uint8_t {
 
 // A record's Model parts carry their model as a stencil id, 1..kModelIds by first appearance, repeating after that.
 inline constexpr std::uint32_t kModelIds = 0x7E;
-// The id an Object that stands among ground cover leaves (present::DepthMark::amidCover), which no model has.
-inline constexpr std::uint32_t kAmidCoverId = 0x7F;
+// The id ground cover leaves, which no model has.
+inline constexpr std::uint32_t kCoverId = 0x7F;
 
 enum RecordOpFlag : std::uint32_t {
   kOpKindMask = 0xFFu,
@@ -186,18 +186,6 @@ static_assert(kRecordSkyPuffs <= 64, "RecordSkyBins' two words");
 // The sea's waves record.frag's Params hold (present::SkyScene::kWaves).
 inline constexpr int kRecordSkyWaves = 8;
 
-// A CoverRun as planned: its view (RecordRasterPlan::covers), cells and depth range, and the op its first texture
-// group draws as, the others following it.
-struct RecordCoverRun {
-  std::uint32_t view = 0;
-  std::uint32_t firstCell = 0;
-  std::uint32_t cells = 0;
-  float nearDepth = 0.0F;
-  float farDepth = 0.0F;
-  std::uint32_t groups = 0;
-  bool tested = false;
-};
-
 // How a present orders and textures the polygons its depth test marks.
 struct RecordDepth {
   const present::DepthTest *test = nullptr; // null: every primitive in slot order
@@ -211,7 +199,7 @@ struct RecordDepth {
 enum RecordShapeKind : std::uint32_t {
   kShapeRect = 0,     // every pixel of x0..x1 by y0..y1, half open
   kShapeTriangle = 1, // the pixel centres inside `corners`, by the hardware's fill rule
-  // A CoverRun's triangles (RecordRasterPlan::coverRuns[param]), projected by cover.vert inside x0..y1, the scissor;
+  // A cover view's blades (RecordRasterPlan::covers[param]), projected by cover.vert inside x0..y1, the scissor;
   // record.vert collapses it.
   // corners[0] maps a drawing-coordinate point to the plane's target pixels: (x * c.x + c.y, y * c.x + c.u).
   kShapeCover = 2,
@@ -219,8 +207,14 @@ enum RecordShapeKind : std::uint32_t {
   // RecordPatch::edges[3] squared sub-triangles a shape, places each sub-triangle's corners on the curved surface.
   kShapeSmooth = 3,
 };
-// The 16-byte words of each cover shape's draw cover.vert reads (render::RecordCover::Draw).
-inline constexpr int kCoverDrawWords = 18;
+// The blades of a tuft of ground cover (present::kCoverBlades), and a curved blade's segments: cover.vert draws one in
+// kCoverCurvedVertices, or straight in three, its vertices numbered from kCoverStraight.
+inline constexpr int kCoverBlades = 80;
+inline constexpr int kCoverSegments = 3;
+inline constexpr int kCoverCurvedVertices = 15;
+inline constexpr int kCoverStraight = 1 << 20;
+static_assert(present::kCoverBlades == kCoverBlades, "cover.vert's blades");
+static_assert(kCoverCurvedVertices == 6 * kCoverSegments - 3, "a quad a segment, the last a triangle");
 // The feet a cover draw bends its cover under (present::kCoverFeet).
 inline constexpr int kCoverFeet = 8;
 static_assert(present::kCoverFeet == kCoverFeet, "cover.vert's feet");
@@ -429,9 +423,13 @@ struct RecordRasterPlan {
   std::optional<present::SkyScene> sky;
   // The puffs its Sky ops' pixels may meet.
   RecordSkyBins skyBins{};
-  // The cover views its kShapeCover shapes draw from, and their runs.
-  std::vector<std::shared_ptr<const present::CoverView>> covers;
-  std::vector<RecordCoverRun> coverRuns;
+  // The cover view each kShapeCover shape draws, and the drawing-coordinate columns it shows of it.
+  struct Cover {
+    std::shared_ptr<const present::CoverView> view;
+    float left = 0.0F;
+    float right = 0.0F;
+  };
+  std::vector<Cover> covers;
   // The kShapeSmooth shapes' patches, and each one's draw area in its plane's target pixels, which its draw scissors.
   std::vector<RecordPatch> patches;
   std::vector<RecordRect> patchScissors;

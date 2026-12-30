@@ -499,7 +499,7 @@ template <typename T> T readFloats(BlobReader &in) {
   return T::fromFloats(floats);
 }
 
-// An entry that is its words (CoverScene, CoverRun).
+// An entry that is its words (CoverScene).
 template <typename T>
   requires requires(const T &entry) { T::fromWords(entry.words()); }
 void writeEntry(BlobWriter &out, const T &entry) {
@@ -516,8 +516,22 @@ template <typename T> T readWords(BlobReader &in) {
   return T::fromWords(words);
 }
 
+// The words of a cover run, an entry layouts before kGpuLayoutWholeCover held between CoverScene and Recolour.
+constexpr std::uint8_t kCoverRunEntry = 11;
+constexpr std::size_t kCoverRunWords = 9;
+
 std::optional<RecordEntry> readEntry(BlobReader &in) {
-  switch (in.u8()) {
+  std::uint8_t kind = in.u8();
+  if (in.sectionLayout() < kGpuLayoutWholeCover && kind >= kCoverRunEntry) {
+    if (kind == kCoverRunEntry) {
+      for (std::size_t i = 0; i < kCoverRunWords; i++) {
+        (void)in.u32();
+      }
+      return CoverScene{};
+    }
+    kind--;
+  }
+  switch (kind) {
   case 0:
     return readPrimitive(in);
   case 1:
@@ -548,10 +562,8 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
   case 10:
     return readWords<CoverScene>(in);
   case 11:
-    return readWords<CoverRun>(in);
-  case 12:
     return readRecolour(in);
-  case 13:
+  case 12:
     if (in.sectionLayout() < kGpuLayoutFlameShade) {
       return std::nullopt;
     }

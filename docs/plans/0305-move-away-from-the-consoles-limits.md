@@ -23,6 +23,10 @@ wider and the view longer; it then loses objects or ends the program (psx-tomba 
 4. **What the ports add is drawn as a PC game draws it** (user, 2026-12-30: forget the PS1 and its limits, these are PC games). Added
    grass, shadows and effects use a real depth buffer, instancing and the full view distance, never the console's drawing order or
    budgets. Where a scene has no depth to test against, the scene gets it. First: Spyro's grass (psx-spyro 0285).
+   Done for the grass on 2026-12-30: one instanced lawn in true depth (`docs/presentation.md`, Ground cover). Left: actors still
+   paint over terrain in slot order and are tested by depth only against the lawn, which costs a draw more for each run of an
+   actor's parts (60 to 96 a present in Spyro 1). True depth against terrain too would save it, once an actor's sort bias is
+   known not to hide a sunk foot.
 
 A state the game's own logic reads stays in guest memory, so saves and quick saves keep working.
 

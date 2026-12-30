@@ -42,6 +42,7 @@ SHADERS = (
     Shader("pane.vert", "spv_g_pane_vert"),
     Shader("pane.frag", "spv_g_pane_frag"),
     Shader("record.vert", "spv_g_record_vert"),
+    Shader("record.vert", "spv_g_record_true_depth_vert", ("RECORD_TRUE_DEPTH",)),
     Shader("record.frag", "spv_g_record_frag"),
     Shader("record.frag", "spv_g_record_depth_mark_frag", ("RECORD_DEPTH_MARK",)),
     Shader("record.frag", "spv_g_record_lean_frag", ("RECORD_LEAN",)),

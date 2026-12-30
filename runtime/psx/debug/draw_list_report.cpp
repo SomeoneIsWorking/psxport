@@ -204,16 +204,7 @@ std::string entryJson(Core &core,
         } else if constexpr (std::is_same_v<T, psx::present::SurfaceScene>) {
           return lucent::format("{{\"i\":{},\"type\":\"surface_scene\"}}", index);
         } else if constexpr (std::is_same_v<T, psx::present::CoverScene>) {
-          return lucent::format(
-              "{{\"i\":{},\"type\":\"cover_scene\",\"view\":{},\"groups\":{}}}", index, e.view, e.groups);
-        } else if constexpr (std::is_same_v<T, psx::present::CoverRun>) {
-          return lucent::format("{{\"i\":{},\"type\":\"cover_run\",\"view\":{},\"cells\":[{},{}],\"depth\":[{},{}]}}",
-                                index,
-                                e.view,
-                                e.firstCell,
-                                e.cells,
-                                e.nearDepth,
-                                e.farDepth);
+          return lucent::format("{{\"i\":{},\"type\":\"cover_scene\",\"view\":{}}}", index, e.view);
         } else if constexpr (std::is_same_v<T, psx::present::SurfacePolygon>) {
           return lucent::format("{{\"i\":{},\"type\":\"surface_polygon\",\"height\":[{},{}]}}",
                                 index,

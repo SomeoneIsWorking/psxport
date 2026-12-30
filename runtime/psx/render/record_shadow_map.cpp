@@ -29,11 +29,11 @@ constexpr float kSlopeTexels = 3.0F;
 // What a texel without a caster holds: deeper than any receiver.
 constexpr float kNoCaster = 1.0e30F;
 
-// A draw's uniform: the map's area, the light's view position of a corner (rows . corner + w), its first corner.
+// A draw's uniform: the map's area, the light's view position of a corner (rows . corner + w), its cascade.
 struct Placement {
   std::array<float, 4> area{};
   std::array<std::array<float, 4>, 3> rows{};
-  std::array<std::uint32_t, 4> first{};
+  std::array<std::uint32_t, 4> half{};
   std::array<float, 4> behind{};
 };
 
@@ -88,6 +88,8 @@ RecordShadowMap::~RecordShadowMap() {
   device_.release(depth_);
   device_.release(corners_);
   device_.release(upload_);
+  device_.release(runBuffer_);
+  device_.release(runUpload_);
 }
 
 bool RecordShadowMap::resident(const present::ShadowMesh *mesh) const {
@@ -173,6 +175,74 @@ std::uint32_t RecordShadowMap::upload(SDL_GPUCommandBuffer *cmd, const present::
   return residentEnd_;
 }
 
+void RecordShadowMap::group(const present::ShadowScene &scene, std::uint32_t casters) {
+  groups_.clear();
+  runs_.clear();
+  const auto add = [this](std::uint32_t first, std::uint32_t count) {
+    runs_.push_back({.num_vertices = count, .num_instances = 1, .first_vertex = first, .first_instance = 0});
+    ++groups_.back().count;
+  };
+  // The light's view position of a world point: Rl world + Tl; of a placed corner, Rl (R corner + t) + Tl.
+  const present::SceneCamera &light = scene.light.camera;
+  const present::ShadowPlacement *last = nullptr;
+  for (const present::ShadowPlacement &placement : scene.placed) {
+    const Resident &at = residents_.at(placement.mesh.get());
+    if (at.count == 0) {
+      continue;
+    }
+    if (last == nullptr || last->rotation != placement.rotation || last->translation != placement.translation) {
+      Group &group = groups_.emplace_back(Group{.first = static_cast<std::uint32_t>(runs_.size())});
+      for (std::size_t r = 0; r < 3; ++r) {
+        float offset = light.translation.at(r);
+        for (std::size_t c = 0; c < 3; ++c) {
+          float m = 0.0F;
+          for (std::size_t k = 0; k < 3; ++k) {
+            m += light.rotation.at((r * 3) + k) * placement.rotation.at((k * 3) + c);
+          }
+          group.rows.at(r).at(c) = m;
+          offset += light.rotation.at((r * 3) + c) * placement.translation.at(c);
+        }
+        group.rows.at(r).at(3) = offset;
+      }
+    }
+    last = &placement;
+    add(at.first, at.count);
+  }
+  if (!scene.casters.empty()) {
+    groups_.push_back({.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}},
+                       .first = static_cast<std::uint32_t>(runs_.size())});
+    add(casters, static_cast<std::uint32_t>(3 * scene.casters.size()));
+  }
+}
+
+void RecordShadowMap::uploadRuns(SDL_GPUCommandBuffer *cmd, GpuWork &work) {
+  if (runs_.empty()) {
+    return;
+  }
+  const auto bytes = static_cast<std::uint32_t>(runs_.size() * sizeof(SDL_GPUIndirectDrawCommand));
+  if (runBuffer_ == nullptr || runBytes_ < bytes) {
+    device_.release(runBuffer_);
+    device_.release(runUpload_);
+    runBytes_ = std::max(bytes, 2 * runBytes_);
+    SDL_GPUBufferCreateInfo info = {};
+    info.usage = SDL_GPU_BUFFERUSAGE_INDIRECT;
+    info.size = runBytes_;
+    runBuffer_ = SDL_CreateGPUBuffer(device_.handle(), &info);
+    GPUCHK(runBuffer_, "shadow runs");
+    runUpload_ = device_.makeTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, runBytes_);
+  }
+  void *staging = SDL_MapGPUTransferBuffer(device_.handle(), runUpload_, true);
+  GPUCHK(staging, "shadow runs map");
+  std::memcpy(staging, runs_.data(), bytes);
+  SDL_UnmapGPUTransferBuffer(device_.handle(), runUpload_);
+  SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+  const SDL_GPUTransferBufferLocation source = {runUpload_, 0};
+  const SDL_GPUBufferRegion destination = {runBuffer_, 0, bytes};
+  SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+  SDL_EndGPUCopyPass(copy);
+  work.uploadBytes += bytes;
+}
+
 void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
                            const std::shared_ptr<const present::ShadowScene> &scene,
                            GpuWork &work) {
@@ -181,6 +251,8 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
   }
   drawn_ = scene;
   const std::uint32_t casters = upload(cmd, *scene, work);
+  group(*scene, casters);
+  uploadRuns(cmd, work);
 
   SDL_GPUColorTargetInfo colour = {};
   colour.texture = map_;
@@ -195,52 +267,33 @@ void RecordShadowMap::draw(SDL_GPUCommandBuffer *cmd,
   depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
   depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
   SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &colour, 1, &depth);
-  if (!scene->placed.empty() || !scene->casters.empty()) {
+  if (!groups_.empty()) {
     Placement uniform;
     uniform.behind[0] = scene->light.behind;
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
     SDL_BindGPUVertexStorageBuffers(pass, 0, &corners_, 1);
     ++work.pipelineBinds;
-    std::uint32_t cascade = 0;
-    const auto drawCorners = [&](std::uint32_t first, std::uint32_t count) {
-      uniform.first = {first, cascade, 0, 0};
-      SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
-      SDL_DrawGPUPrimitives(pass, count, 1, 0, 0);
-      ++work.draws;
-      work.triangles += count / 3;
-    };
-    // The light's view position of a world point: Rl world + Tl; of a placed corner, Rl (R corner + t) + Tl.
-    const present::SceneCamera &light = scene->light.camera;
-    for (cascade = 0; cascade < kCascades; ++cascade) {
+    std::uint64_t corners = 0;
+    for (const SDL_GPUIndirectDrawCommand &run : runs_) {
+      corners += run.num_vertices;
+    }
+    for (std::uint32_t cascade = 0; cascade < kCascades; ++cascade) {
       const MapFrame map = frame(scene->light, cascade == 0);
       uniform.area = {map.originX,
                       map.originY,
                       static_cast<float>(kMapWidth) / map.texels,
                       static_cast<float>(kMapHeight) / map.texels};
+      uniform.half = {cascade, 0, 0, 0};
       const SDL_Rect scissor = {0, static_cast<int>(cascade) * kMapHeight, kMapWidth, kMapHeight};
       SDL_SetGPUScissor(pass, &scissor);
-      for (const present::ShadowPlacement &placement : scene->placed) {
-        for (std::size_t r = 0; r < 3; ++r) {
-          float offset = light.translation.at(r);
-          for (std::size_t c = 0; c < 3; ++c) {
-            float m = 0.0F;
-            for (std::size_t k = 0; k < 3; ++k) {
-              m += light.rotation.at((r * 3) + k) * placement.rotation.at((k * 3) + c);
-            }
-            uniform.rows.at(r).at(c) = m;
-            offset += light.rotation.at((r * 3) + c) * placement.translation.at(c);
-          }
-          uniform.rows.at(r).at(3) = offset;
-        }
-        const Resident &at = residents_.at(placement.mesh.get());
-        if (at.count != 0) {
-          drawCorners(at.first, at.count);
-        }
+      for (const Group &group : groups_) {
+        uniform.rows = group.rows;
+        SDL_PushGPUVertexUniformData(cmd, 0, &uniform, sizeof(uniform));
+        SDL_DrawGPUPrimitivesIndirect(
+            pass, runBuffer_, group.first * static_cast<Uint32>(sizeof(SDL_GPUIndirectDrawCommand)), group.count);
+        ++work.draws;
       }
-      if (!scene->casters.empty()) {
-        uniform.rows = {{{1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
-        drawCorners(casters, static_cast<std::uint32_t>(3 * scene->casters.size()));
-      }
+      work.triangles += corners / 3;
     }
   }
   SDL_EndGPURenderPass(pass);

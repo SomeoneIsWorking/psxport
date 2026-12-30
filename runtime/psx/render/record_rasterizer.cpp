@@ -18,6 +18,8 @@ using gpu::RecordRect;
 
 constexpr SDL_GPUTextureFormat kVramFormat = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM;
 constexpr ShaderCode kRecordVertex{spv_g_record_vert, spv_g_record_vert_len, {0, 1, 3}, PSXPORT_MSL(record_vert)};
+constexpr ShaderCode kRecordTrueDepthVertex{
+    spv_g_record_true_depth_vert, spv_g_record_true_depth_vert_len, {0, 1, 3}, PSXPORT_MSL(record_true_depth_vert)};
 constexpr ShaderCode kRecordFragment{spv_g_record_frag, spv_g_record_frag_len, {7, 1, 3}, PSXPORT_MSL(record_frag)};
 constexpr ShaderCode kRecordLeanFragment{
     spv_g_record_lean_frag, spv_g_record_lean_frag_len, {7, 1, 3}, PSXPORT_MSL(record_lean_frag)};
@@ -100,8 +102,7 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
 constexpr std::uint32_t kDepthRunFlags =
     gpu::kOpDepthTest | gpu::kOpDepthObject | gpu::kOpDepthModel | gpu::kOpDepthRead;
 // Stencil: the high bit marks where a run's test draw passed, until its write draw clears it; the low bits name the
-// Model whose depth a pixel holds (gpu::kModelIds) or an Object amid ground cover (gpu::kAmidCoverId), 0 for any
-// other.
+// Model whose depth a pixel holds (gpu::kModelIds) or ground cover (gpu::kCoverId), 0 for any other.
 constexpr std::uint8_t kPassed = 0x80;
 constexpr std::uint8_t kModelBits = 0x7F;
 // The stale rects execute() tracks per plane before merging them into a Region.
@@ -110,7 +111,7 @@ constexpr std::size_t kStaleRects = 32;
 struct TargetUniform {
   float width = 0;
   float height = 0;
-  std::uint32_t coverDraws = 0; // RecordCover::draws, cover.vert's
+  std::uint32_t unused = 0;
   // Vertices a shape in a draw of kShapeSmooth shapes (three a sub-triangle of the draw's highest level); 0 for six.
   std::uint32_t smoothVertices = 0;
 };
@@ -320,7 +321,7 @@ DepthRun depthRun(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &sha
           flags,
           (flags & gpu::kOpDepthTest) != 0u ? plan.depthRuns[shape.op] : 0u,
           readsTarget(plan, shape),
-          cover ? RecordShader::Triangle : recordShader(plan, shape)}; // cover.vert's shade as triangles
+          cover ? RecordShader::Opaque : recordShader(plan, shape)};
 }
 
 // Storage buffers are read as whole words, and never sized zero.
@@ -340,18 +341,11 @@ RecordRasterizer::RecordRasterizer(RenderDevice &device)
   canvases_.reserve(gpu::kRecordMaxCanvases);
   cover_ = std::make_unique<RecordCover>(
       device_,
-      RecordCover::Setup{.writing = &recordFragment(false, RecordShader::Triangle),
-                         .reading = &recordFragment(fetches_, RecordShader::Triangle),
+      RecordCover::Setup{.fragment = &recordFragment(false, RecordShader::Opaque),
                          .format = kVramFormat,
-                         .object = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
-                                               SDL_GPU_COMPAREOP_ALWAYS,
-                                               SDL_GPU_STENCILOP_ZERO),
-                         .slot = depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, false),
-                         // Over the Object amid it alone: elsewhere it shows already, with what was blended over it.
-                         .tested = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false),
-                                               SDL_GPU_COMPAREOP_EQUAL,
-                                               SDL_GPU_STENCILOP_KEEP,
-                                               {.compare = kModelBits, .write = 0}),
+                         .depth = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, true),
+                                              SDL_GPU_COMPAREOP_ALWAYS,
+                                              SDL_GPU_STENCILOP_REPLACE),
                          .fetches = fetches_});
 }
 
@@ -367,9 +361,17 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
                   SDL_GPU_STENCILOP_REPLACE);
   const RenderDevice::DepthTarget marks = withStencil(
       depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_EQUAL, SDL_GPU_STENCILOP_ZERO);
-  // An Object's depth is no Model's: it leaves 0, or that cover stands about it.
-  const RenderDevice::DepthTarget covers = withStencil(
-      depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_ALWAYS, SDL_GPU_STENCILOP_REPLACE);
+  // An Object's depth is no Model's: it leaves 0. It paints over all but ground cover; amid that each of its parts
+  // tests at its true depth and leaves it, the pixel still cover's to what comes after.
+  const RenderDevice::DepthTarget covers = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
+                                                       SDL_GPU_COMPAREOP_NOT_EQUAL,
+                                                       SDL_GPU_STENCILOP_ZERO,
+                                                       {.compare = kModelBits, .write = kModelBits});
+  const RenderDevice::DepthTarget amid =
+      withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, true),
+                  SDL_GPU_COMPAREOP_EQUAL,
+                  SDL_GPU_STENCILOP_KEEP,
+                  {.compare = kModelBits, .write = 0});
   // A Model part tests where another's depth lies and paints over its own model's, marking where it drew.
   const RenderDevice::DepthTarget modelTests =
       withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false),
@@ -399,6 +401,8 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
   pipelines.groupMark =
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &marks, fetches_);
   pipelines.object = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &covers, fetches_);
+  pipelines.objectAmidCover =
+      device_.makePipeline(kRecordTrueDepthVertex, fragment, kVramFormat, nullptr, nullptr, &amid, fetches_);
   pipelines.modelTest =
       device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &modelTests, fetches_);
   pipelines.modelPaint =
@@ -418,6 +422,7 @@ void RecordRasterizer::release(Pipelines &pipelines) {
                                              &pipelines.groupTest,
                                              &pipelines.groupMark,
                                              &pipelines.object,
+                                             &pipelines.objectAmidCover,
                                              &pipelines.modelTest,
                                              &pipelines.modelPaint,
                                              &pipelines.modelMark,
@@ -1331,8 +1336,7 @@ void RecordRasterizer::execute(const gpu::RecordRasterPlan &plan, bool inBetween
       }
       const Plane &target = plane(p);
       const int s = target.scale;
-      const TargetUniform extent{
-          static_cast<float>(target.width * s), static_cast<float>(target.height * s), cover_->draws(), 0};
+      const TargetUniform extent{static_cast<float>(target.width * s), static_cast<float>(target.height * s), 0, 0};
       ParamsUniform params{.scale = s, .originX = target.originX, .originY = target.originY, .imageScale = plan.scale};
       if (outlineFields_ != nullptr) {
         params.outlineScale = outlineScale_;
@@ -1473,16 +1477,57 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
   const auto smoothDraw = [&](std::uint32_t vertices) {
     if (vertices != smoothVertices) {
       smoothVertices = vertices;
-      const TargetUniform extent{
-          static_cast<float>(whole.w), static_cast<float>(whole.h), cover_->draws(), smoothVertices};
+      const TargetUniform extent{static_cast<float>(whole.w), static_cast<float>(whole.h), 0, smoothVertices};
       SDL_PushGPUVertexUniformData(cmd_, 0, &extent, sizeof(extent));
     }
   };
   const auto patchOf = [&](std::size_t shape) -> const gpu::RecordPatch & {
     return plan.patches[shapes[shape].perspective >> 1u];
   };
-  // Shapes [from, end) through `pipeline`; `marks` draws depth and stencil alone. Smooth shapes draw apart, each run
-  // of them at its highest level inside its draw area.
+  // The shapes from `at` one draw takes: smooth ones of one draw area, at their highest level, with the few flat ones
+  // between them that lie in it (record.vert collapses a flat shape's vertices past its own), or flat ones alone.
+  struct Stretch {
+    std::size_t stop = 0;
+    const gpu::RecordRect *area = nullptr; // null: flat shapes alone
+    std::uint32_t level = 0;
+  };
+  const auto smoothShapeVertices = [](std::uint32_t level) {
+    return std::max(3 * level * level, 6U);
+  };
+  const auto stretchFrom = [&](std::size_t at, std::size_t end) {
+    // The vertices flat shapes may spend to save a draw.
+    constexpr std::uint32_t kFlatVertices = 1536;
+    Stretch stretch{.stop = at};
+    std::uint32_t flats = 0;
+    gpu::RecordRect flat{};
+    for (; stretch.stop < end; ++stretch.stop) {
+      const gpu::RecordShape &shape = shapes[stretch.stop];
+      const bool smooth = shape.kind == gpu::kShapeSmooth;
+      const gpu::RecordRect *const area = smooth ? &plan.patchScissors[shape.perspective >> 1U] : stretch.area;
+      const std::uint32_t level = smooth ? std::max(stretch.level, patchOf(stretch.stop).edges[3]) : stretch.level;
+      const std::uint32_t flatsNow = smooth ? flats : flats + 1;
+      const gpu::RecordRect flatNow = smooth       ? flat
+                                      : flats == 0 ? gpu::RecordRect{shape.x0, shape.y0, shape.x1, shape.y1}
+                                                   : gpu::RecordRect{std::min(flat.x0, shape.x0),
+                                                                     std::min(flat.y0, shape.y0),
+                                                                     std::max(flat.x1, shape.x1),
+                                                                     std::max(flat.y1, shape.y1)};
+      if (area != nullptr) {
+        const bool moved = stretch.area != nullptr && *stretch.area != *area;
+        const bool outside = flatsNow > 0 && (flatNow.x0 < area->x0 || flatNow.y0 < area->y0 || flatNow.x1 > area->x1 ||
+                                              flatNow.y1 > area->y1);
+        if (moved || outside || flatsNow * smoothShapeVertices(level) > kFlatVertices) {
+          break;
+        }
+      }
+      stretch.area = area;
+      stretch.level = level;
+      flats = flatsNow;
+      flat = flatNow;
+    }
+    return stretch;
+  };
+  // Shapes [from, end) through `pipeline`; `marks` draws depth and stencil alone.
   const auto draw = [&](SDL_GPUGraphicsPipeline *pipeline, std::size_t from, std::size_t end, bool marks) {
     if (pipeline != bound) {
       SDL_BindGPUGraphicsPipeline(pass, pipeline);
@@ -1490,35 +1535,26 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       ++work_.pipelineBinds;
     }
     for (std::size_t at = from; at < end;) {
-      const bool smooth = shapes[at].kind == gpu::kShapeSmooth;
-      std::size_t stop = at + 1;
-      if (!smooth) {
-        while (stop < end && shapes[stop].kind != gpu::kShapeSmooth) {
-          stop++;
-        }
+      const Stretch stretch = stretchFrom(at, end);
+      const std::size_t count = stretch.stop - at;
+      if (stretch.area == nullptr) {
         smoothDraw(0);
-        SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(stop - at) * 6, 1, vertexOf(at), 0);
+        SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(count) * 6, 1, vertexOf(at), 0);
       } else {
-        const gpu::RecordRect &area = plan.patchScissors[shapes[at].perspective >> 1u];
-        std::uint32_t level = patchOf(at).edges[3];
-        while (stop < end && shapes[stop].kind == gpu::kShapeSmooth &&
-               plan.patchScissors[shapes[stop].perspective >> 1u] == area) {
-          level = std::max(level, patchOf(stop).edges[3]);
-          stop++;
-        }
-        const std::uint32_t vertices = 3 * level * level;
+        const gpu::RecordRect &area = *stretch.area;
+        const std::uint32_t vertices = smoothShapeVertices(stretch.level);
         smoothDraw(vertices);
         const SDL_Rect scissor{area.x0, area.y0, area.x1 - area.x0, area.y1 - area.y0};
         SDL_SetGPUScissor(pass, &scissor);
         SDL_DrawGPUPrimitives(pass,
-                              static_cast<Uint32>(stop - at) * vertices,
+                              static_cast<Uint32>(count) * vertices,
                               1,
                               (planeVertexShape + firstShape + static_cast<std::uint32_t>(at)) * vertices,
                               0);
         SDL_SetGPUScissor(pass, &whole);
       }
       ++work_.draws;
-      at = stop;
+      at = stretch.stop;
     }
     const std::span<const gpu::RecordShape> drawn = shapes.subspan(from, end - from);
     for (const gpu::RecordShape &shape : drawn) {
@@ -1567,36 +1603,15 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     }
     const Pipelines *set = &pipelines(key.reads, key.shader);
     if (key.cover) {
-      const bool tested = (key.flags & gpu::kOpDepthRead) != 0u;
-      if (tested) {
-        // It tests the depth the open group's marks have yet to leave.
-        flushMarks();
+      // It tests the depth the open group's marks have yet to leave.
+      flushMarks();
+      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(gpu::kCoverId));
+      for (std::size_t at = run; at < end; at++) {
+        cover_->draw(cmd_, pass, plan, shapes[at], ops_.buffer, whole, work_);
       }
-      // Consecutive cover shapes draw as one. Cover draws as an Object or in slot order, testing no depth: a slot draw
-      // writes neither depth nor stencil, and an Object zeroes the stencil where it writes its depth, so a group's
-      // marks held past it leave the depth a flush before it would have. Marks span it, covering nothing in it
-      // (record.vert).
-      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(gpu::kAmidCoverId));
-      if (cover_->draw(pass,
-                       plan,
-                       plane,
-                       firstShape + run,
-                       firstShape + end,
-                       !depthTarget                              ? RecordCover::Depth::None
-                       : tested                                  ? RecordCover::Depth::Tested
-                       : (key.flags & gpu::kOpDepthObject) != 0u ? RecordCover::Depth::Object
-                                                                 : RecordCover::Depth::Slot,
-                       key.reads && fetches_,
-                       ops_.buffer,
-                       whole,
-                       work_)) {
-        SDL_GPUBuffer *vertexBuffers[3] = {shapeBuffer_.buffer, ops_.buffer, patches_.buffer};
-        SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers, 3);
-        bound = nullptr;
-      }
-      if (!marks_.empty() && marks_.back().second == run) {
-        marks_.back().second = end;
-      }
+      const std::array<SDL_GPUBuffer *, 3> vertexBuffers{shapeBuffer_.buffer, ops_.buffer, patches_.buffer};
+      SDL_BindGPUVertexStorageBuffers(pass, 0, vertexBuffers.data(), static_cast<Uint32>(vertexBuffers.size()));
+      bound = nullptr;
     } else if (!depthTarget) {
       draw(set->plain, run, end, false);
     } else if ((key.flags & gpu::kOpDepthModel) != 0u) {
@@ -1609,8 +1624,11 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       draw(set->modelClear, run, end, true);
     } else if ((key.flags & gpu::kOpDepthObject) != 0u) {
       flushMarks();
-      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(key.run));
+      SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(gpu::kCoverId));
       draw(set->object, run, end, false);
+      if (!plan.covers.empty()) {
+        draw(set->objectAmidCover, run, end, false);
+      }
     } else if ((key.flags & gpu::kOpDepthRead) != 0u) {
       // It tests the depth the open group's marks have yet to leave.
       flushMarks();
