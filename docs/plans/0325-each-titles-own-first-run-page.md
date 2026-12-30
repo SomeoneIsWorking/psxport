@@ -33,4 +33,7 @@ Goes with 0297's look at the drive list under Wine. It follows the open defect r
 - 2026-12-30: steps 1 and 2. `TitleIdentity::firstRunPage` reaches `FirstRunSetup::show`; the eleven products have their page in
   `assets/first_run` (`docs/title-host.md`). The emblem is the art of the title's icon without its tile. The words of the states are
   in `first_run_setup.cpp`. Seen: all eleven collecting and refused, upright and wide, and the page in a Tekken 3 build.
-- Left: the user's look at the sheet, before any release takes the pages (step 3).
+- 2026-12-30: the user found the pages far too busy, the big emblem over the scene most of all. The emblem is gone, the scenes lost
+  their rays, trails and flying crates, every picture is drawn darker and with half its colour (`first_run_art.py`), and the buttons'
+  colours are muted. Seen: all eleven wide, Spider-Man and Tomba! upright.
+- Left: each title's next release takes its page (step 3).

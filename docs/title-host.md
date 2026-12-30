@@ -80,8 +80,8 @@ exits 2, so a test run never waits on a player. With the debug channel `setup` t
 first-run screen in turn and opens when one was provided; with none it exits 0.
 
 A product dresses that screen with `assets/first_run`: `page.json` (`accent`, and `align`, the part of the picture an upright
-screen keeps), `picture.png` and `emblem.png`. `tools/port/first_run_art.py` draws both pictures, the first from
-`packaging/linux/first-run-picture.svg` and the emblem from the title's icon; `psxport_add_first_run_page(<product> DIR
+screen keeps) and `picture.png`, which `tools/port/first_run_art.py` draws, dark and with half its colour, from
+`packaging/linux/first-run-picture.svg`; `psxport_add_first_run_page(<product> DIR
 assets/first_run)` compiles them in, and the title sets `.firstRunPage = &psx::host::productFirstRunPage`. Nothing on it
 comes from a game.
 

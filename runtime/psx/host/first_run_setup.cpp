@@ -163,9 +163,8 @@ setup_ui::Design designOf(const FirstRunPage &page) {
   const auto file = [](const char *name, std::span<const unsigned char> bytes) {
     return setup_ui::DesignFile{.name = name, .bytes = std::string(bytes.begin(), bytes.end())};
   };
-  return {.files = {file("picture.png", page.picture), file("emblem.png", page.emblem)},
+  return {.files = {file("picture.png", page.picture)},
           .picture = "picture.png",
-          .emblem = "emblem.png",
           .picture_align = std::string(page.pictureAlign),
           .accent = std::string(page.accent)};
 }

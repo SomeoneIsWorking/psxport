@@ -9,7 +9,6 @@ namespace psx::host {
 
 struct FirstRunPage {
   std::span<const unsigned char> picture; // PNG, fills the screen
-  std::span<const unsigned char> emblem;  // PNG, beside the words
   std::string_view accent;                // "#rrggbb": the filled button and the progress bar
   std::string_view pictureAlign;          // which part of the picture stays in sight, as RCSS has it
 };
