@@ -15,7 +15,7 @@ The rule is in re-harness `game-port-structure`: whether more than one plays is 
 
 ## Titles
 
-Those whose `GameRuntime::padPorts` can be more than 1: Crash Bash (to four), Crash Team Racing, Tekken 3, Mega Man X4 (co-op) and Tomba! 2
+Those whose `GameRuntime::padPorts` can be more than 1: Crash Bash and Crash Team Racing (to four), Tekken 3, Mega Man X4 (co-op) and Tomba! 2
 (Charles). A title with one port has no page.
 
 ## Today
@@ -26,7 +26,7 @@ one, and with the keyboard alone on port 1 every controller goes one further. No
 ## Design
 
 - psxport owns it once. `HostInput` tells `Seats` of devices that come, go and are used, and `poll` reads each port's device from it. The
-  fixed order above and `GameRuntime::keyboardPlaysAlone` go.
+  fixed order above and `GameRuntime::keyboardPlaysAlone`, with its option in Crash Bash, Crash Team Racing and Tekken 3, go.
 - The page is in the shared menu, reached from the title menu and from the pause menu: one row for the keyboard with the mouse and one for each
   controller, each with its player or nobody. A change counts at once, in play too. A title with its own options menu gets a row there that opens it.
 - Start on a device that plays for nobody yet asks: go on as player 1, or join as the next player. In a fighting or party game the game's own
