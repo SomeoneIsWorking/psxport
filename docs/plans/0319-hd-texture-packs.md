@@ -84,3 +84,5 @@ Next: a real pack of each kind, played for longer; then the other titles by look
 
 Done when a DuckStation pack and a Beetle PSX HW pack each show in Vagrant Story from a folder dropped on the window. The player who asked
 is answered on GitHub when that version is out.
+
+Released with Vagrant Story v0.5.0 on 2026-12-30; the player is answered and wants to try a full pack.
