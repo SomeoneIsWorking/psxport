@@ -96,12 +96,12 @@ vec3 lavaColour(vec2 place, vec2 under, float span, LavaTime time, float strengt
     float over = lavaHeat(place, span, time);
     float creases = lavaCreases(folded, span, 7.0, 31u, time);
     // Rock is folded less than skin: it breaks instead.
-    vec2 grain = mix(folded, bent, rock * 0.75);
+    vec2 grain = mix(folded, place + 0.04 * swell, rock);
     float relief = lavaRelief(grain, span, time);
     // Where the skin is thin its creases glow, and join the melt they lead to; its edge is torn.
     float open = over + (creases - 0.30) * mix(0.6, 0.95, rock) * detail - relief * mix(0.22, 0.3, rock) * detail;
     float soft = mix(0.045, 0.03, rock) + 0.5 * smoothstep(0.004, 0.05, span);
-    float edge = mix(0.40, 0.47, rock);
+    float edge = mix(0.40, 0.43, rock);
     float skin = 1.0 - smoothstep(-soft, soft, open - edge);
     float near = smoothstep(-0.35, 0.0, open - edge); // 1 beside the melt
 
@@ -127,7 +127,7 @@ vec3 lavaColour(vec2 place, vec2 under, float span, LavaTime time, float strengt
         vec2 step = -under / max(length(under), 1.0e-6) * max(0.006, span);
         float slope = clamp((relief - lavaRelief(grain + step, span, time)) * 1.6, -1.0, 1.0);
         vec3 ash = vec3(44.0, 17.0, 14.0) * (0.55 + 0.6 * relief + 0.5 * slope);
-        vec3 lit = vec3(205.0, 26.0, 6.0) * (near * near * (0.26 + 0.85 * max(slope, 0.0)) + 0.16 * max(slope, 0.0));
+        vec3 lit = vec3(205.0, 26.0, 6.0) * (near * near * (0.38 + 0.85 * max(slope, 0.0)) + 0.05 + 0.2 * max(slope, 0.0));
         vec3 seams = vec3(230.0, 32.0, 4.0) * smoothstep(0.55, 0.95, creases) * (0.25 + 0.75 * near);
         colour = mix(colour, max(ash, 0.0) + lit + seams, skin * rock);
     }
