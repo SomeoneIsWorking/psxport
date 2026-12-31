@@ -198,6 +198,9 @@ float median(vec3 d) { return max(min(d.r, d.g), min(max(d.r, d.g), d.b)); }
 // outline_text.h kLetteringSlot.
 const uint kLetteringSlot = 255u;
 const uint kKeyCapSlot = 254u;
+const uint kPackSlot = 253u;
+const uint kPackInk = 30u | (30u << 5) | (30u << 10); // the packs' white; the game's letter ink may be a dull grey
+const uint kPackAccent = 28u | (6u << 5) | (8u << 10); // prompt_art.h, in 15 bits
 
 // A keyboard key's texel (outline_text.h kKeyCapSlot) `down` its cap, in port-assets' cap.svg colours; `stp` the
 // semi-transparency bit of the button it stands for.
@@ -255,6 +258,18 @@ uint outlineTexel(uint u, uint v, uint fu, uint fv, uint flags) {
     }
     if (uint(indices.b * 255.0 + 0.5) == kKeyCapSlot) {
         return keyCapTexel(distance.rgb, indices.g, clutEntry(v_op.z + uint(indices.r * 255.0 + 0.5)) & 0x8000u);
+    }
+    if (uint(indices.b * 255.0 + 0.5) == kPackSlot) {
+        uint ink = clutEntry(v_op.z + uint(indices.r * 255.0 + 0.5));
+        if (distance.g >= 0.5) {
+            return (ink & 0x8000u) | kPackAccent;
+        }
+        if (distance.r >= 0.5) {
+            uint slot = uint(indices.g * 255.0 + 0.5);
+            return slot > 0u && params.faces[slot - 1u] != 0 ? (ink & 0x8000u) | uint(params.faces[slot - 1u])
+                                                              : (ink & 0x8000u) | kPackInk;
+        }
+        return distance.b >= 0.5 ? (ink & 0x8000u) | 0x0421u : 0u;
     }
     uint index;
     if (median(distance.rgb) >= 0.5) {

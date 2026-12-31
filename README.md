@@ -68,6 +68,8 @@ Third-party assets and code:
 |---|---|---|
 | `assets/rml/FiraSans-*.ttf`, `FiraSansCondensed-Bold.ttf` | Fira Sans, Mozilla Foundation and Telefonica S.A. | SIL OFL 1.1, `assets/rml/FiraSans-OFL.txt` |
 | `assets/rml/promptfont.ttf` | PromptFont v1.10, Yukari Hafner and Severin Meyer (github.com/Shinmera/promptfont) | SIL OFL 1.1, `assets/rml/PromptFont-OFL.txt` |
+| `assets/rml/ButtonPrompts.ttf`, Kenney's pictures | Input Prompts 1.5A, Kenney (www.kenney.nl), made into a font by `tools/prompt_font.py` | CC0 1.0, `assets/rml/ButtonPrompts-Kenney-CC0.txt` |
+| `assets/rml/ButtonPrompts.ttf`, Zacksly's pictures | Button Icons and Controls by Zacksly (CC BY 3.0, https://zacksly.itch.io), made into the same font | CC BY 3.0, `assets/rml/ButtonPrompts-Zacksly-CC-BY.txt` |
 | `assets/rml/Fredoka.ttf` | Fredoka (variable), The Fredoka Project Authors, from google/fonts `ofl/fredoka` at a60a77e1 | SIL OFL 1.1, `assets/rml/Fredoka-OFL.txt` |
 | `assets/rml/Sniglet-ExtraBold.ttf` | Sniglet ExtraBold, Haley Fiege, Brenda Gallo and Pablo Impallari, from google/fonts `ofl/sniglet` at 90abd17b | SIL OFL 1.1, `assets/rml/Sniglet-OFL.txt` |
 | `assets/rml/PopupHand.ttf` | Our own: Tomba! 2's score popup hand, drawn by psx-tomba `tools/art/popup_font.py` | this repository's |

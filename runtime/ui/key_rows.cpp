@@ -3,6 +3,7 @@
 #include "game.h"
 #include "game_runtime.h"
 #include "host_input.h"
+#include "prompt_art.h"
 #include "rml_text.h"
 #include "title_settings.h"
 #ifdef PSXPORT_SDL
@@ -18,6 +19,7 @@ namespace {
 constexpr std::string_view kKeys = "key:";
 constexpr std::string_view kPad = "pad:";
 constexpr std::string_view kTouch = "touch:";
+constexpr std::string_view kPrompts = "prompts:";
 constexpr std::string_view kReset = "reset";
 constexpr std::string_view kArrange = "arrange";
 
@@ -91,6 +93,21 @@ private:
 };
 #endif
 
+class SettingRowBinding final : public RowBinding {
+public:
+  explicit SettingRowBinding(const psx::game::TitleIntSetting &setting) : setting_(setting) {}
+  bool text(std::string &out) const override {
+    out = setting_.text();
+    return true;
+  }
+  void step(int) override {
+    setting_.cycle();
+  }
+
+private:
+  const psx::game::TitleIntSetting &setting_;
+};
+
 std::string row(std::string_view kind, std::string_view id, std::string_view label) {
   return "<select-button adjust=\"" + std::string(kind) + std::string(id) + "\"><key>" +
          rmlTextMarkup(std::string(label)) + "</key><value></value></select-button>";
@@ -118,6 +135,8 @@ std::string KeyRows::markup(Game &game) {
     }
     rml += row(kKeys, kReset, "Reset Keys and Buttons");
   }
+  const psx::game::TitleIntSetting &art = psx::input::PromptArt::setting();
+  rml += row(kPrompts, art.id, art.label);
 #ifdef PSXPORT_SDL
   for (const psx::game::TitleIntSetting &setting : psx::input::TouchPad::settings()) {
     rml += row(kTouch, setting.id, std::string("Touch ") + setting.label);
@@ -129,12 +148,15 @@ std::string KeyRows::markup(Game &game) {
 }
 
 bool KeyRows::owns(std::string_view id) {
-  return id.starts_with(kKeys) || id.starts_with(kPad) || id.starts_with(kTouch);
+  return id.starts_with(kKeys) || id.starts_with(kPad) || id.starts_with(kTouch) || id.starts_with(kPrompts);
 }
 
 std::unique_ptr<RowBinding> KeyRows::bind(std::string_view id, Game *game) {
   if (game == nullptr || !owns(id)) {
     return nullptr;
+  }
+  if (id.starts_with(kPrompts)) {
+    return std::make_unique<SettingRowBinding>(psx::input::PromptArt::setting());
   }
   psx::input::HostInput &input = game->hostInput;
 #ifdef PSXPORT_SDL

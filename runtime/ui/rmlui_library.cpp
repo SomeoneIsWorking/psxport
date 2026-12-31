@@ -1,6 +1,7 @@
 #include "rmlui_library.h"
 
 #include "menu_skin.h"
+#include "prompt_art.h"
 #include "render_device.h"
 #include "rmlui_render_gpu.h"
 #include "touch_painter.h"
@@ -35,6 +36,7 @@ RmlUiLibrary::RmlUiLibrary(render::RenderDevice &device)
       "FiraSansCondensed-Bold.ttf",
       "promptfont.ttf",
       "NotoSans-Bold-keys.ttf",
+      psx::input::kPackFontFile,
   };
   AssetSet assets;
   assets.open();

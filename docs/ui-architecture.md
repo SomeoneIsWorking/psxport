@@ -104,7 +104,7 @@ and look.
 
 The document has no `<tab-bar>`: its first `<pane>` is the root page and `open="<pane id>"` rows lead to the others.
 `runtime/ui/menu_document.h` lists the rows, hosts and ids a document may author. Files are read by relative path, and
-`../framework/<file>` reaches `assets/rml/` (`rml.rcss`). PromptFont is loaded for `<glyph>`.
+`../framework/<file>` reaches `assets/rml/` (`rml.rcss`). The packs' font (`ButtonPrompts.ttf`) and PromptFont are loaded for `<glyph>`.
 
 - Group settings by what the player is looking for, at most about eight rows a page, with pages under pages. Show every
   setting, also those the game's own Options carries, so nothing is looked for in the wrong menu.
@@ -181,9 +181,9 @@ and becomes this action's only one, on the keyboard and mouse or on the controll
 
 A prompt is `<glyph button="cross"/>`: it names a PSX button. `psx::ui::MenuPrompts` draws it from
 `psx::input::GlyphSet`, which `HostInput` keeps on the device the player last pressed: the bound key's
-PromptFont glyph on the keyboard, the button in its family's art on a pad (Xbox, PlayStation or Nintendo,
-from SDL's gamepad type, the face buttons labelled by SDL for that type). The glyphs change only when the
-family does. Check it headless with
+picture on the keyboard, the button in its family's art on a pad (Xbox, PlayStation or Nintendo,
+from SDL's gamepad type, the face buttons labelled by SDL for that type). The pictures are Kenney's, Zacksly's or the outlined ones
+(`psx::input::PromptArt`), and change only when the family or that choice does. Check it headless with
 `gamepad make xbox` (or `playstation`), `gamepad guide tap` and `pshot`.
 
 ## Touch controls

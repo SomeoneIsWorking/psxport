@@ -2,6 +2,7 @@
 
 #include "glyph_set.h"
 #include "host_input.h"
+#include "prompt_art.h"
 #include "record_geometry.h"
 #include "touch_icon.h"
 #include "ui_assets.h"
@@ -94,6 +95,11 @@ struct FieldKey {
 
   bool keyCap() const {
     return !icon.empty() || (!cap.empty() && shape == psx::input::PadShape::None);
+  }
+
+  // A pack's picture of a button (psx::input::PromptArt), drawn from its font; null for any other glyph.
+  const psx::input::PackGlyph *picture() const {
+    return padHeight != 0 ? psx::input::packGlyphAt(codepoint) : nullptr;
   }
 
   bool operator==(const FieldKey &) const = default;
@@ -457,6 +463,9 @@ public:
     if (key.keyCap()) {
       return keyCap(job);
     }
+    if (const psx::input::PackGlyph *picture = key.picture()) {
+      return packButton(job, *picture);
+    }
     if (!key.cap.empty()) {
       return badge(job);
     }
@@ -665,6 +674,72 @@ private:
         std::fill_n(pixel, 3, fieldByte(static_cast<float>(face)));
         // The body's alone, so it shows through the letters in one piece; without a shadow it is the letters' backing.
         pixel[3] = fieldByte(static_cast<float>(body(x - shiftX, y - shiftY)));
+      }
+    }
+    return rgba;
+  }
+
+  // A pack's picture of a button (OutlineAtlas): its shape, its coloured part, and its silhouette, which is dark behind
+  // the marks cut out of it.
+  std::vector<std::uint8_t> packButton(const FieldJob &job, const psx::input::PackGlyph &picture) {
+    msdfgen::FontHandle *handle = face(job.face, 0, 0);
+    const auto load = [&](msdfgen::Shape &shape, char32_t codepoint) {
+      return handle != nullptr &&
+             msdfgen::loadGlyph(shape, handle, msdfgen::unicode_t{codepoint}, msdfgen::FONT_SCALING_EM_NORMALIZED) &&
+             !shape.contours.empty();
+    };
+    msdfgen::Shape shape;
+    msdfgen::Shape accent;
+    if (!load(shape, picture.codepoint) || (picture.accented && !load(accent, picture.codepoint + 1))) {
+      lucent::error("outline", "no picture {} in {}; the button draws its bitmap", picture.name, job.face);
+      return {};
+    }
+    msdfgen::Shape::Bounds bounds = shape.getBounds();
+    if (picture.accented) {
+      const msdfgen::Shape::Bounds lit = accent.getBounds();
+      bounds = {
+          std::min(bounds.l, lit.l), std::min(bounds.b, lit.b), std::max(bounds.r, lit.r), std::max(bounds.t, lit.t)};
+    }
+    const Fit fit = buttonFit(job, bounds);
+    const auto place = [&](msdfgen::Point2 point) {
+      return msdfgen::Point2(fit.left + ((point.x - bounds.l) * fit.scale.x),
+                             fit.bottom + ((point.y - bounds.b) * fit.scale.y));
+    };
+    movePoints(shape, place);
+    movePoints(accent, place);
+    // The marks run against the body's contours.
+    msdfgen::Shape body;
+    const auto size = [](const msdfgen::Contour &contour) {
+      double l = 0;
+      double b = 0;
+      double r = 0;
+      double t = 0;
+      l = b = std::numeric_limits<double>::max();
+      r = t = std::numeric_limits<double>::lowest();
+      contour.bound(l, b, r, t);
+      return (r - l) * (t - b);
+    };
+    const int outward = std::ranges::max(shape.contours, {}, size).winding();
+    std::ranges::copy_if(shape.contours, std::back_inserter(body.contours), [outward](const msdfgen::Contour &contour) {
+      return contour.winding() == outward;
+    });
+    const int w = job.width * kFieldScale;
+    const int h = job.height * kFieldScale;
+    const msdfgen::Bitmap<float, 1> ink = letterField(shape, w, h, kFieldRange);
+    const msdfgen::Bitmap<float, 1> silhouette = letterField(body, w, h, kFieldRange);
+    std::optional<msdfgen::Bitmap<float, 1>> lit;
+    if (picture.accented) {
+      lit = letterField(accent, w, h, kFieldRange);
+    }
+    std::vector<std::uint8_t> rgba(offsetOf(0, h, w, 4), 0);
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        std::uint8_t *pixel = &rgba[offsetOf(x, h - 1 - y, w, 4)];
+        pixel[0] = fieldByte(*ink(x, y));
+        // A little past its edge, so no line of the ground shows where it meets the shape.
+        pixel[1] = lit ? fieldByte(*(*lit)(x, y) + 0.03f) : 0;
+        pixel[2] = fieldByte(*silhouette(x, y));
+        pixel[3] = 255;
       }
     }
     return rgba;
@@ -1521,6 +1596,7 @@ private:
             .glyph = i,
             .key = key,
             .face = !key.cap.empty() && !psx::input::GlyphSet::arrowLabel(key.cap) ? kCapFace
+                    : key.picture() != nullptr                                     ? psx::input::kPackFontFile
                     : key.face == OutlineFace::Prompt                              ? "promptfont.ttf"
                     : key.face == OutlineFace::Symbol                              ? font.symbolFace
                                                                                    : font.textFace,
@@ -1649,6 +1725,7 @@ private:
       return bitmap.shadowed && shadowTexel(font, index);
     });
     const bool cap = field.key.keyCap();
+    const bool picture = field.key.picture() != nullptr;
     const CapBox capBox = cap ? capBoxOf(field.key, glyph.width, glyph.height) : CapBox{};
     const auto downCap = [&](std::size_t y) {
       return static_cast<std::uint8_t>(
@@ -1661,8 +1738,14 @@ private:
         std::uint8_t *texel =
             &atlas_.indices[offsetOf((mapX + x) * 2, mapY + static_cast<int>(y), atlas_.width * 2, 4)];
         texel[0] = static_cast<std::uint8_t>(word ? (style.fillFirst << 4) | style.fillCount : glyphRows[y]);
-        texel[1] = static_cast<std::uint8_t>(word ? style.rimIndex : cap ? downCap(y) : shadowRows[y]);
-        texel[2] = word ? kLetteringSlot : cap ? kKeyCapSlot : static_cast<std::uint8_t>(glyphSlot);
+        texel[1] = static_cast<std::uint8_t>(word      ? style.rimIndex
+                                             : cap     ? downCap(y)
+                                             : picture ? glyphSlot
+                                                       : shadowRows[y]);
+        texel[2] = word      ? kLetteringSlot
+                   : cap     ? kKeyCapSlot
+                   : picture ? kPackSlot
+                             : static_cast<std::uint8_t>(glyphSlot);
         texel[3] = 255;
         const int fieldX = tile.x + (x * kFieldScale);
         const int fieldY = tile.y + (static_cast<int>(y) * kFieldScale);

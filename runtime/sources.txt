@@ -88,6 +88,7 @@ runtime/psx/input/key_map.cpp # the player's keys and mouse buttons for the PSX 
 runtime/psx/input/mouse_look.cpp
 runtime/psx/input/touch_pad.cpp # the on-screen pad of a touchscreen
 runtime/psx/input/pad_input.cpp
+runtime/psx/input/prompt_art.cpp # whose button pictures the prompts show
 runtime/psx/input/stock_pad_buffers.cpp
 runtime/psx/input/pad_recording.cpp
 runtime/psx/input/pad_phase_replay.cpp

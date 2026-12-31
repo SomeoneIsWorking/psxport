@@ -1,9 +1,10 @@
 // psx::ui::KeyRows — the rows of the menu's Controls page: which key or mouse button, and which controller button, does
-// each of the title's actions, and the touch controls' size and places.
+// each of the title's actions, whose button pictures the prompts show, and the touch controls' size and places.
 //
 // A document leaves the place: an empty `<div id="key_bindings">`, filled with one `<select-button
-// adjust="key:<action>">` and `adjust="pad:<action>"` for each action, the touch rows, and the rows that put the game's
-// own back. A pressed row listens (psx::input::KeyMap::listen) and RmlOverlay hands it the next press.
+// adjust="key:<action>">` and `adjust="pad:<action>"` for each action, `prompts:button_art`, the touch rows, and the
+// rows that put the game's own back. A pressed row listens (psx::input::KeyMap::listen) and RmlOverlay hands it the
+// next press.
 #pragma once
 
 #include "menu_row.h"

@@ -367,15 +367,15 @@ char32_t GlyphSet::glyph(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
   if (family_ == PadFamily::Keyboard) {
     const KeyCode key = keys_.keyFor(button);
-    return key == kNoKey ? kNoGlyph : keyGlyph(static_cast<SDL_Scancode>(key)).value_or(kNoGlyph);
+    return key == kNoKey ? kNoGlyph : keyShown(key);
   }
   if (family_ == PadFamily::Touch) {
     if (const std::optional<std::size_t> place = touchPlace(button)) {
       return kTouchGlyphs + static_cast<char32_t>(*place);
     }
-    return gamepadGlyph(kTouchFallback, standardPad(button)).value_or(kNoGlyph);
+    return padShown(kTouchFallback, standardPad(button));
   }
-  return gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), keys_.padFor(button)).value_or(kNoGlyph);
+  return padShown(sdlType_, keys_.padFor(button));
 #else
   (void)button;
   return kNoGlyph;
@@ -398,12 +398,12 @@ char32_t GlyphSet::menuGlyph(std::uint16_t button) const {
   }
   const bool confirm = button == kButtonCross;
   if (family_ == PadFamily::Touch) {
-    return gamepadGlyph(kTouchFallback, confirm ? kPadSouth : kPadEast).value_or(kNoGlyph);
+    return padShown(kTouchFallback, confirm ? kPadSouth : kPadEast);
   }
   if (family_ == PadFamily::Keyboard) {
-    return keyGlyph(confirm ? SDL_SCANCODE_RETURN : SDL_SCANCODE_ESCAPE).value_or(kNoGlyph);
+    return keyShown(confirm ? SDL_SCANCODE_RETURN : SDL_SCANCODE_ESCAPE);
   }
-  return gamepadGlyph(static_cast<SDL_GamepadType>(sdlType_), confirm ? kPadSouth : kPadEast).value_or(kNoGlyph);
+  return padShown(sdlType_, confirm ? kPadSouth : kPadEast);
 #else
   return glyph(button);
 #endif
@@ -480,8 +480,38 @@ PadLabel GlyphSet::padLabel(char32_t glyph) {
   }
 }
 
+char32_t GlyphSet::keyShown(KeyCode key) {
+#ifdef PSXPORT_SDL
+  const PackGlyph *picture = packGlyph(PadFamily::Keyboard, key);
+  return picture != nullptr ? picture->codepoint : keyGlyph(static_cast<SDL_Scancode>(key)).value_or(kNoGlyph);
+#else
+  (void)key;
+  return kNoGlyph;
+#endif
+}
+
+char32_t GlyphSet::padShown(int sdlType, KeyCode code) {
+#ifdef PSXPORT_SDL
+  const auto type = static_cast<SDL_GamepadType>(sdlType);
+  const PackGlyph *picture = packGlyph(familyGlyphs(type).family, code);
+  return picture != nullptr ? picture->codepoint : gamepadGlyph(type, code).value_or(kNoGlyph);
+#else
+  (void)sdlType;
+  (void)code;
+  return kNoGlyph;
+#endif
+}
+
 std::optional<FaceColour> GlyphSet::faceColour(std::uint16_t button) const {
 #ifdef PSXPORT_SDL
+  if (const PackGlyph *picture = packGlyphAt(glyph(button))) {
+    if (!picture->coloured()) {
+      return std::nullopt;
+    }
+    return FaceColour{.red = static_cast<std::uint8_t>(picture->colour >> 16U),
+                      .green = static_cast<std::uint8_t>(picture->colour >> 8U),
+                      .blue = static_cast<std::uint8_t>(picture->colour)};
+  }
   if (family_ == PadFamily::Xbox) {
     return xboxFaceColour(static_cast<SDL_GamepadType>(sdlType_), keys_.padFor(button));
   }

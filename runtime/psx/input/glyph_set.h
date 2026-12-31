@@ -3,13 +3,15 @@
 // The device the player last pressed on names the family: the keyboard, or an SDL gamepad whose type picks
 // Xbox, PlayStation or Nintendo art (an unrecognised pad reads as Xbox, SDL's own positional naming). Each PSX
 // button maps to that family's glyph through the binding HostInput reads the device with, so a prompt shows the
-// control that presses the button, and in the family's face colour where it prints one. Glyphs are PromptFont
-// codepoints (assets/rml/promptfont.ttf, SIL OFL 1.1). Played by touch, a button's glyph is the picture of the touch
+// control that presses the button, and in the family's face colour where it prints one. Glyphs are codepoints of
+// the packs' font (prompt_art.h) or, with the outlined art and for what the pack lacks, of PromptFont
+// (assets/rml/promptfont.ttf, SIL OFL 1.1). Played by touch, a button's glyph is the picture of the touch
 // button that presses it (touchIcon).
 // HostInput owns the one instance; nothing else reads the pad type.
 #pragma once
 
 #include "key_map.h"
+#include "prompt_art.h"
 #include "touch_layout.h"
 
 #include <cstddef>
@@ -51,11 +53,11 @@ public:
   PadFamily family() const {
     return family_;
   }
-  // Changes whenever the family or a key does, so a UI rebuilds its prompts only then.
+  // Changes whenever the family, a key or the art does, so a UI rebuilds its prompts only then.
   std::uint32_t generation() const {
-    return generation_ + keys_.generation();
+    return ((generation_ + keys_.generation()) * 4U) + static_cast<std::uint32_t>(PromptArt::chosen());
   }
-  // The PromptFont codepoint of one PSX button bit (kButton*, active high) for the active family; kNoGlyph
+  // The codepoint of one PSX button bit (kButton*, active high) for the active family; kNoGlyph
   // for a bit that is not one bound button.
   char32_t glyph(std::uint16_t button) const;
   // The same for the port's own menus, whose confirm and back do not move with the game's keys.
@@ -95,6 +97,9 @@ private:
   void setFamily(PadFamily family, int sdlType);
   // The place in the layout of the touch button that presses `button`: one the player sees before one put away.
   std::optional<std::size_t> touchPlace(std::uint16_t button) const;
+  // The glyph of a key, or of a button of an SDL_GamepadType, in the art chosen.
+  static char32_t keyShown(KeyCode key);
+  static char32_t padShown(int sdlType, KeyCode code);
 
   const KeyMap &keys_;
   PadFamily family_ = PadFamily::Keyboard;
