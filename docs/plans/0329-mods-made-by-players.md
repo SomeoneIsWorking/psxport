@@ -24,6 +24,8 @@ disc file is never written, and the mod brings everything it needs.
 - pictures, by the texture packs' names (0319), whatever the HD textures setting;
 - the port's own texts and the game's texts, by the original text, so they fit another region or revision that has the same text;
 - letters: a font, new letters in the cells of the game's font, or the disc's own letters in place of the port's outlines;
+- voices and other sound streamed from the disc, a .wav by the clip's name: the CRC-32 of its first three sectors with sound, so it fits any disc
+  with the same recording. `mods::VoiceClips` puts it in as the clip's sectors are decoded, for as long as the clip lasts;
 - values a title lets mods set (Tomba! 2: the size of signs, the place of an event's second line), applied before projection;
 - changes to files of the disc (code, sounds, voices, anything without a name): new bytes only, by file and sector. What only moved in a file is
   named by its place in the original. Each changed sector names the CRC-32 of the original it was made from, so another revision is refused.
@@ -40,7 +42,7 @@ stays. Only a title that does this takes disc changes (`GameRuntime::takesDiscMo
 guest data, or that calls another native directly; Tomba! 2's text drawers ask.
 
 **The menu's Mods page** turns each mod on and off, chooses which comes first, adds a .zip and opens the folder. The first of the list wins. Pictures,
-texts of the port, letters and values change at once. A mod with changes to the disc or to the game's texts counts whole from the next start of the
+voices, texts of the port, letters and values change at once. A mod with changes to the disc or to the game's texts counts whole from the next start of the
 game, and the page has a row for that; two such mods that change the same bytes cannot both be on.
 
 **A broken mod** is refused with one line on that page (no mod.json, another game, another revision, damaged, a letter with no place); it never ends
@@ -56,7 +58,7 @@ of the game from the decomp's symbol map, and have no files and no network. Chan
 emulated console and reaches only its memory.
 
 **Later, allowed by this design:** voices from a player's own Japanese disc (psx-tomba 0185) as a layer made on the player's machine by the same
-comparison; a voice clip by its name as a sound file; files that are not on the disc.
+comparison; files that are not on the disc; voices longer than the clip they replace.
 
 ## First mod with code
 

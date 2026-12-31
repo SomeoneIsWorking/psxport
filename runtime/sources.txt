@@ -76,6 +76,7 @@ runtime/psx/mods/disc_edits.cpp # the mods' changes laid over the disc as it is 
 runtime/psx/mods/changed_code.cpp # the guest functions a mod changes
 runtime/psx/mods/player_mod.cpp # one mod: its manifest, texts and letters
 runtime/psx/mods/player_mods.cpp # the player's mods folder and what counts now
+runtime/psx/mods/voice_clips.cpp # mods' sounds in place of the disc's streamed clips
 runtime/psx/mods/mod_maker.cpp # a mod made from an author's changed disc
 runtime/psx/mods/pack_files.cpp # a pack's files, in a folder or a .zip
 runtime/psx/mods/texture_pack.cpp # the emulators' texture packs by their file names

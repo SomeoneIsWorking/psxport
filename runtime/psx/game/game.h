@@ -34,6 +34,7 @@
 #include "picture_warnings.h"
 #include "platform_hle.h"
 #include "player_mods.h"
+#include "voice_clips.h"
 #include "presets.h"
 #include "quick_save.h"
 #include "repl.h"
@@ -112,6 +113,7 @@ public:
   psx::mods::VisualPack visualPack;        // the player's texture and model packs, while Mods::visualPacks is on
   psx::mods::HdTextures hdTextures{*this}; // the texture packs made for emulators the player chose (plan 0319)
   psx::mods::PlayerMods playerMods{*this}; // the mods in the player's mods folder (plan 0329)
+  psx::mods::VoiceClips voiceClips{*this}; // their sounds in place of the clips the disc streams
   // A resume replay or a selector scene on its way: the pacer does not sleep, movies run uncapped, audio is dropped.
   bool fastForwarding() const {
     return reachingScene || posing || pad.fastForwarding();

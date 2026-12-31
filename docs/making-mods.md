@@ -64,6 +64,16 @@ A letter is one byte of the game's font. `"\u0005"` writes the byte 5, for games
 - `cells`: a letter the game's font has, and the new one drawn in its place. `texts.json` may then use the new letter as such. Tomba! 2 draws `l`, `*` and `\`
   as other signs, so leave those three alone.
 
+## Voices
+
+`voices/<name>.wav` plays in place of a clip the game streams from its disc: speech, and in some games music. Any .wav will do; it is heard for as long as the
+clip it replaces, so a longer one is cut off.
+
+To learn the names, make a folder `heard` in the mods folder (the Mods page opens it) and play: every clip that starts is written there as `<name>.wav`. Words
+may follow the name: `voices/1a2b3c4d charles greets.wav`. Take the `heard` folder away when done; what is in it is the game's and must not go into a mod.
+
+A clip has the same name on every disc that has the same recording. The sound of movies and short sound effects cannot be replaced this way.
+
 ## Changes made on a disc
 
 Many mods begin as a changed copy of the game: a translation with new voices, for example. The port makes a mod of such a copy:
@@ -81,7 +91,7 @@ nothing of the original goes into the mod. The first disc has to be the original
 - A file that was packed anew, such as a compressed archive, comes out nearly whole. Change such a file by its pictures or texts where possible.
 - Where a changed function of the game has a port version of its own, the game's changed one is used, without the port's improvements to it.
 
-Tomba! 2 takes such mods, and mods with texts in `game`. The other games take pictures, `port` texts and letters.
+Tomba! 2 takes such mods, and mods with texts in `game`. The other games take pictures, voices, `port` texts and letters.
 
 ## Values
 
@@ -95,7 +105,7 @@ Tomba! 2 takes such mods, and mods with texts in `game`. The other games take pi
 
 ## Trying it
 
-Pictures, `port` texts, letters and values change as the mod is turned on or off. A mod with changes to the disc or with `game` texts counts from the next start of
+Pictures, voices, `port` texts, letters and values change as the mod is turned on or off. A mod with changes to the disc or with `game` texts counts from the next start of
 the game; the Mods page has a row for that. Where two mods change the same thing, the one that comes first on that page wins. Two mods that change the same bytes of
 the disc cannot both be on.
 

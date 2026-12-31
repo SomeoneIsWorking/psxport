@@ -5,6 +5,7 @@
 //   texts.json     {"port": {"<the port's text>": "<new>"}, "game": {"<file on the disc>": {"<its text>": "<new>"}}}
 //   letters.json   {"font": "<file>" or "disc", "words": "<file>", "cells": {"<the game's letter>": "<new letter>"}}
 //   disc/<file on the disc>.edit   what `--make-mod` found changed in it (FileEdits)
+//   voices/<the clip's name>....wav   a sound in place of a clip streamed from the disc (VoiceClips)
 //   any picture named as texture packs name them (TexturePack)
 //
 // A mod comes from a stranger: it holds data only, nothing in it is run, and every size and place in it is checked.
@@ -84,6 +85,11 @@ public:
     return letters_;
   }
   [[nodiscard]] std::optional<double> value(std::string_view name) const;
+  [[nodiscard]] bool hasVoices() const {
+    return !voices_.empty();
+  }
+  // Its .wav for the clip `name`; null when it has none.
+  [[nodiscard]] std::optional<std::vector<std::uint8_t>> voice(std::string_view name) const;
   // Whether it brings pictures (TexturePack).
   [[nodiscard]] bool pictures() const {
     return pictures_;
@@ -114,6 +120,7 @@ private:
   std::map<std::string, Texts> gameTexts_; // by DiscEdits::key
   Letters letters_;
   std::vector<std::pair<std::string, std::size_t>> edited_; // DiscEdits::key and the file in files_
+  std::map<std::string, std::size_t, std::less<>> voices_; // by the clip's name, the file in files_
   bool pictures_ = false;
 };
 

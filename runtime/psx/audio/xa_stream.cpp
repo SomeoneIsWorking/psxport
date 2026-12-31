@@ -16,9 +16,11 @@ namespace psx::audio {
 void XaStream::reset() {
   psx::cd::Disc *const wiredDisc = disc;
   const psx::cd::CdController *const wiredDrive = drive;
+  XaReplacement *const wiredReplacement = replacement;
   *this = XaStream{};
   disc = wiredDisc;
   drive = wiredDrive;
+  replacement = wiredReplacement;
 }
 
 void XaStream::bindSamplePull() {
@@ -139,8 +141,8 @@ int XaStream::decodeNextSector() {
 int XaStream::pushAudioSector(const uint8_t *raw, uint32_t drive_lba) {
   push_mode = 1;
   const uint32_t backlog = wr - static_cast<uint32_t>(rd);
-  if (backlog >= kXaRingFrames - kXaMaxSectorFrames) {
-    const uint32_t dropped = backlog - (kXaRingFrames - kXaMaxSectorFrames);
+  if (backlog >= kXaRingFrames - XaReplacement::kMostFrames) {
+    const uint32_t dropped = backlog - (kXaRingFrames - XaReplacement::kMostFrames);
     rd = static_cast<double>(static_cast<uint32_t>(rd) + dropped);
     const uint32_t streak = ++overflow_streak;
     if ((streak & (streak - 1)) == 0) {
@@ -158,8 +160,12 @@ int XaStream::pushAudioSector(const uint8_t *raw, uint32_t drive_lba) {
 }
 
 int XaStream::decodeAndStoreSector(const uint8_t *raw, uint32_t drive_lba) {
-  int16_t pcm[std::size_t{kXaMaxSectorFrames} * 2];
-  const XaFormat format = decodeXaSector(raw, pcm, hist);
+  int16_t pcm[std::size_t{XaReplacement::kMostFrames} * 2];
+  XaFormat format = decodeXaSector(raw, pcm, hist);
+  if (replacement != nullptr) {
+    const XaSpan span = end_lba != 0 && push_mode == 0 ? XaSpan{clip_start, end_lba} : XaSpan{};
+    format = replacement->replace(raw, drive_lba, span, format, pcm).value_or(format);
+  }
   const psx::cd::SectorSubheader header = psx::cd::sectorSubheader(raw);
   src_freq = format.rate;
   for (int i = 0; i < format.frames; i++) {

@@ -165,6 +165,7 @@ void PlayerMods::changed() {
     }
   }
   game_.hdTextures.useMods(std::move(pictures));
+  game_.voiceClips.renew();
 }
 
 void PlayerMods::save() const {
@@ -394,6 +395,21 @@ ChangedCode PlayerMods::changedCode(std::string_view path, std::uint32_t fileAt,
   const psx::cd::Disc::Original plain(game_.disc);
   psx::cd::readDiscFile(game_.disc, std::string(path).c_str(), original);
   return {*edits_, std::string(path), std::move(original), fileAt, base};
+}
+
+bool PlayerMods::hasVoices() const {
+  return std::ranges::any_of(entries_, [](const Entry &entry) {
+    return entry.counts() && entry.mod->hasVoices();
+  });
+}
+
+std::optional<std::vector<std::uint8_t>> PlayerMods::voice(std::string_view name) const {
+  for (const Entry &entry : entries_) {
+    if (std::optional<std::vector<std::uint8_t>> sound = entry.counts() ? entry.mod->voice(name) : std::nullopt) {
+      return sound;
+    }
+  }
+  return std::nullopt;
 }
 
 std::string PlayerMods::inMachine() const {

@@ -86,6 +86,7 @@ void Game::wireRuntimeMembers() {
   cdc.xa = &xa;
   xa.drive = &cdc;
   xa.disc = &disc;
+  xa.replacement = &voiceClips;
 
   // Factories receive a fully wired Game; the session first, so the products can reach it.
   sessionState = runtime.createSession(*this);

@@ -19,6 +19,8 @@ namespace {
 
 constexpr std::string_view kDiscFolder = "disc/";
 constexpr std::string_view kEditEnding = ".edit";
+constexpr std::string_view kVoicesFolder = "voices/";
+constexpr std::size_t kClipName = 8; // letters
 constexpr std::size_t kMostNotes = 8;
 
 std::string textOf(const lucent::json::Value &root, std::string_view key) {
@@ -266,9 +268,20 @@ void PlayerMod::listFiles() {
     if (name.starts_with(kDiscFolder) && name.ends_with(kEditEnding)) {
       name.remove_prefix(kDiscFolder.size());
       edited_.emplace_back(DiscEdits::key(name.substr(0, name.size() - kEditEnding.size())), i);
+    } else if (name.starts_with(kVoicesFolder)) {
+      const std::string file = lucent::text::ascii_lower(name.substr(name.rfind('/') + 1));
+      if (file.size() > kClipName && file.ends_with(".wav")) {
+        voices_.emplace(file.substr(0, kClipName), i);
+      }
     }
   }
   pictures_ = !TexturePack(path_).images().empty();
+}
+
+std::optional<std::vector<std::uint8_t>> PlayerMod::voice(std::string_view name) const {
+  const auto at = voices_.find(name);
+  std::string error;
+  return at != voices_.end() ? files_->read(at->second, error) : std::nullopt;
 }
 
 std::string PlayerMod::misfit(std::string_view serial, std::string_view slug, std::string_view version) const {

@@ -120,6 +120,7 @@ title answers there. A hop with no title entry runs on the framework alone.
 | 3 | `PlayerMods::changedCode` → `psx/mods/changed_code.cpp:ChangedCode::function` — a guest function a mod changes runs as changed: the title leaves out its native version | asks it where it binds overrides |
 | 4 | `PlayerMods::text`, `value`, `fonts` — the port's own words, a title's numbers and the letters, live | uses them where it draws |
 | 5 | `psx/mods/hd_textures.cpp:HdTextures::useMods` → `psx/present/texture_replacements.*` — the mods' pictures, live | |
+| 5a | `psx/audio/xa_stream.cpp:XaStream::decodeAndStoreSector` → `psx/mods/voice_clips.cpp:VoiceClips::replace` — the mods' voices, live | |
 | 6 | `ui/player_mod_rows.cpp:PlayerModRows` — the Mods page; the restart row ends the session with `TitleSession::End::Restart` | a `player_mods` row in `menu.rml` |
 | 7 | `psx/state/quick_save.cpp` — a quick save names the mods it was made with and loads only with them | |
 | 8 | `psx/mods/mod_maker.cpp:makeMod` — `--make-mod <original> <changed> <folder>` | |

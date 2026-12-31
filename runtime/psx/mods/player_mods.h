@@ -91,13 +91,18 @@ public:
   // The file `path` with its bytes from `fileAt` at guest address `base`, for the natives a title leaves out.
   [[nodiscard]] ChangedCode changedCode(std::string_view path, std::uint32_t fileAt, std::uint32_t base);
 
+  // Where the player's mods lie.
+  [[nodiscard]] std::optional<std::filesystem::path> folder() const;
+  [[nodiscard]] bool hasVoices() const;
+  // The .wav a mod has for the clip `name` (VoiceClips).
+  [[nodiscard]] std::optional<std::vector<std::uint8_t>> voice(std::string_view name) const;
+
   // The mods whose disc changes are in this session, one a line: what a saved state was made with.
   [[nodiscard]] std::string inMachine() const;
   // The mods that count, for a bug report; empty for none.
   [[nodiscard]] std::string described() const;
 
 private:
-  [[nodiscard]] std::optional<std::filesystem::path> folder() const;
   void list();
   void layOver();
   void save() const;

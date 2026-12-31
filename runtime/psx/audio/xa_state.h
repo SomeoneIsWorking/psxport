@@ -3,6 +3,7 @@
 #pragma once
 #include "xa_adpcm.h"
 
+#include <optional>
 #include <stdint.h>
 
 namespace psx::cd {
@@ -15,9 +16,28 @@ namespace psx::audio {
 // About 1.7 s of 37800 Hz audio, to absorb drive burst jitter.
 inline constexpr uint32_t kXaRingFrames = 65536;
 
+// The clip a sector belongs to, first and last sector; both 0 when only the drive knows where it ends.
+struct XaSpan {
+  uint32_t begin = 0;
+  uint32_t end = 0;
+  bool operator==(const XaSpan &) const = default;
+};
+
+// Another sound in place of what the disc has.
+class XaReplacement {
+public:
+  // A sector's frames at the slowest rate, given at kXaDefaultRateHz instead.
+  static constexpr int kMostFrames = kXaMaxSectorFrames * 2;
+
+  virtual ~XaReplacement() = default;
+  // The frames that stand in for the sector `raw` of `format` at `lba`, stereo pairs in `out`; null for its own.
+  virtual std::optional<XaFormat>
+  replace(const uint8_t *raw, uint32_t lba, const XaSpan &span, XaFormat format, int16_t *out) = 0;
+};
+
 class XaStream {
 public:
-  // Power-on defaults; keeps the disc and drive wiring.
+  // Power-on defaults; keeps what is wired to it.
   void reset();
   void bindSamplePull();
   void releaseSamplePull() const;
@@ -60,6 +80,7 @@ public:
   uint32_t held_pulls = 0; // push mode: pulls answered with silence while not primed
   psx::cd::Disc *disc = nullptr;
   const psx::cd::CdController *drive = nullptr;
+  XaReplacement *replacement = nullptr;
 
 private:
   inline static XaStream *bound_ = nullptr;
