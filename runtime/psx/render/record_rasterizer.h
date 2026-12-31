@@ -315,12 +315,14 @@ private:
   struct Pipelines {
     SDL_GPUGraphicsPipeline *plain = nullptr;
     SDL_GPUGraphicsPipeline *slot = nullptr;
+    SDL_GPUGraphicsPipeline *slotUncover = nullptr; // where it painted over ground cover, the cover's depth goes
     SDL_GPUGraphicsPipeline *groupTest = nullptr;
     SDL_GPUGraphicsPipeline *groupMark = nullptr;
     SDL_GPUGraphicsPipeline *object = nullptr;
     SDL_GPUGraphicsPipeline *objectAmidCover = nullptr; // over ground cover, at its true depth
     SDL_GPUGraphicsPipeline *modelTest = nullptr;
     SDL_GPUGraphicsPipeline *modelPaint = nullptr;
+    SDL_GPUGraphicsPipeline *modelUncover = nullptr; // as slotUncover, leaving the Model's own depth
     SDL_GPUGraphicsPipeline *modelMark = nullptr;
     SDL_GPUGraphicsPipeline *modelClear = nullptr;
     SDL_GPUGraphicsPipeline *tested = nullptr;

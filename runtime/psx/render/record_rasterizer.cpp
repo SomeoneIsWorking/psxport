@@ -361,6 +361,16 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
                   SDL_GPU_STENCILOP_REPLACE);
   const RenderDevice::DepthTarget marks = withStencil(
       depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true), SDL_GPU_COMPAREOP_EQUAL, SDL_GPU_STENCILOP_ZERO);
+  // What paints over ground cover takes the cover's depth away with its colour: a blade left there unseen would keep
+  // the nearer ground from covering what was painted.
+  const RenderDevice::DepthTarget slotUncovers = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
+                                                             SDL_GPU_COMPAREOP_EQUAL,
+                                                             SDL_GPU_STENCILOP_ZERO,
+                                                             {.compare = kModelBits, .write = kModelBits});
+  const RenderDevice::DepthTarget modelUncovers = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
+                                                              SDL_GPU_COMPAREOP_EQUAL,
+                                                              SDL_GPU_STENCILOP_ZERO,
+                                                              {.write = kModelBits});
   // An Object's depth is no Model's: it leaves 0. It paints over all but ground cover; amid that each of its parts
   // tests at its true depth and leaves it, the pixel still cover's to what comes after.
   const RenderDevice::DepthTarget covers = withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_ALWAYS, true),
@@ -397,6 +407,8 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
   noColour.enable_color_write_mask = true;
   noColour.color_write_mask = 0;
   pipelines.slot = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &slot, fetches_);
+  pipelines.slotUncover =
+      device_.makePipeline(kRecordVertex, fragment, kVramFormat, &noColour, nullptr, &slotUncovers, fetches_);
   pipelines.groupTest = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &tests, fetches_);
   pipelines.groupMark =
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &marks, fetches_);
@@ -407,6 +419,8 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
       device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &modelTests, fetches_);
   pipelines.modelPaint =
       device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &modelPaints, fetches_);
+  pipelines.modelUncover = device_.makePipeline(
+      kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &modelUncovers, fetches_);
   pipelines.modelMark =
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &leaves, fetches_);
   pipelines.modelClear =
@@ -419,12 +433,14 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
 void RecordRasterizer::release(Pipelines &pipelines) {
   for (SDL_GPUGraphicsPipeline **pipeline : {&pipelines.plain,
                                              &pipelines.slot,
+                                             &pipelines.slotUncover,
                                              &pipelines.groupTest,
                                              &pipelines.groupMark,
                                              &pipelines.object,
                                              &pipelines.objectAmidCover,
                                              &pipelines.modelTest,
                                              &pipelines.modelPaint,
+                                             &pipelines.modelUncover,
                                              &pipelines.modelMark,
                                              &pipelines.modelClear,
                                              &pipelines.tested}) {
@@ -1568,8 +1584,9 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
     work_.shadedPixels += marks ? 0 : pixels;
   };
   // The open depth group's tested stretches whose depth is not yet marked. A group's members share no sample and a
-  // slot run touches neither depth nor stencil, so its marks wait until its last test: before a sync, another group,
-  // an Object or Model run, or the pass end. Every set's groupMark is the same depth-mark pipeline.
+  // slot run touches neither depth nor stencil but where ground cover lies, so its marks wait until its last test:
+  // before a sync, another group, an Object or Model run, a slot run over cover, or the pass end. Every set's groupMark
+  // is the same depth-mark pipeline.
   SDL_GPUGraphicsPipeline *const groupMark = sets_.front().groupMark;
   std::optional<std::uint32_t> markGroup;
   marks_.clear();
@@ -1620,6 +1637,11 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | key.run));
       draw(set->modelTest, run, end, false);
       draw(set->modelPaint, run, end, false);
+      if (!plan.covers.empty()) {
+        SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | gpu::kCoverId));
+        draw(set->modelUncover, run, end, true);
+        SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(kPassed | key.run));
+      }
       draw(set->modelMark, run, end, true);
       draw(set->modelClear, run, end, true);
     } else if ((key.flags & gpu::kOpDepthObject) != 0u) {
@@ -1648,6 +1670,12 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       }
     } else {
       draw(set->slot, run, end, false);
+      // A blend leaves the cover seen through it.
+      if (!plan.covers.empty() && !key.reads) {
+        flushMarks();
+        SDL_SetGPUStencilReference(pass, static_cast<std::uint8_t>(gpu::kCoverId));
+        draw(set->slotUncover, run, end, true);
+      }
     }
     run = end;
   }

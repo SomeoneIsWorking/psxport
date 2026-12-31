@@ -718,7 +718,8 @@ CPU picks patches; it never sees a far blade.
 - **Depth.** A blade tests and leaves true depth and marks its pixels `gpu::kCoverId` in the stencil. Terrain after it
   tests that depth, so the lawn needs no bin of its own. An Object run, which paints over by slot order, is drawn twice
   while a plan holds cover: as ever where no blade stands, and by its parts' true depth where one does, so an actor
-  stands in the grass. Translucent ground marked `DepthTest::testsGlass` tints only what lies behind it.
+  stands in the grass. Translucent ground marked `DepthTest::testsGlass` tints only what lies behind it. A slot draw or a Model that paints over a blade
+  takes the blade's depth away too, so the nearer ground after it still covers what it painted (issue 0340).
 - **Shadows.** The title places casting blades near the camera as `ShadowMesh`es. Placements that share a transform are
   one indirect draw a cascade.
 
