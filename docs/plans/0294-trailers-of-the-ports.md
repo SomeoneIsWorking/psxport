@@ -18,6 +18,8 @@ Player reports and defects go before it.
 - It is looked at as a viewer sees it before it goes up. Uploaded unlisted, public only when YouTube's copyright check is clean. A refused
   game is left out: a strike would hit the whole channel.
 - Then it opens the game's README.
+- The guide is the `trailer` skill (re-harness). Words on screen that read like a tutorial have no place in a trailer (user, 2026-12-31):
+  Spyro's cut made before the guide is checked against it, lines and shots, before it is uploaded.
 
 Asked for again on 2026-12-31. Started that day: all PS1 trailers new, without music, each showing everything its README lists. Spyro first, for the
 style; then Crash, Spider-Man, Vagrant Story, Crash Bash, CTR, Mega Man X4, Tekken 3 and C-12. Toy Story 2 waits for its aiming mode (its plan 0079),
