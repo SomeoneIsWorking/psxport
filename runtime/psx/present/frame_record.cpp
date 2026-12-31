@@ -482,7 +482,7 @@ void writeEntry(BlobWriter &out, const ShadowSceneRef &scene) {
   }
 }
 
-// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyEntry, FlameShade).
+// An entry that is its floats (SurfaceScene, SurfacePolygon, SkyEntry, FlameShade, LavaShade).
 template <typename T>
   requires requires(const T &entry) { T::fromFloats(entry.floats()); }
 void writeEntry(BlobWriter &out, const T &entry) {
@@ -568,6 +568,11 @@ std::optional<RecordEntry> readEntry(BlobReader &in) {
       return std::nullopt;
     }
     return readFloats<FlameShade>(in);
+  case 13:
+    if (in.sectionLayout() < kGpuLayoutLavaShade) {
+      return std::nullopt;
+    }
+    return readFloats<LavaShade>(in);
   default:
     return std::nullopt;
   }

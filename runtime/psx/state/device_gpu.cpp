@@ -19,8 +19,9 @@
 namespace psx::state {
 namespace {
 
-constexpr std::uint8_t kGpuLayoutVersion = present::kGpuLayoutWholeCover;
-// Layout 15 lacks the host packets' margins-only flag; it loads with the flag clear. Layout 16 holds no FlameShade.
+constexpr std::uint8_t kGpuLayoutVersion = present::kGpuLayoutLavaShade;
+// Layout 15 lacks the host packets' margins-only flag; it loads with the flag clear. Layout 16 holds no FlameShade,
+// layout 18 no LavaShade.
 constexpr std::uint8_t kGpuOldestLayout = 15;
 
 void writeMargins(psx::platform::BlobWriter &out, const present::HorizontalMargins &margins) {

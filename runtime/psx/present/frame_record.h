@@ -109,6 +109,8 @@ inline constexpr std::uint8_t kGpuLayoutMarginsOnly = 16;
 inline constexpr std::uint8_t kGpuLayoutFlameShade = 17;
 // The gpu state layout from which a record holds no cover runs (CoverScene draws the whole view).
 inline constexpr std::uint8_t kGpuLayoutWholeCover = 18;
+// The gpu state layout that first saves LavaShade entries.
+inline constexpr std::uint8_t kGpuLayoutLavaShade = 19;
 
 struct DrawPrimitive {
   PrimitiveKind kind = PrimitiveKind::Polygon;
@@ -474,6 +476,47 @@ struct FlameShade {
   bool operator==(const FlameShade &) const = default;
 };
 
+// Host-only (gpu::HostEntryWords): the next polygon, a triangle whose three corners have a depth, is lava record.frag
+// draws itself (gpu::RecordOpKind::Lava), opaque and in its slot. Its pattern lies on the ground: a corner's x and z
+// say where, in pattern tiles, and each of its pixels takes its own place between them in perspective.
+struct LavaShade {
+  struct Corner {
+    float x = 0.0F;
+    float z = 0.0F;
+    float light = 1.0F; // 0 black, 1 its full colour
+    bool operator==(const Corner &) const = default;
+  };
+  std::array<Corner, 3> corners{};
+  std::uint32_t tick = 0; // the title's logic frames, and the share of the next that has passed: it scrolls one tile
+  float share = 0.0F;     // along z in 64 and never repeats
+  std::array<std::uint32_t, 3> ramp{}; // its colours dark, middle and bright, each 0xBBGGRR
+
+  static constexpr std::size_t kFloats = 14;
+  [[nodiscard]] std::array<float, kFloats> floats() const {
+    std::array<float, kFloats> f{};
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      f.at(i * 3) = corners.at(i).x;
+      f.at((i * 3) + 1) = corners.at(i).z;
+      f.at((i * 3) + 2) = corners.at(i).light;
+      f.at(11 + i) = std::bit_cast<float>(ramp.at(i));
+    }
+    f[9] = std::bit_cast<float>(tick);
+    f[10] = share;
+    return f;
+  }
+  [[nodiscard]] static LavaShade fromFloats(const std::array<float, kFloats> &f) {
+    LavaShade lava;
+    lava.tick = std::bit_cast<std::uint32_t>(f[9]);
+    lava.share = f[10];
+    for (std::size_t i = 0; i < lava.corners.size(); ++i) {
+      lava.corners.at(i) = {.x = f.at(i * 3), .z = f.at((i * 3) + 1), .light = f.at((i * 3) + 2)};
+      lava.ramp.at(i) = std::bit_cast<std::uint32_t>(f.at(11 + i));
+    }
+    return lava;
+  }
+  bool operator==(const LavaShade &) const = default;
+};
+
 // The record's SkyScene as an entry. The scene is kilobytes, and every entry of a record takes the variant's size, so
 // it is held by reference: a record's draw primitives stay small to append and copy.
 struct SkyEntry {
@@ -521,7 +564,8 @@ using RecordEntry = std::variant<DrawPrimitive,
                                  SkyEntry,
                                  CoverScene,
                                  Recolour,
-                                 FlameShade>;
+                                 FlameShade,
+                                 LavaShade>;
 
 // The OT walk reached the head of `slot` when the record held `entry` entries, with the device under
 // `state`. `descending` says the walk visits the slot's table from high bucket indices to low.

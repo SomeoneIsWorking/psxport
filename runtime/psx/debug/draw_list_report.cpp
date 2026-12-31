@@ -222,6 +222,12 @@ std::string entryJson(const Writers &writers,
                                 e.up[0],
                                 e.up[1],
                                 hex(e.seed));
+        } else if constexpr (std::is_same_v<T, psx::present::LavaShade>) {
+          return lucent::format("{{\"i\":{},\"type\":\"lava\",\"corner\":[{},{}],\"tick\":{}}}",
+                                index,
+                                e.corners[0].x,
+                                e.corners[0].z,
+                                e.tick);
         } else if constexpr (std::is_same_v<T, psx::present::Recolour>) {
           return lucent::format(
               "{{\"i\":{},\"type\":\"recolour\",\"rect\":[{},{},{},{}]}}", index, e.x, e.y, e.width, e.height);

@@ -29,7 +29,8 @@ namespace psx::gpu {
 inline constexpr int kRecordOpWords = 28;
 using RecordOp = std::array<std::uint32_t, kRecordOpWords>;
 
-// A Sky op is a triangle of a SkyShade's polygons; a Flame op a triangle of a FlameShade's polygon.
+// A Sky op is a triangle of a SkyShade's polygons; a Flame op a triangle of a FlameShade's polygon; a Lava op a
+// LavaShade's triangle.
 enum class RecordOpKind : std::uint8_t {
   Triangle = 0,
   Sprite = 1,
@@ -39,7 +40,8 @@ enum class RecordOpKind : std::uint8_t {
   Upload = 5,
   Recolour = 6,
   Sky = 7,
-  Flame = 8
+  Flame = 8,
+  Lava = 9
 };
 
 // RecordOp word indices.
@@ -110,6 +112,19 @@ enum RecordFlameField : std::uint8_t {
   kFlameLife = 8,
   kFlameRamp = 9,
   kFlameForm = 12,
+};
+
+// A Lava op's words (present::LavaShade), floats as bits: its place across and along the pattern and its light, each
+// over depth, and one over depth, each a plane a + b * x + c * y over VRAM-space native pixels (three words a plane);
+// its tick, its share and its three colours.
+enum RecordLavaField : std::uint8_t {
+  kLavaX = 1,
+  kLavaZ = 4,
+  kLavaLight = 7,
+  kLavaNearness = 10,
+  kLavaTick = 13,
+  kLavaShare = 14,
+  kLavaRamp = 15,
 };
 
 // A Recolour op's words (present::Recolour): its nine weights, then its shift.

@@ -13,6 +13,7 @@
 // RECORD_SKY: Sky ops alone (present::SkyShade): a gradient and the sun along each pixel's view ray, under the record's
 // cloud puffs, and below the horizon its sea (present::SkyScene), dithered to 15 bits.
 // RECORD_FLAME: Flame ops alone (present::FlameShade): fire shaded from noise in its own space, added onto the target.
+// RECORD_LAVA: Lava ops alone (present::LavaShade): lava shaded from noise that lies on its ground.
 // RECORD_DEPTH_MARK: a depth group's or Model's mark, only the polygon's coverage and its moved-back depth (see main).
 // Every other depth-tested draw tests and writes the 1/z record.vert interpolates, so it keeps early depth testing.
 
@@ -1002,6 +1003,105 @@ void main() {
     }
     uvec3 sum = min(((uvec3(dst) >> uvec3(0u, 5u, 10u)) & 0x1Fu) + added, uvec3(31u));
     write(packChannels(sum) | ((flags & kOpMaskSet) != 0u ? 0x8000u : 0u));
+}
+#elif defined(RECORD_LAVA)
+float lavaWord(uint index) { return uintBitsToFloat(word(index)); }
+
+// A plane of the op (RecordLavaField) at `at`.
+float lavaPlane(uint index, vec2 at) {
+    return lavaWord(index) + dot(vec2(lavaWord(index + 1u), lavaWord(index + 2u)), at);
+}
+
+// A lattice point's value for `seed`, -0.5..0.5, from integers alone so every GPU agrees; the lattice wraps at 65536.
+float lavaHash(ivec3 cell, uint seed) {
+    uvec3 c = uvec3(cell) & 0xFFFFu;
+    uint h = (c.x * 0x8DA6B343u) ^ (c.y * 0xD8163841u) ^ (c.z * 0x9E3779B1u) ^ (seed * 0xCB1AB31Fu);
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return float(h >> 8) * (1.0 / 16777216.0) - 0.5;
+}
+
+// How strong each size of shape is: fitted, with the rest of the pattern's numbers, to Tomba! 2's eight lava pictures.
+const float kLavaStrength[8] = float[](1.0, 0.72, 0.4, 0.2, 0.1, 0.05, 0.025, 0.0125);
+
+float lavaLayer(ivec3 cell, vec2 w, uint seed) {
+    return mix(mix(lavaHash(cell, seed), lavaHash(cell + ivec3(1, 0, 0), seed), w.x),
+               mix(lavaHash(cell + ivec3(0, 1, 0), seed), lavaHash(cell + ivec3(1, 1, 0), seed), w.x), w.y);
+}
+
+// Smooth noise at `place` (pattern tiles) with `size` lattice points a tile, turned by `turn`, that becomes another in
+// 1 / `pace` ticks while it scrolls a tile along z in 64. How far the ticks took it is counted in 65536ths of a lattice
+// step, so it moves as evenly after hours as at the start.
+float lavaNoise(vec2 place, float size, float turn, float pace, uint seed, uint tick, float share) {
+    float c = cos(turn);
+    float s = sin(turn);
+    vec3 pitch = round(vec3(vec2(-s, c) * size / 64.0, pace) * 65536.0);
+    ivec3 gone = ivec3(pitch) * int(tick);
+    vec3 q = vec3(vec2(place.x * c - place.y * s, place.x * s + place.y * c) * size, 0.0) +
+             (vec3(gone & 0xFFFF) + pitch * share) / 65536.0;
+    vec3 whole = floor(q);
+    vec3 f = q - whole;
+    ivec3 cell = ivec3(whole) + (gone >> 16);
+    vec2 w = f.xy * f.xy * f.xy * (f.xy * (f.xy * 6.0 - 15.0) + 10.0);
+    return mix(lavaLayer(cell, w, seed), lavaLayer(cell + ivec3(0, 0, 1), w, seed), f.z * f.z * (3.0 - 2.0 * f.z));
+}
+
+void main() {
+    op = v_info.x;
+    S = params.plane.x;
+    ivec2 target = ivec2(gl_FragCoord.xy);
+    uint flags = v_op.x;
+    if ((flags & kOpMaskCheck) != 0u) {
+#ifdef RECORD_FETCH
+        uint dst = halfword(subpassLoad(u_targetNow).rg);
+#else
+        uint dst = halfword(texelFetch(u_target, target, 0).rg);
+#endif
+        if ((dst & 0x8000u) != 0u) {
+            discard;
+        }
+    }
+    vec2 at = (vec2(target + params.plane.yz * S) + 0.5) / float(S);
+    vec2 across = vec2(1.0 / float(S), 0.0);
+    float depth = 1.0 / max(lavaPlane(kLavaNearness, at), 1.0e-9);
+    vec2 place = vec2(lavaPlane(kLavaX, at), lavaPlane(kLavaZ, at)) * depth;
+    // How far the next pixels lie on the pattern: what is finer than a pixel is left out before it can shimmer.
+    vec2 nextX = vec2(lavaPlane(kLavaX, at + across), lavaPlane(kLavaZ, at + across)) /
+                 max(lavaPlane(kLavaNearness, at + across), 1.0e-9) - place;
+    vec2 nextY = vec2(lavaPlane(kLavaX, at + across.yx), lavaPlane(kLavaZ, at + across.yx)) /
+                 max(lavaPlane(kLavaNearness, at + across.yx), 1.0e-9) - place;
+    float span = 0.7 * max(length(nextX), length(nextY));
+    uint tick = word(kLavaTick);
+    float share = lavaWord(kLavaShare);
+    // Larger shapes pull the smaller ones along.
+    place += 0.05 * vec2(lavaNoise(place, 4.3, 0.9, 0.1, 21u, tick, share),
+                         lavaNoise(place, 4.3, 2.1, 0.1, 22u, tick, share));
+    // Eight sizes of shapes, each about half the one before; the finer change the faster.
+    float sum = 0.0;
+    float size = 3.9;
+    float pace = 0.115;
+    for (uint octave = 0u; octave < 8u; octave++) {
+        float kept = kLavaStrength[octave] * (1.0 - smoothstep(0.5, 1.0, span * size));
+        if (kept <= 0.0) {
+            break;
+        }
+        sum += kept * lavaNoise(place, size, 0.6 * float(octave) + 0.3, pace, octave + 1u, tick, share);
+        size *= 2.03;
+        pace *= 1.35;
+    }
+    // As much of each brightness as Tomba! 2's eight pictures hold (0 dark, 15.5 bright).
+    sum = clamp(sum, -0.74, 0.74);
+    float level = clamp(7.67 + sum * (16.2 + sum * (1.75 - 8.36 * sum)), 0.0, 15.5) / 7.75;
+    vec3 dark = flatColour(word(kLavaRamp));
+    vec3 middle = flatColour(word(kLavaRamp + 1u));
+    vec3 bright = flatColour(word(kLavaRamp + 2u));
+    vec3 colour = level < 1.0 ? mix(dark, middle, level) : mix(middle, bright, level - 1.0);
+    colour *= clamp(lavaPlane(kLavaLight, at) * depth, 0.0, 1.0);
+    colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
+    write((pack(min(colour, vec3(255.0))) & 0x7FFFu) | ((flags & kOpMaskSet) != 0u ? 0x8000u : 0u));
 }
 #elif defined(RECORD_OPAQUE)
 // An op that can never discard (RecordRasterizer, needsDiscard): a fill, or an untextured triangle, sprite or line

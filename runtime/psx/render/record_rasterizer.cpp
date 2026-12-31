@@ -33,6 +33,8 @@ constexpr ShaderCode kRecordSkyFragment{
     spv_g_record_sky_frag, spv_g_record_sky_frag_len, {7, 1, 3}, PSXPORT_MSL(record_sky_frag)};
 constexpr ShaderCode kRecordFlameFragment{
     spv_g_record_flame_frag, spv_g_record_flame_frag_len, {7, 1, 3}, PSXPORT_MSL(record_flame_frag)};
+constexpr ShaderCode kRecordLavaFragment{
+    spv_g_record_lava_frag, spv_g_record_lava_frag_len, {7, 1, 3}, PSXPORT_MSL(record_lava_frag)};
 // A mark: coverage and the moved-back depth alone, for a depth group or Model draw that writes no colour where the
 // test draw already passed (stencil), so it never samples a texel or reads the target; both pipeline sets share it.
 constexpr ShaderCode kRecordDepthMarkFragment{
@@ -58,6 +60,8 @@ constexpr ShaderCode kRecordFetchSkyFragment{
     spv_g_record_fetch_sky_frag, spv_g_record_fetch_sky_frag_len, {7, 1, 3}, PSXPORT_MSL(record_fetch_sky_frag)};
 constexpr ShaderCode kRecordFetchFlameFragment{
     spv_g_record_fetch_flame_frag, spv_g_record_fetch_flame_frag_len, {7, 1, 3}, PSXPORT_MSL(record_fetch_flame_frag)};
+constexpr ShaderCode kRecordFetchLavaFragment{
+    spv_g_record_fetch_lava_frag, spv_g_record_fetch_lava_frag_len, {7, 1, 3}, PSXPORT_MSL(record_fetch_lava_frag)};
 
 // The record fragment shader `device` draws with: the in-pass reading one where it fetches its target. Depth-tested
 // draws use it too: the hardware interpolates their depth (record.vert), so only a mark writes it.
@@ -76,6 +80,8 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
       return kRecordFetchSkyFragment;
     case RecordShader::Flame:
       return kRecordFetchFlameFragment;
+    case RecordShader::Lava:
+      return kRecordFetchLavaFragment;
     case RecordShader::Full:
       break;
     }
@@ -94,6 +100,8 @@ const ShaderCode &recordFragment(bool fetch, RecordShader shader) {
     return kRecordSkyFragment;
   case RecordShader::Flame:
     return kRecordFlameFragment;
+  case RecordShader::Lava:
+    return kRecordLavaFragment;
   case RecordShader::Full:
     break;
   }
@@ -279,10 +287,11 @@ bool readsTarget(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shap
          static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask) == gpu::RecordOpKind::Recolour;
 }
 
-// The record.frag variant the op needs: the sky one for a Sky op, the flame one for a Flame op; the full one for a
-// copy, an upload, a recolour, a surface, or texels from the read-back (a capture or, with kOpCanvasTexels, a canvas)
-// or the outline atlas; the opaque one for an op that can never discard (no texel that may be transparent, no mask
-// test, no skipped rows); the triangle or sprite one for the other triangles and sprites; the lean one for the rest.
+// The record.frag variant the op needs: the sky one for a Sky op, the flame one for a Flame op, the lava one for a Lava
+// op; the full one for a copy, an upload, a recolour, a surface, or texels from the read-back (a capture or, with
+// kOpCanvasTexels, a canvas) or the outline atlas; the opaque one for an op that can never discard (no texel that may
+// be transparent, no mask test, no skipped rows); the triangle or sprite one for the other triangles and sprites; the
+// lean one for the rest.
 RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordShape &shape) {
   const std::uint32_t flags = plan.ops[shape.op][gpu::kOpFlags];
   const auto kind = static_cast<gpu::RecordOpKind>(flags & gpu::kOpKindMask);
@@ -291,6 +300,9 @@ RecordShader recordShader(const gpu::RecordRasterPlan &plan, const gpu::RecordSh
   }
   if (kind == gpu::RecordOpKind::Flame) {
     return RecordShader::Flame;
+  }
+  if (kind == gpu::RecordOpKind::Lava) {
+    return RecordShader::Lava;
   }
   if (kind == gpu::RecordOpKind::Copy || kind == gpu::RecordOpKind::Upload || kind == gpu::RecordOpKind::Recolour ||
       (flags & (gpu::kOpReadBack | gpu::kOpOutline | gpu::kOpReplace | gpu::kOpSurface)) != 0u) {

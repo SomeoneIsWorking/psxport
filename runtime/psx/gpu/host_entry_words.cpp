@@ -17,6 +17,7 @@ constexpr std::uint32_t kSurfacePolygonTag = 0x005E0000u;
 constexpr std::uint32_t kSkySceneTag = 0x005F0000u;
 constexpr std::uint32_t kCoverSceneTag = 0x00600000u;
 constexpr std::uint32_t kFlameShadeTag = 0x00620000u;
+constexpr std::uint32_t kLavaShadeTag = 0x00630000u;
 constexpr std::uint32_t kPayloadTag = 0x00A50000u;
 constexpr std::uint32_t kHalf = 0xFFFFu;
 
@@ -39,6 +40,8 @@ std::size_t HostEntryWords::length(std::uint32_t header) {
     return kCoverSceneWords;
   case kFlameShadeTag:
     return kFlameShadeWords;
+  case kLavaShadeTag:
+    return kLavaShadeWords;
   default:
     return 0;
   }
@@ -94,6 +97,9 @@ std::optional<present::RecordEntry> HostEntryWords::decode(std::span<const std::
     flame.base[0] += static_cast<float>(state.offsetX);
     flame.base[1] += static_cast<float>(state.offsetY);
     return present::RecordEntry{flame};
+  }
+  if ((words[0] & kTagMask) == kLavaShadeTag) {
+    return present::RecordEntry{entryOf(std::type_identity<present::LavaShade>{})};
   }
   if ((words[0] & kTagMask) == kSkySceneTag) {
     return present::RecordEntry{entryOf(std::type_identity<present::SkyEntry>{})};
@@ -175,6 +181,10 @@ HostEntryWords::surfacePolygon(const present::SurfacePolygon &polygon) {
 std::array<std::uint32_t, HostEntryWords::kFlameShadeWords>
 HostEntryWords::flameShade(const present::FlameShade &flame) {
   return floatWords(kFlameShadeTag, flame.floats());
+}
+
+std::array<std::uint32_t, HostEntryWords::kLavaShadeWords> HostEntryWords::lavaShade(const present::LavaShade &lava) {
+  return floatWords(kLavaShadeTag, lava.floats());
 }
 
 std::array<std::uint32_t, HostEntryWords::kSkySceneWords> HostEntryWords::skyScene(const present::SkyScene &scene) {

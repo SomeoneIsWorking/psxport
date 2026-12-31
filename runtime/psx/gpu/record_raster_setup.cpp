@@ -552,6 +552,7 @@ public:
     plan_.skyBins = {};
     surface_.reset();
     flame_.reset();
+    lava_.reset();
     sky_.reset();
     skyPolygons_ = 0;
     plan_.capture.reset();
@@ -647,6 +648,10 @@ public:
   // The next polygon bounds the fire `flame`, drawn as a Flame op.
   void addFlameShade(const present::FlameShade &flame) {
     flame_ = flame;
+  }
+  // The next polygon is the lava `lava`, drawn as a Lava op when it is a triangle whose corners have a depth.
+  void addLavaShade(const present::LavaShade &lava) {
+    lava_ = lava;
   }
 
   // The next `scene.templates` polygons are the draw state of the cover view it names, drawn at the last of them.
@@ -791,6 +796,9 @@ private:
   RecordOp skyOp(const DrawPrimitive &primitive) const;
   // A Flame op of flame_ for `primitive`, added onto its target.
   RecordOp flameOp(const DrawPrimitive &primitive) const;
+  // Whether `primitive` can be drawn as lava_, and its Lava op.
+  [[nodiscard]] bool lavaDraws(const DrawPrimitive &primitive) const;
+  RecordOp lavaOp(const DrawPrimitive &primitive) const;
   void textureReads(const RecordDrawState &state, const TexelRange &u, const TexelRange &v);
   // A rect in VRAM-space scaled pixels placed on the current target plane, its pixels marked written separately.
   void place(const RecordShape &quad);
@@ -943,6 +951,7 @@ private:
   std::uint32_t skyPolygons_ = 0;
   std::optional<present::SurfacePolygon> surface_; // the next polygon's
   std::optional<present::FlameShade> flame_;       // the next polygon's
+  std::optional<present::LavaShade> lava_;         // the next polygon's
   const present::CoverViews *covers_ = nullptr;
   // The cover view the record's CoverScene names, until its last template polygon, and how many are still to come.
   std::shared_ptr<const present::CoverView> coverView_;
@@ -1083,6 +1092,75 @@ RecordOp RecordPlanner::Builder::flameOp(const DrawPrimitive &primitive) const {
     op[kFlameRamp + i] = flame.ramp.at(i);
   }
   op[kFlameForm] = static_cast<std::uint32_t>(flame.shape) | (flame.sparks << 8);
+  return op;
+}
+
+namespace {
+
+// Where corner `i` lies, native pixels.
+std::array<double, 2> cornerAt(const DrawPrimitive &primitive, std::size_t i) {
+  const present::RecordVertex &corner = primitive.vertices.at(i);
+  return {static_cast<double>(corner.x) + static_cast<double>(corner.subX),
+          static_cast<double>(corner.y) + static_cast<double>(corner.subY)};
+}
+
+// Twice the signed area of the first triangle, native pixels.
+double twiceArea(const DrawPrimitive &primitive) {
+  const auto [x0, y0] = cornerAt(primitive, 0);
+  const auto [x1, y1] = cornerAt(primitive, 1);
+  const auto [x2, y2] = cornerAt(primitive, 2);
+  return ((x1 - x0) * (y2 - y0)) - ((x2 - x0) * (y1 - y0));
+}
+
+} // namespace
+
+bool RecordPlanner::Builder::lavaDraws(const DrawPrimitive &primitive) const {
+  constexpr double kLeastArea = 1.0e-6; // thinner covers no pixel's centre
+  return lava_ && primitive.vertexCount == 3 && std::abs(twiceArea(primitive)) > kLeastArea &&
+         std::all_of(primitive.vertices.begin(), primitive.vertices.begin() + 3, [](const present::RecordVertex &v) {
+           return v.depth > 0.0f;
+         });
+}
+
+RecordOp RecordPlanner::Builder::lavaOp(const DrawPrimitive &primitive) const {
+  const present::LavaShade &lava = *lava_;
+  RecordOp op{};
+  op[kOpFlags] = static_cast<std::uint32_t>(RecordOpKind::Lava) | (primitive.state.maskCheck ? kOpMaskCheck : 0u) |
+                 (primitive.state.maskSet ? kOpMaskSet : 0u);
+  const std::array<double, 2> p0 = cornerAt(primitive, 0);
+  const std::array<double, 2> p1 = cornerAt(primitive, 1);
+  const std::array<double, 2> p2 = cornerAt(primitive, 2);
+  const double area = twiceArea(primitive);
+  // What is linear on the triangle is, over depth, linear on screen.
+  const auto plane = [&](std::size_t field, const auto &valueAt) {
+    std::array<double, 3> over{};
+    for (std::size_t i = 0; i < over.size(); ++i) {
+      over.at(i) =
+          static_cast<double>(valueAt(lava.corners.at(i))) / static_cast<double>(primitive.vertices.at(i).depth);
+    }
+    const double b = (((over[1] - over[0]) * (p2[1] - p0[1])) - ((over[2] - over[0]) * (p1[1] - p0[1]))) / area;
+    const double c = (((over[2] - over[0]) * (p1[0] - p0[0])) - ((over[1] - over[0]) * (p2[0] - p0[0]))) / area;
+    op.at(field) = std::bit_cast<std::uint32_t>(static_cast<float>(over[0] - (b * p0[0]) - (c * p0[1])));
+    op.at(field + 1) = std::bit_cast<std::uint32_t>(static_cast<float>(b));
+    op.at(field + 2) = std::bit_cast<std::uint32_t>(static_cast<float>(c));
+  };
+  plane(kLavaX, [](const present::LavaShade::Corner &corner) {
+    return corner.x;
+  });
+  plane(kLavaZ, [](const present::LavaShade::Corner &corner) {
+    return corner.z;
+  });
+  plane(kLavaLight, [](const present::LavaShade::Corner &corner) {
+    return corner.light;
+  });
+  plane(kLavaNearness, [](const present::LavaShade::Corner &) {
+    return 1.0f;
+  });
+  op[kLavaTick] = lava.tick;
+  op[kLavaShare] = std::bit_cast<std::uint32_t>(lava.share);
+  for (std::size_t i = 0; i < lava.ramp.size(); i++) {
+    op[kLavaRamp + i] = lava.ramp.at(i);
+  }
   return op;
 }
 
@@ -1886,6 +1964,7 @@ void RecordPlanner::Builder::addPrimitive(const DrawPrimitive &primitive) {
     }
     surface_.reset();
     flame_.reset();
+    lava_.reset();
   }
 }
 
@@ -1932,17 +2011,19 @@ void RecordPlanner::Builder::addPolygon(const DrawPrimitive &primitive) {
   // The UI layer has its own scale, so it never meets the world's depth.
   const bool tested = depthTest_ != nullptr && !sky && !(pass_ == Pass::Crop && cropUi_);
   const bool flame = !sky && flame_.has_value();
+  const bool lava = !sky && !flame && lavaDraws(primitive);
   RecordOp polygonOp = sky     ? skyOp(primitive)
                        : flame ? flameOp(primitive)
+                       : lava  ? lavaOp(primitive)
                                : primitiveOp(primitive, RecordOpKind::Triangle);
-  if (depthTest_ != nullptr && !sky && !flame) {
+  if (depthTest_ != nullptr && !sky && !flame && !lava) {
     if (const float shown = depthTest_->shown(primitive); shown < 1.0f) {
       polygonOp[kOpFlags] |= kOpFade;
       polygonOp[kOpShown] = static_cast<std::uint32_t>(shown * 256.0f);
     }
   }
   // A surface's triangles each take their own plane.
-  const bool surface = !sky && !flame && surface_ && plan_.surface && primitive.textured &&
+  const bool surface = !sky && !flame && !lava && surface_ && plan_.surface && primitive.textured &&
                        (polygonOp[kOpFlags] & (kOpReadBack | kOpReplace | kOpOutline)) == 0u;
   const auto surfaceOp = [&](const present::SurfacePlane &plane) {
     RecordOp op = polygonOp;
@@ -2850,6 +2931,8 @@ const RecordRasterPlan &RecordPlanner::plan(const FrameRecord &record,
       builder_->addRecolour(*recolour);
     } else if (const auto *flame = std::get_if<present::FlameShade>(&entry)) {
       builder_->addFlameShade(*flame);
+    } else if (const auto *lava = std::get_if<present::LavaShade>(&entry)) {
+      builder_->addLavaShade(*lava);
     }
   };
   if (order_.empty()) {
