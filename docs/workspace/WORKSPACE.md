@@ -119,13 +119,13 @@ The Ally (Bazzite, 16 threads, 11 GB) is a handheld the user plays on. `ssh ally
 `coord/` in the workspace directory (on the Fedora PC, not in git) does this from the local sources, uncommitted work included:
 
 ```sh
-python3 coord/ally_build.py psx-tomba tomba2_port                      # the program returns to build/agent/bin here
+python3 coord/ally_build.py psx-tomba tomba2_port                      # on the Ally or this PC, whichever is free; the program ends in build/agent/bin here
 python3 coord/ally_run.py psx-tomba tomba2_port look.py <local folder> 400  # look.py uses tools/port/film.py; its OUT returns
 python3 coord/ally.py drop psx-tomba                                   # removes what the title left there
 ```
 
 The build box is Fedora with clang, lld, cmake, ninja and `uv`; runs start on the host, which has no `uv`. `ally_run.py` needs
-`CLAUDE_JOB_DIR`; `FIRST=1` puts a run before our own waiting ones, `EXTRA=file:file` sends files the script finds beside itself.
+`CLAUDE_JOB_DIR`; `HERE=1` runs it on this PC (when jobs wait on the Ally), `FIRST=1` puts a run before our own waiting ones, `EXTRA=file:file` sends files the script finds beside itself.
 
 ## Rules
 
