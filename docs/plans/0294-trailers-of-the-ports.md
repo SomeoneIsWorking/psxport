@@ -23,6 +23,159 @@ Asked for again on 2026-12-31. Started that day: all PS1 trailers new, without m
 style; then Crash, Spider-Man, Vagrant Story, Crash Bash, CTR, Mega Man X4, Tekken 3 and C-12. Toy Story 2 waits for its aiming mode (its plan 0079),
 Tomba! for its next release.
 
+## What each port adds, and what its trailer shows
+
+Checked on 2026-12-31 against the product, not only the README: the menu options, the actions and their keys, the done plans, the state rows and every
+release's notes since v0.1. A trailer shows what a player would notice and want, and stays short; it does not tour the menus (user, 2026-12-31: the Spider-Man
+trailer had left out the web zip).
+
+Left out in every title: minor. Volumes, speakers, brightness, inverted axes, sensitivity, touch size, button pictures, key changing, game speed steps, fullscreen,
+updates, problem reports, disc formats and checks, first screen, HD texture packs (none comes with a port, and none of ours to show).
+
+### Spyro (v0.5.1)
+
+| feature | shot |
+|---|---|
+| Three games in one program, chosen from their running titles | selector |
+| Continue as the first title entry, no memory card screens; loading and fades skipped | selector / continue |
+| Widescreen, counters at the sides | wide |
+| 60 fps | fps |
+| Full lawn to the far hills, real shadows (Reimagined) | grass |
+| Right-stick and mouse camera, in all three games | camera |
+| Sharp 3D, textures that do not bend | sharp |
+| Quick save and quick load | quick |
+| Speed-up, held | speed |
+| Touch controls | touch |
+| Look and aim views on mouse and stick, Agent 9's sniper view; infinite lives; Rev 1 disc | left out: minor |
+
+### Crash (v0.5.0)
+
+| feature | shot |
+|---|---|
+| Three games in one program | selector |
+| Widescreen with whole sides: side paths, bonus stages, warp room, racing and flying levels | wide (one per game) |
+| 60 fps, motorcycle, plane and jet ski levels included | fps |
+| Sharp 3D, textures that do not bend | sharp |
+| Movement at any angle on the stick (Crash 1) | stick |
+| The mouse aims the fruit bazooka (Warped); W drives the vehicles | bazooka |
+| Continue on the newest save; films, demos and talking heads skip | continue |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+| Box counter (Crash 1, Crash 2's total); infinite lives | boxes |
+| Jetpack steering | left out: minor |
+
+### Spider-Man 1 and 2 (v0.5.2)
+
+| feature | shot |
+|---|---|
+| Web zip up a wall (R2), and to the point aimed at (L1, R1) | zip up, zip aimed |
+| Aiming the web and the zip with the stick, and with the mouse's own movement | zip aimed by stick, by mouse |
+| Camera on the right stick, mouse or a drag: on the ground, on walls and in the air, both games | camera |
+| Widescreen, health, webs and compass at the sides | wide |
+| 60 fps in both games | fps (one per game) |
+| Sharp 3D, buildings that do not bend | sharp |
+| Levels change sooner in Enter Electro, comic covers skip, no memory card | loading |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+
+### Vagrant Story (v0.5.0)
+
+| feature | shot |
+|---|---|
+| Right-stick and mouse camera, zoom on the wheel, first person | camera |
+| Widescreen, gauges and map at the sides, scenes and credits included | wide |
+| 60 fps | fps |
+| Walking at any angle, slowly on a light push | stick |
+| Battle abilities on 1, 2 and 3 | battle |
+| Sharp 3D, walls that do not bend | sharp |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+| One list of saves | left out: minor |
+
+### Crash Bash (v0.6.0)
+
+| feature | shot |
+|---|---|
+| Two to four players, each with a controller, one on the keyboard | players |
+| Widescreen | wide |
+| 60 fps | fps |
+| Autosave in the warp rooms, Continue | continue |
+| Sharp 3D, floors that do not bend | sharp |
+| Everything the saves have unlocked is open in Battle and Tournament | left out: minor |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+
+### CTR (v0.5.2)
+
+| feature | shot |
+|---|---|
+| Two to four players, each with a controller; two get 16:9 halves | players |
+| Widescreen with karts, crates and scenery to both edges | wide |
+| 60 fps | fps |
+| Triggers drive and brake, items thrown ahead or behind with a key each | controls |
+| Autosave in the open world, Continue | continue |
+| Sharp 3D | sharp |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+
+### Mega Man X4 (v0.4.4)
+
+| feature | shot |
+|---|---|
+| X and Zero together: the second player joins and leaves at any time | co-op |
+| Widescreen, wider rooms | wide |
+| Dash on the shoulder button, held while jumping and shooting; Dash Jump on touch | dash |
+| Pits and spikes void out; infinite lives | void |
+| X always charges | charge |
+| Faster doors and menu fades; dialogue and scenes skip | doors |
+| Continue, autosave without the save question | continue |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+| Sharp lettering, web flicker, charge sound | left out: minor |
+
+### Tekken 3 (v0.5.2)
+
+| feature | shot |
+|---|---|
+| Widescreen, Tekken Ball and Force included | wide |
+| Two players, each with a controller, one on the keyboard | players |
+| Sharp fighters that move without stepping | sharp |
+| Records, characters and options save by themselves | left out: minor |
+| A key for both punches, both kicks and each throw | controls |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+
+### C-12 (v0.4.0)
+
+| feature | shot |
+|---|---|
+| Third-person shooter mode: over the shoulder, crosshair, target marks | shooter |
+| Right-stick and mouse camera; mounted guns on stick and mouse | camera, gun |
+| Draw distance: Far and Farthest | distance |
+| Widescreen, gauges at the sides, the whole visor | wide |
+| 60 fps | fps |
+| Clear visor | visor |
+| Save points save by themselves, Continue | save |
+| Sharp 3D, roads that do not bend | sharp |
+| Quick save and quick load, speed-up, touch controls | quick, speed, touch |
+
+### Tomba! 1 and 2 (after its next release)
+
+| feature | shot |
+|---|---|
+| Tomba! 2: real sea and sky, better water, better fire, sun shadows, 3D objects | sea, fire, shadows |
+| Tomba! 2: swimming in the open sea; Charles as a second player | swim, co-op |
+| Tomba! 2: attacks downward; boss fights that are fought; draw distance | attack, boss, distance |
+| Abilities chosen per action instead of per suit, talking to pigs | abilities |
+| Pits void out; the sand pit fills in one trip | void |
+| Doors that do not wait for the event banner | door |
+| Widescreen in both games, 60 fps in Tomba! 2 (Tomba! is 60 fps by itself), sharp 3D and lettering | wide, fps, sharp |
+| Continue, autosave; quick save and quick load, speed-up, touch controls | continue, quick, speed, touch |
+
+### Toy Story 2 (after its aiming mode)
+
+| feature | shot |
+|---|---|
+| Third-person aiming, held (its plan 0079, being built) | aim |
+| Right-stick and mouse camera; first-person aim on stick and mouse, clear visor | camera, visor |
+| Draw distance: toys and coins from far away | distance |
+| Widescreen, 60 fps, sharp 3D | wide, fps, sharp |
+| Collected coins and lost things stay; characters call less often | keep |
+| Autosave between levels; quick save and quick load, speed-up, touch controls | save, quick, speed, touch |
+
 ## How it is filmed
 
 `film <path>` on the control channel writes every picture the player would see, menus and touch buttons included, as raw frames into one
