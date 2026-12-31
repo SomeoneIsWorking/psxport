@@ -405,9 +405,9 @@ void presentShot(const Call &call) {
 void drawList(const Call &call) {
   const std::string path = pathOr(call, 1, "scratch/draws.jsonl");
   DrawListReport list;
-  list.capture(call.core.game->presentation.currentRecord());
+  list.capture(call.core, call.core.game->presentation.currentRecord());
   list.place(call.core.game->render().placement());
-  call.reply(lucent::format("drawlist {} {}", list.write(call.core, path) ? "->" : "FAILED:", path));
+  call.reply(lucent::format("drawlist {} {}", list.write(path) ? "->" : "FAILED:", path));
 }
 
 // Trailers and checks of motion: the window's pictures, menus and touch buttons included (plan 0294).

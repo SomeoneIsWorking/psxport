@@ -64,6 +64,7 @@ endfunction()
 psxport_read_sources(PSXPORT_FRAMEWORK_SRC "${PSXPORT_ROOT}" runtime/sources.txt)
 list(APPEND PSXPORT_FRAMEWORK_SRC
   ${PSXPORT_ROOT}/runtime/psx/platform/$<IF:$<PLATFORM_ID:Windows>,watchdog_win32.cpp,watchdog_posix.cpp>
+  ${PSXPORT_ROOT}/runtime/psx/debug/$<IF:$<PLATFORM_ID:Windows>,report_endpoint_win32.cpp,report_endpoint_posix.cpp>
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/mdec.c
   ${PSXPORT_ROOT}/vendor/beetle-psx/mednafen/psx/spu.c
   # Beetle's state chunk codec; beetle_device_state.cpp defines the StateAction it calls.

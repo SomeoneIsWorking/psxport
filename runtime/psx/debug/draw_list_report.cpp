@@ -76,6 +76,8 @@ private:
   float y1_ = std::numeric_limits<float>::lowest();
 };
 
+using Writers = std::map<std::uint32_t, std::string>;
+
 std::string writerJson(Core &core, std::uint32_t owner) {
   const psx::present::GuestWriter *writer = core.owners.writer(owner);
   if (writer == nullptr) {
@@ -93,8 +95,10 @@ std::string writerJson(Core &core, std::uint32_t owner) {
                         lucent::text::json_quote(image));
 }
 
-std::string
-primitiveJson(Core &core, std::size_t index, const DrawPrimitive &p, const std::optional<SinkPlacement> &placement) {
+std::string primitiveJson(const Writers &writers,
+                          std::size_t index,
+                          const DrawPrimitive &p,
+                          const std::optional<SinkPlacement> &placement) {
   ScreenBox box(placement);
   std::string vertices;
   for (int i = 0; i < p.vertexCount; i++) {
@@ -149,10 +153,10 @@ primitiveJson(Core &core, std::size_t index, const DrawPrimitive &p, const std::
       hex(p.site),
       hex(p.packet),
       hex(p.sourceAddress),
-      writerJson(core, p.owner));
+      writers.at(p.owner));
 }
 
-std::string entryJson(Core &core,
+std::string entryJson(const Writers &writers,
                       std::size_t index,
                       const psx::present::RecordEntry &entry,
                       const std::optional<SinkPlacement> &placement) {
@@ -160,7 +164,7 @@ std::string entryJson(Core &core,
       [&](const auto &e) -> std::string {
         using T = std::decay_t<decltype(e)>;
         if constexpr (std::is_same_v<T, DrawPrimitive>) {
-          return primitiveJson(core, index, e, placement);
+          return primitiveJson(writers, index, e, placement);
         } else if constexpr (std::is_same_v<T, psx::present::VramFill>) {
           ScreenBox box(placement);
           box.add(static_cast<float>(e.x), static_cast<float>(e.y));
@@ -261,24 +265,34 @@ std::string headerJson(std::uint64_t sequence, std::size_t entries, const std::o
 
 } // namespace
 
-void DrawListReport::capture(const psx::present::FrameRecord &record) {
+void DrawListReport::capture(Core &core, const psx::present::FrameRecord &record) {
   const std::span<const psx::present::RecordEntry> entries = record.entries();
   entries_.assign(entries.begin(), entries.end());
+  writers_.clear();
+  for (const psx::present::RecordEntry &entry : entries_) {
+    if (const auto *primitive = std::get_if<DrawPrimitive>(&entry); primitive != nullptr) {
+      const auto [at, added] = writers_.try_emplace(primitive->owner);
+      if (added) {
+        at->second = writerJson(core, primitive->owner);
+      }
+    }
+  }
   sequence_ = record.sequence();
   captured_ = true;
 }
 
-bool DrawListReport::write(Core &core, const std::filesystem::path &path) const {
+bool DrawListReport::write(const std::filesystem::path &path) const {
   std::ofstream out(path, std::ios::trunc);
   out << headerJson(sequence_, entries_.size(), placement_) << '\n';
   for (std::size_t i = 0; i < entries_.size(); i++) {
-    out << entryJson(core, i, entries_[i], placement_) << '\n';
+    out << entryJson(writers_, i, entries_[i], placement_) << '\n';
   }
   return static_cast<bool>(out);
 }
 
 void DrawListReport::clear() {
   entries_.clear();
+  writers_.clear();
   sequence_ = 0;
   placement_.reset();
   captured_ = false;

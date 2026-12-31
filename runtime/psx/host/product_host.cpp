@@ -14,6 +14,7 @@
 #include "picker_panels.h"
 #include "picker_runtime.h"
 #include "picker_session.h"
+#include "report_endpoint.h"
 #include "title_availability.h"
 #include "title_disc.h"
 #include "title_selection.h"
@@ -84,6 +85,9 @@ ProductHost::Process::Process(const TitleCatalog &catalog,
                SDL_GetNumLogicalCPUCores(),
                SDL_GetSystemRAM());
   lucent::info("cfg", "launch config: {}", config.describe());
+  if (psx::config::show_window() || !psx::config::bug_report_dir().empty()) { // as a crash's report: a player's run
+    psx::debug::ReportEndpoint::process().listen();
+  }
 }
 
 ProductHost::ProductHost(const TitleCatalog &catalog, std::string_view buildIdentity, ProductUpdates *updates)

@@ -18,13 +18,15 @@
 // screenshot, and a fact saying which picture is missing. The title selector runs no guest, so its report
 // carries the screen and the clip only.
 //
+// A report asked for through the game's endpoint (ReportEndpoint) is a QuietReport: no form, and the game runs on.
+//
 // A crash writes its own report to the same folder (CrashReport), armed here once a title's pad session has started
 // in a run that keeps reports: a shown window, or one that names PSXPORT_BUG_REPORT_DIR.
 #pragma once
 
 #include "crash_report.h"
-#include "draw_list_report.h"
-#include "rgb24_picture.h"
+#include "guest_report.h"
+#include "quiet_report.h"
 
 #include <lucent/bug_report.h>
 
@@ -68,12 +70,12 @@ private:
   std::optional<std::filesystem::path> reportRoot(Core &core) const;
   std::optional<lucent::bug_report::Draft> openDraft(Core &core) const;
   void armCrashReport(Core &core);
+  // Starts the report another program asked for (ReportEndpoint), and carries it on.
+  void serviceEndpoint(Core &core);
   // The newest present into the draft's screenshot.
   void shootScreen(Core &core);
   // The screenshot, motion clip and build: every report, the selector's included.
   void attachScreen(Core &core, lucent::bug_report::Draft &draft);
-  // The reference, draw list, owner journal, pad recording, card and state: a title's report only.
-  void attachGuest(Core &core, lucent::bug_report::Draft &draft);
   bool holdForm(Core &core, lucent::bug_report::Draft &draft);
 
   State mState = State::Idle;
@@ -83,11 +85,9 @@ private:
   CrashReport mCrash;
   std::future<void> mCrashArchive; // the last run's crash report being packed
   std::optional<lucent::bug_report::Draft> mDraft;
-  std::optional<psx::gpu::Rgb24Picture> mReference;
-  DrawListReport mDraws;     // the reference frame's record
-  std::uint64_t mSealed = 0; // the reference picture's record
+  GuestReport mGuest; // a title's report only
   bool mScreenShot = false;
-  bool mScreenMatches = false; // the screenshot shows the reference's frame
+  QuietReport mQuiet;
 };
 
 } // namespace psx::debug

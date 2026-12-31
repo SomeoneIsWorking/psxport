@@ -179,6 +179,7 @@ runtime/psx/render/render_submit.cpp # command-buffer submit and the persisted G
 runtime/psx/render/gpu_timer.cpp # `gputime`: GPU time per submit label from timestamps
 runtime/psx/render/render_present.cpp # a Game's present: build the present image, show it
 runtime/psx/render/present_worker.cpp # the render thread a record present builds on
+runtime/psx/render/readback_queue.cpp # pictures to host memory while the game runs on
 runtime/psx/render/present_clip.cpp # the last second of window presents for a bug report clip
 runtime/psx/gpu/gpu_ports.cpp # GP1 writes and DMA2 into the GPU device
 runtime/psx/present/display_presenter.cpp # the guest display to the screen, once per present
@@ -245,6 +246,8 @@ runtime/psx/debug/repl.cpp
 runtime/psx/debug/dbg_server.cpp
 runtime/psx/debug/debug_commands.cpp
 runtime/psx/debug/bug_report_session.cpp
+runtime/psx/debug/guest_report.cpp # what a report carries of the running title
+runtime/psx/debug/quiet_report.cpp # a report another program asked for, saved while the game runs on
 runtime/psx/debug/crash_report.cpp
 runtime/psx/debug/report_archive.cpp # a saved report as one zip for an issue
 runtime/psx/platform/open_folder.cpp # a folder in the system's file manager

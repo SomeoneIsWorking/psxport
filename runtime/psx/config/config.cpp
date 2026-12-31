@@ -333,6 +333,10 @@ std::string log_file() {
   return cv_log_file.get();
 }
 
+std::string user_runtime_dir() {
+  return std::string(lucent::config::text("XDG_RUNTIME_DIR"));
+}
+
 std::string pad_record_path() {
   return cv_pad_record.get();
 }

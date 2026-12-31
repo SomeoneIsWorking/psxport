@@ -12,9 +12,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace psx::render {
 
+class ReadbackQueue;
 class RenderDevice;
 using present::PixelSize;
 
@@ -41,17 +43,28 @@ public:
                    PixelSize size);
   // The held frames oldest first as an animated PNG at `path`; false when none are held or the write failed.
   bool write(const char *path);
+  // The held frames oldest first on their way to `queue`, without waiting: beginCopy() names them and says how long
+  // each showed, in ms (empty when none are held), then copyPiece() sends the next few, false once all are sent. At
+  // least a piece between two presents, so no frame is recorded over before it is sent.
+  std::vector<std::uint16_t> beginCopy();
+  bool copyPiece(ReadbackQueue &queue);
 
 private:
   // The frame array, made at the first frame; false when it could not be.
   bool ensureFrames();
   void advance();
+  int oldest() const {
+    return (next_ - held_ + kFrames) % kFrames;
+  }
+  std::vector<std::uint16_t> delaysMs() const;
 
   RenderDevice &device_;
   bool enabled_ = false;
   SDL_GPUTexture *frames_ = nullptr; // a 2D array, one layer per frame
   int next_ = 0;
   int held_ = 0;
+  int copyAt_ = 0; // the next frame to send, and how many are left
+  int copyLeft_ = 0;
   std::array<std::chrono::steady_clock::time_point, kFrames> times_{};
 };
 

@@ -1,6 +1,7 @@
 #include "present_clip.h"
 
 #include "image_writer.h"
+#include "readback_queue.h"
 #include "render_device.h"
 #include "viewport_layout.h"
 
@@ -14,6 +15,7 @@ namespace {
 
 constexpr std::uint16_t kLastFrameMs = 17;
 constexpr std::int64_t kLongestFrameMs = 1000;
+constexpr std::size_t kCopyPiece = 10; // 9 MB, the size of a 1080p present
 
 } // namespace
 
@@ -106,6 +108,35 @@ void PresentClip::recordDrawn(SDL_GPUCommandBuffer *cmd,
   advance();
 }
 
+std::vector<std::uint16_t> PresentClip::delaysMs() const {
+  std::vector<std::uint16_t> delays(static_cast<std::size_t>(held_), kLastFrameMs);
+  for (int i = 0; i + 1 < held_; ++i) {
+    const auto shown = times_[(oldest() + i + 1) % kFrames] - times_[(oldest() + i) % kFrames];
+    const std::int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(shown).count();
+    delays[static_cast<std::size_t>(i)] = static_cast<std::uint16_t>(std::clamp<std::int64_t>(ms, 1, kLongestFrameMs));
+  }
+  return delays;
+}
+
+std::vector<std::uint16_t> PresentClip::beginCopy() {
+  copyAt_ = oldest();
+  copyLeft_ = frames_ != nullptr ? held_ : 0;
+  return copyLeft_ > 0 ? delaysMs() : std::vector<std::uint16_t>{};
+}
+
+bool PresentClip::copyPiece(ReadbackQueue &queue) {
+  std::vector<std::uint32_t> layers;
+  for (; copyLeft_ > 0 && layers.size() < kCopyPiece; --copyLeft_) {
+    layers.push_back(static_cast<std::uint32_t>(copyAt_));
+    copyAt_ = (copyAt_ + 1) % kFrames;
+  }
+  if (layers.empty()) {
+    return false;
+  }
+  queue.submit(device_.acquire(), frames_, layers, kSize, "present clip");
+  return true;
+}
+
 bool PresentClip::write(const char *path) {
   if (frames_ == nullptr || held_ == 0) {
     return false;
@@ -116,13 +147,12 @@ bool PresentClip::write(const char *path) {
   if (readback == nullptr) {
     return false;
   }
-  const int oldest = (next_ - held_ + kFrames) % kFrames;
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
   for (int i = 0; i < held_; ++i) {
     SDL_GPUTextureRegion source = {};
     source.texture = frames_;
-    source.layer = static_cast<Uint32>((oldest + i) % kFrames);
+    source.layer = static_cast<Uint32>((oldest() + i) % kFrames);
     source.w = static_cast<Uint32>(kSize.width);
     source.h = static_cast<Uint32>(kSize.height);
     source.d = 1;
@@ -138,15 +168,8 @@ bool PresentClip::write(const char *path) {
   if (device_.submitAndWait(cmd, "present clip")) {
     const MappedTransfer mapped(device_.handle(), readback);
     if (mapped) {
-      std::vector<std::uint16_t> delays(static_cast<std::size_t>(held_), kLastFrameMs);
-      for (int i = 0; i + 1 < held_; ++i) {
-        const auto shown = times_[(oldest + i + 1) % kFrames] - times_[(oldest + i) % kFrames];
-        const std::int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(shown).count();
-        delays[static_cast<std::size_t>(i)] =
-            static_cast<std::uint16_t>(std::clamp<std::int64_t>(ms, 1, kLongestFrameMs));
-      }
       ok = psx::debug::writeAnimationRgba(
-          path, {mapped.bytes(), static_cast<std::size_t>(frameBytes) * held_}, kSize.width, kSize.height, delays);
+          path, {mapped.bytes(), static_cast<std::size_t>(frameBytes) * held_}, kSize.width, kSize.height, delaysMs());
     }
   }
   device_.release(readback);

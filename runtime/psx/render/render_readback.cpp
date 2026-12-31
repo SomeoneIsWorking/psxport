@@ -42,8 +42,7 @@ void writePresentShot(
       channel, "wrote {} ({}x{}) non-black {}/{} ({:.2f}%)", path, size.width, size.height, nonBlack, pixels, share);
 }
 
-MappedTransfer RenderState::screenPixels(const char *what) {
-  const PixelSize size = device_.sinkSize();
+void RenderState::ensureScreenImage(PixelSize size) {
   if (screenImage_ == nullptr || screenImageSize_ != size) {
     device_.release(screenImage_);
     device_.release(screenReadback_);
@@ -52,6 +51,61 @@ MappedTransfer RenderState::screenPixels(const char *what) {
                                                  static_cast<std::uint32_t>(size.width) * size.height * 4);
     screenImageSize_ = size;
   }
+}
+
+bool RenderState::capturePresent() {
+  settle();
+  if (!device_.enabled() || !device_.up() || (presentImage_ == nullptr && !direct_)) {
+    return false;
+  }
+  const PixelSize size = device_.sinkSize();
+  if (std::ranges::find(readbackIsClip_, false) != readbackIsClip_.end() && size != captures_.size) {
+    return false; // the window was resized: every picture of one capture has one size
+  }
+  captures_.size = size;
+  captures_.bgra = device_.sinkFormat() == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+  ensureScreenImage(size);
+  SDL_GPUCommandBuffer *cmd = device_.acquire();
+  recordScreen(cmd, screenImage_, size);
+  readbacks_.submit(cmd, screenImage_, {0}, size, "present capture");
+  readbackIsClip_.push_back(false);
+  return true;
+}
+
+bool RenderState::beginClipCapture() {
+  settle();
+  if (!device_.enabled() || !device_.up()) {
+    return false;
+  }
+  captures_.clipDelaysMs = clip_.beginCopy();
+  return captureClipPiece();
+}
+
+bool RenderState::captureClipPiece() {
+  settle();
+  if (!clip_.copyPiece(readbacks_)) {
+    return false;
+  }
+  readbackIsClip_.push_back(true);
+  return true;
+}
+
+Captures RenderState::takeCaptures() {
+  std::vector<std::vector<std::uint8_t>> pictures = readbacks_.take();
+  for (std::size_t i = 0; i < pictures.size(); ++i) {
+    if (readbackIsClip_[i]) {
+      captures_.clip.push_back(std::move(pictures[i]));
+    } else {
+      captures_.presents.push_back(std::move(pictures[i]));
+    }
+  }
+  readbackIsClip_.clear();
+  return std::exchange(captures_, {});
+}
+
+MappedTransfer RenderState::screenPixels(const char *what) {
+  const PixelSize size = device_.sinkSize();
+  ensureScreenImage(size);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   recordScreen(cmd, screenImage_, size);
   device_.submit(cmd, what);

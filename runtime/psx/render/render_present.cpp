@@ -76,7 +76,7 @@ std::array<SDL_GPUTextureSamplerBinding, 1> imageSampler(SDL_GPUTexture *image, 
 } // namespace
 
 RenderState::RenderState(Game &game, RenderDevice &device)
-    : game_(game), device_(device), clip_(device, psx::config::bug_report_clip()) {}
+    : game_(game), device_(device), clip_(device, psx::config::bug_report_clip()), readbacks_(device) {}
 
 RenderState::~RenderState() {
   worker_.settle();

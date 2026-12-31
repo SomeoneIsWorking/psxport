@@ -96,6 +96,10 @@ public:
   bool saveRecording(const char *path, size_t nframes) const {
     return mSession.saveRecording(path, nframes);
   }
+  // The same recording as its file's bytes.
+  std::vector<std::uint8_t> encodedRecording() const {
+    return mSession.recording().encode();
+  }
   const std::vector<std::uint8_t> &recordingStartCard() const {
     return mSession.startCardImage();
   }

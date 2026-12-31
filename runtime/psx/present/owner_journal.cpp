@@ -253,14 +253,20 @@ std::string OwnerJournal::rowJson(Core &core, const OwnerRow &row) const {
       decomp.empty() ? std::string("null") : lucent::text::json_quote(decomp));
 }
 
+std::string OwnerJournal::jsonl(Core &core) const {
+  std::string out;
+  for (const OwnerRow &row : rows_) {
+    out += rowJson(core, row) + '\n';
+  }
+  return out;
+}
+
 bool OwnerJournal::writeJsonl(Core &core, const std::string &path) const {
   if (!Fs::ensureParentDirs(path.c_str())) {
     return false;
   }
   std::ofstream out(path, std::ios::trunc);
-  for (const OwnerRow &row : rows_) {
-    out << rowJson(core, row) << '\n';
-  }
+  out << jsonl(core);
   return static_cast<bool>(out);
 }
 

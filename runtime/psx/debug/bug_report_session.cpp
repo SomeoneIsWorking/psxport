@@ -5,12 +5,9 @@
 #include "display_presenter.h"
 #include "frame_record.h"
 #include "game.h"
-#include "gpu_device.h"
-#include "image_writer.h" // image_write_rgb24
-#include "machine_state.h"
-#include "render_mode.h"
 #include "render_state.h"
 #include "report_archive.h"
+#include "report_endpoint.h"
 #include "watchdog.h"
 
 #include <bug_report/form.h>
@@ -18,8 +15,6 @@
 #include <lucent/log.h>
 
 #include <chrono>
-#include <cstdlib>
-#include <fstream>
 #include <system_error>
 #include <utility>
 
@@ -27,40 +22,14 @@ namespace psx::debug {
 
 namespace {
 
-// The report folder's file names. The reproduction command below names them, so they are spelled once.
 constexpr const char *kScreenshotFile = "screen.png";
-constexpr const char *kReferenceFile = "psx.png";
 constexpr const char *kClipFile = "motion.png";
-constexpr const char *kOwnersFile = "owners.jsonl";
-constexpr const char *kDrawsFile = "draws.jsonl";
-constexpr const char *kRecordingFile = "repro.pad";
-constexpr const char *kCardFile = "memcard.mcr";
-constexpr const char *kStateFile = kMachineStateFile.data();
-
-// Fields a capture waits for a sealed frame and its present before it reports without them.
-constexpr int kReferenceWaitFields = 4;
 
 // The running title, not the collection it was picked from.
 std::string applicationName(const Game &game) {
   return std::string(game.title != nullptr       ? game.title->displayName
                      : !game.productName.empty() ? game.productName
                                                  : game.userDataName());
-}
-
-bool writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes) {
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-  return static_cast<bool>(out);
-}
-
-void attachOrWarn(lucent::bug_report::Draft &draft,
-                  const char *file,
-                  lucent::bug_report::AttachmentRole role,
-                  const char *label) {
-  std::string error;
-  if (!draft.attach(file, role, label, error)) {
-    lucent::warn("bugreport", "{} is not in the report: {}", file, error);
-  }
 }
 
 } // namespace
@@ -72,24 +41,19 @@ void BugReportSession::request() {
 }
 
 void BugReportSession::frameSealed(Core &core, const psx::present::FrameRecord &record) {
-  if (mState != State::Capturing || mReference) {
-    return;
+  mQuiet.frameSealed(core, record);
+  if (mState == State::Capturing && !mGuest.reference) {
+    mGuest.takeFrame(core, record);
   }
-  psx::gpu::GpuDevice &device = core.gpuDevice();
-  // The table draws into the draw area; the display still shows the previous frame.
-  const psx::gpu::DisplayArea display = device.displayArea();
-  const psx::gpu::VramPoint origin = device.drawAreaOrigin();
-  mReference = device.picture({origin.x, origin.y, display.width, display.height}, false);
-  mSealed = record.sequence();
-  mDraws.capture(record);
 }
 
 void BugReportSession::presented(Core &core, const psx::present::PresentNote &note) {
-  if (mState != State::Capturing || !mReference || mScreenShot || note.shown != mSealed || note.from) {
+  mQuiet.presented(core, note);
+  if (mState != State::Capturing || !mGuest.reference || mScreenShot || note.shown != mGuest.sealed || note.from) {
     return;
   }
   shootScreen(core);
-  mScreenMatches = mScreenShot;
+  mGuest.referenceShown = mScreenShot;
 }
 
 void BugReportSession::shootScreen(Core &core) {
@@ -101,7 +65,7 @@ void BugReportSession::shootScreen(Core &core) {
     return;
   }
   core.game->render().presentShot(path->string().c_str());
-  mDraws.place(core.game->render().placement());
+  mGuest.draws.place(core.game->render().placement());
   std::error_code exists;
   mScreenShot = std::filesystem::exists(*path, exists);
 }
@@ -117,15 +81,14 @@ void BugReportSession::atFieldBoundary(Core &core) {
     }
   }
   armCrashReport(core);
+  serviceEndpoint(core);
   switch (mState) {
   case State::Idle:
     return;
   case State::Requested:
     mDraft = openDraft(core);
-    mReference.reset();
-    mDraws.clear();
+    mGuest = {};
     mScreenShot = false;
-    mScreenMatches = false;
     mFieldsCapturing = 0;
     mState = mDraft ? State::Capturing : State::Idle;
     return;
@@ -139,9 +102,25 @@ void BugReportSession::atFieldBoundary(Core &core) {
     report(core, *mDraft);
     mState = State::Idle;
     mDraft.reset();
-    mReference.reset();
-    mDraws.clear();
+    mGuest = {};
     return;
+  }
+}
+
+// A panel of the title selector is a picture, and its Game is not the one the player is in.
+void BugReportSession::serviceEndpoint(Core &core) {
+  mQuiet.atFieldBoundary(core);
+  if (mState != State::Idle || mQuiet.active() || core.game->nobodyPlays) {
+    return;
+  }
+  const std::optional<int> presents = ReportEndpoint::process().take();
+  if (!presents) {
+    return;
+  }
+  if (std::optional<lucent::bug_report::Draft> draft = openDraft(core)) {
+    mQuiet.begin(core, std::move(*draft), *presents);
+  } else {
+    ReportEndpoint::process().reply("refused the game has no folder for a report; its log says why");
   }
 }
 
@@ -191,7 +170,8 @@ void BugReportSession::report(Core &core, lucent::bug_report::Draft &draft) {
   attachScreen(core, draft);
   // The selector runs no guest: it has no frame record, pad recording, card or machine state to capture.
   if (core.game->title != nullptr) {
-    attachGuest(core, draft);
+    mGuest.takeMachine(core);
+    mGuest.attach(draft);
   }
 
   psx::platform::Watchdog::suspend(); // the player may write for as long as they like
@@ -217,95 +197,6 @@ void BugReportSession::attachScreen(Core &core, lucent::bug_report::Draft &draft
 
   draft.add_fact("present frame", std::to_string(game.display.frame()));
   draft.add_fact("build", game.buildIdentity);
-}
-
-void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft) {
-  using lucent::bug_report::AttachmentRole;
-  Game &game = *core.game;
-  std::string error;
-
-  if (mReference && !mReference->pixels.empty() && mScreenMatches) {
-    if (const auto path = draft.path_for(kReferenceFile, error);
-        path && psx::debug::writeImageRgb24(
-                    path->string().c_str(), mReference->pixels.data(), mReference->width, mReference->height)) {
-      attachOrWarn(draft, kReferenceFile, AttachmentRole::Reference, "GPU device render of the same frame");
-    }
-  } else {
-    draft.add_fact(
-        "Device render",
-        lucent::format("not captured (no frame was sealed and shown whole in {} fields)", kReferenceWaitFields));
-  }
-
-  if (const auto path = draft.path_for(kOwnersFile, error);
-      path && !game.ownerJournal.rows().empty() && game.ownerJournal.writeJsonl(core, path->string())) {
-    attachOrWarn(draft, kOwnersFile, AttachmentRole::Context, "Owner journal: draws with no owner, held intervals");
-  }
-
-  if (const auto path = draft.path_for(kDrawsFile, error); path && mDraws.captured() && mDraws.write(core, *path)) {
-    attachOrWarn(draft,
-                 kDrawsFile,
-                 AttachmentRole::Context,
-                 "Draw list of the reported frame: every primitive, where it lands in screen.png, who wrote it");
-  }
-
-  const std::size_t padFrames = game.pad.recordedFrames();
-  const std::uint32_t reportedFrame = padFrames > 0 ? static_cast<std::uint32_t>(padFrames - 1) : 0u;
-  bool recorded = false;
-  if (const auto path = draft.path_for(kRecordingFile, error);
-      path && game.pad.saveRecording(path->string().c_str(), 0)) {
-    attachOrWarn(draft, kRecordingFile, AttachmentRole::Reproduction, "Pad recording from boot");
-    recorded = true;
-  }
-  const std::vector<std::uint8_t> &card = game.pad.recordingStartCard();
-  if (const auto path = draft.path_for(kCardFile, error); path && !card.empty() && writeBytes(*path, card)) {
-    attachOrWarn(draft, kCardFile, AttachmentRole::Reproduction, "Memory card the recording started from");
-  }
-
-  // A pad replay from boot follows only the build that recorded it; the state reproduces on any build that loads it.
-  bool stated = false;
-  if (const auto path = draft.path_for(kStateFile, error)) {
-    if (std::string stateError; psx::state::saveToFile(core, path->string(), stateError)) {
-      attachOrWarn(draft, kStateFile, AttachmentRole::Reproduction, "Machine state at the reported frame");
-      stated = true;
-      draft.add_fact("Machine state", "stays in the report's folder; it is not in the zip");
-    } else {
-      draft.add_fact("Machine state", "not captured: " + stateError);
-    }
-  }
-
-  draft.add_fact("pad frame", std::to_string(reportedFrame));
-  draft.add_fact("render path", psx::present::renderPathName(core.rsub.mode.path()));
-
-  if (stated) {
-    draft.set_reproduction(lucent::bug_report::Reproduction{
-        .summary = "Load the machine state saved at the reported frame and run on from it without input; later "
-                   "builds keep loading it. The pad recording replays the same session from boot (pad frame " +
-                   std::to_string(reportedFrame) + ") while the boot path is unchanged.",
-        .steps =
-            {
-                "Copy memcard.mcr to a writable place outside the report: the state restores the card it "
-                "held at the reported frame into that copy.",
-                "Run the title with the variables below. It screenshots the reported scene 30 pad frames after "
-                "the load to scratch/screenshots/padshot_30.ppm.",
-            },
-        .command = std::string("PSXPORT_CARD=<copy of memcard.mcr> PSXPORT_LOAD_STATE=<report>/") + kStateFile +
-                   " PSXPORT_PAD_SHOT_AT=30",
-    });
-  } else if (recorded) {
-    draft.set_reproduction(lucent::bug_report::Reproduction{
-        .summary = "Replay the pad recording from boot on the memory card it started from; pad frame " +
-                   std::to_string(reportedFrame) + " is the reported frame.",
-        .steps =
-            {
-                "Copy memcard.mcr to a writable place outside the report: the game writes to its card.",
-                "Run the title with the variables below. The replay runs at real speed and screenshots the "
-                "reported frame to scratch/screenshots/padshot_" +
-                    std::to_string(reportedFrame) + ".ppm.",
-            },
-        .command = std::string("PSXPORT_CARD=<copy of memcard.mcr> PSXPORT_PAD_REPLAY=<report>/") + kRecordingFile +
-                   " PSXPORT_PAD_SHOT_AT=" + std::to_string(reportedFrame),
-    });
-  }
 }
 
 bool BugReportSession::holdForm(Core &core, lucent::bug_report::Draft &draft) {

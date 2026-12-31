@@ -9,7 +9,9 @@
 #include "present_plan.h"
 
 #include <filesystem>
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 class Core;
@@ -18,8 +20,8 @@ namespace psx::debug {
 
 class DrawListReport {
 public:
-  // The sealed frame's record.
-  void capture(const psx::present::FrameRecord &record);
+  // The sealed frame's record, and the guest code that wrote its primitives.
+  void capture(Core &core, const psx::present::FrameRecord &record);
   // Where the screenshot's present put guest VRAM; none leaves every `screen` box out.
   void place(std::optional<psx::present::SinkPlacement> placement) {
     placement_ = placement;
@@ -28,11 +30,12 @@ public:
     return captured_;
   }
   // One JSON line per record entry after a header line; false when the file cannot be written.
-  bool write(Core &core, const std::filesystem::path &path) const;
+  bool write(const std::filesystem::path &path) const;
   void clear();
 
 private:
   std::vector<psx::present::RecordEntry> entries_;
+  std::map<std::uint32_t, std::string> writers_; // JSON by DrawPrimitive::owner
   std::uint64_t sequence_ = 0;
   std::optional<psx::present::SinkPlacement> placement_;
   bool captured_ = false;

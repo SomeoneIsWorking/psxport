@@ -63,6 +63,8 @@ public:
   void record(Core &core, const OwnerFinding &finding, bool lost);
   // The rows, most intervals lost first, at most `limit`, one line each, for the `owners` verb.
   std::string describe(std::size_t limit) const;
+  // Every row as JSONL.
+  std::string jsonl(Core &core) const;
   // Every row as JSONL to `path`; false when it cannot be written.
   bool writeJsonl(Core &core, const std::string &path) const;
   // Writes the journal file and logs the row count; at run end.

@@ -25,6 +25,8 @@ std::string load_state_path();
 std::string bug_report_dir();
 // PSXPORT_LOG_FILE: the file Lucent copies the log to; empty when it writes none.
 std::string log_file();
+// The user's own runtime folder ($XDG_RUNTIME_DIR), gone when they log out; empty on a host without one.
+std::string user_runtime_dir();
 // The player's run without PSXPORT_LOG_FILE keeps its log in <state>/psxport/<executable>/last-run.log, and on the
 // console; a new run clears it. Call before the first log line.
 void keepPlayerLog();
@@ -38,8 +40,8 @@ std::string pad_resume_path();
 
 // PSXPORT_WATCHDOG: frame-progress timeout in seconds, 0 off; unset, 30 in a shown window and 3 in a hidden run.
 long watchdog_seconds();
-long spin_ticks();       // PSXPORT_SPIN_TICKS: guest instructions per spin-detector sample, 0 off
-long spin_runs();        // PSXPORT_SPIN_RUNS: consecutive starved in-region samples that declare a spin
+long spin_ticks(); // PSXPORT_SPIN_TICKS: guest instructions per spin-detector sample, 0 off
+long spin_runs();  // PSXPORT_SPIN_RUNS: consecutive starved in-region samples that declare a spin
 // PSXPORT_WATCHDOG_BOOT: the first present's grace; -1 derives max(PSXPORT_WATCHDOG, 45).
 long watchdog_boot_seconds();
 

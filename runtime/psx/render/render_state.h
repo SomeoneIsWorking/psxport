@@ -8,6 +8,7 @@
 #include "present_plan.h"
 #include "present_sink.h"
 #include "present_worker.h"
+#include "readback_queue.h"
 #include "record_rasterizer.h"
 #include "render_pane.h"
 #include "renderdoc_capture.h"
@@ -33,6 +34,15 @@ class Game;
 namespace psx::render {
 
 class RenderDevice;
+
+// Pictures RenderState::capturePresent and captureClip brought to host memory: 4 bytes a pixel, a refused one empty.
+struct Captures {
+  PixelSize size; // of a present
+  bool bgra = false;
+  std::vector<std::vector<std::uint8_t>> presents;
+  std::vector<std::vector<std::uint8_t>> clip; // PresentClip's frames, in pieces
+  std::vector<std::uint16_t> clipDelaysMs;
+};
 
 class RenderState final : public gpu::DrawnPixels {
 public:
@@ -91,6 +101,16 @@ public:
     settle();
     return clip_.write(path);
   }
+  // What the window shows now, or the last second of presents, on its way to host memory while the game runs on; false
+  // when there is none. takeCaptures() gives them once capturesReady().
+  bool capturePresent();
+  // The clip goes in pieces, one a call: true while there was one.
+  bool beginClipCapture();
+  bool captureClipPiece();
+  bool capturesReady() const {
+    return readbacks_.drained();
+  }
+  Captures takeCaptures();
   // The record picture, or the device's displayed VRAM.
   void shot(const char *path);
   // REPL `preseq`: the next `count` presents written as numbered PPMs.
@@ -250,6 +270,7 @@ private:
 
   // The window's picture, drawn again and read back; empty when the GPU refused.
   MappedTransfer screenPixels(const char *what);
+  void ensureScreenImage(PixelSize size);
   void filmScreen();
 
   struct FileCloser {
@@ -259,6 +280,11 @@ private:
   };
   std::unique_ptr<std::FILE, FileCloser> film_;
   long filmed_ = 0;
+
+  // capturePresent and captureClip: the pictures in flight, which of them are the clip, and what they are.
+  ReadbackQueue readbacks_;
+  std::vector<bool> readbackIsClip_;
+  Captures captures_;
 
   int preseqLeft_ = 0;
   int preseqIndex_ = 0;
