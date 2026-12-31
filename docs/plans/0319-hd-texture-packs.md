@@ -86,3 +86,6 @@ Done when a DuckStation pack and a Beetle PSX HW pack each show in Vagrant Story
 is answered on GitHub when that version is out.
 
 Released with Vagrant Story v0.5.0 on 2026-12-30; the player is answered and wants to try a full pack.
+
+2026-12-31: a Spyro player read the option as asking for a file and did not know which. The row's help says what kind of pack is meant and that
+none comes with the port.

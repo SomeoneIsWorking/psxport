@@ -17,17 +17,18 @@ void GuestCallCensus::recordCompleted(std::uint32_t entry,
   if (turns > deepestTurns_) {
     deepestTurns_ = turns;
   }
-  lucent::info("guest-call",
-               "guest call 0x{:08X} to return address 0x{:08X} outlived one host turn: {} turn(s), "
-               "{} guest cycles. Denominator so far: {} of {} completed guest call(s) needed a resume; "
-               "deepest {} turn(s)",
-               entry,
-               returnPc,
-               turns,
-               cycles,
-               resumed_,
-               completed_,
-               deepestTurns_);
+  // One a frame in some titles: a player's log would hold nothing else. The run's end says the counts.
+  lucent::debug("guest-call",
+                "guest call 0x{:08X} to return address 0x{:08X} outlived one host turn: {} turn(s), "
+                "{} guest cycles. Denominator so far: {} of {} completed guest call(s) needed a resume; "
+                "deepest {} turn(s)",
+                entry,
+                returnPc,
+                turns,
+                cycles,
+                resumed_,
+                completed_,
+                deepestTurns_);
 }
 
 void GuestCallCensus::log(std::string_view why) const {

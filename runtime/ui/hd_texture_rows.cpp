@@ -97,7 +97,7 @@ void HdTextureRows::author(Rml::ElementDocument &document, bool pages) {
   if (pages) {
     row->RemoveAttribute("toggle");
     row->SetAttribute("open", kPage);
-    row->SetAttribute("help", "Sharper pictures from a texture pack.");
+    row->SetAttribute("help", "For a texture pack that fans made for this game. None comes with the port.");
     row->SetInnerRML("<key>HD textures</key>");
     Rml::ElementPtr page = document.CreateElement("pane");
     page->SetId(kPage);
