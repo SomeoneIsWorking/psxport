@@ -160,7 +160,7 @@ glibc 2.35, with GitHub update information and its `.zsync` (`docs/appimage.md`)
 `.github/workflows/title-release.yml` from a `v*` tag or by hand.
 
 Partial, Windows release: llvm-mingw cross-builds a title (`consumer_build.py --platform windows`) and
-`windows_package.py` writes `<Name>-<version>-windows-x86_64.zip`, refusing game content and any DLL Windows
+`windows_package.py` writes `<Name>-windows-x86_64.zip`, refusing game content and any DLL Windows
 does not ship; the release workflow builds and uploads it beside the AppImage (`docs/windows.md`). Evidence:
 the Tomba archive under Wine 11 reached Tomba 2 free roam with 0 faults on the recompiler
 (`psx-tomba/scratch/windows/wine_gameplay_1000.png`). Gaps: no Windows-kernel run, unsigned.

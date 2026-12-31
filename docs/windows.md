@@ -10,12 +10,12 @@ in the archive's name (`docs/updates.md`).
 | `vendor/target-platform` (shared `target-platform` repo) | the llvm-mingw 20260922 (UCRT) toolchain file, `-static`, so the C++ runtime and winpthreads are linked in; zlib, SDL3 (fork), SDL3_image and FreeType from pinned, checksummed sources (`libraries.json`), each built once per pin; the AppImage build provisions the same pins |
 | `tools/port/release_platform.py` | its provisioning under psxport's dependency root (shared with `docs/macos.md`), plus `PSXPORT_TARGET_DEPENDENCY_PREFIX` |
 | `tools/port/consumer_build.py --platform windows` | the title's build in `build/windows`, with the title's icon compiled in as a resource (`app_icon.py`, `psxport_add_product`) |
-| `tools/port/windows_package.py` | `<Name>-<version>-windows-x86_64.zip`: `<Name>/<Name>.exe` (stripped), `assets/`, the licence, and the title's `recomplauncher.json` when it has one |
+| `tools/port/windows_package.py` | `<Name>-windows-x86_64.zip`: `<Name>/<Name>.exe` (stripped), `assets/`, the licence, and the title's `recomplauncher.json` when it has one |
 | `.github/workflows/title-release.yml` `windows` | the same build and package on the Ubuntu runner, uploaded to the title's release |
 
 ## Inputs and outputs
 In: a clean title commit, its desktop entry `Name=` and licence. Out:
-`build/package/windows/out/<Name>-<version>-windows-x86_64.zip`.
+`build/package/windows/out/<Name>-windows-x86_64.zip`.
 
 ## Invariants
 - No game content: the shared content audit refuses disc images, PS-X EXEs and manifest-named files.
