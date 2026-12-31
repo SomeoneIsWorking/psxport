@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace psx::host {
 namespace {
@@ -99,7 +100,12 @@ bool TitleSession::boot() {
   SavedDisc(*title_.identity).bind(game.disc);
   // Open now, so the first guest read does not pay for the image's hunk map inside a field.
   game.disc.open();
-  const psx::cpu::PsxExeLoadResult admitted = runtime.admitExecutable(core, title_.bytes);
+  std::vector<std::uint8_t> bytes(title_.bytes.begin(), title_.bytes.end());
+  if (!panel_) {
+    game.playerMods.start();
+    game.playerMods.editFile(title_.identity->discExecutablePath, bytes);
+  }
+  const psx::cpu::PsxExeLoadResult admitted = runtime.admitExecutable(core, bytes);
   if (!admitted) {
     lucent::error("boot",
                   "{} refused its executable {}: {}",
@@ -158,6 +164,10 @@ bool TitleSession::endRequested(Game &game) {
   }
   if (game.session.returnRequested()) {
     end_ = End::ReturnedToSelector;
+    return true;
+  }
+  if (game.session.restartRequested()) {
+    end_ = End::Restart;
     return true;
   }
   if (game.run.shouldEnd()) {

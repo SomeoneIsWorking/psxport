@@ -66,10 +66,17 @@ runtime/psx/gpu/host_packets.cpp # packets a title draws inside a walk without g
 runtime/psx/gpu/draw_list_cycle.cpp # a draw list that never ends, refused before the GPU
 runtime/psx/debug/image_writer.cpp # one checked image-file boundary: captures, clips and art
 runtime/psx/debug/texture_verbs.cpp # the tex verbs over TextureReplacements (plan 0204)
+runtime/psx/debug/mod_verbs.cpp # the mods verbs over PlayerMods (plan 0329)
 runtime/psx/debug/model_verbs.cpp # the model verbs over ModelSlots and VisualPack (plan 0204)
 runtime/psx/mods/model_mesh.cpp # a replacement model's triangles and their .glb form
 runtime/psx/mods/model_slots.cpp # the guest models a title lets a pack replace
 runtime/psx/mods/hd_textures.cpp # the texture packs the player chose
+runtime/psx/mods/file_edits.cpp # what a mod changes in one file of a disc
+runtime/psx/mods/disc_edits.cpp # the mods' changes laid over the disc as it is read
+runtime/psx/mods/changed_code.cpp # the guest functions a mod changes
+runtime/psx/mods/player_mod.cpp # one mod: its manifest, texts and letters
+runtime/psx/mods/player_mods.cpp # the player's mods folder and what counts now
+runtime/psx/mods/mod_maker.cpp # a mod made from an author's changed disc
 runtime/psx/mods/pack_files.cpp # a pack's files, in a folder or a .zip
 runtime/psx/mods/texture_pack.cpp # the emulators' texture packs by their file names
 runtime/psx/mods/visual_pack.cpp # the player's visual packs on disk
@@ -272,6 +279,7 @@ runtime/ui/menu_tab_bar.cpp # the <tab> row and which one is selected
 runtime/ui/menu_prompts.cpp # the button prompts in the active pad's glyphs
 runtime/ui/menu_readouts.cpp # the live video, debug status and title readout lines
 runtime/ui/menu_pages.cpp # the submenu stack of a document with no tab bar
+runtime/ui/player_mod_rows.cpp # the Mods page
 runtime/ui/hd_texture_rows.cpp # the HD textures page
 runtime/ui/key_rows.cpp # the menu's rows that change the keys
 runtime/ui/update_rows.cpp # the product's updates: the row, the switch, the quiet line

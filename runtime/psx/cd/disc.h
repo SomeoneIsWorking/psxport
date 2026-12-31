@@ -3,10 +3,13 @@
 #include "disc_image.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdint.h>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace psx::cd {
 
@@ -14,6 +17,12 @@ namespace psx::cd {
 struct DiscFile {
   uint32_t lba = 0;
   uint32_t size = 0;
+};
+
+// Where the directory entry of a file lies: its sector and its place in the sector's data.
+struct DiscRecord {
+  uint32_t lba = 0;
+  uint32_t at = 0;
 };
 
 // The working directory's first *.chd, else *.cue, else *.bin, NUL-terminated into out (disc_provision.cpp).
@@ -50,8 +59,27 @@ public:
   bool subqPosition(uint32_t lba, uint8_t out[8]);
   // Print the image's read counters, whatever they are. `when` labels the moment.
   void readReport(const char *when) const;
+  // Lays `layer`'s image over the player's, now and whenever the image is opened again; null for the image alone.
+  using Layer = std::function<std::unique_ptr<DiscImage>(std::unique_ptr<DiscImage> image)>;
+  void setLayer(Layer layer);
+  // While one lives, the disc reads as the player's own image, without the layer.
+  class Original {
+  public:
+    explicit Original(Disc &disc) : disc_(disc), was_(std::exchange(disc.readsOriginal_, true)) {}
+    ~Original() {
+      disc_.readsOriginal_ = was_;
+    }
+    Original(const Original &) = delete;
+    Original &operator=(const Original &) = delete;
+
+  private:
+    Disc &disc_;
+    bool was_;
+  };
   // Resolve an absolute ISO9660 path ("\BIN\START.BIN;1"; '/' accepted, case and ";version" ignored).
-  std::optional<DiscFile> findFile(const char *path);
+  std::optional<DiscFile> findFile(const char *path, DiscRecord *record = nullptr);
+  // Every file, by its path with "/" between the parts and without ";1".
+  std::vector<std::pair<std::string, DiscFile>> listFiles();
 
   const char *env_key = nullptr; // TitleIdentity::discEnvVar, set by psx::host::SavedDisc::bind
   char saved_path[1024] = {};    // the player's first-run choice (SavedDisc), read after the keys
@@ -59,7 +87,15 @@ public:
   uint8_t track_count = 0;
 
 private:
+  // The image reads go to; only with one open.
+  DiscImage &shown() const {
+    return readsOriginal_ ? image_->original() : *image_;
+  }
+
   std::unique_ptr<DiscImage> image_;
+  std::filesystem::path opened_;
+  Layer layer_;
+  bool readsOriginal_ = false;
   std::string refusal_;
 };
 

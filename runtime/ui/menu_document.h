@@ -10,6 +10,7 @@
 //   setting,
 //                                                                `help="..."` its line for #row_help
 //   <select-button open="<pane id>">                             a row that goes into a page (MenuPages)
+//   <select-button toggle="player_mods">                         the Mods page's row (player_mod_rows.h)
 //   <pane id="..." title="...">                                  a page; with a <tab-bar>, the Nth tab's
 //   #page_title, #row_help                                       the open page's name and the focused row's help
 //   nothing for the presets                                      the first option and its page (preset_rows.h)

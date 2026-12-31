@@ -67,6 +67,9 @@ public:
   std::optional<StateOutcome>
   restore(std::span<const std::uint8_t> image, std::string &error, Card card = Card::Restore);
 
+  // False, with `error` for the player, when `image` was made with other mods in the machine than are in it now.
+  bool fitsMods(std::span<const std::uint8_t> image, std::string &error);
+
   // The title's own port for this machine's Core, or null when this title has no native owners.
   static NativeStatePort *titlePort(Game &game);
 

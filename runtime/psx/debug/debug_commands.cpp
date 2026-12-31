@@ -16,6 +16,7 @@
 #include "guest_executor.h"
 #include "input_injection.h"
 #include "machine_state.h"
+#include "mod_verbs.h"
 #include "model_verbs.h"
 #include "ordering_table.h"
 #include "ot_attr.h"
@@ -825,6 +826,7 @@ inline constexpr std::array kVerbs{
     Verb{
         "preseq", "preseq <N> [dir]", "dump the next N presented frames, interpolated ones included", &presentSequence},
     Verb{"vram", "vram <path> [x y w h]", "a VRAM region (default all of it)", &vramRegion},
+    Verb{"mods", ModVerbs::kUsage, "the player's mods (plan 0329)", &ModVerbs::run},
     Verb{"tex", TextureVerbs::kUsage, "replacement textures (plan 0204)", &TextureVerbs::run},
     Verb{"model", ModelVerbs::kUsage, "replacement models (plan 0204)", &ModelVerbs::run},
     Verb{"vramraw", "vramraw <path>", "raw 16-bit VRAM", &vramRaw},

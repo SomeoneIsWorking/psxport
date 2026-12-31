@@ -32,7 +32,8 @@ public:
   ProductHost(const ProductHost &) = delete;
   ProductHost &operator=(const ProductHost &) = delete;
 
-  // `[disc image or executable]`, `--title <slug or serial>` or `-h`/`--help`; returns the process exit status. Help
+  // `[disc image or executable]`, `--title <slug or serial>`,
+  // `--make-mod <original disc> <changed disc> <mod folder>` or `-h`/`--help`; returns the process exit status. Help
   // and refusals arm nothing.
   int run(int argc, char **argv);
 
@@ -93,6 +94,7 @@ private:
   int endOnDrawFault();
   static constexpr int kDrawFaultExit = 3;
   static constexpr std::string_view kTitleOption = "--title";
+  static constexpr std::string_view kMakeModOption = "--make-mod";
 
   const TitleCatalog &catalog_;
   const std::string_view buildIdentity_;

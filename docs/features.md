@@ -111,6 +111,19 @@ title answers there. A hop with no title entry runs on the framework alone.
 | 3 | `psx/state/state_file.h:StateFile` — the state file and its required sections | |
 | 4 | `psx/platform/card_autosave.cpp:CardAutosave` — a title save its own routine wrote (`keptThrough` a new file, `keptWrite` over a file, `keptBytes`) kept as the newest host copy plus three backups, the card put back, the icon shown; the autosave file a title writes (`slot`: the newest copy while the card holds it, else the highest free number) and the newest save for Continue (`newest`); the menu's restore rows | `autosaves`, `Game::cardAutosave` |
 
+## F-MODS — mods made by players (plan 0329)
+
+| hop | owner | title |
+|---|---|---|
+| 1 | `psx/mods/player_mods.cpp:PlayerMods::start` — reads `<user data>/mods` and its list once the disc is open, and lays the counting mods' changes over the disc (`DiscEdits`, `Disc::setLayer`); a mod that does not fit is refused with a line | `takesDiscMods` |
+| 2 | `psx/game/disc_executable.cpp` — the executable is authenticated as the player's disc has it, then changed by `PlayerMods::editFile` | |
+| 3 | `PlayerMods::changedCode` → `psx/mods/changed_code.cpp:ChangedCode::function` — a guest function a mod changes runs as changed: the title leaves out its native version | asks it where it binds overrides |
+| 4 | `PlayerMods::text`, `value`, `fonts` — the port's own words, a title's numbers and the letters, live | uses them where it draws |
+| 5 | `psx/mods/hd_textures.cpp:HdTextures::useMods` → `psx/present/texture_replacements.*` — the mods' pictures, live | |
+| 6 | `ui/player_mod_rows.cpp:PlayerModRows` — the Mods page; the restart row ends the session with `TitleSession::End::Restart` | a `player_mods` row in `menu.rml` |
+| 7 | `psx/state/quick_save.cpp` — a quick save names the mods it was made with and loads only with them | |
+| 8 | `psx/mods/mod_maker.cpp:makeMod` — `--make-mod <original> <changed> <folder>` | |
+
 ## F-DEBUG — control channel and dev menus
 
 | hop | owner | title |

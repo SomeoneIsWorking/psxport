@@ -2,6 +2,7 @@
 
 #include "glyph_set.h"
 #include "host_input.h"
+#include "pack_hash.h"
 #include "prompt_art.h"
 #include "record_geometry.h"
 #include "touch_icon.h"
@@ -435,6 +436,28 @@ struct FieldResult {
 };
 
 // The faces and msdfgen's drawing of glyph fields; used by one thread at a time.
+// The faces OutlineText::addFace was given, by name; asked from the worker threads.
+class AddedFaces {
+public:
+  static AddedFaces &one() {
+    static AddedFaces faces;
+    return faces;
+  }
+  void add(const std::string &name, std::vector<std::uint8_t> font) {
+    const std::scoped_lock lock(mutex_);
+    faces_.try_emplace(name, std::make_shared<const std::vector<std::uint8_t>>(std::move(font)));
+  }
+  std::shared_ptr<const std::vector<std::uint8_t>> find(const std::string &name) {
+    const std::scoped_lock lock(mutex_);
+    const auto at = faces_.find(name);
+    return at != faces_.end() ? at->second : nullptr;
+  }
+
+private:
+  std::mutex mutex_;
+  std::map<std::string, std::shared_ptr<const std::vector<std::uint8_t>>> faces_;
+};
+
 class FieldGenerator {
 public:
   FieldGenerator() : freetype_(msdfgen::initializeFreetype()) {}
@@ -1080,12 +1103,22 @@ private:
     if (!added) {
       return at->second;
     }
-    psx::ui::AssetSet assets;
-    std::string path;
-    if (freetype_ == nullptr || !assets.open() || !assets.require(name.c_str(), path)) {
-      return nullptr;
+    std::string path = name;
+    if (const std::shared_ptr<const std::vector<std::uint8_t>> bytes = AddedFaces::one().find(name)) {
+      addedFaces_.push_back(bytes);
+      at->second = freetype_ != nullptr
+                       ? msdfgen::loadFontData(freetype_, bytes->data(), static_cast<int>(bytes->size()))
+                       : nullptr;
+      // The weight and width a title asks of its own face are not this one's.
+      weight = 0;
+      stretch = 0;
+    } else {
+      psx::ui::AssetSet assets;
+      if (freetype_ == nullptr || !assets.open() || !assets.require(name.c_str(), path)) {
+        return nullptr;
+      }
+      at->second = msdfgen::loadFont(freetype_, path.c_str());
     }
-    at->second = msdfgen::loadFont(freetype_, path.c_str());
     if (at->second == nullptr) {
       lucent::error("outline", "font {} present but FreeType rejected it", path);
       return nullptr;
@@ -1104,6 +1137,7 @@ private:
   msdfgen::FreetypeHandle *freetype_ = nullptr;
   std::map<std::tuple<std::string, double, double>, msdfgen::FontHandle *> faces_; // by file, weight and stretch
   std::map<msdfgen::FontHandle *, double> capHeights_;
+  std::vector<std::shared_ptr<const std::vector<std::uint8_t>>> addedFaces_; // read by their handles
 };
 
 // Draws asked fields on its own thread, oldest first; the asker takes them when it is ready to.
@@ -1387,20 +1421,23 @@ private:
     std::vector<bool> wanted;                 // by glyph: drawn since the atlas was laid out
   };
 
-  // A font's page and glyph rectangles, as the atlas was laid out for them.
+  // A font's page, face and glyph rectangles and words, as the atlas was laid out for them.
   struct FontPlaces {
     psx::gpu::TexPage page;
+    std::string textFace;
     std::vector<std::array<std::uint16_t, 4>> rects;
+    std::vector<std::u32string> words;
 
     // Whether `font` still has this page and these rectangles.
     [[nodiscard]] bool holds(const OutlineFont &font) const {
       if (font.page.x != page.x || font.page.y != page.y || font.page.depth != page.depth ||
-          font.glyphs.size() != rects.size()) {
+          font.glyphs.size() != rects.size() || font.textFace != textFace) {
         return false;
       }
       for (std::size_t i = 0; i < rects.size(); i++) {
         const OutlineGlyph &glyph = font.glyphs[i];
-        if (rects[i] != std::array<std::uint16_t, 4>{glyph.u, glyph.v, glyph.width, glyph.height}) {
+        if (rects[i] != std::array<std::uint16_t, 4>{glyph.u, glyph.v, glyph.width, glyph.height} ||
+            words[i] != glyph.text) {
           return false;
         }
       }
@@ -1409,9 +1446,10 @@ private:
   };
 
   static FontPlaces placesOf(const OutlineFont &font) {
-    FontPlaces places{.page = font.page, .rects = {}};
+    FontPlaces places{.page = font.page, .textFace = font.textFace, .rects = {}, .words = {}};
     for (const OutlineGlyph &glyph : font.glyphs) {
       places.rects.push_back({glyph.u, glyph.v, glyph.width, glyph.height});
+      places.words.emplace_back(glyph.text);
     }
     return places;
   }
@@ -1796,6 +1834,30 @@ private:
 OutlineText::OutlineText() : builder_(std::make_unique<Builder>()) {}
 
 OutlineText::~OutlineText() = default;
+
+std::string OutlineText::addFace(std::vector<std::uint8_t> font) {
+  msdfgen::FreetypeHandle *freetype = msdfgen::initializeFreetype();
+  msdfgen::FontHandle *read =
+      freetype != nullptr ? msdfgen::loadFontData(freetype, font.data(), static_cast<int>(font.size())) : nullptr;
+  // A typeset font is sized by its H (FieldGenerator::capHeight).
+  msdfgen::Shape shape;
+  const bool measured =
+      read != nullptr &&
+      msdfgen::loadGlyph(shape, read, msdfgen::unicode_t{U'H'}, msdfgen::FONT_SCALING_EM_NORMALIZED) &&
+      !shape.contours.empty() && shape.getBounds().t > 0;
+  if (read != nullptr) {
+    msdfgen::destroyFont(read);
+  }
+  if (freetype != nullptr) {
+    msdfgen::deinitializeFreetype(freetype);
+  }
+  if (!measured) {
+    return {};
+  }
+  std::string name = "added:" + std::to_string(font.size()) + ":" + std::to_string(platform::xxh3Of(font));
+  AddedFaces::one().add(name, std::move(font));
+  return name;
+}
 
 void OutlineText::prepare(std::span<const OutlineFont> fonts) {
   builder_->prepare(fonts);

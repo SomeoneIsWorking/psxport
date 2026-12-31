@@ -9,7 +9,9 @@
 #include "first_run_setup.h"
 #include "game.h"
 #include "memcensus.h"
+#include "mod_maker.h"
 #include "number_text.h"
+#include "path_text.h"
 #include "picker_content.h"
 #include "picker_panels.h"
 #include "picker_runtime.h"
@@ -123,6 +125,12 @@ int ProductHost::start(int argc, char **argv) {
   if (argc == 3 && std::string_view(argv[1]) == kTitleOption) {
     return runNamed(argv[2]);
   }
+  if (argc == 5 && std::string_view(argv[1]) == kMakeModOption) {
+    return psx::mods::makeMod(
+               platform::pathOf(argv[2]), platform::pathOf(argv[3]), platform::pathOf(argv[4]), catalog_.titles())
+               ? 0
+               : 2;
+  }
   const std::string_view argument = argc == 2 ? argv[1] : "";
   if (argument == "-h" || argument == "--help") {
     printUsage(program);
@@ -160,6 +168,9 @@ void ProductHost::printUsage(const char *program) const {
   lucent::info("cli", "With a disc image (.chd, .cue or .bin): the title on it, from that disc for this run.");
   lucent::info("cli", "With an executable: run exactly that serial-identified executable (maintainer override).");
   lucent::info("cli", "With {}: that title at once, with no title selector first.", kTitleOption);
+  lucent::info("cli",
+               "With {} and an original disc, a changed one and a folder: a mod of what differs (docs/making-mods.md).",
+               kMakeModOption);
   lucent::info("cli", "Titles:");
   for (const TitleIdentity &title : titles) {
     lucent::info("cli", "  {}: {} ({})", title.slug, title.displayName, title.serial);
@@ -240,7 +251,7 @@ int ProductHost::runSelector(const TitleIdentity *first) {
     return 2;
   }
   int selected = std::max(content.panelOf(first != nullptr ? std::string(first->slug) : psx::config::last_title()), 0);
-  for (bool chosen = first != nullptr;; chosen = false) {
+  for (bool chosen = first != nullptr;;) {
     if (!chosen) {
       if (!panels) {
         panels.emplace(catalog_, content);
@@ -260,13 +271,14 @@ int ProductHost::runSelector(const TitleIdentity *first) {
     lucent::info("host", "playing {} ({})", title.identity->displayName, title.identity->serial);
     TitleSession session(catalog_, title, true, state.services);
     const TitleSession::End end = runToEnd(session);
+    chosen = end == TitleSession::End::Restart;
     if (end == TitleSession::End::DrawFault) {
       return endOnDrawFault();
     }
     if (end == TitleSession::End::Refused) {
       return 2; // a boot refusal is not something the selector can retry
     }
-    if (end != TitleSession::End::ReturnedToSelector && end != TitleSession::End::TitleEnded) {
+    if (!chosen && end != TitleSession::End::ReturnedToSelector && end != TitleSession::End::TitleEnded) {
       return 0; // a quit or the spent run budget ends the process
     }
   }
@@ -408,8 +420,12 @@ int ProductHost::runExecutable(const std::filesystem::path &executable) {
   title.executable = executable;
   title.bytes = std::move(selection.bytes);
   title.status = AvailabilityStatus::Available;
-  TitleSession session(catalog_, title, false, process().services);
-  switch (runToEnd(session)) {
+  TitleSession::End end = TitleSession::End::Restart;
+  while (end == TitleSession::End::Restart) {
+    TitleSession session(catalog_, title, false, process().services);
+    end = runToEnd(session);
+  }
+  switch (end) {
   case TitleSession::End::Refused:
     return 2;
   case TitleSession::End::DrawFault:

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <span>
+#include <string>
 
 namespace psx::state {
 namespace {
@@ -209,7 +210,34 @@ constexpr bool sectionsMatchRequired() {
 }
 static_assert(sectionsMatchRequired(), "kSections is section::kRequired in order");
 
+// Why a state made with other changes to the disc's files than this machine's cannot be loaded; null when they agree.
+std::optional<std::string> otherMods(const StateFile &file, Game &game) {
+  const auto section = file.section(section::kMods);
+  const std::string made =
+      section ? std::string(reinterpret_cast<const char *>(section->data()), section->size()) : std::string();
+  if (made == game.playerMods.inMachine()) {
+    return std::nullopt;
+  }
+  std::string names;
+  for (std::size_t at = 0; at < made.size();) {
+    const std::size_t end = std::min(made.find('\n', at), made.size());
+    const std::string line = made.substr(at, end - at);
+    names += (names.empty() ? "" : ", ") + line.substr(0, line.rfind(" ["));
+    at = end + 1;
+  }
+  return names.empty() ? std::string("It was made without the mods that are on now")
+                       : "It was made with the mods " + names;
+}
+
 } // namespace
+
+bool MachineState::fitsMods(std::span<const std::uint8_t> image, std::string &error) {
+  StateFile::OpenError openError;
+  const auto file = StateFile::open(std::vector<std::uint8_t>(image.begin(), image.end()), openError);
+  std::optional<std::string> other = file ? otherMods(*file, mGame) : std::nullopt;
+  error = other.value_or(std::string());
+  return !other;
+}
 
 NativeStatePort *MachineState::titlePort(Game &game) {
   return game.runtime.nativeState(game.core);
@@ -232,6 +260,12 @@ std::optional<std::vector<std::uint8_t>> MachineState::capture(std::string &erro
   if (const std::span<const std::uint8_t> window = mGame.core.savedTitleData(); !window.empty()) {
     if (!image.add(section::kTitleData, window)) {
       error = "the title data section could not be appended";
+      return std::nullopt;
+    }
+  }
+  if (const std::string mods = mGame.playerMods.inMachine(); !mods.empty()) {
+    if (!image.add(section::kMods, std::span(reinterpret_cast<const std::uint8_t *>(mods.data()), mods.size()))) {
+      error = "the mods section could not be appended";
       return std::nullopt;
     }
   }
@@ -264,6 +298,11 @@ std::optional<StateOutcome> MachineState::restore(std::span<const std::uint8_t> 
   }
   outcome.sections = file->names();
   outcome.bytes = image.size();
+
+  if (std::optional<std::string> other = otherMods(*file, mGame)) {
+    error = std::move(*other);
+    return std::nullopt;
+  }
 
   // ---- the title check FIRST, while nothing has been mutated -----------------------------------
   NativeStatePort *port = titlePort(mGame);

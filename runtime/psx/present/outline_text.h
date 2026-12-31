@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -103,7 +104,7 @@ struct OutlineGrid {
 struct OutlineFont {
   psx::gpu::TexPage page; // indexed
   std::span<const OutlineGlyph> glyphs;
-  const char *textFace = "";   // asset file under assets/rml
+  const char *textFace = "";   // asset file under assets/rml, or an added face (OutlineText::addFace)
   double weight = 0;           // the text face's wght axis, 0 for its default
   double stretch = 0;          // the text face's wdth axis, 0 for its default
   const char *symbolFace = ""; // asset file under assets/rml, for glyphs the text face lacks
@@ -190,6 +191,10 @@ public:
   ~OutlineText();
   OutlineText(const OutlineText &) = delete;
   OutlineText &operator=(const OutlineText &) = delete;
+
+  // A font file's bytes as a face an OutlineFont may name; its name, empty when FreeType does not read it. The same
+  // bytes keep one name for the run.
+  static std::string addFace(std::vector<std::uint8_t> font);
 
   // Asks the worker for the word glyphs of `fonts` before the first sealed frame; nothing once asked.
   void prepare(std::span<const OutlineFont> fonts);

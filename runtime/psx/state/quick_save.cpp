@@ -144,6 +144,11 @@ void QuickSave::load(Core &core, Request request) {
   }
   const bool resumes = saveReady(core);
   MachineState state(game_);
+  if (!state.fitsMods(*wanted, error)) {
+    lucent::warn("state", "quick load refused: {}", error);
+    game_.rml_overlay.showNotice(error);
+    return;
+  }
   const auto before = state.capture(error);
   if (!before) {
     lucent::error("state", "quick load: the moment before it could not be kept: {}", error);

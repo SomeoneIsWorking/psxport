@@ -60,6 +60,7 @@ public:
   enum class End : std::uint8_t {
     Running,            // still stepping: no end has been reached
     ReturnedToSelector, // the player (or `session return`) asked for the title selector
+    Restart,            // the player asked for a start of the same title, with the mods as they now are
     TitleEnded,         // the title ended its own run; back to the selector when there is one
     BudgetSpent,        // the process's run budget ran out
     Quit,               // a window close or a client `quit`

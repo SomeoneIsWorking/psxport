@@ -79,7 +79,7 @@ void FramePresenter::commit(Core *core, int guestFields) {
   slot.setWindows(present::frameWindows(*core));
   present::classifyCropLayers(*core, slot.entries());
   core->game->presets.sync();
-  present::markGlyphs(core->runtime.outlineFonts(*core),
+  present::markGlyphs(core->game->playerMods.fonts(core->runtime.outlineFonts(*core)),
                       core->game->mods.usesOwnLetters() ? nullptr : core->runtime.outlineGlyphs(*core),
                       slot.entries(),
                       core->game->outlineText,

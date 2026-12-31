@@ -6,10 +6,15 @@
 namespace psx::game {
 
 psx::cpu::PsxExeLoadResult loadDiscExecutable(Game &game, const psx::host::TitleIdentity &identity) {
-  const psx::host::SelectionResult selection = psx::host::selectDiscExecutable(game.disc, identity);
+  psx::host::SelectionResult selection = [&] {
+    // The player's disc is what is judged; what mods change in the file is theirs.
+    const psx::cd::Disc::Original plain(game.disc);
+    return psx::host::selectDiscExecutable(game.disc, identity);
+  }();
   if (!selection) {
     return {.detail = selection.detail};
   }
+  game.playerMods.editFile(identity.discExecutablePath, selection.bytes);
   return psx::cpu::loadTopLevelPsxExe(game.core, selection.bytes, identity.serial);
 }
 

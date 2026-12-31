@@ -87,6 +87,9 @@ void CrashReport::arm(Core &core, const std::filesystem::path &root, std::string
   }
 
   draft->add_fact("build", game.buildIdentity);
+  if (const std::string mods = game.playerMods.described(); !mods.empty()) {
+    draft->add_fact("mods", mods);
+  }
   draft->add_fact("card", game.pad.recordingCard().describe());
   if (!mPad.empty()) {
     draft->set_reproduction(lucent::bug_report::Reproduction{
@@ -136,8 +139,7 @@ void CrashReport::write(const char *report, std::size_t length) {
     watchdog_host::copyTail(armed->mLog.c_str(), armed->mLogCopy.c_str(), kLogTailBytes);
   }
   if (!armed->mPad.empty()) {
-    watchdog_host::copyTail(
-        armed->mPad.c_str(), armed->mPadCopy.c_str(), std::numeric_limits<std::uint64_t>::max());
+    watchdog_host::copyTail(armed->mPad.c_str(), armed->mPadCopy.c_str(), std::numeric_limits<std::uint64_t>::max());
   }
   if (watchdog_host::moveFile(armed->mDirectory.c_str(), armed->mCommit.folder.c_str())) {
     watchdog_host::removeFile(armed->mCommit.marker.c_str());

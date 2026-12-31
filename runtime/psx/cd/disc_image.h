@@ -35,6 +35,10 @@ public:
   virtual void readReport(const char *when) const = 0;
   // What the open found, for its log line.
   virtual std::string summary() const = 0;
+  // The player's own image under one a mod's changes lie over (Disc::setLayer); else this.
+  virtual DiscImage &original() {
+    return *this;
+  }
 
   const std::vector<DiscTrackInfo> &tracks() const {
     return tracks_;

@@ -33,9 +33,10 @@ public:
   void frame() {
     ++frames_;
   }
+  // The mods' own pictures, whatever the setting: they win over the chosen packs, the first one's first.
+  void useMods(std::vector<std::filesystem::path> mods);
   // Puts the pack at `path` first and turns the packs on.
   void add(const std::filesystem::path &path);
-  void addText(std::string_view path);
   // Forgets the chosen packs; those in the folder stay.
   void forgetChosen();
   [[nodiscard]] bool anyChosen() const {
@@ -59,6 +60,7 @@ private:
   Game &game_;
   bool listed_ = false; // chosen_ was read from its file
   bool on_ = false;
+  std::vector<std::filesystem::path> mods_;
   std::vector<std::filesystem::path> chosen_;
   std::shared_ptr<const TexturePacks> packs_;
   std::future<std::shared_ptr<const TexturePacks>> searching_;

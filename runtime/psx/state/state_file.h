@@ -1,6 +1,6 @@
 // The versioned whole-machine container: "PSXSTATE", u32 version, u32 count, then per section a
 // NUL-padded name[32], u32 length and payload. A name outside section::kRequired,
-// `title` and `title.data` is refused.
+// `title`, `title.data` and `mods` is refused.
 #pragma once
 
 #include <array>
@@ -39,7 +39,10 @@ inline constexpr std::string_view kTextures = "textures";
 inline constexpr std::string_view kTitle = "title";
 // The title data window (Core::mapTitleData) of a title whose guest code writes there.
 inline constexpr std::string_view kTitleData = "title.data";
-// Every device section a machine image carries, in capture order; `title` and `title.data` are the optional names.
+// The mods whose changes to the disc's files are in the machine (mods::PlayerMods::inMachine); absent with none.
+inline constexpr std::string_view kMods = "mods";
+// Every device section a machine image carries, in capture order; `title`, `title.data` and `mods` are the optional
+// names.
 inline constexpr std::array<std::string_view, 16> kRequired{kCpu,
                                                             kRam,
                                                             kImages,

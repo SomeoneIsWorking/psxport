@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -24,7 +25,9 @@ constexpr std::string_view kList = "packs.txt";
 // Frames of play after which packs that match nothing are called wrong for this game.
 constexpr std::uint64_t kLongEnough = 1800;
 
-std::shared_ptr<const TexturePacks> find(std::vector<std::filesystem::path> paths,
+// The packs at `mods`, then at `paths`, then those put into `folder`.
+std::shared_ptr<const TexturePacks> find(std::vector<std::filesystem::path> mods,
+                                         std::vector<std::filesystem::path> paths,
                                          const std::optional<std::filesystem::path> &folder) {
   if (folder) {
     std::error_code failed;
@@ -37,6 +40,7 @@ std::shared_ptr<const TexturePacks> find(std::vector<std::filesystem::path> path
     std::ranges::sort(put);
     paths.insert(paths.end(), put.begin(), put.end());
   }
+  paths.insert(paths.begin(), std::make_move_iterator(mods.begin()), std::make_move_iterator(mods.end()));
   std::vector<TexturePack> packs;
   for (std::filesystem::path &path : paths) {
     TexturePack &pack = packs.emplace_back(std::move(path));
@@ -103,7 +107,8 @@ void HdTextures::search() {
     again_ = true;
     return;
   }
-  searching_ = std::async(std::launch::async, find, chosen_, folder());
+  searching_ = on_ ? std::async(std::launch::async, find, mods_, chosen_, folder())
+                   : std::async(std::launch::async, find, mods_, std::vector<std::filesystem::path>(), std::nullopt);
 }
 
 void HdTextures::sync() {
@@ -141,7 +146,7 @@ void HdTextures::sync() {
   if (on != on_) {
     on_ = on;
     frames_ = 0;
-    if (!on) {
+    if (!on && mods_.empty()) {
       game_.textureReplacements.usePacks(nullptr);
     } else {
       search();
@@ -151,10 +156,22 @@ void HdTextures::sync() {
     packs_ = searching_.get();
     if (std::exchange(again_, false)) {
       search();
-    } else if (on_) {
+    } else if (on_ || !mods_.empty()) {
       frames_ = 0;
       game_.textureReplacements.usePacks(packs_->images().empty() ? nullptr : packs_);
     }
+  }
+}
+
+void HdTextures::useMods(std::vector<std::filesystem::path> mods) {
+  if (mods == mods_) {
+    return;
+  }
+  mods_ = std::move(mods);
+  if (on_ || !mods_.empty()) {
+    search();
+  } else {
+    game_.textureReplacements.usePacks(nullptr);
   }
 }
 
@@ -193,10 +210,6 @@ void HdTextures::add(const std::filesystem::path &path) {
   } else {
     search();
   }
-}
-
-void HdTextures::addText(std::string_view path) {
-  add(platform::pathOf(path));
 }
 
 void HdTextures::forgetChosen() {
@@ -270,13 +283,15 @@ std::vector<std::string> HdTextures::lines() const {
   }
   if (packs_) {
     for (const TexturePack &pack : packs_->packs()) {
-      describe(pack, out);
+      if (std::ranges::find(mods_, pack.path()) == mods_.end()) {
+        describe(pack, out);
+      }
     }
   }
   if (searching_.valid() || !packs_) {
     return out;
   }
-  if (packs_->packs().empty()) {
+  if (packs_->packs().size() <= mods_.size()) {
     out.emplace_back("Drop a pack on the game's window, or choose one here. It may be a folder or a .zip file.");
     return out;
   }

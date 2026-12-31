@@ -4,6 +4,7 @@
 #include "game.h"
 #include "input_binding.h"
 #include "open_folder.h"
+#include "path_text.h"
 #include "render.h"
 #include "report_archive.h"
 #include "rml_text.h"
@@ -14,6 +15,7 @@
 #include "../ui/menu_document.h"
 #include "../ui/menu_prompts.h"
 #include "../ui/menu_skin.h"
+#include "../ui/player_mod_rows.h"
 #include "../ui/stage_band.h"
 #include "../ui/ui_assets.h"
 
@@ -155,12 +157,18 @@ void RmlOverlay::event(const SDL_Event *e) {
     return;
   }
   if (e->type == SDL_EVENT_DROP_FILE && e->drop.data != nullptr && game != nullptr && !mOptionsMode) {
-    game->hdTextures.addText(e->drop.data);
+    const std::filesystem::path dropped = psx::platform::pathOf(e->drop.data);
+    const bool mod = psx::mods::PlayerMod::isOne(dropped);
+    if (mod) {
+      game->playerMods.add(dropped);
+    } else {
+      game->hdTextures.add(dropped);
+    }
     if (hasMenu()) {
       if (!visible()) {
         openByPlayer();
       }
-      revealMenuRow(psx::ui::HdTextureRows::kSwitch);
+      revealMenuRow(mod ? psx::ui::PlayerModRows::kFirst : psx::ui::HdTextureRows::kSwitch);
     }
     return;
   }

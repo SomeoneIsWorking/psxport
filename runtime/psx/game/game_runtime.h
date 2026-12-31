@@ -269,6 +269,11 @@ public:
     (void)core;
     return nullptr;
   }
+  // Whether mods may change the files of its disc: it leaves out the natives of the guest functions they change
+  // (mods::PlayerMods::changedCode).
+  virtual bool takesDiscMods() const {
+    return false;
+  }
   // The title's bitmap fonts and its naming of the packets that draw them, drawn from outline fonts above native scale
   // (plan 0207); a title without both draws its bitmaps. Asked as each frame seals: a font's page and glyph
   // rectangles may follow the guest's own tables.

@@ -6,6 +6,7 @@
 #include "host_input.h"
 #include "key_rows.h"
 #include "mod_row_model.h"
+#include "player_mod_rows.h"
 #include "preset_rows.h"
 #include "rml_text.h"
 #include "ui_component.h"
@@ -74,12 +75,14 @@ MenuDocument::MenuDocument(Rml::Context *ctx, Rml::ElementDocument *doc, Game *g
   }
 
   PresetRows::author(*mDoc, mGame);
+  PlayerModRows::author(*mDoc, mDoc->QuerySelector("tab-bar") == nullptr);
   HdTextureRows::author(*mDoc, mDoc->QuerySelector("tab-bar") == nullptr);
 
   // Before the first tab selection below, which refreshes them.
   mReadouts = &adopt<MenuReadouts>(mDoc, mGame);
   adopt<UpdateRows>(mDoc, mGame);
   adopt<HdTextureRows>(mDoc, mGame);
+  adopt<PlayerModRows>(mDoc, mGame);
   adopt<PresetRows>(mDoc, mGame);
   adopt<MenuPrompts>(mDoc, mGame != nullptr ? &mGame->hostInput.glyphs() : nullptr);
 
@@ -236,6 +239,9 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
     return PresetRows::bind(shown, mGame, [this] {
       open_page(PresetRows::kPage);
     });
+  }
+  if (PlayerModRows::knows(shown)) {
+    return PlayerModRows::bind(shown, mGame);
   }
   if (HdTextureRows::knows(shown)) {
     return HdTextureRows::bind(shown, mGame);

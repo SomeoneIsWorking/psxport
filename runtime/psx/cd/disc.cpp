@@ -87,7 +87,8 @@ bool Disc::openImage(const std::filesystem::path &path) {
     return false;
   }
   refusal_.clear();
-  image_ = std::move(opened);
+  opened_ = path;
+  image_ = layer_ ? layer_(std::move(opened)) : std::move(opened);
   track_count = static_cast<uint8_t>(image_->tracks().size());
   std::copy(image_->tracks().begin(), image_->tracks().end(), tracks);
   lucent::info("disc",
@@ -96,6 +97,13 @@ bool Disc::openImage(const std::filesystem::path &path) {
                image_->summary(),
                (psx::platform::hostNowNs() - started) / 1000);
   return true;
+}
+
+void Disc::setLayer(Layer layer) {
+  layer_ = std::move(layer);
+  if (image_) {
+    openImage(std::filesystem::path(opened_));
+  }
 }
 
 bool Disc::subqPosition(uint32_t lba, uint8_t out[8]) {
@@ -133,18 +141,18 @@ void Disc::readReport(const char *when) const {
 }
 
 uint32_t Disc::sectorCount() const {
-  return image_ ? image_->sectorCount() : 0u;
+  return image_ ? shown().sectorCount() : 0u;
 }
 
 bool Disc::readSector(uint32_t lba, uint8_t *out) {
   if (!image_ && !open()) {
     return false;
   }
-  if (lba >= image_->sectorCount()) {
+  if (lba >= shown().sectorCount()) {
     lucent::info("disc", "LBA {} out of range", lba);
     return false;
   }
-  const uint8_t *raw = image_->sector(lba, "sector");
+  const uint8_t *raw = shown().sector(lba, "sector");
   if (!raw) {
     return false;
   }
@@ -159,7 +167,7 @@ bool Disc::readRaw(uint32_t lba, uint8_t *out, uint32_t n) {
   if (!image_ && !open()) {
     return false;
   }
-  const uint8_t *raw = image_->sector(lba, "raw");
+  const uint8_t *raw = shown().sector(lba, "raw");
   if (!raw) {
     return false;
   }
@@ -168,7 +176,7 @@ bool Disc::readRaw(uint32_t lba, uint8_t *out, uint32_t n) {
 }
 
 // Walks the directory tree from the Primary Volume Descriptor; the native CdSearchFile.
-std::optional<DiscFile> Disc::findFile(const char *path) {
+std::optional<DiscFile> Disc::findFile(const char *path, DiscRecord *record) {
   if (!image_ && !open()) {
     return std::nullopt;
   }
@@ -217,6 +225,9 @@ std::optional<DiscFile> Disc::findFile(const char *path) {
           uint32_t e_lba = readLe32(sec + o + 2);
           uint32_t e_size = readLe32(sec + o + 10);
           if (is_last) {
+            if (record != nullptr) {
+              *record = {dir_lba + s, o};
+            }
             return DiscFile{e_lba, e_size};
           }
           dir_lba = e_lba;
@@ -232,6 +243,35 @@ std::optional<DiscFile> Disc::findFile(const char *path) {
     }
   }
   return std::nullopt; // path ended on a directory, not a file
+}
+
+std::vector<std::pair<std::string, DiscFile>> Disc::listFiles() {
+  std::vector<std::pair<std::string, DiscFile>> files;
+  uint8_t sec[kDataSectorBytes];
+  if ((!image_ && !open()) || !readSector(16, sec) || sec[0] != 1) {
+    return files;
+  }
+  constexpr std::size_t kMostFolders = 4096; // a damaged disc's folders may name one another
+  std::vector<std::pair<std::string, DiscFile>> folders{{"", {readLe32(sec + 156 + 2), readLe32(sec + 156 + 10)}}};
+  for (std::size_t i = 0; i < folders.size() && i < kMostFolders; i++) {
+    const auto [path, folder] = folders[i];
+    for (uint32_t s = 0; s < (folder.size + kDataSectorBytes - 1u) / kDataSectorBytes; s++) {
+      if (!readSector(folder.lba + s, sec)) {
+        break;
+      }
+      for (uint32_t o = 0; o + 33 < kDataSectorBytes && sec[o] != 0; o += sec[o]) {
+        const uint32_t length = std::min<uint32_t>(sec[o + 32], kDataSectorBytes - o - 33);
+        const std::string name(reinterpret_cast<const char *>(sec + o + 33), length);
+        if (length == 1 && (name[0] == '\0' || name[0] == '\1')) {
+          continue; // the folder itself and the one above
+        }
+        const DiscFile entry{readLe32(sec + o + 2), readLe32(sec + o + 10)};
+        auto &list = (sec[o + 25] & 2u) != 0 ? folders : files;
+        list.emplace_back((path.empty() ? "" : path + "/") + name.substr(0, name.find(';')), entry);
+      }
+    }
+  }
+  return files;
 }
 
 } // namespace psx::cd

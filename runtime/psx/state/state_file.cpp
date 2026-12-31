@@ -10,7 +10,7 @@ namespace psx::state {
 namespace {
 
 bool isFrameworkSectionName(std::string_view name) {
-  return name == section::kTitle || name == section::kTitleData ||
+  return name == section::kTitle || name == section::kTitleData || name == section::kMods ||
          std::ranges::find(section::kRequired, name) != section::kRequired.end();
 }
 

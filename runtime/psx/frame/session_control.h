@@ -25,10 +25,18 @@ public:
   bool returnRequested() const {
     return mReturnRequested;
   }
+  // Ends the session and starts the same title again, for mods that count from a start of the game.
+  void requestRestart() {
+    mRestartRequested = true;
+  }
+  bool restartRequested() const {
+    return mRestartRequested;
+  }
 
 private:
   bool mReturnAvailable = false;
   bool mReturnRequested = false;
+  bool mRestartRequested = false;
 };
 
 } // namespace psx::frame
