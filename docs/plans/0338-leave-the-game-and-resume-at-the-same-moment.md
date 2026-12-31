@@ -25,8 +25,10 @@ first, through openSU, before any Android version (plan 0316). Rules and checks:
   them; whether a state taken now would resume; the title and disc it belongs to; and a start that opens that title at once, past the title
   selection and the logos. The slot is never the card, a quick save or an autosave.
 - Leaving a title for the selection clears the state, as quitting does.
-- The exact moment: no menu, fade or lost field between the last picture before and the first one after. To settle: what a state does not
-  hold (the host's movie player, a card write under way), and how the moment is still met there; the port's own menu if it was open.
+- The exact moment: no menu, fade or lost field between the last picture before and the first one after. To settle: the port's own menu if
+  it was open.
+- A state does not hold the host's movie player or a card write under way. psxport hands the library a state just before either begins; a
+  leave during it, which Android does not put off, resumes from that one: the movie starts again, and the save is made again.
 - **Android**: only the event watch hears of the leave (`SDL_EVENT_WILL_ENTER_BACKGROUND`), and the kill may come any time after it returns.
   A state is taken only at a field boundary, so psxport must answer the library's call from another thread within a bounded time. Sound stops
   at once on leaving and comes back on return.
