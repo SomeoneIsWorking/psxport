@@ -269,6 +269,11 @@ std::unique_ptr<RowBinding> MenuDocument::bind_row(Rml::Element *row) {
           if (psx::state::QuickSave::requestFor(id) != psx::state::QuickSave::Request::None) {
             return mGame != nullptr && mGame->runtime.quickSaves();
           }
+#ifdef SDL_PLATFORM_ANDROID
+          if (id == "report_problem") {
+            return false; // its folder is the app's own there, out of the player's reach
+          }
+#endif
           return id != "return_to_selector" || (mGame && mGame->session.returnAvailable());
         });
   }
@@ -321,8 +326,13 @@ void MenuDocument::report_uncovered() const {
   for (const std::string_view id : ModRowModel::ids()) {
     need(std::string(id));
   }
-  for (const char *id :
-       {"close", "restore_autosave_1", "restore_autosave_2", "restore_autosave_3", "return_to_selector", "quit"}) {
+  for (const char *id : {"close",
+                         "restore_autosave_1",
+                         "restore_autosave_2",
+                         "restore_autosave_3",
+                         "report_problem",
+                         "return_to_selector",
+                         "quit"}) {
     need(id);
   }
   for (const std::span<const psx::game::TitleIntSetting> settings : title_settings()) {
@@ -406,6 +416,11 @@ void MenuDocument::run_action(const std::string &id) {
   }
   if (id == "close") {
     hide();
+    return;
+  }
+  if (id == "report_problem" && mGame != nullptr) {
+    hide();
+    mGame->bugReport.request();
     return;
   }
   if (id == "return_to_selector") {

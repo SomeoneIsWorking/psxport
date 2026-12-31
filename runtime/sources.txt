@@ -242,6 +242,8 @@ runtime/psx/debug/dbg_server.cpp
 runtime/psx/debug/debug_commands.cpp
 runtime/psx/debug/bug_report_session.cpp
 runtime/psx/debug/crash_report.cpp
+runtime/psx/debug/report_archive.cpp # a saved report as one zip for an issue
+runtime/psx/platform/open_folder.cpp # a folder in the system's file manager
 runtime/psx/debug/draw_list_report.cpp
 runtime/psx/platform/spin_detector.cpp
 runtime/psx/platform/watchdog.cpp

@@ -5,13 +5,14 @@
 // carries, and holding the game still while the player writes it.
 //
 // A report is taken across frame boundaries, so the screenshot and the reference picture are the same frame:
-//   1. `request()` — the B key (HostInput) or the REPL. Nothing happens mid-frame.
+//   1. `request()` — the B key, the menu's Report a Problem (HostInput) or the REPL. Nothing happens mid-frame.
 //   2. The next field begins and the session opens its draft: the next logic frame the presenter seals
 //      (FramePresenter::commit) hands it the device's drawing of that frame, the reference picture.
 //   3. The first present that shows that frame whole (no in-between) is the screenshot.
 //   4. The field after both begins: the session captures the last second of presents as a clip, the pad
 //      recording up to it, the card it started from and the state, opens the form and holds the field
-//      until the player saves or cancels.
+//      until the player saves or cancels. A saved report gets a zip for an issue (report_archive.h) and a page
+//      that says where it lies.
 //
 // A field run that seals or shows no frame within a few fields still gets a report: the newest present as the
 // screenshot, and a fact saying which picture is missing. The title selector runs no guest, so its report
@@ -29,6 +30,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <optional>
 #include <string_view>
 
@@ -79,6 +81,7 @@ private:
   bool mPruned = false;
   bool mCrashArmTried = false;
   CrashReport mCrash;
+  std::future<void> mCrashArchive; // the last run's crash report being packed
   std::optional<lucent::bug_report::Draft> mDraft;
   std::optional<psx::gpu::Rgb24Picture> mReference;
   DrawListReport mDraws;     // the reference frame's record

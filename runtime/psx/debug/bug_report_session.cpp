@@ -10,6 +10,7 @@
 #include "machine_state.h"
 #include "render_mode.h"
 #include "render_state.h"
+#include "report_archive.h"
 #include "watchdog.h"
 
 #include <bug_report/form.h>
@@ -34,7 +35,7 @@ constexpr const char *kOwnersFile = "owners.jsonl";
 constexpr const char *kDrawsFile = "draws.jsonl";
 constexpr const char *kRecordingFile = "repro.pad";
 constexpr const char *kCardFile = "memcard.mcr";
-constexpr const char *kStateFile = "state.bin";
+constexpr const char *kStateFile = kMachineStateFile.data();
 
 // Fields a capture waits for a sealed frame and its present before it reports without them.
 constexpr int kReferenceWaitFields = 4;
@@ -112,6 +113,7 @@ void BugReportSession::atFieldBoundary(Core &core) {
     mPruned = true;
     if (const std::optional<std::filesystem::path> root = reportRoot(core)) {
       lucent::bug_report::Draft::prune_abandoned(*root);
+      mCrashArchive = std::async(std::launch::async, archiveNewestCrash, *root);
     }
   }
   armCrashReport(core);
@@ -265,6 +267,7 @@ void BugReportSession::attachGuest(Core &core, lucent::bug_report::Draft &draft)
     if (std::string stateError; psx::state::saveToFile(core, path->string(), stateError)) {
       attachOrWarn(draft, kStateFile, AttachmentRole::Reproduction, "Machine state at the reported frame");
       stated = true;
+      draft.add_fact("Machine state", "stays in the report's folder; it is not in the zip");
     } else {
       draft.add_fact("Machine state", "not captured: " + stateError);
     }
@@ -315,7 +318,7 @@ bool BugReportSession::holdForm(Core &core, lucent::bug_report::Draft &draft) {
   bool saved = false;
   for (;;) {
     const bug_report::Form::Outcome outcome = form->outcome();
-    if (outcome == bug_report::Form::Outcome::Cancelled) {
+    if (outcome == bug_report::Form::Outcome::Cancelled || outcome == bug_report::Form::Outcome::Closed) {
       break;
     }
     if (outcome == bug_report::Form::Outcome::SaveRequested) {
@@ -323,10 +326,14 @@ bool BugReportSession::holdForm(Core &core, lucent::bug_report::Draft &draft) {
       if (const std::optional<std::filesystem::path> folder = draft.commit(form->text(), error)) {
         lucent::info("bugreport", "report saved: {}", folder->string());
         saved = true;
-        break;
+        if (!archiveReport(*folder, error)) {
+          lucent::warn("bugreport", "the report has no zip: {}", error);
+        }
+        form->showSaved(*folder);
+      } else {
+        lucent::warn("bugreport", "save refused: {}", error);
+        form->rejectSave(error);
       }
-      lucent::warn("bugreport", "save refused: {}", error);
-      form->rejectSave(error);
     }
     game.dbg_server.idleFrame(&core);
   }

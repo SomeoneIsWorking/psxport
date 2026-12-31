@@ -3,7 +3,9 @@
 #include "rmlui_overlay.h"
 #include "game.h"
 #include "input_binding.h"
+#include "open_folder.h"
 #include "render.h"
+#include "report_archive.h"
 #include "rml_text.h"
 #include "rmlui_library.h"
 #include "rmlui_render_gpu.h"
@@ -480,13 +482,25 @@ void RmlOverlay::hideStageBand() {
 }
 
 // ---- the bug report form -----------------------------------------------------------------------------
+static bug_report::FormOptions bugReportOptions() {
+  bug_report::FormOptions options{.fontFamily = "Fira Sans"};
+  options.savedNote = "Nothing was sent. To pass the report on, attach " + std::string(psx::debug::kReportArchiveFile) +
+                      " from this folder to a new issue on the port's GitHub page.";
+  options.openFolder = [](const std::filesystem::path &folder) {
+    if (!psx::platform::openFolder(folder)) {
+      lucent::warn("bugreport", "the system did not open the folder");
+    }
+  };
+  return options;
+}
+
 bug_report::Form *RmlOverlay::showBugReport(const lucent::bug_report::Draft &draft) {
   Rml::Context *c = ctx_(mCtx);
   if (!mInited || !c) {
     return nullptr;
   }
   mBugReport.reset();
-  mBugReport = std::make_unique<bug_report::Form>(*c, draft, bug_report::FormOptions{.fontFamily = "Fira Sans"});
+  mBugReport = std::make_unique<bug_report::Form>(*c, draft, bugReportOptions());
   if (!mBugReport->loaded()) {
     lucent::error("rmlui", "the bug report form did not load");
   }

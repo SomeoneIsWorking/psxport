@@ -2,6 +2,7 @@
 
 #include "fs_util.h"
 #include "game.h"
+#include "open_folder.h"
 #include "path_text.h"
 #include "render_device.h"
 
@@ -11,7 +12,6 @@
 #include <lucent/log.h>
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <system_error>
 #include <utility>
@@ -225,21 +225,8 @@ void HdTextures::openFolder() {
   if (in) {
     std::filesystem::create_directories(*in, failed);
   }
-  std::string url = "file://";
-  const std::string path = in ? platform::pathText(*in) : std::string();
-  if (!path.starts_with('/')) {
-    url += '/';
-  }
-  for (const unsigned char letter : path) {
-    if (std::isalnum(letter) != 0 ||
-        std::string_view("/:-_.~").find(static_cast<char>(letter)) != std::string_view::npos) {
-      url += static_cast<char>(letter);
-    } else {
-      url += lucent::format("%{:02X}", static_cast<unsigned>(letter));
-    }
-  }
-  if (!in || failed || !SDL_OpenURL(url.c_str())) {
-    trouble_ = "The folder did not open. It is " + path;
+  if (!in || failed || !platform::openFolder(*in)) {
+    trouble_ = "The folder did not open. It is " + (in ? platform::pathText(*in) : std::string());
   }
 }
 
