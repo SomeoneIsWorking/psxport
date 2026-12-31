@@ -490,8 +490,9 @@ struct LavaShade {
   std::uint32_t tick = 0; // the title's logic frames, and the share of the next that has passed: it scrolls one tile
   float share = 0.0F;     // along z in 64 and never repeats
   std::array<std::uint32_t, 3> ramp{}; // its colours dark, middle and bright, each 0xBBGGRR
+  float strength = 1.0F;               // 0 its large shapes alone, 1 skin and glowing creases on them, 2 rock on hotter melt
 
-  static constexpr std::size_t kFloats = 14;
+  static constexpr std::size_t kFloats = 15;
   [[nodiscard]] std::array<float, kFloats> floats() const {
     std::array<float, kFloats> f{};
     for (std::size_t i = 0; i < corners.size(); ++i) {
@@ -502,12 +503,14 @@ struct LavaShade {
     }
     f[9] = std::bit_cast<float>(tick);
     f[10] = share;
+    f[14] = strength;
     return f;
   }
   [[nodiscard]] static LavaShade fromFloats(const std::array<float, kFloats> &f) {
     LavaShade lava;
     lava.tick = std::bit_cast<std::uint32_t>(f[9]);
     lava.share = f[10];
+    lava.strength = f[14];
     for (std::size_t i = 0; i < lava.corners.size(); ++i) {
       lava.corners.at(i) = {.x = f.at(i * 3), .z = f.at((i * 3) + 1), .light = f.at((i * 3) + 2)};
       lava.ramp.at(i) = std::bit_cast<std::uint32_t>(f.at(11 + i));
