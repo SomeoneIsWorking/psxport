@@ -15,6 +15,7 @@ Missing:
 1. A signing key for the ports and a release build with it; the key stays on the maintainer's PC, so APKs are built and signed there and added to a release by hand.
 2. The menu by touch, and progress while the disc is copied (`docs/android.md` Open).
 3. A run of each title on a real device: speed, heat, sound, touch, coming back from the background.
-4. The version-free name and the APK in each release's file list and README.
+4. Coming back where the player left after Android has killed the game: plan 0338.
+5. The version-free name and the APK in each release's file list and README.
 
 One title first (Crash), then the others.
