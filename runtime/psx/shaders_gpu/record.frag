@@ -1045,9 +1045,9 @@ void main() {
     float area = abs(nextX.x * nextY.y - nextX.y * nextY.x);
     float slant = max(dot(nextX, nextX), dot(nextY, nextY)) / max(area, 1.0e-12);
     vec2 under = away / max(length(away), 1.0e-12) * clamp(slant, 0.0, 3.0);
-    vec3 colour = lavaColour(place, under, span, LavaTime(word(kLavaTick), lavaWord(kLavaShare)),
-                             lavaWord(kLavaStrength), flatColour(word(kLavaRamp)), flatColour(word(kLavaRamp + 1u)),
-                             flatColour(word(kLavaRamp + 2u)));
+    vec3 colour = lavaColour(place, under, span, 1.0 - smoothstep(0.005, 0.012, span * float(S)),
+                             LavaTime(word(kLavaTick), lavaWord(kLavaShare)), flatColour(word(kLavaRamp)),
+                             flatColour(word(kLavaRamp + 1u)), flatColour(word(kLavaRamp + 2u)));
     colour *= clamp(lavaPlane(kLavaLight, at) * depth, 0.0, 1.0);
     colour += kBayer[(target.y & 3) * 4 + (target.x & 3)] * 0.5;
     write((pack(min(colour, vec3(255.0))) & 0x7FFFu) | ((flags & kOpMaskSet) != 0u ? 0x8000u : 0u));

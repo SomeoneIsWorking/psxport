@@ -116,7 +116,7 @@ enum RecordFlameField : std::uint8_t {
 
 // A Lava op's words (present::LavaShade), floats as bits: its place across and along the pattern and its light, each
 // over depth, and one over depth, each a plane a + b * x + c * y over VRAM-space native pixels (three words a plane);
-// its tick, its share, its three colours and its strength.
+// its tick, its share and its three colours.
 enum RecordLavaField : std::uint8_t {
   kLavaX = 1,
   kLavaZ = 4,
@@ -125,7 +125,6 @@ enum RecordLavaField : std::uint8_t {
   kLavaTick = 13,
   kLavaShare = 14,
   kLavaRamp = 15,
-  kLavaStrength = 18,
 };
 
 // A Recolour op's words (present::Recolour): its nine weights, then its shift.

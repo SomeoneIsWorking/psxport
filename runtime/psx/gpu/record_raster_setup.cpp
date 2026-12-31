@@ -1158,7 +1158,6 @@ RecordOp RecordPlanner::Builder::lavaOp(const DrawPrimitive &primitive) const {
   });
   op[kLavaTick] = lava.tick;
   op[kLavaShare] = std::bit_cast<std::uint32_t>(lava.share);
-  op[kLavaStrength] = std::bit_cast<std::uint32_t>(lava.strength);
   for (std::size_t i = 0; i < lava.ramp.size(); i++) {
     op[kLavaRamp + i] = lava.ramp.at(i);
   }
