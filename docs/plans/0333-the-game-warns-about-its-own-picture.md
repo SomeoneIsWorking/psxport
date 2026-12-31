@@ -52,13 +52,13 @@ Done when a tour of every title runs without a person looking, and each fault in
 - Step 1 (2026-12-30): `present::PictureWarnings`, the `warnings` command.
 - Step 2 (2026-12-31): `tools/port/picture_tour.py` goes through every place of `warp ?`, about 12 s a place. Crash 3: 39 places; what it lists are
   corners rounded to whole pixels and corners beside the camera, nothing the pictures show. The race's place flag is a false alarm: a flat
-  drawing whose corners were never projected. The other titles are left.
+  drawing whose corners were never projected.
 - The warnings on Enter Electro led to a true fault: issue 0336.
 - 2026-12-31: a fault counts once it has lasted ten logic frames, so surfaces that pass beside the camera are left out. Toured since: Toy
   Story 2, both Tomba! games (the first halves), CTR and Crash Bash; the worst places' pictures look right.
 - The `holes` channel shows every fill of the screen in magenta, so what a game leaves undrawn stands out from a black sky. Crash 2 flies its
   camera over every path of a level and counts that magenta at the sides (psx-crash, `fly` and `zones`): step 3's empty sides, by picture.
 - Step 2 is through (2026-12-31): the rest of both Tomba! games, Mega Man X4 and Toy Story 2 with its own disc. No fault a player meets. What it
-  flags is right in the picture: walls beside the camera, the boss's WARNING letters, whirls and light. Tomba! 2's `6/6` and `6/7` are garbage or
-  hang only because the warp skips the story (psx-tomba 0070); `1/28` shows Tomba on black and is not looked into.
+  flags is right in the picture: walls beside the camera, the boss's WARNING letters, whirls and light. Tomba! 2's `6/6`, `6/7` and `1/28` are
+  garbage, black or hang only because the warp skips the story (psx-tomba 0070).
 - Left: flicker and culling (step 3), and the warnings in the bug report.
