@@ -20,5 +20,5 @@ The ground the game draws after it, nearer than the hidden object, then fails th
 What paints over cover takes the cover's depth away with its colour (`slotUncover`, `modelUncover` in `RecordRasterizer`). A blend leaves it, as
 the cover is seen through it.
 
-Seen in Spyro 2's Summer Forest and Colossus, old and new from the same saved moments: a gem and a creature behind a hill and Spyro's tail
+Seen in Spyro 2's Summer Forest and Hurricos, old and new from the same saved moments: a gem and a creature behind a hill and Spyro's tail
 under the bank no longer show; what is seen without the grass is seen with it.
