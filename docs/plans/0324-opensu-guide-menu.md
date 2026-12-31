@@ -13,6 +13,7 @@ the port's own options.
 
 - One psxport owner speaks the contract, for every title: quick save and load through the existing state owner, options from the same
   list the port's menu shows. Undo load needs the state from just before a load kept.
+- Suspend game: `suspend` and `resume` go to the owner of plan 0338.
 - Option ids there hold only letters, digits, `.`, `_` and `-`.
 - Known gaps on their side: options show only after the port's first start; Flatpak and streamed ports do not get it yet.
 - Check: `tools.port_check` in the opensu repo. What is wrong or missing in the contract goes back to the opensu agent before others follow it.
