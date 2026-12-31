@@ -204,7 +204,7 @@ What the first two taught:
 
 | title | trailer |
 |---|---|
-| Spyro 1/2/3 | public since 2026-12-25, with Spyro 2's Glimmer music: <https://youtu.be/ghgdL45asRQ>, Short <https://youtube.com/shorts/JevXuu9wmIE>; opens the README. The first version (yGBKGBcznjI, HpQoVFXLNpM) is to be taken down |
+| Spyro 1/2/3 | public since 2026-12-25, with Spyro 2's Glimmer music: <https://youtu.be/ghgdL45asRQ>, Short <https://youtube.com/shorts/JevXuu9wmIE>; opens the README. The first version (yGBKGBcznjI, HpQoVFXLNpM) is to be taken down. New one without music, 2026-12-31: takes filmed from v0.5.1 and looked at, landscape parts cut; left are its last encode, the portrait cut, a listen and the upload (psx-spyro `tools/trailer_shots.json`) |
 | Tomba! 1/2 | public since 2026-12-25: <https://youtu.be/x-gCv1AwQ_s>, Short <https://youtube.com/shorts/3urJzx71yWg>; opens the README |
 | Mega Man X4 | public since 2026-12-25: <https://youtu.be/hSonNfb81h4>, Short <https://youtube.com/shorts/mPT3Xm1bg0g>; opens the README |
 | Spider-Man | public since 2026-12-25, with the first game's title music: <https://youtu.be/w2QuTQ0jjNc>, Short <https://youtube.com/shorts/rc1XVq_mp2o>; opens the README |
