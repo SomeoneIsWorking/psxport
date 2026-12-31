@@ -11,7 +11,8 @@ A take is ``out/<name>.mov``: 60 fps, near-lossless H.264 with 16-bit sound, for
 are control-channel commands (``help`` lists them: pad, key, mouse, touch, cvar, state) at a picture of the take; one
 lands a picture or two after its number. The game waits while a picture is encoded, so a slow host changes nothing. The sound stands
 still while a menu holds the game, so a take that opens one keeps its sound only up to there. ``settings`` are lines of the
-settings file. Two takes of one moment with different settings: load the same ``state`` before each.
+settings file. Without a ``disc`` a collection opens on its game selector, the discs named in ``environment``. Two takes of one
+moment with different settings: load the same ``state`` before each.
 
 The run needs a display: headless gamescope on a machine without a session. Plan 0294.
 """
@@ -42,7 +43,7 @@ STILL = 180  # seconds without a counted picture that end a take; the pictures o
 
 
 class Film:
-    def __init__(self, executable: Path, out: Path, *, disc: str, settings: Mapping[str, str] | None = None,
+    def __init__(self, executable: Path, out: Path, *, disc: str | None, settings: Mapping[str, str] | None = None,
                  size: tuple[int, int] = (1920, 1080), port: int = 5988, environment: Mapping[str, str] | None = None,
                  threads: int = 3) -> None:
         with socket.socket() as probe:
@@ -56,7 +57,7 @@ class Film:
         self.log = (self.out / "run.log").open("w")
         env = agent_environment(os.environ, seed, card=self.out / "card.mcr")
         env |= {"PSXPORT_PRESENT_SINK": "%dx%d" % size, "PSXPORT_DEBUG_SERVER": str(port), **(environment or {})}
-        self.game = subprocess.Popen([str(executable), disc], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.game = subprocess.Popen([str(executable), *([disc] if disc else [])], env=env, stdout=self.log, stderr=subprocess.STDOUT)
         atexit.register(self._end)  # a title's script may fail before it entered the `with`
         self.client = LiveClient(port)
         self._until_answers()
