@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <lucent/log.h>
 #include <tuple>
 #include <utility>
 
@@ -252,6 +253,9 @@ void applyTexPageAttribute(present::RecordDrawState &state, std::uint16_t attrib
   state.texMode = static_cast<int>(page.depth);
 }
 
+// Shows a fill in magenta: what the game leaves undrawn then stands out, a black sky too (plan 0333).
+constexpr lucent::Channel kHolesChannel{"holes"};
+
 present::VramFill decodeFill(std::span<const std::uint32_t> words) {
   const Gp0VramRect rect = Gp0Command::fillRectRegion({words[1], words[2]});
   const Gp0Colour colour = Gp0Command(words[0]).colour();
@@ -260,7 +264,7 @@ present::VramFill decodeFill(std::span<const std::uint32_t> words) {
   fill.y = rect.y;
   fill.width = rect.width;
   fill.height = rect.height;
-  fill.value = toVram555(colour.red, colour.green, colour.blue);
+  fill.value = kHolesChannel ? toVram555(0xFF, 0, 0xFF) : toVram555(colour.red, colour.green, colour.blue);
   return fill;
 }
 

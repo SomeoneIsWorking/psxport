@@ -53,7 +53,7 @@ def places(film: Film, limit: float = 90) -> list[str]:
 def press_on(film: Film) -> None:
     film.send("tap start 4")
     time.sleep(0.8)
-    film.send("tap cross 4")
+    film.send("tap x 4")
     time.sleep(0.8)
 
 

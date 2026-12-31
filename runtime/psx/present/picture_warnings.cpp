@@ -20,6 +20,7 @@ using Corners = std::span<const RecordVertex>;
 
 constexpr int kScreenLow = -1024;
 constexpr int kScreenHigh = 1023;
+constexpr std::uint64_t kLasting = 10; // logic frames in a row
 
 const char *name(PictureFault fault) {
   switch (fault) {
@@ -134,12 +135,29 @@ void PictureWarnings::look(Core &core, const FrameRecord &record) {
       at = warnings_.insert(at, {.fault = *fault, .writer = writer, .screen = screen});
     }
     const auto area = static_cast<std::uint64_t>(box[2] - box[0]) * static_cast<std::uint64_t>(box[3] - box[1]);
+    if (at->last != frames_) {
+      const bool goesOn = at->last + 1 == frames_ && at->run != 0;
+      at->run = goesOn ? at->run + 1 : 1;
+      at->last = frames_;
+      if (!goesOn) {
+        at->waitingPolygons = 0;
+        at->waitingArea = 0;
+      }
+      if (at->run == kLasting) {
+        at->frames += kLasting;
+        at->polygons += std::exchange(at->waitingPolygons, 0);
+        at->area += std::exchange(at->waitingArea, 0);
+      } else if (at->run > kLasting) {
+        ++at->frames;
+      }
+    }
+    if (at->run < kLasting) {
+      ++at->waitingPolygons;
+      at->waitingArea += area;
+      continue;
+    }
     ++at->polygons;
     at->area += area;
-    if (at->seen != record.sequence()) {
-      at->seen = record.sequence();
-      ++at->frames;
-    }
     if (area > at->largest) {
       at->largest = area;
       at->sequence = record.sequence();
@@ -153,7 +171,9 @@ std::string PictureWarnings::describe(Core &core, std::size_t limit) const {
   std::vector<const PictureWarning *> order;
   order.reserve(warnings_.size());
   for (const PictureWarning &warning : warnings_) {
-    order.push_back(&warning);
+    if (warning.frames != 0) {
+      order.push_back(&warning);
+    }
   }
   std::ranges::sort(order, std::greater{}, &PictureWarning::area);
   std::string text = lucent::format("{} warning(s) in {} frame(s)", order.size(), frames_);

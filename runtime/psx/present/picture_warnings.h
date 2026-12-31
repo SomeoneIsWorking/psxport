@@ -27,14 +27,19 @@ enum class PictureFault : std::uint8_t {
 };
 inline constexpr std::size_t kPictureFaults = 5;
 
-// What one writer drew wrong in one way on one screen.
+// What one writer drew wrong in one way on one screen. A frame counts once the fault has lasted: a surface that passes
+// beside the camera has a corner it cannot project for a frame or two, and nobody sees that.
 struct PictureWarning {
   PictureFault fault = PictureFault::NoPlace;
   std::uint32_t writer = 0; // guest function, 0 when unknown
   std::uint64_t screen = 0; // TitleDebugMenu::screenKey
   std::uint64_t polygons = 0;
   std::uint64_t frames = 0;
-  std::uint64_t seen = 0; // the last frame it was in, by sequence
+  std::uint64_t last = 0; // the last frame looked at that had it
+  std::uint64_t run = 0;  // frames in a row up to that one
+  // Of the run while it is too short to count.
+  std::uint64_t waitingPolygons = 0;
+  std::uint64_t waitingArea = 0;
   std::uint64_t area = 0; // native pixels their boxes cover inside the draw area
   // The largest one: its frame, packet and box in the display buffer.
   std::uint64_t sequence = 0;
