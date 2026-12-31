@@ -1,20 +1,14 @@
 // The lava of a Lava op (present::LavaShade): rock lying on brighter melt, drawn from noise on its ground.
 
-// A lattice point's value for `seed`, -0.5..0.5, from integers alone so every GPU agrees; the lattice wraps at 65536.
-float lavaHash(ivec3 cell, uint seed) {
-    uvec3 c = uvec3(cell) & 0xFFFFu;
-    uint h = (c.x * 0x8DA6B343u) ^ (c.y * 0xD8163841u) ^ (c.z * 0x9E3779B1u) ^ (seed * 0xCB1AB31Fu);
+// Four lattice points' values, -0.5..0.5, from integers alone so every GPU agrees. Integer products are the dear part of
+// the lava, so a cell's corners share theirs (lavaNoise).
+vec4 lavaHash(uvec4 h) {
     h ^= h >> 16;
     h *= 0x7FEB352Du;
     h ^= h >> 15;
     h *= 0x846CA68Bu;
     h ^= h >> 16;
-    return float(h >> 8) * (1.0 / 16777216.0) - 0.5;
-}
-
-float lavaLayer(ivec3 cell, vec2 w, uint seed) {
-    return mix(mix(lavaHash(cell, seed), lavaHash(cell + ivec3(1, 0, 0), seed), w.x),
-               mix(lavaHash(cell + ivec3(0, 1, 0), seed), lavaHash(cell + ivec3(1, 1, 0), seed), w.x), w.y);
+    return vec4(h >> 8) * (1.0 / 16777216.0) - 0.5;
 }
 
 // When a Lava op is drawn: whole ticks and the share of the next.
@@ -24,12 +18,12 @@ struct LavaTime {
 };
 
 // Smooth noise at `place` (pattern tiles) with `size` lattice points a tile, turned by `turn`, that becomes another in
-// 1 / `pace` ticks while it scrolls a tile along z in 110. How far the ticks took it is counted in 65536ths of a lattice
+// 1 / `pace` ticks while it scrolls a tile along z in 64. How far the ticks took it is counted in 65536ths of a lattice
 // step, so it moves as evenly after hours as at the start.
 float lavaNoise(vec2 place, float size, float turn, float pace, uint seed, LavaTime time) {
     float c = cos(turn);
     float s = sin(turn);
-    vec3 pitch = round(vec3(vec2(-s, c) * size / 110.0, pace) * 65536.0);
+    vec3 pitch = round(vec3(vec2(-s, c) * size / 64.0, pace) * 65536.0);
     ivec3 gone = ivec3(pitch) * int(time.tick);
     vec3 q = vec3(vec2(place.x * c - place.y * s, place.x * s + place.y * c) * size, 0.0) +
              (vec3(gone & 0xFFFF) + pitch * time.share) / 65536.0;
@@ -37,18 +31,31 @@ float lavaNoise(vec2 place, float size, float turn, float pace, uint seed, LavaT
     vec3 f = q - whole;
     ivec3 cell = ivec3(whole) + (gone >> 16);
     vec2 w = f.xy * f.xy * f.xy * (f.xy * (f.xy * 6.0 - 15.0) + 10.0);
-    return mix(lavaLayer(cell, w, seed), lavaLayer(cell + ivec3(0, 0, 1), w, seed), f.z * f.z * (3.0 - 2.0 * f.z));
+    // The cell's corners; the lattice wraps at 65536.
+    uvec2 x = (uvec2(cell.x, cell.x + 1) & 0xFFFFu) * 0x8DA6B343u;
+    uvec2 y = (uvec2(cell.y, cell.y + 1) & 0xFFFFu) * 0xD8163841u;
+    uvec2 z = (uvec2(cell.z, cell.z + 1) & 0xFFFFu) * 0x9E3779B1u ^ (seed * 0xCB1AB31Fu);
+    uvec4 corners = x.xyxy ^ y.xxyy;
+    vec4 values = mix(lavaHash(corners ^ z.x), lavaHash(corners ^ z.y), f.z * f.z * (3.0 - 2.0 * f.z));
+    vec2 row = mix(values.xz, values.yw, w.x);
+    return mix(row.x, row.y, w.y);
 }
 
 // How much of a shape `size` lattice points a tile is kept where a pixel spans `span` tiles.
 float lavaKept(float size, float span) { return 1.0 - smoothstep(0.45, 1.0, span * size); }
 
+// lavaNoise by lavaKept, not worked out where nothing of it is kept.
+float lavaShape(vec2 place, float span, float size, float turn, float pace, uint seed, LavaTime time) {
+    float kept = lavaKept(size, span);
+    return kept > 0.0 ? lavaNoise(place, size, turn, pace, seed, time) * kept : 0.0;
+}
+
 // The large shapes' heat at `place`, 0 dark to 1 bright, in the shares and sizes of Tomba! 2's eight lava
-// pictures. They change and scroll slower than the pictures do, as molten rock moves.
+// pictures, scrolling at their pace. They change slower than the pictures do, whose shapes have no edges to follow.
 float lavaHeat(vec2 place, float span, LavaTime time) {
-    float sum = lavaNoise(place, 3.9, 0.3, 0.027, 1u, time) * lavaKept(3.9, span) +
-                0.72 * lavaNoise(place, 7.9, 0.9, 0.033, 2u, time) * lavaKept(7.9, span) +
-                0.4 * lavaNoise(place, 16.1, 1.5, 0.039, 3u, time) * lavaKept(16.1, span);
+    float sum = lavaShape(place, span, 3.9, 0.3, 0.045, 1u, time) +
+                0.72 * lavaShape(place, span, 7.9, 0.9, 0.055, 2u, time) +
+                0.4 * lavaShape(place, span, 16.1, 1.5, 0.065, 3u, time);
     sum = clamp(sum, -0.74, 0.74);
     return clamp(7.67 + sum * (16.2 + sum * (1.75 - 8.36 * sum)), 0.0, 15.5) / 15.5;
 }
@@ -63,7 +70,7 @@ float lavaCreases(vec2 place, float span, float size, uint seed, LavaTime time) 
         if (kept <= 0.0) {
             break;
         }
-        float crease = 1.0 - min(abs(lavaNoise(place, size, 0.7 * float(octave) + 0.4, 0.007, seed + octave, time)) * 3.4, 1.0);
+        float crease = 1.0 - min(abs(lavaNoise(place, size, 0.7 * float(octave) + 0.4, 0.012, seed + octave, time)) * 3.4, 1.0);
         crease *= crease * carry;
         sum += strength * crease * kept;
         carry = clamp(crease * 1.8, 0.0, 1.0);
@@ -75,20 +82,18 @@ float lavaCreases(vec2 place, float span, float size, uint seed, LavaTime time) 
 
 // The rock's height at `place`, about -1 to 1: lumps with finer grain on them.
 float lavaRelief(vec2 place, float span, LavaTime time) {
-    return 1.2 * lavaNoise(place, 15.0, 0.2, 0.006, 50u, time) * lavaKept(15.0, span) +
-           lavaNoise(place, 31.0, 0.9, 0.006, 51u, time) * lavaKept(31.0, span) +
-           0.6 * lavaNoise(place, 66.0, 1.6, 0.006, 52u, time) * lavaKept(66.0, span) +
-           0.35 * lavaNoise(place, 139.0, 2.6, 0.006, 53u, time) * lavaKept(139.0, span);
+    return 1.2 * lavaShape(place, span, 15.0, 0.2, 0.01, 50u, time) +
+           lavaShape(place, span, 31.0, 0.9, 0.01, 51u, time) +
+           0.6 * lavaShape(place, span, 66.0, 1.6, 0.01, 52u, time) +
+           0.35 * lavaShape(place, span, 139.0, 2.6, 0.01, 53u, time);
 }
 
 // The colour at `place`. `under` is how far the eye's line runs along the ground, in tiles, while it sinks one tile.
-// `close` is 1 where a pixel of the native picture shows a small part of a tile: there the melt is a little cooler, so
-// lava that fills the screen does not outshine what stands over it.
-vec3 lavaColour(vec2 place, vec2 under, float span, float close, LavaTime time, vec3 dark, vec3 middle, vec3 bright) {
+vec3 lavaColour(vec2 place, vec2 under, float span, LavaTime time, vec3 dark, vec3 middle, vec3 bright) {
     // The surface flows: a slow swell folds the creases, and the rock on it a little.
-    vec2 swell = vec2(lavaNoise(place, 3.1, 0.9, 0.007, 21u, time), lavaNoise(place, 3.1, 2.1, 0.007, 22u, time));
+    vec2 swell = vec2(lavaNoise(place, 3.1, 0.9, 0.012, 21u, time), lavaNoise(place, 3.1, 2.1, 0.012, 22u, time));
     vec2 bent = place + 0.2 * swell;
-    vec2 curl = vec2(lavaNoise(bent, 8.3, 0.2, 0.0085, 23u, time), lavaNoise(bent, 8.3, 1.7, 0.0085, 24u, time));
+    vec2 curl = vec2(lavaNoise(bent, 8.3, 0.2, 0.014, 23u, time), lavaNoise(bent, 8.3, 1.7, 0.014, 24u, time));
     vec2 folded = place + 0.35 * swell + 0.1 * curl;
 
     float over = lavaHeat(place, span, time);
@@ -99,28 +104,30 @@ vec3 lavaColour(vec2 place, vec2 under, float span, float close, LavaTime time, 
     float open = over + (creases - 0.30) * 0.95 - relief * 0.3 - 0.43;
     float soft = 0.03 + 0.5 * smoothstep(0.004, 0.05, span);
     float rock = 1.0 - smoothstep(-soft, soft, open);
+    float near = smoothstep(-0.35, 0.0, open); // 1 beside the melt
+
     vec3 colour = vec3(0.0);
     if (rock < 1.0) {
         // The melt lies under the rock, seen past its edge: its own currents, deeper.
         vec2 sunk = under * 0.045;
         float currents = lavaCreases(folded + sunk, span, 11.0, 41u, time);
-        float heat = 0.46 + lavaHeat(place + sunk, span, time) * 0.62 + (currents - 0.25) * 0.75;
+        float melt = 0.46 + lavaHeat(place + sunk, span, time) * 0.62 + (currents - 0.25) * 0.75;
         // Darker right under the rock's edge, which stands over it.
-        heat *= (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.10, open))) * (1.0 - 0.1 * close);
-        heat = clamp(heat, 0.0, 1.5);
+        melt *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.10, open));
+        // Toward the rock it cools.
+        float cooled = over * 0.5 + max(creases - 0.12, 0.0) * 0.5 - relief * (0.12 + 0.55 * near) + 0.10 * near;
+        float heat = clamp(mix(melt, cooled, rock), 0.0, 1.5);
         colour = heat < 0.5 ? mix(dark, middle, heat * 2.0) : mix(middle, bright, min(heat * 2.0 - 1.0, 1.0));
-        // The hottest cores go a little past the brightest colour.
-        colour += vec3(7.0, 140.0, 20.0) * smoothstep(0.88, 1.4, heat) * (1.0 - 0.25 * close);
+        // The hottest cores go a little past the brightest red.
+        colour += vec3(7.0, 140.0, 20.0) * smoothstep(0.88, 1.4, heat) * (1.0 - rock);
     }
     if (rock > 0.0) {
-        // Its slopes toward the eye catch the melt's light, its tops stay dark.
-        float near = smoothstep(-0.35, 0.0, open); // 1 beside the melt
+        // Its slopes toward the eye catch the melt's red, its tops stay dark.
         vec2 step = -under / max(length(under), 1.0e-6) * max(0.006, span);
         float slope = clamp((relief - lavaRelief(grain + step, span, time)) * 1.6, -1.0, 1.0);
         vec3 ash = vec3(44.0, 17.0, 14.0) * (0.55 + 0.6 * relief + 0.5 * slope);
-        vec3 lit = (min(middle * 1.6, 255.0) + vec3(0.0, 26.0, 6.0)) *
-                   (near * near * (0.38 + 0.85 * max(slope, 0.0)) + 0.05 + 0.2 * max(slope, 0.0));
-        vec3 seams = (min(middle * 1.8, 255.0) + vec3(0.0, 32.0, 4.0)) * smoothstep(0.55, 0.95, creases) * (0.25 + 0.75 * near);
+        vec3 lit = vec3(205.0, 26.0, 6.0) * (near * near * (0.38 + 0.85 * max(slope, 0.0)) + 0.05 + 0.2 * max(slope, 0.0));
+        vec3 seams = vec3(230.0, 32.0, 4.0) * smoothstep(0.55, 0.95, creases) * (0.25 + 0.75 * near);
         colour = mix(colour, max(ash, 0.0) + lit + seams, rock);
     }
     return colour;

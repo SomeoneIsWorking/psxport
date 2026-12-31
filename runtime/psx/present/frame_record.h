@@ -488,7 +488,7 @@ struct LavaShade {
   };
   std::array<Corner, 3> corners{};
   std::uint32_t tick = 0; // the title's logic frames, and the share of the next that has passed: it scrolls one tile
-  float share = 0.0F;     // along z in 110 and never repeats
+  float share = 0.0F;     // along z in 64 and never repeats
   std::array<std::uint32_t, 3> ramp{}; // its colours dark, middle and bright, each 0xBBGGRR
 
   static constexpr std::size_t kFloats = 14;
