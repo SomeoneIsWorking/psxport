@@ -38,3 +38,12 @@ a mod would show whether the API is enough.
 The Arabic translation of Tomba! 2 (psx-tomba 0197) is to be a mod, by the user's word on 2026-12-31. It needs what the design above does
 not have yet: a mod that names a patched executable the port accepts beside the original (by SHA-256), turns off named text drawers of the
 port so the patched game draws its own, replaces the port's own strings by name, and brings a font. A quick save names the disc it was made on.
+
+## Decided on 2026-12-31
+
+- Mod support comes next, with the Arabic translation of Tomba! 2 (psx-tomba 0197) as the first real mod.
+- A mod works with any player's disc: nobody patches theirs, the disc file is never changed, and the mod brings everything it needs, voices
+  included. A patched disc is only what an author may start from: a tool compares it with the original on the author's machine and writes the
+  mod from the differences (text, letters, pictures, sounds and voices, changed code), checked by hash, never whole original files.
+- To settle: a disc of another region or revision. Text, letters, pictures and voices named by what they replace can work on all of them;
+  differences in code fit only the build they were made from.
