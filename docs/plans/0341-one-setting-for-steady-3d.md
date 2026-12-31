@@ -17,5 +17,5 @@ The user on 2026-12-31: perspective correction, steady vertices and the third of
 - No title needs one part without the others: C-12 and Toy Story 2 only turned perspective textures on, which is the default now.
 - Someone who had chosen Vanilla before this gets steady 3D and reads Custom once; choosing Vanilla again turns it off.
 
-Seen on 2026-12-31 in Spyro 1 and C-12: the row, on and off at one saved moment, and the presets naming it. It goes out with each title's
-next release.
+Seen on 2026-12-31 in Spyro 1 and C-12: the row, on and off at one saved moment, and the presets naming it. Released with every title
+on 2027-01-01.

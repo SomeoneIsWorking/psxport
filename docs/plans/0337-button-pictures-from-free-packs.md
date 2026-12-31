@@ -1,7 +1,7 @@
 ---
 id: 0337
 title: Button pictures from freely licensed packs
-status: in-progress
+status: done
 created: 2026-12-31
 ---
 
@@ -29,7 +29,4 @@ keyboard, the village sign's prompt, and a dialogue's key.
 
 ## Left
 
-- Shipped with: Spyro v0.5.1, Tomba! v0.4.6 (the user's copies set to Outlined).
-- With each title's next release: the credits in its README: "Button pictures by Kenney (www.kenney.nl)" and, required by its
-  licence, "Button Icons and Controls by Zacksly (CC BY 3.0, https://zacksly.itch.io), made into a font".
-- The user's own copies are to be set to Outlined when they get a build with this.
+Nothing. Shipped with every title on 2027-01-01, credits in each README; the user's copies on the PC and the Ally are set to Outlined.

@@ -26,15 +26,7 @@ that opens the folder was not pressed.
 
 ## Left
 
-- In the README and shipped with: Spyro v0.5.1, Tomba! v0.4.6.
-- Each title's next release puts this in its README in place of "Press B in the game to save a report …", with that repository's name:
-
-  > Something wrong? Press B in the game, or choose Report a problem in the menu. Write what is wrong and press Save. Then open the folder it
-  > shows and attach `bug-report.zip` to a [new issue](https://github.com/SomeoneIsWorking/psx-NAME/issues/new). After a crash, the port
-  > packs such a report by itself at the next start, in the same `bug-reports` folder. Nothing is sent on its own. The zip holds
-  > pictures of the game, the buttons pressed since the start and the memory card, and no copy of the game.
-
-  Not before the release: the versions players have make no zip.
+- Shipped with every title on 2027-01-01, its paragraph in each README.
 - The form needs a keyboard for its text; a pad cannot write in it (a Steam Deck's own on-screen keyboard can).
 - Android: the row is hidden, because the folder is the app's own; it needs the system's share sheet.
 - The recording of plan 0323 goes in the same zip in place of `motion.png`.
