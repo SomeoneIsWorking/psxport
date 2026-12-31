@@ -354,7 +354,8 @@ bool psx::input::HostInput::actionDown(std::string_view id) const {
   const auto down = [this](KeyCode code) {
     return codeDown(code);
   };
-  return action != nullptr && (std::ranges::any_of(action->keys, down) || std::ranges::any_of(action->pad, down));
+  return action != nullptr && (std::ranges::any_of(action->keys, down) || std::ranges::any_of(action->pad, down) ||
+                               mTouchPad->actionDown(id));
 }
 
 std::string

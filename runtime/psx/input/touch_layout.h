@@ -17,14 +17,16 @@ enum class TouchCorner : std::uint8_t { BottomLeft, BottomRight, TopLeft, TopRig
 struct TouchButton {
   const char *id = nullptr;   // names it in the settings file; never changes
   const char *icon = nullptr; // a glyph of port-assets' touch-controls set
-  std::uint16_t button = 0;   // kButton* bits; 0 opens the port's menu, for a title whose pause does not lead to it
+  std::uint16_t button = 0;   // kButton* bits; 0 opens the port's menu, for a title whose pause does not lead to it,
+                              // or does `action`
   TouchCorner corner = TouchCorner::BottomRight;
   float x = 0.0F;
   float y = 0.0F;
   float size = 1.0F;
-  bool look = false;  // the finger that holds it also turns the camera
-  bool latch = false; // a tap holds it until the next tap
-  bool spare = false; // off until the player adds it under Move Touch Buttons
+  bool look = false;            // the finger that holds it also turns the camera
+  bool latch = false;           // a tap holds it until the next tap
+  bool spare = false;           // off until the player adds it under Move Touch Buttons
+  const char *action = nullptr; // the title's own action it holds (a KeyBinding with button 0), for Pad::actionDown
 };
 
 // Buttons empty: the framework's, a PlayStation pad. Static storage, and fixed for the title's life.

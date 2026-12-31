@@ -71,4 +71,21 @@ std::uint32_t callGuestNowResult(Core &core, std::string_view owner, std::uint32
   return guestReturnValue(core);
 }
 
+// The guest's registers and stack pointer as they were, after calls native code makes from inside one of the guest's
+// functions; `scratch` bytes of its stack are free meanwhile, above the calls' own stack arguments.
+class GuestCalls {
+public:
+  explicit GuestCalls(Core &core, std::uint32_t scratch = 0);
+  ~GuestCalls();
+  GuestCalls(const GuestCalls &) = delete;
+  GuestCalls &operator=(const GuestCalls &) = delete;
+
+  [[nodiscard]] std::uint32_t scratch() const;
+  void stackArgument(std::uint32_t index, std::uint32_t value); // 4 on
+
+private:
+  Core &core_;
+  std::array<std::uint32_t, 32> saved_{};
+};
+
 } // namespace psx::cpu

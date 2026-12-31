@@ -93,6 +93,10 @@ runtime/psx/input/stock_pad_buffers.cpp
 runtime/psx/input/pad_recording.cpp
 runtime/psx/input/pad_phase_replay.cpp
 runtime/psx/input/pad_record_replay.cpp
+runtime/psx/shoulder/view_angles.cpp # an over-the-shoulder view, for the titles that have one
+runtime/psx/shoulder/shoulder_look.cpp
+runtime/psx/shoulder/shoulder_rig.cpp
+runtime/psx/shoulder/crosshair.cpp
 runtime/psx/platform/failure_notice.cpp
 runtime/psx/platform/memcard.cpp
 runtime/psx/platform/card_syscall_log.cpp

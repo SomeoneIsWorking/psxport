@@ -185,7 +185,8 @@ bool TouchPad::opensMenu(std::uint32_t action) const {
     return action == kMenuAction;
   }
   const auto place = static_cast<std::size_t>(std::countr_zero(action));
-  return place < layout_.buttons.size() && layout_.buttons[place].button == 0;
+  return place < layout_.buttons.size() && layout_.buttons[place].button == 0 &&
+         layout_.buttons[place].action == nullptr;
 }
 
 void TouchPad::useLayout(const TouchLayout &layout) {
@@ -300,6 +301,16 @@ std::uint16_t TouchPad::mask() const {
     }
   }
   return static_cast<std::uint16_t>(~buttons);
+}
+
+bool TouchPad::actionDown(std::string_view id) const {
+  for (std::size_t place = 0; place < layout_.buttons.size(); ++place) {
+    const char *action = layout_.buttons[place].action;
+    if ((held_ >> place & 1U) != 0U && action != nullptr && action == id) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void TouchPad::layOut(SDL_Window *window, int width, int height) {

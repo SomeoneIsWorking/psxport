@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace psx::input {
@@ -33,6 +34,8 @@ public:
   void setMenuOpen(bool open);
   // Port 1's held buttons, active-low.
   std::uint16_t mask() const;
+  // Whether a held button does the title's own action `id`.
+  [[nodiscard]] bool actionDown(std::string_view id) const;
   // The thumb's stick, -1..1, right and down positive.
   touch_ui::Point stick() const {
     return stick_;
