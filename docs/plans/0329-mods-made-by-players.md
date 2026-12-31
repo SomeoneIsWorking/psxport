@@ -32,3 +32,9 @@ Texture packs from a folder or a .zip (0319), models and textures as visual mods
 
 One title and one real mod end to end. Spider-Man is the candidate: an Enter Electro move in the first game (psx-spider-man 0084) written as
 a mod would show whether the API is enough.
+
+## A second real case: a translation
+
+The Arabic translation of Tomba! 2 (psx-tomba 0197) is to be a mod, by the user's word on 2026-12-31. It needs what the design above does
+not have yet: a mod that names a patched executable the port accepts beside the original (by SHA-256), turns off named text drawers of the
+port so the patched game draws its own, replaces the port's own strings by name, and brings a font. A quick save names the disc it was made on.
