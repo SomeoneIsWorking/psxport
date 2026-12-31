@@ -119,6 +119,7 @@ void FramePresenter::commitUnpresented(Core &core, int guestFields) {
   core.game->render().catchUp(*current_);
   present::FrameRecord &slot = freeSlot();
   core.gpuDevice().sealRecord(slot);
+  slot.setWindows(present::frameWindows(core));
   lastSequence_ = slot.sequence();
   current_ = &slot;
   pendingBreak_ = true;
