@@ -29,6 +29,10 @@ enum class DepthOrder : std::uint8_t {
   // draws after the later depth writers over it, so a wall the slot order puts after it hides it only where the wall
   // is nearer.
   Tested,
+  // A solid model's polygons, each at its exact depth: every pixel tests and writes, in one draw however its polygons
+  // overlap. For models whose surfaces never fight, as host-built ones; `bin` moves the written depth and the test
+  // alike.
+  Solid,
 };
 
 // How a marked draw's polygons test: their order, the view units their written depth lies back by, for a Model the

@@ -1789,7 +1789,7 @@ void RecordPlanner::Builder::commitNow(const RecordOp &op, bool readsDestination
   bool conflict = samplesBatch();
   const bool ordered = destinationInPass && destinationOrdered;
   const bool blendsUnseen = readsDestination && !ordered;
-  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
+  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel | kOpDepthRead)) == kOpDepthTest;
   // Each shape's triangles placed once for every test and set below.
   if (!ordered || grouped) {
     placeOps();
@@ -2167,7 +2167,7 @@ bool RecordPlanner::Builder::secondFollowsFirst(const RecordOp &op, bool readsDe
       }
     }
   }
-  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel)) == kOpDepthTest;
+  const bool grouped = (op[kOpFlags] & (kOpDepthTest | kOpDepthObject | kOpDepthModel | kOpDepthRead)) == kOpDepthTest;
   const bool blendsUnseen = readsDestination && !(destinationInPass && destinationOrdered);
   if (!grouped && !blendsUnseen) {
     return false;
@@ -2253,6 +2253,7 @@ std::optional<std::uint32_t> RecordPlanner::Builder::addTriangle(const TriVertex
   } else if (mark) {
     flags |= kOpDepthTest | (mark->order == present::DepthOrder::Object  ? kOpDepthObject
                              : mark->order == present::DepthOrder::Model ? kOpDepthModel
+                             : mark->order == present::DepthOrder::Solid ? kOpDepthRead
                                                                          : 0u);
     if (plan_.shadow != nullptr && mark->shadowed && sharesNearer(primitive, firstVertex)) {
       flags |= kOpShadow;

@@ -326,6 +326,7 @@ private:
     SDL_GPUGraphicsPipeline *modelMark = nullptr;
     SDL_GPUGraphicsPipeline *modelClear = nullptr;
     SDL_GPUGraphicsPipeline *tested = nullptr;
+    SDL_GPUGraphicsPipeline *solid = nullptr; // DepthOrder::Solid: colour and depth where it passes, no Model's
   };
   Pipelines makePipelines(bool fetch, RecordShader shader);
   void release(Pipelines &pipelines);

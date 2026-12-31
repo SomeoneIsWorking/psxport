@@ -439,6 +439,11 @@ RecordRasterizer::Pipelines RecordRasterizer::makePipelines(bool fetch, RecordSh
       device_.makePipeline(kRecordVertex, kRecordDepthMarkFragment, kVramFormat, &noColour, nullptr, &clears, fetches_);
   const RenderDevice::DepthTarget reads = depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, false);
   pipelines.tested = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &reads, fetches_);
+  const RenderDevice::DepthTarget solids =
+      withStencil(depthTarget(depthFormat_, SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, true),
+                  SDL_GPU_COMPAREOP_ALWAYS,
+                  SDL_GPU_STENCILOP_ZERO);
+  pipelines.solid = device_.makePipeline(kRecordVertex, fragment, kVramFormat, nullptr, nullptr, &solids, fetches_);
   return pipelines;
 }
 
@@ -455,7 +460,8 @@ void RecordRasterizer::release(Pipelines &pipelines) {
                                              &pipelines.modelUncover,
                                              &pipelines.modelMark,
                                              &pipelines.modelClear,
-                                             &pipelines.tested}) {
+                                             &pipelines.tested,
+                                             &pipelines.solid}) {
     device_.release(*pipeline);
   }
 }
@@ -1663,6 +1669,10 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       if (!plan.covers.empty()) {
         draw(set->objectAmidCover, run, end, false);
       }
+    } else if ((key.flags & (gpu::kOpDepthRead | gpu::kOpDepthTest)) == (gpu::kOpDepthRead | gpu::kOpDepthTest)) {
+      // DepthOrder::Solid. It tests the depth the open group's marks have yet to leave.
+      flushMarks();
+      draw(set->solid, run, end, false);
     } else if ((key.flags & gpu::kOpDepthRead) != 0u) {
       // It tests the depth the open group's marks have yet to leave.
       flushMarks();

@@ -149,7 +149,7 @@ enum RecordOpFlag : std::uint32_t {
   kOpMaskCheck = 1u << 13,
   kOpMaskSet = 1u << 14,
   // DepthOrder::Tested: drawn where nothing nearer lies, leaving the depth as it was (RecordPlanner defers it after the
-  // depth writers over it).
+  // depth writers over it). With kOpDepthTest, DepthOrder::Solid: tests and writes at once, in no depth group.
   kOpDepthRead = 1u << 15,
   kOpBlendShift = 16,   // two bits
   kOpTexModeShift = 18, // two bits
