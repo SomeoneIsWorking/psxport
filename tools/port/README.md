@@ -15,6 +15,7 @@ engine refuses rather than passes when it reads nothing.
 | `widescreen_pair.py` | a 4:3 and a 16:9 capture of one frame; reuses `present_geometry.py`'s reader |
 | `looks_right.py` | a built product it drives through the debug server |
 | `fps60_check.py` | an fps60 dump capture |
+| `picture_tour.py` | a built product: the faults its pictures showed at every place `warp ?` lists, by guest function (`tour.txt`, `faults.txt`; plan 0333) |
 
 The title gets `external/psxport` from psxport's `tools/psxport_fetch.py`, run from psxport `main` by
 its `bootstrap.py` and CI. Maintainer builds use `CC=clang CXX=clang++`.

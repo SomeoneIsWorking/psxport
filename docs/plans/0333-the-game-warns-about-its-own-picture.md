@@ -46,3 +46,11 @@ It cannot tell what the artists meant: a wrong picture in a menu, an ugly effect
 3. Empty sides, then flicker, then culling.
 
 Done when a tour of every title runs without a person looking, and each fault in the table is found on the build that had it.
+
+## Progress
+
+- Step 1 (2026-12-30): `present::PictureWarnings`, the `warnings` command.
+- Step 2 (2026-12-31): `tools/port/picture_tour.py` goes through every place of `warp ?`, about 12 s a place. Crash 3: 39 places; what it lists are
+  corners rounded to whole pixels and corners beside the camera, nothing the pictures show. The race's place flag is a false alarm: a flat
+  drawing whose corners were never projected. The other titles are left.
+- The warnings on Enter Electro led to a true fault: issue 0336.
