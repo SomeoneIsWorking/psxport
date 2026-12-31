@@ -58,3 +58,7 @@ Done when a tour of every title runs without a person looking, and each fault in
   Story 2, both Tomba! games (the first halves), CTR and Crash Bash; the worst places' pictures look right.
 - The `holes` channel shows every fill of the screen in magenta, so what a game leaves undrawn stands out from a black sky. Crash 2 flies its
   camera over every path of a level and counts that magenta at the sides (psx-crash, `fly` and `zones`): step 3's empty sides, by picture.
+- Step 2 is through (2026-12-31): the rest of both Tomba! games, Mega Man X4 and Toy Story 2 with its own disc. No fault a player meets. What it
+  flags is right in the picture: walls beside the camera, the boss's WARNING letters, whirls and light. Tomba! 2's `6/6` and `6/7` are garbage or
+  hang only because the warp skips the story (psx-tomba 0070); `1/28` shows Tomba on black and is not looked into.
+- Left: flicker and culling (step 3), and the warnings in the bug report.

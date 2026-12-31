@@ -60,6 +60,8 @@ def press_on(film: Film) -> None:
 def arrive(film: Film, place: str, limit: float = 90) -> str:
     end = time.monotonic() + limit
     while (reply := film.send(f"warp {place}")).startswith("refused") and time.monotonic() < end:
+        if "empty on the disc" in reply:
+            break
         press_on(film)
     return reply
 
