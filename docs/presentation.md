@@ -502,21 +502,20 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   Interiors that meet start a new group, so two members never share a sample at any S.
 - **Interpolation.** In-betweens re-run the title's draw (a replay), so depth is re-projected with the
   vertex and captured with its word; there is no separate depth lerp.
-- **Off.** The `depth` setting (default on, `PSXPORT_DEPTH`, in no menu: plan 0321) off passes no policy: no
+- **Off.** The `steady_3d` setting (menu "Steady 3D", default on, off in Vanilla, `PSXPORT_STEADY_3D`; plan 0341) covers depth,
+  perspective textures and steady vertices together. Off passes no policy: no
   op tests, so no plane is written and the planner and rasterizer take the slot-order path unchanged.
   Off is the
   slot-order record picture, which is not the device picture: at 4:3, ires 1, one Toasty portal frame's
   record and device VRAM (same run, same frame) differ in 1,252 of 122,880 pixels by more than 8
   levels, scattered along edges, none in the portal sky (psx-spyro issue 0224).
-- **Perspective textures.** The `perspective` setting (default on, `PSXPORT_PERSPECTIVE`, in no
-  menu) textures and shades each triangle whose three corners have a depth, tested or not, perspective-correct instead of the
+- **Perspective textures.** `steady_3d` textures and shades each triangle whose three corners have a depth, tested or not, perspective-correct instead of the
   console's affine walk, which warps textures across large near polygons. The planner gives each corner the texel
   its unclipped triangle's vertices give it weighted by their 1/z from the depth plane (`RecordShape::perspective`);
   record.vert interpolates u/z, v/z and 1/z on screen and record.frag divides. Vertex colours, textured or not, go
   the same way, so the bands of a painted sky bend at no polygon edge (issue 0334). Polygons with a corner of unknown depth,
   the sky, sprites and rects keep the affine walk; off divides by 1, so the picture is unchanged.
-- **Steady vertices.** The `steady_vertices` setting (default on, `PSXPORT_STEADY_VERTICES`, in no menu)
-  places each RTPS/RTPT vertex at its view position before the GTE truncates it to whole units (IR1, IR2, the Z FIFO),
+- **Steady vertices.** `steady_3d` places each RTPS/RTPT vertex at its view position before the GTE truncates it to whole units (IR1, IR2, the Z FIFO),
   so a vertex no longer steps by up to H/z native pixels as the camera turns. Beetle's `TransformXY` takes that
   position from `MultiplyMatrixByVector_PT` while the bound `GteRegs::exactPlaces` is set; guest-visible registers
   are unchanged. `FramePresenter::commitSealed` sets it from the setting for the replays and the frames after. Off
@@ -577,7 +576,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   settings, unpaced, whole process), before them: 279.2 G on, 259.2 G off (+7.7%), terrain, Spyro and `Model` mobys
   together.
 - **Check it.** Spyro 1, Toasty portal (`warp Artisans/Toasty/portal`): the rock wall meets the floor along its
-  real intersection with depth on; `PSXPORT_DEPTH=0` shows the wall's slot-order overlap. Spyro,
+  real intersection with depth on; `PSXPORT_STEADY_3D=0` shows the wall's slot-order overlap. Spyro,
   his toes, horns and crest draw the same with depth on and off. At the Toasty start (`warp 0/4/0`) the
   plinth keeps its skirt over the grass. At the Artisans fountain
   (`warp Artisans/Artisans/dragon 4`) the sunk pedestal keeps its rim, the pond's stepping disks meet the water at the waterline, and no far-pass river shows

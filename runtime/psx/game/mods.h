@@ -17,9 +17,10 @@ public:
   int widescreen = WIDESCREEN_EXTEND;
   int ires = 1; // 0 = AUTO (from the window height), 1..4 = fixed 1x..4x
   int fps60 = 0;
-  int depth = 0;       // 1: the title's marked world geometry tests depth (present::DepthTest); 0 draws slot order only
-  int perspective = 0; // 1: that geometry's textures perspective-correct instead of the console's affine warp
-  int steadyVertices = 0;     // 1: projected vertices keep the view position RTPS truncates to whole units
+  // 1: 3D as a PC draws it: the title's marked world geometry tests depth (present::DepthTest), its textures are
+  // perspective-correct, and projected vertices keep the view position RTPS truncates to whole units. 0: slot order,
+  // affine textures and whole-unit vertices, as on the console.
+  int steady3d = 0;
   int smoothGeometry = 0;     // 1: models' triangles drawn as curved patches (plan 0223)
   float smoothCrease = 65.0f; // degrees: an edge whose faces turn further apart stays hard
   int visualPacks = 0;        // 1: the player's visual packs (psx::mods::VisualPack) load
@@ -38,11 +39,12 @@ public:
   // The settings as they now stand, for a Game whose settings another Game's menu changed.
   void reload();
   void save() const;
-  // Vanilla: 3D as the console drew it, in slot order with affine textures and whole-pixel vertices, and the game's own
-  // letters. Else the port's choice. A run's PSXPORT_DEPTH, _PERSPECTIVE and _STEADY_VERTICES outrank both.
-  void drawAsConsole(bool console);
-  bool drawsAsConsole() const {
-    return console_;
+  // Vanilla shows the game's own letters, else the port's redrawn ones.
+  void useOwnLetters(bool own) {
+    ownLetters_ = own;
+  }
+  bool usesOwnLetters() const {
+    return ownLetters_;
   }
   bool temporalInterpolationSupported() const {
     return temporalInterpolationSupported_;
@@ -63,5 +65,5 @@ private:
   bool inited_ = false;
   bool temporalInterpolationSupported_ = false;
   bool cropOffered_ = false;
-  bool console_ = false;
+  bool ownLetters_ = false;
 };

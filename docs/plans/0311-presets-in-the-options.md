@@ -54,8 +54,8 @@ Tomba! 1's menu, and Custom after one changed option. Spyro 2 and 3 share Spyro 
 - Smooth shapes is by the rule not Modern's, and Reimagined's list above leaves it out. So it stays the player's own choice, like C-12's
   clear visor: Vanilla turns it off, the others leave it.
 - Vanilla is shown only while the play mods and the packs are off too, since it turns them off. Modern and Reimagined ignore them.
-- The three things without an option that keep 3D steady (depth, straight textures, steady vertices) and the redrawn letters follow the
-  preset in use: off in Vanilla, on in the others and in Custom. The list calls them "Steady 3D".
+- Steady 3D (depth, straight textures, steady vertices) is an option of its own since plan 0341: off in Vanilla, on in the others. The
+  redrawn letters have none and follow the preset in use: the game's own in Vanilla.
 - Modern's values are the ones a new player starts with: aspect ratio Auto, resolution Auto, draw distance Far. Any other wide shape or
   resolution is Custom.
 - The game's own options (message speed, Spyro's active camera, the level map), the hits of a boss fight, the speed-up key and the camera and

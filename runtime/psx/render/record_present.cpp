@@ -160,8 +160,8 @@ std::optional<RenderState::RecordBuild> RenderState::recordBuild(const present::
   build.record = &game_.presentation.currentRecord();
   build.composed = game_.presentation.composedRecord();
   build.advances = game_.presentation.composedAdvances();
-  build.depth = game_.mods.depth != 0;
-  build.perspective = game_.mods.perspective != 0;
+  build.depth = game_.mods.steady3d != 0;
+  build.perspective = game_.mods.steady3d != 0;
   build.smooth = {.on = game_.mods.smoothGeometry != 0,
                   .creaseCos = static_cast<float>(
                       std::cos(static_cast<double>(game_.mods.smoothCrease) * std::numbers::pi / 180.0)),

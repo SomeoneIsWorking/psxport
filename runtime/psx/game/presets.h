@@ -27,7 +27,7 @@ public:
   std::optional<Preset> current() const;
 
   struct Change {
-    std::string option; // the option's menu row id; empty for one no row shows
+    std::string option; // the option's menu row id
     std::string name;   // what it is called where the menu has no row for it
     std::string from;
     std::string to;
@@ -36,7 +36,7 @@ public:
   std::vector<Change> changes(Preset preset) const;
   void choose(Preset preset);
 
-  // Draws 3D as the console did while Vanilla is in use: once a sealed frame.
+  // Shows the game's own letters while Vanilla is in use: once a sealed frame.
   void sync();
 
 private:

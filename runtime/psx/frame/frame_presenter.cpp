@@ -80,7 +80,7 @@ void FramePresenter::commit(Core *core, int guestFields) {
   present::classifyCropLayers(*core, slot.entries());
   core->game->presets.sync();
   present::markGlyphs(core->runtime.outlineFonts(*core),
-                      core->game->mods.drawsAsConsole() ? nullptr : core->runtime.outlineGlyphs(*core),
+                      core->game->mods.usesOwnLetters() ? nullptr : core->runtime.outlineGlyphs(*core),
                       slot.entries(),
                       core->game->outlineText,
                       core->gpuDevice().vram(),
@@ -133,7 +133,7 @@ void FramePresenter::commitSealed(Core &core, const present::FrameRecord &sealed
   const bool interpolates = recordPath && core.game->mods.fps60 != 0 && !core.game->speed.faster();
   const bool cut = interpolates && core.runtime.sealedFrameIsCut(core);
   // From here on, the replays and the next frame project with the setting as it stands.
-  core.gte().setExactPlaces(core.game->mods.steadyVertices != 0);
+  core.gte().setExactPlaces(core.game->mods.steady3d != 0);
   const bool gap = !lastSequence_ || sealed.sequence() != *lastSequence_ + 1u;
   lastSequence_ = sealed.sequence();
   current_ = &sealed;

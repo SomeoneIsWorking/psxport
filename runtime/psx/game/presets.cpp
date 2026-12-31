@@ -96,10 +96,6 @@ std::vector<Presets::Change> Presets::changes(Preset preset) const {
           out.push_back({.option = id, .name = name, .from = text(now), .to = text(then)});
         }
       });
-  const bool console = current() == Preset::Vanilla;
-  if (console != (preset == Preset::Vanilla)) {
-    out.push_back({.option = {}, .name = "Steady 3D", .from = console ? "Off" : "On", .to = console ? "On" : "Off"});
-  }
   return out;
 }
 
@@ -123,7 +119,7 @@ void Presets::choose(Preset preset) {
 }
 
 void Presets::sync() {
-  game_.mods.drawAsConsole(current() == Preset::Vanilla);
+  game_.mods.useOwnLetters(current() == Preset::Vanilla);
 }
 
 } // namespace psx::game

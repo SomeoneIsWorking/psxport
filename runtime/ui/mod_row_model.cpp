@@ -57,6 +57,14 @@ const ToggleRow kToggleRows[] = {
      2,
      0,
      psx::game::presetModern(0, 1)},
+    {"steady_3d",
+     [](Mods &m) {
+       return &m.steady3d;
+     },
+     kOnOff,
+     2,
+     1,
+     psx::game::presetModern(0, 1)},
     {"smooth_geometry",
      [](Mods &m) {
        return &m.smoothGeometry;
