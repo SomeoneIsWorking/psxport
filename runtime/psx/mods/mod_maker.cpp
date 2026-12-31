@@ -207,6 +207,9 @@ bool makeMod(const std::filesystem::path &original,
     if (file.size == 0 || changedFile.size == 0) {
       continue;
     }
+    if (Payload last{}; !readPayload(was, file.lba + FileEdits::sectorsOf(file.size) - 1, last)) {
+      continue; // filler the original's own image ends before (Tomba! 2's ZZZ.DAT)
+    }
     const std::optional<FileEdits> edits = differences(was, file, now, changedFile);
     if (!edits) {
       lucent::warn("make-mod", "{} could not be read whole on both discs; it is left out.", name);
