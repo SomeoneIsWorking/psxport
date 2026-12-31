@@ -29,7 +29,7 @@ keyboard, the village sign's prompt, and a dialogue's key.
 
 ## Left
 
-- Shipped with: Spyro v0.5.1 (the user's two copies set to Outlined).
+- Shipped with: Spyro v0.5.1, Tomba! v0.4.6 (the user's copies set to Outlined).
 - With each title's next release: the credits in its README: "Button pictures by Kenney (www.kenney.nl)" and, required by its
   licence, "Button Icons and Controls by Zacksly (CC BY 3.0, https://zacksly.itch.io), made into a font".
 - The user's own copies are to be set to Outlined when they get a build with this.

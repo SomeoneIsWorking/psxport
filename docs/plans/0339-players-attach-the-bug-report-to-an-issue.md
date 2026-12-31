@@ -26,7 +26,7 @@ that opens the folder was not pressed.
 
 ## Left
 
-- In the README and shipped with: Spyro v0.5.1.
+- In the README and shipped with: Spyro v0.5.1, Tomba! v0.4.6.
 - Each title's next release puts this in its README in place of "Press B in the game to save a report …", with that repository's name:
 
   > Something wrong? Press B in the game, or choose Report a problem in the menu. Write what is wrong and press Save. Then open the folder it
