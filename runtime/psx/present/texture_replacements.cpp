@@ -275,10 +275,10 @@ void TextureReplacements::copyWithin(const VramCopy &copy) {
   }
 }
 
-void TextureReplacements::track(const FrameRecord &record, std::span<const std::uint16_t> vram) {
+void TextureReplacements::track(const FrameRecord &record, const gpu::DeviceVram &vram) {
   apply();
   if (rematch_) {
-    rematch(vram);
+    rematch(vram.all());
   }
   packs_.advance(writes_);
   filled_ = filled_ || !writes_.empty();

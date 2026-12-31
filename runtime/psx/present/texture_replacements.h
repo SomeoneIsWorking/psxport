@@ -15,6 +15,7 @@
 
 #include "atlas_space.h"
 #include "blob_codec.h"
+#include "device_vram.h"
 #include "frame_record.h"
 #include "pack_art.h"
 #include "record_geometry.h"
@@ -80,7 +81,8 @@ public:
   // A real frame's record, in order: art added or removed since comes in first, its uploads become live, and what
   // writes over a live upload marks that part, or ends it when it covers it. It runs at commit, when no present is
   // being planned. `vram` is the device's, for the uploads a loaded state named.
-  void track(const FrameRecord &record, std::span<const std::uint16_t> vram);
+  // `vram` is read only for a rematch: reading all of it waits for the GPU (psx-tomba 0200).
+  void track(const FrameRecord &record, const gpu::DeviceVram &vram);
   // The live uploads, for a machine state: what VRAM holds is machine state, and art is the player's.
   void save(platform::BlobWriter &out) const;
   bool load(platform::BlobReader &in, std::string &error);
