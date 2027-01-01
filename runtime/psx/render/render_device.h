@@ -74,6 +74,8 @@ public:
   }
   // Is the window mapped for a player? Host input, audio and the default pad recording follow it; presenting does not.
   bool shown() const;
+  // The graphics chip and its driver, for a player's report.
+  std::string graphicsName() const;
   bool up() const {
     return device_ != nullptr;
   }

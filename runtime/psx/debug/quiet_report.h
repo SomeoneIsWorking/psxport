@@ -8,6 +8,7 @@
 #pragma once
 
 #include "guest_report.h"
+#include "performance_report.h"
 
 #include <lucent/bug_report.h>
 
@@ -61,6 +62,7 @@ private:
   bool mClipLeft = false;
   bool mMachineTaken = false;
   GuestReport mGuest;
+  PerformanceReport mPerformance;
   // The guest thread's cost: the longest single step, and all of them.
   std::chrono::steady_clock::duration mLongest{};
   std::chrono::steady_clock::duration mSpent{};

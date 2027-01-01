@@ -98,6 +98,7 @@ runtime/psx/shoulder/shoulder_look.cpp
 runtime/psx/shoulder/shoulder_rig.cpp
 runtime/psx/shoulder/crosshair.cpp
 runtime/psx/platform/failure_notice.cpp
+runtime/psx/platform/host_machine.cpp
 runtime/psx/platform/memcard.cpp
 runtime/psx/platform/card_syscall_log.cpp
 runtime/psx/movie/native_fmv.cpp
@@ -250,6 +251,8 @@ runtime/psx/debug/debug_commands.cpp
 runtime/psx/debug/bug_report_session.cpp
 runtime/psx/debug/guest_report.cpp # what a report carries of the running title
 runtime/psx/debug/quiet_report.cpp # a report another program asked for, saved while the game runs on
+runtime/psx/debug/picture_history.cpp # how the last two minutes of pictures went
+runtime/psx/debug/performance_report.cpp # a report's performance, machine and settings
 runtime/psx/debug/crash_report.cpp
 runtime/psx/debug/report_archive.cpp # a saved report as one zip for an issue
 runtime/psx/platform/open_folder.cpp # a folder in the system's file manager

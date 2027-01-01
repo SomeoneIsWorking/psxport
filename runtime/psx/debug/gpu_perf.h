@@ -5,6 +5,7 @@
 #pragma once
 #include "frame_time_histogram.h"
 #include "gpu_work.h"
+#include "picture_history.h"
 
 #include <lucent/count_histogram.h>
 #include <lucent/log.h>
@@ -103,15 +104,25 @@ public:
   // An in-between was not drawn because the GPU was still on the present before the last; an unmapped window draws it
   // all the same.
   void inBetweenDropped() {
+    mPicture.dropped = true;
     ++mDroppedInBetweens;
     ++mSecond.dropped;
   }
   // The render thread took `ms` to make a present's GPU work.
   void builtIn(double ms) {
+    mPicture.buildMs = std::max(mPicture.buildMs, ms);
     mSecond.worstBuildMs = std::max(mSecond.worstBuildMs, ms);
   }
+  // Where the player is now; the pictures from here on carry it.
+  void playerAt(const psx::debug::PlayerPlace &place) {
+    mPlace = place;
+  }
+  // The last pictures, for a bug report.
+  const psx::debug::PictureHistory &pictures() const {
+    return mPictures;
+  }
   // Forget the last present, so the next one opens no interval: the gap before a run's first step
-  // is boot, not presentation.
+  // is boot, not presentation, and so is the time a form held the game.
   void restartPresentSeries();
   // Run end: the wall-clock present series and the planned cadence on `playcheck`, the cost lines on `perf`.
   void report() const;
@@ -145,10 +156,15 @@ private:
     double worstHeldMs = 0.0;
     double worstBuildMs = 0.0;
   };
-  static constexpr double kLateMs = 4.0;
+  static constexpr double kLateMs = psx::debug::PictureTime::kUnevenMs;
   void endSecond(clk_time_point now);
   Second mSecond;
   bool mInBetweensPlanned = false; // the run has planned one, so their absence says something
+
+  psx::debug::PictureHistory mPictures;
+  psx::debug::PictureTime mPicture; // the next one to be shown
+  psx::debug::PlayerPlace mPlace;
+  std::optional<clk_time_point> mLastShown;
 
   std::string presentSummary() const;
   std::string cadenceSummary() const;

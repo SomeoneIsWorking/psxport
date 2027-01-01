@@ -377,4 +377,17 @@ void RenderDevice::release(SDL_GPUFence *&fence) {
   fence = nullptr;
 }
 
+std::string RenderDevice::graphicsName() const {
+  if (device_ == nullptr) {
+    return "none";
+  }
+  const SDL_PropertiesID properties = SDL_GetGPUDeviceProperties(device_);
+  const char *backend = SDL_GetGPUDeviceDriver(device_);
+  return lucent::format("{}, {} {} ({})",
+                        SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "unnamed chip"),
+                        SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "unnamed driver"),
+                        SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, ""),
+                        backend != nullptr ? backend : "no backend");
+}
+
 } // namespace psx::render

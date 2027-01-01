@@ -1148,6 +1148,13 @@ CPU work per present, and its size does not depend on the internal resolution. T
 `PSXPORT_BUG_REPORT_CLIP=0` turns it off on hardware that cannot spare the memory: no texture, no blit, and
 reports carry no `motion.png`.
 
+`performance.jsonl` is every scheduled present of the last two minutes before the report (`PictureHistory`, filled by `GpuPerf` on every run), one
+line each: when it was shown (`at_ms`, counting back from the newest), its logic frame, the time since the one before and what that should
+have been, how late it was ready, how long handing it to the display took, how long its GPU work took to make, whether an in-between was
+dropped for a GPU behind or never planned, and the player's area and place where the title gives them (`GpuPerf::playerAt`). The facts of
+the report sum it up and name the machine, graphics chip, driver, window size and picture settings; `settings.ini` holds the rest. It is taken before
+the capture's own work, which would otherwise show as a stall. The GPU's own time a picture is not in it.
+
 `draws.jsonl` is the sealed frame's record, one line per entry in draw order (`DrawListReport`): each primitive's
 command, vertices with their places, texture page, CLUT, blend, OT slot, draw site, packet and the guest writer
 of its first word (`OwnerLedger`), and `screen`, its box as fractions of `screen.png` in the units of

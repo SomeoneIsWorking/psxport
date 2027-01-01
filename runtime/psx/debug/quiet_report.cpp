@@ -14,7 +14,6 @@
 #include "report_endpoint.h"
 
 #include <SDL3/SDL_thread.h>
-#include <lucent/cvar.hpp>
 #include <lucent/log.h>
 
 #include <algorithm>
@@ -32,7 +31,6 @@ using Clock = std::chrono::steady_clock;
 constexpr const char *kScreenFile = "screen.png";
 constexpr const char *kClipFile = "motion.png";
 constexpr const char *kPresentsFile = "presents.jsonl";
-constexpr const char *kSettingsFile = "settings.ini";
 constexpr const char *kLogFile = "log.txt";
 constexpr std::streamoff kLogTailBytes = 2 << 20;
 
@@ -87,6 +85,7 @@ struct Taken {
   std::optional<std::size_t> screen;
   bool title = false;
   GuestReport guest;
+  PerformanceReport performance;
 
   void attachPresents() {
     std::string error;
@@ -131,6 +130,7 @@ struct Taken {
   // The answer for the endpoint.
   std::string save() {
     attachPresents();
+    performance.attach(draft);
     if (title) {
       guest.attach(draft);
     }
@@ -178,11 +178,8 @@ void QuietReport::begin(Core &core, lucent::bug_report::Draft draft, int present
   mGuest = {};
   mDraft->add_fact("present frame", std::to_string(game.display.frame()));
   mDraft->add_fact("build", game.buildIdentity);
-  std::string error;
-  if (const auto path = mDraft->path_for(kSettingsFile, error);
-      path && lucent::cvar::save_file(path->string().c_str())) {
-    attachOrWarn(*mDraft, kSettingsFile, AttachmentRole::Reproduction, "Settings at the report");
-  }
+  mPerformance.take(core);
+  attachSettings(*mDraft);
   mClipLeft = game.render().beginClipCapture();
 }
 
@@ -264,7 +261,8 @@ void QuietReport::write(Core &core) {
                                              .presents = std::move(mPresents),
                                              .screen = mScreen,
                                              .title = core.game->title != nullptr,
-                                             .guest = std::move(mGuest)});
+                                             .guest = std::move(mGuest),
+                                             .performance = std::move(mPerformance)});
   mDraft.reset();
   lucent::info(
       "bugreport",

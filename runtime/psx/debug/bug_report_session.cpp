@@ -88,6 +88,7 @@ void BugReportSession::atFieldBoundary(Core &core) {
   case State::Requested:
     mDraft = openDraft(core);
     mGuest = {};
+    mPerformance.take(core); // before the capture's own work
     mScreenShot = false;
     mFieldsCapturing = 0;
     mState = mDraft ? State::Capturing : State::Idle;
@@ -177,6 +178,7 @@ void BugReportSession::report(Core &core, lucent::bug_report::Draft &draft) {
   psx::platform::Watchdog::suspend(); // the player may write for as long as they like
   const bool saved = holdForm(core, draft);
   psx::platform::Watchdog::resume();
+  core.game->perf.restartPresentSeries(); // the time the form was up
   if (!saved) {
     lucent::info("bugreport", "report cancelled; nothing saved");
   }
@@ -197,6 +199,8 @@ void BugReportSession::attachScreen(Core &core, lucent::bug_report::Draft &draft
 
   draft.add_fact("present frame", std::to_string(game.display.frame()));
   draft.add_fact("build", game.buildIdentity);
+  mPerformance.attach(draft);
+  attachSettings(draft);
 }
 
 bool BugReportSession::holdForm(Core &core, lucent::bug_report::Draft &draft) {

@@ -224,7 +224,11 @@ void GpuPerf::presentGpuTime(std::span<const psx::render::SubmitTime> labels, bo
 void GpuPerf::planned(const psx::present::PresentNote &note, double fieldMs) {
   mSecond.logic = note.logic;
   // One present for a logic frame of two fields: its in-between was not planned.
-  mSecond.alone += note.parts == 1 && note.fields > 1 && mInBetweensPlanned ? 1 : 0;
+  mPicture.alone = note.parts == 1 && note.fields > 1 && mInBetweensPlanned;
+  mPicture.logic = note.logic;
+  mPicture.inBetween = note.from.has_value();
+  mPicture.plannedMs = mPlanHeldFields * fieldMs;
+  mSecond.alone += mPicture.alone ? 1 : 0;
   mInBetweensPlanned = mInBetweensPlanned || note.parts > 1;
   ++mPlannedPresents;
   mFieldMs = fieldMs;
@@ -264,6 +268,8 @@ void GpuPerf::showOnVblank(std::optional<double> moment) {
 
 void GpuPerf::restartPresentSeries() {
   mHavePresent = false;
+  mLastShown.reset();
+  mSecond = {};
   mHeldFields = 0.0;
   mPlanDueMs.reset();
   mPlanHeldFields = 0.0;
@@ -304,7 +310,16 @@ void GpuPerf::shown(double lateMs, double showMs) {
   mSecond.held += showMs > kLateMs ? 1 : 0;
   mSecond.worstLateMs = std::max(mSecond.worstLateMs, lateMs);
   mSecond.worstHeldMs = std::max(mSecond.worstHeldMs, showMs);
-  endSecond(std::chrono::steady_clock::now());
+  const clk_time_point now = std::chrono::steady_clock::now();
+  mPicture.atMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+  mPicture.intervalMs = mLastShown ? ms_between(*mLastShown, now) : 0.0;
+  mPicture.lateMs = lateMs;
+  mPicture.showMs = showMs;
+  mPicture.place = mPlace;
+  mPictures.add(mPicture);
+  mPicture = {};
+  mLastShown = now;
+  endSecond(now);
 }
 
 void GpuPerf::endSecond(clk_time_point now) {

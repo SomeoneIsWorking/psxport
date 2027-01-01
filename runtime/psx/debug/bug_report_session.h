@@ -26,6 +26,7 @@
 
 #include "crash_report.h"
 #include "guest_report.h"
+#include "performance_report.h"
 #include "quiet_report.h"
 
 #include <lucent/bug_report.h>
@@ -86,6 +87,7 @@ private:
   std::future<void> mCrashArchive; // the last run's crash report being packed
   std::optional<lucent::bug_report::Draft> mDraft;
   GuestReport mGuest; // a title's report only
+  PerformanceReport mPerformance;
   bool mScreenShot = false;
   QuietReport mQuiet;
 };
