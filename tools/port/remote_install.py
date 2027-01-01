@@ -81,7 +81,9 @@ def launch_plan(root: Path) -> Plan:
     out = root / STAGE / "plan.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    environment = {**os.environ, launcher.RUN_BUILT: "1", launcher.LAUNCH_PLAN: str(out)}
+    # A log of its own: the launcher clears the run log it is given, and the player's holds their last session.
+    environment = {**os.environ, launcher.RUN_BUILT: "1", launcher.LAUNCH_PLAN: str(out),
+                   "PSXPORT_LOG_FILE": str(out.with_name("plan.log"))}
     completed = subprocess.run([sys.executable, "bootstrap.py"], cwd=root, env=environment, check=False)
     if completed.returncode != 0 or not out.is_file():
         raise ToolError(f"the title launcher wrote no launch plan (exit {completed.returncode})")
