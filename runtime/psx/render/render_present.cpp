@@ -256,6 +256,7 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
   olderBuildFence_ = newestBuildFence_;
   newestBuildFence_ = newestPresentFence_;
   const double submittedMs = psx::platform::hostNowMs();
+  builtInMs_ = submittedMs - startedMs;
   lucent::debug("present", "build handed to the GPU at={:.3f}ms after {:.3f}ms", submittedMs, submittedMs - startedMs);
   renderDoc_.end();
   finishBuild(plan.build);
@@ -312,6 +313,8 @@ void RenderState::settle() const {
     game_.perf.presentWork(builtWork_);
     built_ = false;
   }
+  game_.perf.builtIn(builtInMs_);
+  builtInMs_ = 0.0;
 }
 
 void RenderState::show() {

@@ -11,6 +11,7 @@
 #include <lucent/operation_meter.h>
 #include <lucent/work_clock.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -98,14 +99,16 @@ public:
   void presented(clk_time_point at, double vsyncPeriodMs);
   // A scheduled present went out `lateMs` past its time (the work before it took too long), and handing it to the
   // display took `showMs` (the graphics driver held it). Always on, like the intervals.
-  void shown(double lateMs, double showMs) {
-    mLate.add(lateMs);
-    mShow.add(showMs);
-  }
+  void shown(double lateMs, double showMs);
   // An in-between was not drawn because the GPU was still on the present before the last; an unmapped window draws it
   // all the same.
   void inBetweenDropped() {
     ++mDroppedInBetweens;
+    ++mSecond.dropped;
+  }
+  // The render thread took `ms` to make a present's GPU work.
+  void builtIn(double ms) {
+    mSecond.worstBuildMs = std::max(mSecond.worstBuildMs, ms);
   }
   // Forget the last present, so the next one opens no interval: the gap before a run's first step
   // is boot, not presentation.
@@ -127,6 +130,26 @@ public:
   }
 
 private:
+  // What went wrong with the pictures of about one second. A second with trouble is one `playcheck` line, written as it
+  // ends, so a run that is killed still says when and why the picture rate fell.
+  struct Second {
+    clk_time_point start{};
+    std::uint32_t logic = 0; // the logic frame it ends at
+    int pictures = 0;
+    int missed = 0;  // as PresentSeries::missed
+    int late = 0;    // ready over kLateMs past their time
+    int held = 0;    // handed to the display in over kLateMs
+    int dropped = 0; // in-betweens skipped for a GPU behind
+    int alone = 0;   // logic frames planned with no in-between
+    double worstLateMs = 0.0;
+    double worstHeldMs = 0.0;
+    double worstBuildMs = 0.0;
+  };
+  static constexpr double kLateMs = 4.0;
+  void endSecond(clk_time_point now);
+  Second mSecond;
+  bool mInBetweensPlanned = false; // the run has planned one, so their absence says something
+
   std::string presentSummary() const;
   std::string cadenceSummary() const;
   std::string lateSummary() const;

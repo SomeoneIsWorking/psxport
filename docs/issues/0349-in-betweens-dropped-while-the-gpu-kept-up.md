@@ -43,3 +43,7 @@ there only when the chip needs 14 ms a picture (sector 19: 83%). So the twice-as
 the change gains nothing there on the charger.
 
 **Not shown:** a shown window, the Ally on battery, a phone.
+
+**What a player's log says now** (2027-01-01): `[playcheck] second to logic N: …` names each second with a missed, late, held or dropped picture as
+it happens, so a real window's drops are known even when the run has no clean end (`docs/presentation.md`, Cost and cadence). Checked hidden on
+Tomba! 2: a stall put in on purpose (a full-size screenshot, 155 ms) gave its line, and the quiet seconds around it none.

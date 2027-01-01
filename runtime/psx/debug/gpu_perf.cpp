@@ -222,6 +222,10 @@ void GpuPerf::presentGpuTime(std::span<const psx::render::SubmitTime> labels, bo
 }
 
 void GpuPerf::planned(const psx::present::PresentNote &note, double fieldMs) {
+  mSecond.logic = note.logic;
+  // One present for a logic frame of two fields: its in-between was not planned.
+  mSecond.alone += note.parts == 1 && note.fields > 1 && mInBetweensPlanned ? 1 : 0;
+  mInBetweensPlanned = mInBetweensPlanned || note.parts > 1;
   ++mPlannedPresents;
   mFieldMs = fieldMs;
   std::optional<double> moment;
@@ -284,11 +288,51 @@ void GpuPerf::presented(clk_time_point at, double vsyncPeriodMs) {
   }
   if (mPresents.vsyncPeriodMs > 0.0 && interval > (heldFields * mFieldMs) + (0.5 * mPresents.vsyncPeriodMs)) {
     ++mPresents.missed;
+    ++mSecond.missed;
     ++mMissRun;
     mPresents.longestMissRun = mMissRun > mPresents.longestMissRun ? mMissRun : mPresents.longestMissRun;
   } else {
     mMissRun = 0;
   }
+}
+
+void GpuPerf::shown(double lateMs, double showMs) {
+  mLate.add(lateMs);
+  mShow.add(showMs);
+  ++mSecond.pictures;
+  mSecond.late += lateMs > kLateMs ? 1 : 0;
+  mSecond.held += showMs > kLateMs ? 1 : 0;
+  mSecond.worstLateMs = std::max(mSecond.worstLateMs, lateMs);
+  mSecond.worstHeldMs = std::max(mSecond.worstHeldMs, showMs);
+  endSecond(std::chrono::steady_clock::now());
+}
+
+void GpuPerf::endSecond(clk_time_point now) {
+  if (mSecond.start == clk_time_point{}) {
+    mSecond.start = now;
+    return;
+  }
+  const double lasted = ms_between(mSecond.start, now);
+  if (lasted < 1000.0) {
+    return;
+  }
+  if (mSecond.missed + mSecond.late + mSecond.held + mSecond.dropped + mSecond.alone > 0) {
+    lucent::info("playcheck",
+                 "second to logic {}: {} pictures in {:.0f} ms; missed {}, in-betweens dropped {}, none planned {}; "
+                 "ready late {} (worst {:.1f} ms), held by the display {} (worst {:.1f} ms), worst build {:.1f} ms",
+                 mSecond.logic,
+                 mSecond.pictures,
+                 lasted,
+                 mSecond.missed,
+                 mSecond.dropped,
+                 mSecond.alone,
+                 mSecond.late,
+                 mSecond.worstLateMs,
+                 mSecond.held,
+                 mSecond.worstHeldMs,
+                 mSecond.worstBuildMs);
+  }
+  mSecond = {.start = now, .logic = mSecond.logic};
 }
 
 void GpuPerf::report() const {

@@ -265,6 +265,7 @@ private:
   mutable PresentWorker worker_;
   mutable GpuWork builtWork_;
   mutable bool built_ = false;
+  mutable double builtInMs_ = 0.0; // what the last build took, until settle() hands it to the meter
   std::vector<std::uint16_t> buildVram_;
   present::DepthTest buildDepth_;
   present::ShadowScenes buildShadows_;

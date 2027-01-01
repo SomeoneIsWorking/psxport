@@ -1048,6 +1048,10 @@ channel is on (`PSXPORT_DEBUG=perf`, REPL `debug perf`); off, each hook is a cac
   across a present that names no record: a movie, a load, and every present with fps60 off (`FramePresenter::commitSealed` names no shown record there). The pacer's real
   deadlines do not enter it, so it reads the same unpaced and on a loaded host.
 
+While it runs, always: `[playcheck] second to logic N: …` for each second with a missed, late, held or dropped picture or a
+logic frame planned without its in-between, with the worst lateness, display hold and build time. A smooth second writes
+nothing. Hidden runs have no display period, so they never count a miss.
+
 Lines. At run end, always: `[playcheck] cadence: vblanks=… planned_presents=… unknown=… logic ticks advanced per
 60.00 Hz vblank: 0.50x… 0.00x…`. With `perf` on: `[perf] cpu run-end: <frames> logic frames metered in <unit>`, one
 `[perf] cpu <phase>: p50 p99 max Minsn/frame, total Minsn` line per phase and one for the whole `frame`, then
