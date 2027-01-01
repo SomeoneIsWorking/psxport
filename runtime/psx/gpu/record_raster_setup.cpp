@@ -4,6 +4,7 @@
 #include "record_entry_order.h"
 
 #include "record_raster_regions.h"
+#include "sky_puff_lobes.h"
 #include "sky_puff_reach.h"
 #include "sky_shade_words.h"
 
@@ -495,9 +496,12 @@ DepthPlane depthPlane(const DrawPrimitive &primitive,
   const auto area = [&] {
     return (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
   };
-  const double longest = std::max({std::hypot(x[1] - x[0], y[1] - y[0]),
-                                   std::hypot(x[2] - x[1], y[2] - y[1]),
-                                   std::hypot(x[0] - x[2], y[0] - y[2])});
+  const auto side = [&](int from, int to) {
+    const double dx = x[to] - x[from];
+    const double dy = y[to] - y[from];
+    return dx * dx + dy * dy;
+  };
+  const double longest = std::sqrt(std::max({side(0, 1), side(1, 2), side(2, 0)}));
   if (std::abs(area()) * scale < kThinTriangle * longest) {
     for (int i = 0; i < 3; i++) {
       x[i] = static_cast<double>(scaled[i].x) / scale;
@@ -662,6 +666,9 @@ public:
     commitDeferred();
     closeBatch();
     plan_.readBack = declared_ ? declared_ : readBack_;
+    if (plan_.sky && sky_) {
+      skyLobes_.append(*plan_.sky, plan_.ops);
+    }
     std::size_t shapes = 0;
     for (const std::vector<RecordShape> &plane : plan_.shapes) {
       shapes += plane.size();
@@ -949,6 +956,7 @@ private:
   RecordSmoothing smoothing_;
   std::optional<present::SkyShade> sky_; // the shade the next skyPolygons_ polygons take
   std::uint32_t skyPolygons_ = 0;
+  SkyPuffLobes skyLobes_;
   std::optional<present::SurfacePolygon> surface_; // the next polygon's
   std::optional<present::FlameShade> flame_;       // the next polygon's
   std::optional<present::LavaShade> lava_;         // the next polygon's

@@ -112,6 +112,7 @@ runtime/psx/gpu/display_registers.cpp # GP1 display registers and the display ar
 runtime/psx/gpu/scanline_clock.cpp # the scanline, vblank and interlaced-field clock
 runtime/psx/gpu/gpu_read_port.cpp # GPUREAD: VRAM read words and GP1(10) answers
 runtime/psx/gpu/gp0_draw_state.cpp # gpu.c draw environment decoded from GP0 command words
+runtime/psx/gpu/sky_puff_lobes.cpp # the balls each cloud puff is made of
 runtime/psx/gpu/sky_puff_reach.cpp # the screen columns and rows each cloud puff can show in
 runtime/psx/gpu/sky_shade_words.cpp # a SkyShade as Sky op words and host GP0 words
 runtime/psx/gpu/host_entry_words.cpp # record entries a title's draw carries as host GP0 NOP words
@@ -190,6 +191,7 @@ runtime/psx/gpu/record_entry_order.cpp # the order a record's entries are planne
 runtime/psx/gpu/record_smooth.cpp # smooth geometry: welded meshes and their curved patches
 runtime/psx/render/record_rasterizer.cpp # FrameRecord rasterized into one VRAM image
 runtime/psx/render/record_shadow_map.cpp # shadow casters drawn into a map from the light
+runtime/psx/render/lava_lattice.cpp # the lattice under the lava's noise, as a texture
 runtime/psx/render/record_cover.cpp # ground cover meshes kept on the GPU, drawn by cover.vert
 runtime/psx/render/record_present.cpp # RenderPath::Record present, shot and recordcheck
 runtime/psx/render/render_window.cpp # the one window for the whole product run

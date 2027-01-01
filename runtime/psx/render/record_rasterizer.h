@@ -304,6 +304,8 @@ private:
                       SDL_GPUTransferBufferUsage usage,
                       std::uint32_t bytes);
   void releaseImage();
+  // Puts the lava's noise in the outline indices' place, which no Lava op reads, or the indices back.
+  void bindLavaLattice(SDL_GPURenderPass *pass, bool bound);
 
   RenderDevice &device_;
   RecordShadowMap shadowMap_;
@@ -368,6 +370,8 @@ private:
   // The replacement atlas (present::TextureReplacements::atlasSize) and what it holds.
   SDL_GPUTexture *replaceAtlas_ = nullptr;
   present::AtlasSpace::Size replaceSize_;
+  // The lava's noise (lava_lattice.h), made when a record first draws lava.
+  SDL_GPUTexture *lavaLattice_ = nullptr;
 
   Buffer shapeBuffer_;
   Buffer ops_;

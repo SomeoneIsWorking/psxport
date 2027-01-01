@@ -1,14 +1,13 @@
 // The lava of a Lava op (present::LavaShade): rock lying on brighter melt, drawn from noise on its ground.
 
-// Four lattice points' values, -0.5..0.5, from integers alone so every GPU agrees. Integer products are the dear part of
-// the lava, so a cell's corners share theirs (lavaNoise).
-vec4 lavaHash(uvec4 h) {
-    h ^= h >> 16;
-    h *= 0x7FEB352Du;
-    h ^= h >> 15;
-    h *= 0x846CA68Bu;
-    h ^= h >> 16;
-    return vec4(h >> 8) * (1.0 / 16777216.0) - 0.5;
+// The noise's lattice (render::LavaLattice): 128 x 128 points a layer and 32 layers, eight across and four down. A texel holds
+// its point's value and those of the points right of it, below it and both, so one read gives a cell's face. Working the
+// values out here, by integer products, was nine tenths of the lava's cost.
+#define u_lavaLattice u_outlineIndices
+
+vec4 lavaFace(ivec2 at, int layer) {
+    layer &= 31;
+    return texelFetch(u_lavaLattice, (at & 127) + ivec2(layer & 7, layer >> 3) * 128, 0) - 0.5;
 }
 
 // When a Lava op is drawn: whole ticks and the share of the next.
@@ -31,12 +30,11 @@ float lavaNoise(vec2 place, float size, float turn, float pace, uint seed, LavaT
     vec3 f = q - whole;
     ivec3 cell = ivec3(whole) + (gone >> 16);
     vec2 w = f.xy * f.xy * f.xy * (f.xy * (f.xy * 6.0 - 15.0) + 10.0);
-    // The cell's corners; the lattice wraps at 65536.
-    uvec2 x = (uvec2(cell.x, cell.x + 1) & 0xFFFFu) * 0x8DA6B343u;
-    uvec2 y = (uvec2(cell.y, cell.y + 1) & 0xFFFFu) * 0xD8163841u;
-    uvec2 z = (uvec2(cell.z, cell.z + 1) & 0xFFFFu) * 0x9E3779B1u ^ (seed * 0xCB1AB31Fu);
-    uvec4 corners = x.xyxy ^ y.xxyy;
-    vec4 values = mix(lavaHash(corners ^ z.x), lavaHash(corners ^ z.y), f.z * f.z * (3.0 - 2.0 * f.z));
+    // Each seed is its own place in the lattice, which repeats after 128 points: no two octaves share a turn and a size, so
+    // what they add up to does not.
+    ivec2 at = cell.xy + ivec2(seed * 53u, seed * 97u);
+    int layer = cell.z + int(seed * 11u);
+    vec4 values = mix(lavaFace(at, layer), lavaFace(at, layer + 1), f.z * f.z * (3.0 - 2.0 * f.z));
     vec2 row = mix(values.xz, values.yw, w.x);
     return mix(row.x, row.y, w.y);
 }

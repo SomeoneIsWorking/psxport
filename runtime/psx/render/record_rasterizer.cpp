@@ -1,6 +1,7 @@
 // record_rasterizer.cpp — the record rasterizer's GPU half: buffers, passes and the snapshot.
 #include "record_rasterizer.h"
 
+#include "lava_lattice.h"
 #include "psxport_generated/render_shaders.h"
 #include "render_check.h"
 
@@ -471,6 +472,7 @@ RecordRasterizer::~RecordRasterizer() {
   device_.release(outlineFields_);
   device_.release(outlineIndices_);
   device_.release(replaceAtlas_);
+  device_.release(lavaLattice_);
   for (Buffer *buffer : {&shapeBuffer_, &ops_, &cluts_, &pixels_, &patches_}) {
     device_.release(buffer->buffer);
   }
@@ -1637,6 +1639,9 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
       end++;
     }
     const Pipelines *set = &pipelines(key.reads, key.shader);
+    if (key.shader == RecordShader::Lava) {
+      bindLavaLattice(pass, true);
+    }
     if (key.cover) {
       // It tests the depth the open group's marks have yet to leave.
       flushMarks();
@@ -1699,9 +1704,22 @@ void RecordRasterizer::drawShapes(SDL_GPURenderPass *pass,
         draw(set->slotUncover, run, end, true);
       }
     }
+    if (key.shader == RecordShader::Lava) {
+      bindLavaLattice(pass, false);
+    }
     run = end;
   }
   flushMarks();
+}
+
+void RecordRasterizer::bindLavaLattice(SDL_GPURenderPass *pass, bool bound) {
+  if (lavaLattice_ == nullptr) {
+    lavaLattice_ = device_.makeFilledTexture(kLavaLatticeSize, lavaLattice());
+  }
+  constexpr Uint32 kOutlineIndicesSlot = 4;
+  SDL_GPUTexture *indices = outlineIndices_ != nullptr ? outlineIndices_ : vram_.snapshot;
+  const SDL_GPUTextureSamplerBinding binding{bound ? lavaLattice_ : indices, device_.nearestSampler()};
+  SDL_BindGPUFragmentSamplers(pass, kOutlineIndicesSlot, &binding, 1);
 }
 
 MappedTransfer RecordRasterizer::download(const RecordPicture &picture) {

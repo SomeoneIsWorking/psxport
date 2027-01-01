@@ -99,6 +99,7 @@ enum RecordSkyField : std::uint8_t {
   kSkySunColour = 21,
   kSkyZenithElevation = 22,
   kSkyHorizonDip = 23,
+  kSkyLobes = 24, // the first of the ops that hold its clouds' lobes (SkyPuffLobes), or of none
 };
 
 // A Flame op's words (present::FlameShade): its foot and up vector (two words each), half width, time and life as float
@@ -189,6 +190,8 @@ inline constexpr int kRecordSkyPuffs = 48;
 // The cloud kinds record.frag shapes (present::SkyScene::Kind).
 inline constexpr int kRecordSkyCumulus = 1;
 inline constexpr int kRecordSkyAltocumulus = 2;
+// The lobes a puff is made of (SkyPuffLobes).
+inline constexpr int kRecordSkyLobes = 28;
 // How far past its base's half width and half height a puff's lobes reach, in hundredths of its height.
 inline constexpr int kRecordSkyPuffRim = 35;
 // The screen columns, and the rows, record.frag's Params name the puffs of (SkyPuffReach): this many native pixels

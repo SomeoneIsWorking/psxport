@@ -530,10 +530,11 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   bits. The clouds are a `present::SkyScene` (`gpu::HostEntryWords::skyScene`, tag 0x5F; the record's last one holds,
   `RecordRasterPlan::sky`, Params `skyPuffs`/`skySlots`): up to `SkyScene::kPuffs` puffs, each a slot the title
   places (base centre, heading, base height) and sizes (height, width over height) in sky space, with a kind and a
-  seed it keys to the slot, never to draw order. The shader builds the cloud from the seed. A cumulus is 28 lobes
+  seed it keys to the slot, never to draw order. `gpu::SkyPuffLobes` builds the cloud from the seed, once a puff, and the
+  shader reads its lobes from the plan's ops (`kSkyLobes`). A cumulus is 28 lobes
   (spheres in units of its height): a base row its flat base cuts, under a crown of lobes of many sizes beneath a
-  billowing top, tallest at a seeded peak. An altocumulus is the same 28 lobes as a row of four small
-  flat cloudlets, each its own seeded place, height and size, a seeded few left out. A puff is a volume met analytically along the ray (no march): its optical depth is the
+  billowing top, tallest at a seeded peak. An altocumulus is the same 28 lobes as two small
+  flat cloudlets, each its own seeded place, height and size. A puff is a volume met analytically along the ray (no march): its optical depth is the
   deepest lobe's chord plus a share of the rest, each lobe dense to near its rim and the density rising from zero
   over the base's first 6% of its height, so only the very rim and the base soften; an altocumulus is thinner. A puff is lit at its entry point by the sun through it the same
   way (soft self-shadowing, with a slower second falloff for the light scattered on through it) on blended lobe
@@ -548,7 +549,7 @@ trim over Spyro's feet, a wall seam over the floor), and leaves everything else 
   fades to its mean where its phase would turn more than about half a radian a pixel, measured from the sea points
   of the rays one target pixel across and down, so no wave aliases at any scale; the slope variance it loses widens
   the glint's lobe at the same energy. Cost: no CPU per pixel; on the GPU one bound test per puff per sky pixel and
-  where a bound is met, a puff's 28 lobes made once and passed over three times (view, sun, normal), three sea intersections, eight waves and two gradient
+  where a bound is met, a puff's 28 lobes read and passed over three times (view, sun, normal), three sea intersections, eight waves and two gradient
   lookups per sea pixel; the scene is one 857-word host packet a draw. Check: Tomba 2 A00 under
   `PSXPORT_TOMBA2_SEA_AND_SKY=1`, the start entry walking
   left to the cliff (psx-tomba plan 0061).
