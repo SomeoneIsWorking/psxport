@@ -240,8 +240,10 @@ private:
   // blocks a submit until work queued seconds earlier retires.
   std::array<SDL_GPUFence *, 4> presentFences_{};
   std::size_t newestPresentFence_ = 0;
-  // The slot of the last build's fence; dropsInBetween() reads it.
+  // The slots of the last two builds' fences, empty once a later submit took the slot. dropsInBetween() reads the
+  // older.
   std::optional<std::size_t> newestBuildFence_;
+  std::optional<std::size_t> olderBuildFence_;
   // Submits a present's `cmd` once the GPU has finished the oldest present still in flight.
   void submitPresent(SDL_GPUCommandBuffer *cmd, const char *where);
   bool dropsInBetween();

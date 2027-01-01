@@ -9,6 +9,7 @@
 #include "game.h"
 #include "gpu_device.h"
 #include "guest_widescreen_projection.h"
+#include "host_clock.h"
 #include "present_plan.h"
 #include "render_device.h"
 #include "render_state.h"
@@ -208,6 +209,7 @@ void RenderState::buildDisplay(gpu::VramRect display, present::ScanoutWindow win
 }
 
 void RenderState::buildPresent(present::PresentInputs inputs, const std::optional<RecordBuild> &record) {
+  const double startedMs = psx::platform::hostNowMs();
   renderDoc_.begin(presentSerial_ + 1);
   SDL_GPUCommandBuffer *cmd = device_.acquire();
   sourceOrigin_ = gpu::VramPoint{0, 0};
@@ -251,33 +253,47 @@ void RenderState::buildPresent(present::PresentInputs inputs, const std::optiona
                       {plan.sink_w, plan.sink_h});
   }
   submitPresent(cmd, "present build");
+  olderBuildFence_ = newestBuildFence_;
   newestBuildFence_ = newestPresentFence_;
+  const double submittedMs = psx::platform::hostNowMs();
+  lucent::debug("present", "build handed to the GPU at={:.3f}ms after {:.3f}ms", submittedMs, submittedMs - startedMs);
   renderDoc_.end();
   finishBuild(plan.build);
 }
 
-// A shown window whose GPU has not finished drawing the last present is falling behind. Drawing a present it cannot
-// show only pushes it further behind, so an in-between (drawn on copies, leaving the chain where it is) is dropped; a
-// present that brings the chain forward is always drawn. The build's fence says so, never the show's: a show submit
-// waits for the display to hand its image over, which a driver may do only at a refresh, with the GPU idle (issue
-// 0278). A tool's unmapped window drops nothing, so its captures stay exact.
+// A shown window whose GPU has not finished the present before the last one is falling behind. Drawing a present it
+// cannot show only pushes it further behind, so an in-between (drawn on copies, leaving the chain where it is) is
+// dropped; a present that brings the chain forward is always drawn. The last present's own build says nothing: the
+// render thread hands it over late in a frame of many draws, so a GPU with time to spare may have only just begun it
+// (issue 0349). The build's fence counts, never the show's: a show submit waits for the display to hand its image over,
+// which a driver may do only at a refresh, with the GPU idle (issue 0278). A tool's unmapped window drops nothing, so
+// its captures stay exact; it counts what a shown one would drop.
 bool RenderState::dropsInBetween() {
-  if (!device_.window().shown() || !newestBuildFence_ || device_.retired(presentFences_[*newestBuildFence_]) ||
-      !recordPresents()) {
+  if (!recordPresents()) {
     return false;
   }
   if (game_.presentation.composedRecord() == nullptr || game_.presentation.composedAdvances()) {
     return false;
   }
+  const bool behind = olderBuildFence_ && !device_.retired(presentFences_[*olderBuildFence_]);
+  lucent::debug("present",
+                "in-between asked at={:.3f}ms last_drawn={} behind={}",
+                psx::platform::hostNowMs(),
+                newestBuildFence_ && device_.retired(presentFences_[*newestBuildFence_]) ? 1 : 0,
+                behind ? 1 : 0);
+  if (!behind) {
+    return false;
+  }
   game_.perf.inBetweenDropped();
-  lucent::debug("present", "in-between dropped: the GPU is still drawing the last present");
-  return true;
+  return device_.window().shown();
 }
 
 void RenderState::submitPresent(SDL_GPUCommandBuffer *cmd, const char *where) {
   const std::size_t slot = (newestPresentFence_ + 1) % presentFences_.size();
-  if (newestBuildFence_ == slot) {
-    newestBuildFence_.reset();
+  for (std::optional<std::size_t> *build : {&newestBuildFence_, &olderBuildFence_}) {
+    if (*build == slot) {
+      build->reset();
+    }
   }
   device_.awaitRetired(presentFences_[slot], where);
   device_.release(presentFences_[slot]);

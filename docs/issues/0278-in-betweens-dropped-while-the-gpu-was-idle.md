@@ -32,7 +32,7 @@ idle. The next in-between is built right after that show goes out, so there is n
 
 ## Fix
 
-The rule reads the fence of the last build, the submit that draws the picture. A GPU that is behind still has that one
+(Since 0349 it reads the build before the last.) The rule reads the fence of the last build, the submit that draws the picture. A GPU that is behind still has that one
 open, since a build goes out most of a frame before the next in-between.
 
 The run-end line `[playcheck] late:` counts the in-betweens dropped for a GPU behind, how late presents were ready, and

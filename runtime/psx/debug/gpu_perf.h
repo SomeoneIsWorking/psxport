@@ -102,7 +102,8 @@ public:
     mLate.add(lateMs);
     mShow.add(showMs);
   }
-  // An in-between was not drawn because the GPU was still on the last present.
+  // An in-between was not drawn because the GPU was still on the present before the last; an unmapped window draws it
+  // all the same.
   void inBetweenDropped() {
     ++mDroppedInBetweens;
   }
