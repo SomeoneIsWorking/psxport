@@ -68,16 +68,22 @@ Lobe cumulusLobe(const Cumulus &puff, int j) {
   return {x, y, (h2 - 0.5F) * 0.6F * top, r};
 }
 
-// An altocumulus: small flat cumulus side by side across it, each its own seeded place, height and size, its crown low.
-Lobe altocumulusLobe(float width, float seed, int j) {
+struct Altocumulus {
+  float width = 0.0F;
+  float seed = 0.0F;
+};
+
+// Small flat cumulus side by side across it, each its own seeded place, height and size, its crown low.
+Lobe altocumulusLobe(const Altocumulus &puff, int j) {
   constexpr int kCloudlets = 2;
   constexpr int kPer = kRecordSkyLobes / kCloudlets;
   constexpr float kCloudletWidth = 1.8F;
   constexpr float kCloudletLift = 0.75F;
-  const auto cloudlet = static_cast<float>(j / kPer);
-  const float own = seed + (31.0F * cloudlet);
-  const float slot = width / static_cast<float>(kCloudlets);
-  const float centre = ((((cloudlet + 0.5F) / static_cast<float>(kCloudlets)) - 0.5F) * width) +
+  const int index = j / kPer;
+  const auto cloudlet = static_cast<float>(index);
+  const float own = puff.seed + (31.0F * cloudlet);
+  const float slot = puff.width / static_cast<float>(kCloudlets);
+  const float centre = ((((cloudlet + 0.5F) / static_cast<float>(kCloudlets)) - 0.5F) * puff.width) +
                        ((seedHash(own, 102.0F) - 0.5F) * 0.25F * slot);
   const float underside = 0.05F + (0.4F * seedHash(own, 103.0F));
   // The cloudlet's units: its width over kCloudletWidth, the same along, up and across.
@@ -104,7 +110,7 @@ void SkyPuffLobes::append(const present::SkyScene &scene, std::vector<RecordOp> 
         const Lobe lobe =
             shape.kind == static_cast<float>(present::SkyScene::kCumulus)
                 ? cumulusLobe({.width = shape.width, .seed = shape.seed, .lobes = kRecordSkyLobes, .lift = 1.0F}, j)
-                : altocumulusLobe(shape.width, shape.seed, j);
+                : altocumulusLobe({.width = shape.width, .seed = shape.seed}, j);
         for (std::size_t c = 0; c < lobe.size(); ++c) {
           const std::size_t word = (static_cast<std::size_t>(j) * kLobeWords) + c;
           puff.words.at(word / kRecordOpWords).at(word % kRecordOpWords) = std::bit_cast<std::uint32_t>(lobe.at(c));
