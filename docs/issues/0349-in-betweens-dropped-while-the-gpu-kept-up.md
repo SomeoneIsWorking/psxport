@@ -2,14 +2,15 @@
 id: 0349
 title: In-betweens were dropped where a frame has many draws, with the GPU keeping up
 status: resolved
-symptom: a 30 fps title with 60 fps on falls to about 30 pictures a second in some spots, mostly while moving; the game keeps its speed; no hidden run shows it
+symptom: with a slow processor or graphics chip, a 30 fps title with 60 fps on loses in-between pictures in spots with many draws; the game keeps its speed; no hidden run shows it
 tags: pacing,present,interpolation
 created: 2027-01-01
 updated: 2027-01-01
 ---
 # 0349 - In-betweens were dropped where a frame has many draws, with the GPU keeping up
 
-Tomba! 2's mine (psx-tomba 0201).
+Found in the code while looking for the picture drops in Tomba! 2's mine (psx-tomba 0201). It is a real fault of the rule, but not shown to be
+what that player sees: see the Ally below.
 
 Cause, in `RenderState::dropsInBetween` (`render/render_present.cpp`): an in-between was dropped when the GPU had not finished the last
 present's build. That build starts one field (16.7 ms) before the question, and the render thread first spends its own time on it. So the GPU
@@ -36,4 +37,9 @@ behind them that needs D ms a picture. Share of in-betweens dropped, old rule to
 
 At 18 ms two pictures need 36 of a logic frame's 33.4 ms, so some have to go. At this PC's own speed neither rule dropped one.
 
-**Not shown:** a shown window on a slow device. The Ally was in use, and the model's twice-as-long builds are an assumption.
+**On the Ally** (Ryzen Z1 Extreme, charging, `balanced`, 1920x1080, hidden, the same nine spots): builds take 2.4 to 5.5 ms at p50, about this PC's
+time, not twice it. Of 1,232 in-betweens the old rule would have dropped one and the new one none. By the model the old rule starts to drop
+there only when the chip needs 14 ms a picture (sector 19: 83%). So the twice-as-long builds above describe a slower device than the Ally, and
+the change gains nothing there on the charger.
+
+**Not shown:** a shown window, the Ally on battery, a phone.
